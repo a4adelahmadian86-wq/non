@@ -103,17 +103,40 @@ const getSelectionInfo=()=>{
     let block=el?.closest?.('[data-block-id]');
     if(!block){
       const editor=el?.closest?.('.farast-editor');
-      const blocks=editor?[...editor.querySelectorAll('[data-block-id]')]:[];
-      if(!blocks.length)return null;
-      const rootTextNodes=[...(editor.childNodes||[])].filter(n=>n.nodeType===3);
-      if(rootTextNodes.length&&(node===editor||node?.parentElement===editor)){
-        let rootOffset=0;
-        if(node===editor){for(let i=0;i<Math.min(offset,editor.childNodes.length);i++)rootOffset+=(editor.childNodes[i]?.textContent||'').length}
-        else{for(const child of editor.childNodes){if(child===node)break;rootOffset+=(child.textContent||'').length}rootOffset+=Math.max(0,offset)}
-        return{blockId:blockModelId(blocks[0]),offset:rootOffset,offsetUnit:editorOffsetUnit};
+      if(!editor)return null;
+      const modelBlocks=state.model?.sections?.flatMap(section=>section.blocks||[])||[];
+      let topLevel=el;
+      while(topLevel?.parentElement&&topLevel.parentElement!==editor)topLevel=topLevel.parentElement;
+      if(topLevel?.parentElement===editor){
+        let globalIndex=0;
+        for(const current of getEditors()){
+          const children=[...current.children].filter(child=>child.nodeType===1);
+          if(current===editor){
+            const localIndex=children.indexOf(topLevel);
+            if(localIndex>=0)globalIndex+=localIndex;
+            break;
+          }
+          globalIndex+=children.length;
+        }
+        const fallbackBlock=modelBlocks[globalIndex]||(modelBlocks.length===1?modelBlocks[0]:null);
+        if(fallbackBlock?.id){
+          topLevel.dataset.blockId=String(fallbackBlock.id);
+          block=topLevel;
+        }
       }
-      block=offset<=0?blocks[0]:blocks[blocks.length-1];
-      return{blockId:blockModelId(block),offset:offset<=0?0:(block.textContent?.length||0),offsetUnit:editorOffsetUnit};
+      if(!block){
+        const blocks=[...editor.querySelectorAll('[data-block-id]')];
+        if(!blocks.length)return null;
+        const rootTextNodes=[...(editor.childNodes||[])].filter(n=>n.nodeType===3);
+        if(rootTextNodes.length&&(node===editor||node?.parentElement===editor)){
+          let rootOffset=0;
+          if(node===editor){for(let i=0;i<Math.min(offset,editor.childNodes.length);i++)rootOffset+=(editor.childNodes[i]?.textContent||'').length}
+          else{for(const child of editor.childNodes){if(child===node)break;rootOffset+=(child.textContent||'').length}rootOffset+=Math.max(0,offset)}
+          return{blockId:blockModelId(blocks[0]),offset:rootOffset,offsetUnit:editorOffsetUnit};
+        }
+        block=offset<=0?blocks[0]:blocks[blocks.length-1];
+        return{blockId:blockModelId(block),offset:offset<=0?0:(block.textContent?.length||0),offsetUnit:editorOffsetUnit};
+      }
     }
     const owner=el?.closest?.('[data-cell-id]')||el?.closest?.('[data-item-id]')||block;
     const range=document.createRange();
