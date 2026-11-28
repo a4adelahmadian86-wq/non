@@ -7,6 +7,7 @@ use App\Models\StorageVolume;
 use App\Services\Storage\StorageBackupObjectCipher;
 use App\Services\Storage\StorageBackupService;
 use App\Services\Storage\StorageManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Mockery;
 use RuntimeException;
 use Tests\TestCase;
@@ -14,6 +15,8 @@ use ZipArchive;
 
 class StorageBackupIncrementalRestoreTest extends TestCase
 {
+    use RefreshDatabase;
+
     private array $temporaryPaths = [];
 
     protected function tearDown(): void
