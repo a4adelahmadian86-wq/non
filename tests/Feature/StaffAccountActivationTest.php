@@ -140,6 +140,26 @@ class StaffAccountActivationTest extends TestCase
         $this->assertSame(route('register'), $response->getData(true)['next']);
     }
 
+    public function test_password_login_rejects_unverified_accounts_even_if_a_password_exists(): void
+    {
+        $user = User::factory()->create([
+            'mobile' => '09120004572',
+            'password' => 'TemporaryProvisionedPassword123',
+            'role' => User::ROLE_EMPLOYEE,
+            'is_verified' => false,
+        ]);
+        $session = app('session')->driver();
+        $session->flush();
+        $session->put('login.phone', $user->mobile);
+        $request = Request::create('/login/password', 'POST', [
+            'password' => 'TemporaryProvisionedPassword123',
+        ]);
+        $request->setLaravelSession($session);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        (new AuthController())->passwordLogin($request);
+    }
+
     public function test_staff_activation_sets_password_without_replacing_role_or_creating_a_duplicate_user(): void
     {
         $user = User::factory()->create([

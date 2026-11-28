@@ -194,7 +194,7 @@ class AuthController extends Controller
         }
 
         $user = User::where('mobile', $phone)->first();
-        if (! $user || $user->is_blocked || ! $user->password || ! Hash::check($data['password'], $user->password)) {
+        if (! $user || $user->is_blocked || ! $user->is_verified || ! $user->password || ! Hash::check($data['password'], $user->password)) {
             RateLimiter::hit($attemptKey, 600);
 
             if ($user && \Illuminate\Support\Facades\Schema::hasTable('farast_security_events')) {
@@ -335,6 +335,10 @@ class AuthController extends Controller
             abort(403);
         }
 
+        if (! $user->is_verified) {
+            $user->forceFill(['is_verified' => true])->save();
+        }
+
         Auth::login($user, false);
         $request->session()->regenerate();
         $request->session()->put('farast.explicit_login', now()->timestamp);
@@ -390,7 +394,7 @@ class AuthController extends Controller
         $data = $request->validate(['password' => ['required', 'string', 'min:8', 'confirmed']]);
         $user = User::where('mobile', $phone)->firstOrFail();
         abort_if($user->is_blocked, 403, 'حساب کاربری شما غیرفعال است.');
-        $user->update(['password' => $data['password']]);
+        $user->update(['password' => $data['password'], 'is_verified' => true]);
         $user->setRememberToken(\Illuminate\Support\Str::random(60));
         $user->save();
 
