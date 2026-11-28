@@ -596,6 +596,13 @@ class AuthorizationService
             ]);
             $subject->setAttribute('access_control_managed', true);
 
+            $hasPrimary = DB::table('role_assignments')
+                ->where('user_id', $subject->id)
+                ->where('is_primary', true)
+                ->whereNull('ended_at')
+                ->exists();
+            $isPrimary = ! $subject->isAdmin() && ! $hasPrimary;
+
             $id = DB::table('role_assignments')->insertGetId([
                 'user_id' => $subject->id,
                 'role_id' => $role->id,
@@ -605,6 +612,9 @@ class AuthorizationService
                 'assigned_by' => $actor->id,
                 'starts_at' => $startsAt,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
+                'active_primary_user_id' => $isPrimary ? $subject->id : null,
+                'title' => $role->name,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -615,6 +625,7 @@ class AuthorizationService
                 'organization_id' => $organizationId,
                 'team_id' => $teamId,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
             ], $request);
 
             return DB::table('role_assignments')->where('id', $id)->first();

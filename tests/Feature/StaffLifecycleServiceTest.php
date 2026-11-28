@@ -146,6 +146,21 @@ class StaffLifecycleServiceTest extends TestCase
         app(StaffLifecycleService::class)->endResponsibility($actor, $assignment->id);
     }
 
+    public function test_first_legacy_role_assignment_becomes_primary_and_following_assignments_are_secondary(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        $authorization = app(\App\Services\AuthorizationService::class);
+
+        $first = $authorization->assignRole($actor, $subject, 'employee', 'own');
+        $second = $authorization->assignRole($actor, $subject, 'observer', 'own');
+
+        $this->assertTrue((bool) $first->is_primary);
+        $this->assertSame($subject->id, (int) $first->active_primary_user_id);
+        $this->assertFalse((bool) $second->is_primary);
+        $this->assertNull($second->active_primary_user_id);
+    }
+
     public function test_legacy_revoke_cannot_end_a_primary_responsibility(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
@@ -219,17 +234,27 @@ class StaffLifecycleServiceTest extends TestCase
 
     public function test_backfill_promotes_existing_secondary_assignment_without_replacing_its_role(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
-        $assignment = app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'کارشناس');
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => true]);
+        $roleId = DB::table('roles')->where('key', 'employee')->value('id');
+        $assignmentId = DB::table('role_assignments')->insertGetId([
+            'user_id' => $subject->id,
+            'role_id' => $roleId,
+            'scope' => 'own',
+            'is_primary' => false,
+            'active_primary_user_id' => null,
+            'title' => 'کارشناس',
+            'starts_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
 
         $this->assertDatabaseHas('role_assignments', [
-            'id' => $assignment->id,
+            'id' => $assignmentId,
             'is_primary' => true,
             'active_primary_user_id' => $subject->id,
-            'role_id' => $assignment->role_id,
+            'role_id' => $roleId,
         ]);
     }
 

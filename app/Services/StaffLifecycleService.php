@@ -59,9 +59,10 @@ class StaffLifecycleService
     {
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
-            User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
-            if ($subject->isAdmin()) {
-                throw ValidationException::withMessages(['user' => 'افزودن مسئولیت فرعی به مدیر اصلی از این مسیر مجاز نیست.']);
+            $subject = User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            $this->ensurePrimaryBeforeSecondary($actor, $subject);
+            if ($subject->isAdmin() && $roleKey === 'admin') {
+                throw ValidationException::withMessages(['role_key' => 'انتساب نقش مدیر اصلی از مسیر عادی مجاز نیست.']);
             }
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
@@ -225,6 +226,46 @@ class StaffLifecycleService
             $subject->forceFill(['role' => 'user', 'access_control_managed' => false])->save();
             $this->audit($actor, $subject, 'staff.dismissed_to_customer', ['legacy_role_before' => $previousRole]);
         }, 3);
+    }
+
+    private function ensurePrimaryBeforeSecondary(User $actor, User $subject): void
+    {
+        if ($subject->isAdmin() || DB::table('role_assignments')
+            ->where('user_id', $subject->id)->where('is_primary', true)->whereNull('ended_at')->exists()) {
+            return;
+        }
+
+        if ($subject->access_control_managed) {
+            throw ValidationException::withMessages(['primary' => 'برای این حساب ابتدا مسئولیت اصلی را به‌صورت صریح تعیین کنید.']);
+        }
+
+        $role = DB::table('roles')->where('key', $subject->role)->where('is_active', true)->first();
+        if (! $role) {
+            throw ValidationException::withMessages(['primary' => 'نقش پایه فعال این حساب پیدا نشد؛ ابتدا مسئولیت اصلی را تعیین کنید.']);
+        }
+
+        $scope = 'own';
+        $organizationId = null;
+        $teamId = null;
+        if ($subject->role === User::ROLE_ORGANIZATION_MANAGER && $subject->organization_id) {
+            $scope = 'organization';
+            $organizationId = (int) $subject->organization_id;
+        } elseif ($subject->role === User::ROLE_TEAM_SUPERVISOR) {
+            $team = DB::table('teams')->where('supervisor_id', $subject->id)->orderBy('id')->first();
+            if (! $team && DB::getSchemaBuilder()->hasTable('team_user')) {
+                $team = DB::table('team_user')->join('teams', 'teams.id', '=', 'team_user.team_id')
+                    ->where('team_user.user_id', $subject->id)
+                    ->whereIn('team_user.team_role', ['manager', 'owner', 'supervisor'])
+                    ->orderBy('teams.id')->select('teams.*')->first();
+            }
+            if ($team && $team->organization_id) {
+                $scope = 'team';
+                $teamId = (int) $team->id;
+                $organizationId = (int) $team->organization_id;
+            }
+        }
+
+        $this->setPrimaryResponsibility($actor, $subject, (string) $subject->role, (string) $role->name, $scope, $organizationId, $teamId);
     }
 
     private function assertNoDuplicateSeniorPost(User $subject, string $roleKey, string $title, bool $ignoreCurrentPrimary): void
