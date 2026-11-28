@@ -336,39 +336,11 @@ class StorageBackupIncrementalRunTest extends TestCase
         $sourceHeadCount = 0;
         $sourceGetCount = 0;
         $storage = Mockery::mock(StorageManager::class);
-        $storage->shouldReceive('volumeDisk')->andReturn('backup-target');
-        $storage->shouldReceive('uploadBackup')->andReturnUsing(
-            function (StorageVolume $volume, string $key, string $localPath) use (&$remoteObjects): void {
-                $remoteObjects[$key] = file_get_contents($localPath);
-            }
-        );
-        $storage->shouldReceive('size')->andReturnUsing(
-            function (string $disk, string $key) use (&$remoteObjects, &$sourceHeadCount, $sourceVolume): int {
-                if ($disk === 'storage_volume:'.$sourceVolume->id) {
-                    $sourceHeadCount++;
-                    return 123;
-                }
-
-                return strlen($remoteObjects[$key] ?? '');
-            }
-        );
-        $storage->shouldReceive('downloadTo')->andReturnUsing(
-            function (string $disk, string $key, string $destination) use (&$remoteObjects, &$sourceGetCount, $sourceVolume): void {
-                if ($disk === 'storage_volume:'.$sourceVolume->id) {
-                    $sourceGetCount++;
-                    throw new RuntimeException('Iran source GET must not occur without a checksum.');
-                }
-                if (! isset($remoteObjects[$key]) || file_put_contents($destination, $remoteObjects[$key]) === false) {
-                    throw new RuntimeException('Expected local backup fixture object is missing.');
-                }
-            }
-        );
-        $storage->shouldReceive('delete')->andReturnUsing(
-            function (string $disk, string $key) use (&$remoteObjects): bool {
-                unset($remoteObjects[$key]);
-                return true;
-            }
-        );
+        $storage->shouldNotReceive('volumeDisk');
+        $storage->shouldNotReceive('uploadBackup');
+        $storage->shouldNotReceive('size');
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('delete');
 
         $service = new StorageBackupService($storage);
         $runMethod = new \ReflectionMethod($service, 'runIncrementalLocked');
