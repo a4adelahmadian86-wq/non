@@ -2,7 +2,7 @@
 
 Date: 2026-11-28
 Base: `main` at `19871c971388f337e3363532271d76dbcf69f5ff`
-Status: implementation plan; no provider account, bucket, credentials, or production data touched.
+Status: draft implementation under PR #767; `FARAST_BACKUP_INCREMENTAL=false`; no provider account, bucket, credentials, or production data touched.
 
 ## Decisions
 
@@ -31,7 +31,7 @@ Status: implementation plan; no provider account, bucket, credentials, or produc
 ### Snapshot algorithm
 
 1. Acquire the existing global backup lock and preflight a healthy, non-Arvan S3-compatible external destination.
-2. Create a consistent local database dump using the existing supported driver-specific tools. Collect local private/public/legacy files.
+2. Create a consistent local database dump using the existing supported driver-specific tools. Collect local private/public/legacy files, but exclude managed staging files from these directories because they are stored once as separate content-addressed blobs.
 3. For each managed file, use its persisted SHA-256 and size. If a verified content-addressed blob already exists on the external target, reuse it without reading the source object. If it is new, download that source object exactly once, verify SHA-256 and size against the SQL metadata, encrypt it as a streaming object, and upload it. A missing/invalid checksum is a hard failure; never silently fall back to reading the entire Iran volume.
 4. Encrypt local files and the database dump using the same streaming encryption format; deduplicate by SHA-256.
 5. Build an authenticated encrypted manifest mapping every restore path to a blob key, checksum, size, and source metadata. The manifest includes database driver, schema/format version, snapshot time, object count and inventory HMAC.
@@ -66,8 +66,8 @@ Status: implementation plan; no provider account, bucket, credentials, or produc
 4. **Implemented on PR #767:** atomic monthly operation/source-read reservations, Tigris-only target validation, one-active-target guard, 4 GiB storage ceiling, and no-full-readback S3 upload verification.
 5. **Implemented on PR #767:** v3 restore materialization into existing safe staging paths; legacy ZIP restore remains supported.
 6. **Implemented on PR #767:** reference-aware retention, orphan cleanup, and monthly HEAD reconciliation. Further failure-injection tests are still required.
-7. **Still required before enablement:** integration tests for baseline, unchanged second run (zero Iran source reads), one changed object (exactly one source read), new/removed file, missing blob, missing checksum, interrupted upload, manifest tampering, retention failure, restore after DB recreation, and legacy ZIP restore.
-8. Run all required CI and fix every failure. Keep PR #767 draft and `FARAST_BACKUP_INCREMENTAL=false` until all checks pass.
+7. **Added on PR #767:** an authenticated v3 manifest materialization test that builds an encrypted core archive and managed blob, restores both through the production materializer, and checks the recovered bytes. Existing coverage also exercises missing referenced blobs, retention cleanup failure, wrong keys, ciphertext tampering, deduplication, and quota guards. **Still required before enablement:** full service-level integration tests for baseline, unchanged second run (zero Iran source reads), one changed object (exactly one source read), new/removed file, missing checksum, interrupted upload, manifest tampering, restore after full database recreation, and legacy ZIP restore.
+8. Run all required CI on the latest head and fix every failure. Keep PR #767 draft and `FARAST_BACKUP_INCREMENTAL=false` until all checks pass.
 9. Only after the user has created a Tigris account and supplied credentials through the protected admin configuration, perform one tiny non-sensitive test and verify quotas. The initial baseline is resumable and capped at 1 GiB/run and 5 GiB/month; never enable production backup automatically merely because a volume exists.
 
 ## Non-actions
