@@ -599,7 +599,9 @@ class AuthorizationService
                 ->where('is_primary', true)
                 ->whereNull('ended_at')
                 ->exists();
-            $isPrimary = ! $subject->isAdmin() && ! $hasPrimary;
+            $windowIsCurrent = (! $startsAt || $startsAt <= now()) && (! $expiresAt || $expiresAt > now());
+            abort_if(! $hasPrimary && ! $windowIsCurrent, 422, 'برای انتساب زمان‌بندی‌شده ابتدا باید مسئولیت اصلی فعال تعیین شود.');
+            $isPrimary = ! $subject->isAdmin() && ! $hasPrimary && $windowIsCurrent;
 
             $userUpdates = ['access_control_managed' => true, 'updated_at' => now()];
             if ($isPrimary && in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {

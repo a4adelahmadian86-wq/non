@@ -74,14 +74,20 @@ class BackfillPrimaryResponsibilities extends Command
             return null;
         }
 
-        $primaryExists = DB::table('role_assignments')
+        $primaryRows = DB::table('role_assignments')
             ->where('user_id', $user->id)
             ->where('is_primary', true)
             ->whereNull('ended_at')
-            ->exists();
-        if ($primaryExists) {
+            ->get(['id', 'starts_at', 'expires_at']);
+        $hasCurrentPrimary = $primaryRows->contains(function (object $assignment): bool {
+            $started = $assignment->starts_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->starts_at)->lte(now());
+            $notExpired = $assignment->expires_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->expires_at)->gt(now());
+            return $started && $notExpired;
+        });
+        if ($hasCurrentPrimary) {
             return null;
         }
+        $stalePrimaryIds = $primaryRows->pluck('id')->map(fn ($id) => (int) $id)->all();
 
         $existingAssignment = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
@@ -97,6 +103,7 @@ class BackfillPrimaryResponsibilities extends Command
         if ($existingAssignment) {
             return [
                 'promote_assignment_id' => (int) $existingAssignment->id,
+                'stale_primary_ids' => $stalePrimaryIds,
                 'role_id' => (int) $existingAssignment->role_id,
                 'role_key' => (string) $existingAssignment->role_key,
                 'scope' => (string) $existingAssignment->scope,
@@ -114,6 +121,7 @@ class BackfillPrimaryResponsibilities extends Command
 
             return [
                 'promote_assignment_id' => null,
+                'stale_primary_ids' => $stalePrimaryIds,
                 'role_id' => (int) $unassignedRole->id,
                 'role_key' => 'unassigned',
                 'scope' => 'own',
@@ -159,6 +167,7 @@ class BackfillPrimaryResponsibilities extends Command
 
         return [
             'promote_assignment_id' => null,
+            'stale_primary_ids' => $stalePrimaryIds,
             'role_id' => (int) $role->id,
             'role_key' => (string) $user->role,
             'scope' => $scope,
@@ -180,16 +189,31 @@ class BackfillPrimaryResponsibilities extends Command
         return DB::transaction(function () use ($user, $plan): bool {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            $hasPrimary = DB::table('role_assignments')
+            $now = now();
+            $hasCurrentPrimary = DB::table('role_assignments')
                 ->where('user_id', $user->id)
                 ->where('is_primary', true)
                 ->whereNull('ended_at')
+                ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $now))
                 ->exists();
-            if ($hasPrimary) {
+            if ($hasCurrentPrimary) {
                 return false;
             }
 
-            $now = now();
+            foreach ($plan['stale_primary_ids'] ?? [] as $staleId) {
+                $stale = DB::table('role_assignments')->where('id', $staleId)->where('user_id', $user->id)->whereNull('ended_at')->first();
+                if (! $stale) {
+                    continue;
+                }
+                $expired = $stale->expires_at !== null && \\Illuminate\\Support\\Carbon::parse($stale->expires_at)->lte($now);
+                DB::table('role_assignments')->where('id', $staleId)->update([
+                    'is_primary' => false,
+                    'active_primary_user_id' => null,
+                    'ended_at' => $expired ? $stale->expires_at : null,
+                    'updated_at' => $now,
+                ]);
+            }
             if ($plan['promote_assignment_id'] !== null) {
                 $updated = DB::table('role_assignments')
                     ->where('id', $plan['promote_assignment_id'])
