@@ -192,16 +192,22 @@ class StaffLifecycleService
             $activeMembership = DB::table('department_user')
                 ->where('department_id', $departmentId)->where('user_id', $subject->id)
                 ->whereNull('left_at')->latest('joined_at')->first();
+            $changed = false;
             if ($member && ! $activeMembership) {
                 // Rejoining creates a new historical membership row; prior periods remain immutable.
                 DB::table('department_user')->insert([
                     'department_id' => $departmentId, 'user_id' => $subject->id,
                     'added_by' => $actor->id, 'joined_at' => now(), 'created_at' => now(), 'updated_at' => now(),
                 ]);
+                $changed = true;
             } elseif (! $member && $activeMembership) {
                 DB::table('department_user')->where('id', $activeMembership->id)->update(['left_at' => now(), 'updated_at' => now()]);
+                $changed = true;
             }
-            $this->audit($actor, $subject, $member ? 'department.joined' : 'department.left', ['department_id' => $departmentId]);
+
+            if ($changed) {
+                $this->audit($actor, $subject, $member ? 'department.joined' : 'department.left', ['department_id' => $departmentId]);
+            }
         }, 3);
     }
 

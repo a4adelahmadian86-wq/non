@@ -178,6 +178,19 @@ class StaffLifecycleServiceTest extends TestCase
         $subject->delete();
     }
 
+    public function test_repeating_department_membership_state_does_not_duplicate_history_or_audit_events(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان ثابت', 'key' => 'stable-dept', 'is_active' => true]);
+
+        $service = app(StaffLifecycleService::class);
+        $service->setDepartmentMembership($actor, $subject, $department->id, true);
+        $service->setDepartmentMembership($actor, $subject, $department->id, true);
+        $this->assertSame(1, DB::table('department_user')->where('department_id', $department->id)->where('user_id', $subject->id)->count());
+        $this->assertSame(1, DB::table('access_audit_logs')->where('subject_id', $subject->id)->where('event', 'department.joined')->count());
+    }
+
     public function test_department_membership_can_be_ended_after_organization_membership_is_removed_and_department_is_inactive(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
