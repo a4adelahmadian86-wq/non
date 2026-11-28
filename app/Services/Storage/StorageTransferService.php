@@ -129,6 +129,7 @@ class StorageTransferService
             $file->update([
                 'storage_volume_id' => null,
                 'file_key' => $stagingPath,
+                'file_key_hash' => hash('sha256', $stagingPath),
                 'status' => 'pending_transfer',
                 'metadata' => $metadata,
             ]);
