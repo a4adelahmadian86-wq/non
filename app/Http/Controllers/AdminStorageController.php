@@ -271,7 +271,22 @@ class AdminStorageController extends Controller
 
     public function toggle(StorageVolume $volume)
     {
+        if (! $volume->is_active && $volume->drive_key === 'foreign_backup' && strtolower((string) $volume->provider) === 'tigris') {
+            $anotherActiveTarget = StorageVolume::query()
+                ->where('drive_key', 'foreign_backup')
+                ->where('provider', 'tigris')
+                ->where('is_active', true)
+                ->whereKeyNot($volume->id)
+                ->exists();
+            if ($anotherActiveTarget) {
+                return back()->withErrors([
+                    'storage' => 'برای جلوگیری از دوبرابر شدن خواندن آروان و مصرف سهمیه رایگان، فقط یک مقصد Tigris می‌تواند فعال باشد.',
+                ]);
+            }
+        }
+
         $volume->update(['is_active' => ! $volume->is_active]);
+
         return back()->with('status', 'وضعیت اتصال به‌روزرسانی شد.');
     }
 
