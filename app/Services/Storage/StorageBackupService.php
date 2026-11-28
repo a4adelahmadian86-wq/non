@@ -1374,9 +1374,10 @@ class StorageBackupService
             'storage_policy' => 'farast-storage-core-v1',
         ];
         $entries = [];
+        $stagingExclusions = $this->stagedLocalFileExclusions();
 
-        $this->addDirectory($zip, storage_path('app/private'), 'private', $entries);
-        $this->addDirectory($zip, storage_path('app/public'), 'public', $entries);
+        $this->addDirectory($zip, storage_path('app/private'), 'private', $entries, $stagingExclusions['private']);
+        $this->addDirectory($zip, storage_path('app/public'), 'public', $entries, $stagingExclusions['public']);
         $this->addDirectory($zip, storage_path('app/remote-archive'), 'legacy-remote-archive', $entries);
         $this->addDatabaseDump($zip, $work, $entries);
 
@@ -1418,13 +1419,38 @@ class StorageBackupService
         if (! $zip->close()) throw new RuntimeException('بستن آرشیو بکاپ ناموفق بود.');
     }
 
-    private function addDirectory(ZipArchive $zip, string $directory, string $prefix, array &$entries): void
+    private function stagedLocalFileExclusions(): array
+    {
+        $excluded = ['private' => [], 'public' => []];
+        StorageManagedFile::query()
+            ->whereIn('status', ['pending_transfer', 'transfer_error', 'delete_pending'])
+            ->whereNull('storage_volume_id')
+            ->get(['file_key', 'metadata'])
+            ->each(function (StorageManagedFile $file) use (&$excluded): void {
+                $disk = (string) data_get($file->metadata, 'staging_disk', 'private');
+                if (! isset($excluded[$disk])) {
+                    return;
+                }
+
+                $key = trim(str_replace('\\', '/', (string) $file->file_key), '/');
+                if ($key !== '' && ! str_contains('/'.$key.'/', '/../') && ! str_contains('/'.$key.'/', '/./')) {
+                    $excluded[$disk][$key] = true;
+                }
+            });
+
+        return $excluded;
+    }
+
+    private function addDirectory(ZipArchive $zip, string $directory, string $prefix, array &$entries, array $excludedPaths = []): void
     {
         if (! is_dir($directory)) return;
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
             if ($file->isLink() || ! $file->isFile()) continue;
             $relative = ltrim(str_replace('\\', '/', substr($file->getPathname(), strlen($directory))), '/');
+            if (isset($excludedPaths[$relative])) {
+                continue;
+            }
             $this->addEncryptedFile($zip, $file->getPathname(), $prefix.'/'.$relative, $entries);
         }
     }
