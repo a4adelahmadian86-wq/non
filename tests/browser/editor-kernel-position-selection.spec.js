@@ -17,7 +17,7 @@ test.afterEach(async ({ page }) => {
 
 test('Editor keeps canonical model positions, UTF-16 offsets and backward selection direction', async ({ page }) => {
   test.setTimeout(120_000);
-  const password = \`\${process.env.GITHUB_RUN_ID || 'local'}-farast-e2e\`;
+  const password = `${process.env.GITHUB_RUN_ID || 'local'}-farast-e2e`;
 
   await page.goto('/login?continue=/projects/new');
   await page.locator('input[name="mobile"]').fill('09151234567');
@@ -25,7 +25,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   await page.getByRole('button', { name: /ادامه با شماره موبایل/ }).click();
   const phoneResponse = await phoneResponsePromise;
   if (!phoneResponse.ok()) {
-    throw new Error(\`/login/phone failed: \${phoneResponse.status()} \${await phoneResponse.text()}\`);
+    throw new Error(`/login/phone failed: ${phoneResponse.status()} ${await phoneResponse.text()}`);
   }
 
   await expect(page).toHaveURL(/\/login\/password/);
@@ -42,7 +42,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
 
   const editor = page.locator('.farast-editor').first();
   await editor.click();
-  const sample = 'می\\u200cروم e\\u0301 😀';
+  const sample = 'می\u200cروم e\u0301 😀';
   await page.keyboard.insertText(sample);
   await expect(editor).toContainText(sample);
 
@@ -91,7 +91,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(restored.focusOffset).toBe(0);
 
   const fixture = await page.evaluate(() => {
-    const phrase = 'می\\u200cروم e\\u0301 😀';
+    const phrase = 'می\u200cروم e\u0301 😀';
     const model = {
       sections: [{
         id: 'section-rtl',
