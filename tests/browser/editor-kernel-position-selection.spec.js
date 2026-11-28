@@ -59,8 +59,44 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     const nativeSelection = getSelection();
     nativeSelection.collapse(nodes[nodes.length - 1], nodes[nodes.length - 1].nodeValue.length);
     nativeSelection.extend(nodes[0], 0);
-    return window.FarastEditor.getSelection();
+    const canonical = window.FarastEditor.getSelection();
+    const describeNode = value => {
+      const element = value?.nodeType === 1 ? value : value?.parentElement;
+      const chain = [];
+      for (let current = element; current && chain.length < 6; current = current.parentElement) {
+        chain.push({
+          tag: current.tagName,
+          blockId: current.dataset?.blockId,
+          layoutSourceId: current.dataset?.layoutSourceId,
+          itemId: current.dataset?.itemId,
+          cellId: current.dataset?.cellId,
+          className: typeof current.className === 'string' ? current.className : '',
+        });
+      }
+      return { nodeType: value?.nodeType, nodeValue: value?.nodeValue, chain };
+    };
+    return {
+      canonical,
+      debug: {
+        nativeText: nativeSelection.toString(),
+        anchor: describeNode(nativeSelection.anchorNode),
+        focus: describeNode(nativeSelection.focusNode),
+        editorBlockIds: editorElement.dataset.blockIds,
+        editorChildren: [...editorElement.children].slice(0, 8).map(child => ({
+          tag: child.tagName,
+          blockId: child.dataset.blockId,
+          layoutSourceId: child.dataset.layoutSourceId,
+          text: child.textContent?.slice(0, 80),
+        })),
+        model: (window.FarastEditor.state.model?.sections || []).map(section => ({
+          id: section.id,
+          blocks: (section.blocks || []).slice(0, 12).map(block => ({ id: block.id, type: block.type })),
+        })),
+      },
+    };
   });
+  const selection = selectionProbe.canonical;
+  if (!selection) throw new Error('Canonical selection adapter returned null: ' + JSON.stringify(selectionProbe.debug));
 
   expect(selection).toBeTruthy();
   expect(selection.direction).toBe('backward');
