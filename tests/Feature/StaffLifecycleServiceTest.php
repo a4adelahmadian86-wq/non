@@ -517,9 +517,24 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_legacy_role_dropdown_to_customer_uses_full_dismissal_lifecycle(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $now = now();
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان عملیات',
+            'slug' => 'operations-org',
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $teamId = DB::table('teams')->insertGetId([
+            'organization_id' => $organizationId,
+            'name' => 'تیم عملیات',
+            'slug' => 'operations-team',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'organization_id' => $organizationId]);
         $lifecycle = app(StaffLifecycleService::class);
-        $lifecycle->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
+        $lifecycle->setPrimaryResponsibility($actor, $subject, 'team_supervisor', 'سرپرست تیم عملیات', 'team', $organizationId, $teamId);
         $lifecycle->addSecondaryResponsibility($actor, $subject, 'observer', 'ناظر');
         $department = $lifecycle->createDepartment($actor, 'عملیات', 'operations');
         $lifecycle->setDepartmentMembership($actor, $subject, $department->id, true);
@@ -537,9 +552,11 @@ class StaffLifecycleServiceTest extends TestCase
             'is_primary' => true,
             'ended_at' => null,
         ]);
-        $this->assertNotNull(DB::table('role_assignments')->where('user_id', $subject->id)->where('role_id', DB::table('roles')->where('key', 'employee')->value('id'))->value('ended_at'));
+        $this->assertNotNull(DB::table('role_assignments')->where('user_id', $subject->id)->where('role_id', DB::table('roles')->where('key', 'team_supervisor')->value('id'))->value('ended_at'));
         $this->assertNotNull(DB::table('user_permission_grants')->where('user_id', $subject->id)->value('expires_at'));
         $this->assertNotNull(DB::table('department_user')->where('user_id', $subject->id)->value('left_at'));
+        $this->assertDatabaseMissing('team_user', ['user_id' => $subject->id]);
+        $this->assertNull(DB::table('teams')->where('id', $teamId)->value('supervisor_id'));
     }
 
     public function test_staff_lifecycle_html_form_returns_to_the_user_directory(): void
