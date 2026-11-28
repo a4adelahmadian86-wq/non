@@ -68,20 +68,39 @@ class BackfillPrimaryResponsibilities extends Command
 
     private function planFor(User $user): ?array
     {
-        if ($user->access_control_managed) {
+        $primaryExists = DB::table('role_assignments')
+            ->where('user_id', $user->id)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->exists();
+        if ($primaryExists) {
             return null;
         }
 
-        $activeAssignments = DB::table('role_assignments')
+        $existingAssignment = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $user->id)
             ->where('roles.is_active', true)
             ->whereNull('role_assignments.ended_at')
             ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
-            ->exists();
+            ->orderBy('role_assignments.id')
+            ->select('role_assignments.id', 'role_assignments.title', 'role_assignments.role_id', 'role_assignments.scope', 'role_assignments.organization_id', 'role_assignments.team_id', 'roles.key as role_key')
+            ->first();
 
-        if ($activeAssignments) {
+        if ($existingAssignment) {
+            return [
+                'promote_assignment_id' => (int) $existingAssignment->id,
+                'role_id' => (int) $existingAssignment->role_id,
+                'role_key' => (string) $existingAssignment->role_key,
+                'scope' => (string) $existingAssignment->scope,
+                'organization_id' => $existingAssignment->organization_id === null ? null : (int) $existingAssignment->organization_id,
+                'team_ids' => $existingAssignment->team_id === null ? [] : [(int) $existingAssignment->team_id],
+                'title' => $existingAssignment->title ?: (string) $existingAssignment->role_key,
+            ];
+        }
+
+        if ($user->access_control_managed) {
             return null;
         }
 
@@ -112,11 +131,13 @@ class BackfillPrimaryResponsibilities extends Command
             $teamIds = $teamIds->map(fn ($id) => (int) $id)->unique()->values();
             if ($teamIds->isNotEmpty()) {
                 $scope = 'team';
-                $organizationId = (int) DB::table('teams')->where('id', $teamIds->first())->value('organization_id');
+                $organizationId = DB::table('teams')->where('id', $teamIds->first())->value('organization_id');
+                $organizationId = $organizationId === null ? null : (int) $organizationId;
             }
         }
 
         return [
+            'promote_assignment_id' => null,
             'role_id' => (int) $role->id,
             'role_key' => (string) $user->role,
             'scope' => $scope,
@@ -139,60 +160,77 @@ class BackfillPrimaryResponsibilities extends Command
         return DB::transaction(function () use ($user, $plan): bool {
             User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
 
-            if ($user->fresh()->access_control_managed) {
-                return false;
-            }
-
-            $hasActiveAssignment = DB::table('role_assignments')
+            $hasPrimary = DB::table('role_assignments')
                 ->where('user_id', $user->id)
+                ->where('is_primary', true)
                 ->whereNull('ended_at')
-                ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->exists();
-
-            if ($hasActiveAssignment) {
+            if ($hasPrimary) {
                 return false;
             }
 
             $now = now();
-            DB::table('role_assignments')->insert([
-                'user_id' => $user->id,
-                'role_id' => $plan['role_id'],
-                'scope' => $plan['scope'],
-                'organization_id' => $plan['organization_id'],
-                'team_id' => $plan['team_ids'][0] ?? null,
-                'assigned_by' => null,
-                'starts_at' => $now,
-                'is_primary' => true,
-                'active_primary_user_id' => $user->id,
-                'title' => $plan['title'],
-                'created_at' => $now,
-                'updated_at' => $now,
-            ]);
+            if ($plan['promote_assignment_id'] !== null) {
+                $updated = DB::table('role_assignments')
+                    ->where('id', $plan['promote_assignment_id'])
+                    ->where('user_id', $user->id)
+                    ->where('is_primary', false)
+                    ->whereNull('ended_at')
+                    ->update([
+                        'is_primary' => true,
+                        'active_primary_user_id' => $user->id,
+                        'updated_at' => $now,
+                    ]);
 
-            foreach (array_slice($plan['team_ids'], 1) as $teamId) {
-                $teamOrganizationId = DB::table('teams')->where('id', $teamId)->value('organization_id');
+                if ($updated !== 1) {
+                    return false;
+                }
+            } else {
+                if ($user->fresh()->access_control_managed) {
+                    return false;
+                }
+
                 DB::table('role_assignments')->insert([
                     'user_id' => $user->id,
                     'role_id' => $plan['role_id'],
-                    'scope' => 'team',
-                    'organization_id' => $teamOrganizationId,
-                    'team_id' => $teamId,
+                    'scope' => $plan['scope'],
+                    'organization_id' => $plan['organization_id'],
+                    'team_id' => $plan['team_ids'][0] ?? null,
                     'assigned_by' => null,
                     'starts_at' => $now,
-                    'is_primary' => false,
-                    'active_primary_user_id' => null,
-                    'title' => $plan['title'] . ' · تیم',
+                    'is_primary' => true,
+                    'active_primary_user_id' => $user->id,
+                    'title' => $plan['title'],
                     'created_at' => $now,
                     'updated_at' => $now,
                 ]);
+
+                foreach (array_slice($plan['team_ids'], 1) as $teamId) {
+                    $teamOrganizationId = DB::table('teams')->where('id', $teamId)->value('organization_id');
+                    DB::table('role_assignments')->insert([
+                        'user_id' => $user->id,
+                        'role_id' => $plan['role_id'],
+                        'scope' => 'team',
+                        'organization_id' => $teamOrganizationId,
+                        'team_id' => $teamId,
+                        'assigned_by' => null,
+                        'starts_at' => $now,
+                        'is_primary' => false,
+                        'active_primary_user_id' => null,
+                        'title' => $plan['title'] . ' · تیم',
+                        'created_at' => $now,
+                        'updated_at' => $now,
+                    ]);
+                }
             }
 
             if (Schema::hasTable('access_audit_logs')) {
                 DB::table('access_audit_logs')->insert([
                     'actor_id' => null,
                     'subject_id' => $user->id,
-                    'event' => 'responsibility.primary.backfilled',
+                    'event' => $plan['promote_assignment_id'] !== null
+                        ? 'responsibility.primary.promoted_during_backfill'
+                        : 'responsibility.primary.backfilled',
                     'subject_type' => 'user',
                     'subject_record_id' => $user->id,
                     'context' => json_encode([

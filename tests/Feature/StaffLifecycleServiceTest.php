@@ -97,7 +97,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
     }
 
@@ -151,7 +151,7 @@ class StaffLifecycleServiceTest extends TestCase
             'scope' => 'global',
             'title' => 'مدیر اصلی',
         ]);
-        $authorization = app(\\App\\Services\\AuthorizationService::class);
+        $authorization = app(\App\Services\AuthorizationService::class);
         $this->assertTrue($authorization->allows($admin->fresh(), 'access.manage'));
         $this->assertSame('global', $authorization->effectiveScope($admin->fresh()));
     }
