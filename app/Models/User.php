@@ -14,6 +14,7 @@ class User extends Authenticatable
     use Notifiable, HasFactory;
 
     public const ROLE_ADMIN = 'admin';
+    public const ROLE_USER = 'user';
     public const ROLE_ORGANIZATION_MANAGER = 'organization_manager';
     public const ROLE_TEAM_SUPERVISOR = 'team_supervisor';
     public const ROLE_EMPLOYEE = 'employee';

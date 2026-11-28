@@ -143,10 +143,9 @@ class UnifiedAuthorizationTest extends TestCase
         self::assertFalse($authorization->allowsRecord(
             $limited,
             'documents.view',
-            $this->record(['user_id' => $admin->id]),
+            $this->record(['user_id' => $limited->id]),
         ));
 
-        $root = User::factory()->create(['role' => 'admin']);
         $authorization->grantDirectPermission($root, $limited, 'access.manage', 'allow', 'own');
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         $authorization->assignRole($limited, $limited, 'employee', 'global');
