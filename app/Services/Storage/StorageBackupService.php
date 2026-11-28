@@ -1037,7 +1037,15 @@ class StorageBackupService
 
         // Only the approved no-card Tigris Standard endpoint is eligible by default.
         // This prevents a misconfigured foreign_backup volume from silently enabling a billable provider.
-        return $targets->filter(fn (StorageVolume $volume): bool => (app()->environment('testing') && $volume->driver === 'local') || $this->isApprovedTigrisTarget($volume))->values();
+        $approved = $targets
+            ->filter(fn (StorageVolume $volume): bool => (app()->environment('testing') && $volume->driver === 'local') || $this->isApprovedTigrisTarget($volume))
+            ->values();
+
+        if ($approved->where('provider', 'tigris')->count() > 1) {
+            throw new RuntimeException('برای جلوگیری از چندبرابر شدن خواندن مبدأ ایران و عبور از سهمیه رایگان، فقط یک مقصد Tigris باید فعال باشد.');
+        }
+
+        return $approved;
     }
 
     private function isApprovedTigrisTarget(StorageVolume $volume): bool
