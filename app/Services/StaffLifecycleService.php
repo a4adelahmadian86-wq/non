@@ -15,7 +15,7 @@ class StaffLifecycleService
         abort_unless($actor->isAdmin() || ($this->authorization->effectiveScope($actor) === 'global' && $this->authorization->allows($actor, 'access.manage')), 403);
     }
 
-    public function setPrimaryResponsibility(User $actor, User $subject, string $roleKey, string $title, string $scope = 'global', ?int $organizationId = null, ?int $teamId = null, ?int $departmentId = null): object
+    public function setPrimaryResponsibility(User $actor, User $subject, string $roleKey, string $title, string $scope = 'own', ?int $organizationId = null, ?int $teamId = null, ?int $departmentId = null): object
     {
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
