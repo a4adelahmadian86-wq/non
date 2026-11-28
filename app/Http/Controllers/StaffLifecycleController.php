@@ -44,6 +44,20 @@ class StaffLifecycleController extends Controller
         return $request->expectsJson() ? response()->json(['ended' => true]) : back()->with('status', 'مسئولیت فرعی پایان یافت.');
     }
 
+    public function storeDepartment(Request $request)
+    {
+        $data = $request->validate([
+            'name' => ['required', 'string', 'max:160'],
+            'key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_-]{1,99}$/', 'unique:departments,key'],
+            'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+        ]);
+        $department = $this->staff->createDepartment($request->user(), $data['name'], $data['key'], isset($data['organization_id']) ? (int) $data['organization_id'] : null);
+
+        return $request->expectsJson()
+            ? response()->json(['department' => $department], 201)
+            : back()->with('status', 'دپارتمان جدید ایجاد شد.');
+    }
+
     public function department(Request $request, User $user)
     {
         $data = $request->validate([

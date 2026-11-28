@@ -56,6 +56,19 @@
                 <div class="settings-submit" style="grid-column:1/-1"><button class="admin-primary"><i class="fa-solid fa-filter"></i> اعمال فیلتر</button></div>
             </form>
 
+            @if(($canManageStaffLifecycle ?? false))
+                <details style="margin:0 0 16px;padding:14px;border:1px solid #e1e7f0;border-radius:12px;background:#fbfcff">
+                    <summary style="cursor:pointer;font-weight:700;color:#263b5c">ایجاد دپارتمان</summary>
+                    <form method="post" action="{{ route('admin.access-control.departments.store') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px">
+                        @csrf
+                        <input name="name" required maxlength="160" placeholder="نام دپارتمان">
+                        <input name="key" required maxlength="100" pattern="[a-z][a-z0-9_-]{1,99}" placeholder="کلید لاتین مانند sales">
+                        <select name="organization_id"><option value="">دپارتمان سراسری</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
+                        <button class="save-mini" type="submit">ایجاد دپارتمان</button>
+                    </form>
+                </details>
+            @endif
+
             <div class="user-modern-list">
                 @forelse($users as $u)
                     @php $cap = app(\App\Services\CapabilityService::class)->forUser($u); @endphp

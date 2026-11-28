@@ -104,6 +104,52 @@ class StaffLifecycleService
         }, 3);
     }
 
+    public function createDepartment(User $actor, string $name, string $key, ?int $organizationId = null): object
+    {
+        $this->assertPersonnelManagementAccess($actor);
+        $name = trim($name);
+        $key = trim($key);
+
+        if ($name === '' || mb_strlen($name) > 160) {
+            throw ValidationException::withMessages(['name' => 'نام دپارتمان معتبر نیست.']);
+        }
+        if (! preg_match('/^[a-z][a-z0-9_-]{1,99}$/', $key)) {
+            throw ValidationException::withMessages(['key' => 'کلید دپارتمان باید با حرف لاتین شروع شود و فقط شامل حروف کوچک، عدد، خط تیره یا زیرخط باشد.']);
+        }
+        if (DB::table('departments')->where('key', $key)->exists()) {
+            throw ValidationException::withMessages(['key' => 'این کلید دپارتمان قبلاً استفاده شده است.']);
+        }
+        if ($organizationId !== null && ! DB::table('organizations')->where('id', $organizationId)->exists()) {
+            throw ValidationException::withMessages(['organization_id' => 'سازمان انتخاب‌شده پیدا نشد.']);
+        }
+
+        return DB::transaction(function () use ($actor, $name, $key, $organizationId): object {
+            $id = DB::table('departments')->insertGetId([
+                'name' => $name,
+                'key' => $key,
+                'organization_id' => $organizationId,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            if (DB::getSchemaBuilder()->hasTable('access_audit_logs')) {
+                DB::table('access_audit_logs')->insert([
+                    'actor_id' => $actor->id,
+                    'subject_id' => null,
+                    'event' => 'department.created',
+                    'subject_type' => 'department',
+                    'subject_record_id' => $id,
+                    'context' => json_encode(['name' => $name, 'key' => $key, 'organization_id' => $organizationId], JSON_UNESCAPED_UNICODE),
+                    'ip_address' => request()->ip(),
+                    'user_agent' => substr((string) request()->userAgent(), 0, 500),
+                    'created_at' => now(),
+                ]);
+            }
+
+            return DB::table('departments')->where('id', $id)->first();
+        }, 3);
+    }
+
     public function setDepartmentMembership(User $actor, User $subject, int $departmentId, bool $member): void
     {
         $this->assertPersonnelManagementAccess($actor);

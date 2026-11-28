@@ -72,6 +72,32 @@ class StaffLifecycleServiceTest extends TestCase
         $subject->delete();
     }
 
+    public function test_department_creation_records_an_audit_event_and_organization_scope(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان فروش',
+            'slug' => 'sales-org',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $department = app(StaffLifecycleService::class)->createDepartment($actor, 'فروش', 'sales', $organizationId);
+
+        $this->assertDatabaseHas('departments', [
+            'id' => $department->id,
+            'key' => 'sales',
+            'organization_id' => $organizationId,
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('access_audit_logs', [
+            'actor_id' => $actor->id,
+            'event' => 'department.created',
+            'subject_record_id' => $department->id,
+        ]);
+    }
+
     public function test_department_membership_cannot_cross_organization_boundaries(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
