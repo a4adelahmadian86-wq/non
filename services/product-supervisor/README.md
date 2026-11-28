@@ -4,74 +4,108 @@ An isolated, stateless product-quality review service. It is separate from the e
 
 ## Provider routing
 
-| Task | Provider | Data sent |
+| Task | Primary free provider | Data sent |
 |---|---|---|
-| Product metadata, SEO and review of persisted database reports | Gemini | Product metadata plus bounded DB summaries, findings and short evidence-backed facts; never raw document chunks |
-| Extracted file text and content quality | Groq Text | Only when `GROQ_ZDR_CONFIRMED=true` and the Groq account's ZDR is actually enabled; otherwise no file text is sent |
-
-| Product image understanding | Groq Vision | Only when the same explicit ZDR gate is enabled; otherwise no image is sent |
-| Audio transcription | Groq Whisper | Only when the same explicit ZDR gate is enabled; otherwise no audio is sent |
+| Product metadata, SEO and review of persisted reports | Cloudflare Workers AI GPT-OSS 120B | Redacted product metadata plus bounded DB summaries, findings and short evidence-backed facts; never raw source chunks in this endpoint |
+| Extracted file text and content quality | Cloudflare Workers AI GPT-OSS 20B | Redacted extracted text in bounded batches |
+| Product image understanding | Cloudflare Workers AI Moondream 3.1 | Resized image plus redacted product context |
+| Audio transcription | Cloudflare Workers AI Whisper Large V3 Turbo | Extracted audio bytes; no original filename |
+| Optional product-metadata fallback | Gemini | Used only when Cloudflare Workers AI is not configured; never receives raw file text or original files |
+| Optional text/audio fallback | Groq | Used only when account-level ZDR is enabled and `GROQ_ZDR_CONFIRMED=true`; image analysis is not routed to Groq |
 | Optional audio provider | Gladia | Disabled; no Gladia request is made |
 
-Gemini never receives the original file, extracted full text, or raw document chunks. File-text review is a separate Groq path and is fail-closed unless `GROQ_ZDR_CONFIRMED=true` is set after account-level Zero Data Retention is enabled in Groq. Legacy binary Office formats (.doc/.xls/.ppt), encrypted documents and unsupported file types are rejected. ZIP files are inspected as archives; their entries are not extracted or executed. MP4/MOV, WebM and AVI video containers are recognized. When bundled FFmpeg can decode them, only a short audio track and one resized frame are extracted locally; the original video is never sent to a provider. Scanned PDFs without an extractable text layer receive a warning rather than a fabricated review.
+Cloudflare Workers AI is the preferred inference provider. The selected models are `@cf/openai/gpt-oss-120b` for compact final product metadata review, `@cf/openai/gpt-oss-20b` for bulk file-text analysis, `@cf/moondream/moondream3.1-9B-A2B` for images and `@cf/openai/whisper-large-v3-turbo` for audio. Its Free plan includes 10,000 neurons per day across the account's Workers AI usage (shared with the site's assistant/editor if they use the same account). GPT-OSS 120B uses more neurons, so it is reserved for the short final metadata review; GPT-OSS 20B handles bulk document text. When the allowance is exhausted, the primary endpoint returns a retryable rate-limit response; Laravel may use the domestic offline node for extraction only, then the scheduled recovery command requeues the full AI review after the primary provider is ready. No automatic paid-provider fallback is performed after a Cloudflare error.
+
+The service never sends private user profiles, behavioral observations or account memory to these provider calls. Product metadata and product-file content are separate from those user records. Cloudflare Workers AI inference is not used to train models and is processed under Cloudflare's Workers AI data-handling policy. The later AI Search index is a separate persistent knowledge store; only verified product knowledge and explicitly approved, sanitized experiences may be indexed there.
 
 ## File safety and privacy
 
 - Uploads are handled as request-scoped temporary data and are not persisted by this service. The ASGI upload spool and the optional ClamAV temporary file are closed/removed after processing.
 - Maximum upload size is 25 MiB. Request bodies are bounded. File type is determined from content signatures, not just the supplied extension or MIME type.
 - Executables and scripts are rejected. ZIP archives have entry-count, expanded-size, compression-ratio, encryption and path-traversal checks. DOCX, XLSX and PPTX are parsed only after archive checks; spreadsheet and slide extraction are capped. PDF page count and extracted text are bounded. Images are decoded, dimension-checked and resized before provider submission.
-- Common private keys, bearer tokens, API keys, email addresses and phone-like values are redacted from extracted text before any permitted Groq file-review request. Redaction is best-effort. Redaction is best-effort and is not a guarantee that all personal or confidential information is removed.
+- Common private keys, bearer tokens, API keys, email addresses and phone-like values are redacted from extracted text before model submission. Redaction is best-effort and is not a guarantee that all personal or confidential information is removed.
 - Laravel invokes this endpoint only after its primary upload scanner has marked the asset clean. If the optional secondary ClamAV scanner in this service is unavailable, the response says `upstream_scan_verified` and separately reports `antivirus_status: not_configured`; it does not pretend a second scan ran. An infected result from the secondary scanner is rejected.
 - A successful AI review is advisory only. The endpoint always returns `publication_authorized: false` and `automated_publication: false`.
-- Gemini is restricted to product metadata and compact database reports. Groq file processing is disabled unless the operator has independently enabled account-level ZDR and then explicitly sets `GROQ_ZDR_CONFIRMED=true`. That variable is only an operator assertion, not proof supplied by Groq. Never assume a free tier is confidential.
+- Cloudflare Workers AI is the default when configured. Gemini is restricted to product metadata and compact database reports and is used only when Cloudflare is not configured. Groq file processing is disabled unless the operator has independently enabled account-level ZDR and then explicitly sets `GROQ_ZDR_CONFIRMED=true`. That variable is only an operator assertion, not proof supplied by Groq. Never assume a free tier is confidential.
 - Gladia remains disabled because its free tier/data-retention terms are not appropriate as a default path for sensitive product uploads.
 
-## Deploy
+## Deployment model
 
-The repository root `render.yaml` defines a separate Render web service named `farast-product-supervisor`. Render generates `SUPERVISOR_API_TOKEN`. Configure these secrets only in the Render service's Environment page:
+The service is stateless. Uploaded files are inspected in request-scoped temporary storage and removed after processing; no product files or customer data are kept on the container filesystem. The Laravel queue remains the durable source of truth and retries when this worker is unavailable.
 
-- `GEMINI_API_KEY` — required only for product metadata and compact persisted-report review; never used for file text.
-- `GROQ_API_KEY` — optional; enables file text, image and audio review only after the ZDR gate is satisfied.
-- `GROQ_ZDR_CONFIRMED` — leave unset until account-level ZDR is actually enabled in Groq; then set to `true`.
-- `GROQ_TEXT_MODEL` — non-secret text model selection.
+### External primary endpoint: existing Render Blueprint
 
-Non-secret model settings are `GROQ_TEXT_MODEL`, `GROQ_VISION_MODEL` and `GROQ_AUDIO_MODEL`. The Gemini model is pinned in code. Do not commit keys, put them in frontend code, or send them through chat.
+The repository already contains `render.yaml` with the `farast-product-supervisor` service. Reuse that definition; do not create another supervisor implementation.
 
-Free Render instances may sleep when idle and have usage/availability limits. A timeout or provider outage is a failed/incomplete review, never an approval.
+The Render Free web service is the current no-card external-host candidate:
+- 0.1 CPU, 512 MiB RAM and 750 free instance hours per workspace per calendar month.
+- Free web services sleep after 15 minutes without traffic and wake on the next request; cold start can take about a minute.
+- Free services have no persistent disk and are not covered by a production SLA. This is acceptable only because the supervisor is stateless and Laravel keeps the durable jobs and source data.
+- Render's official first-deploy guide says no payment is required. The free tier is a best-effort endpoint, not an uptime guarantee.
 
-## Activate the dedicated Render service
+The existing `render.yaml` configures Cloudflare Workers AI as the preferred inference provider and keeps automatic deployment disabled. Configure secrets in the Render dashboard only:
+- `SUPERVISOR_API_TOKEN`: generated by the Blueprint; copy it into Laravel's primary supervisor token setting.
+- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: dedicated Workers AI token for this service; no R2 permissions are needed.
+- `GEMINI_API_KEY`: optional metadata-only fallback.
+- `GROQ_API_KEY`: optional file fallback only if account-level ZDR is enabled and `GROQ_ZDR_CONFIRMED=true`.
 
-This service is intentionally separate from the site's existing AI and voice gateway.
+The model identifiers and gateway ID are set in `render.yaml`; do not put credentials in Git. After deploying, verify `/health` and authenticated `/v1/ready`, then run a test product and a test file before configuring the Production primary URL.
 
-1. Open the [dedicated Render service](https://dashboard.render.com/web/srv-dbo0dgbrjlhs73a2vong) and select **Environment**.
-2. Create a dedicated key in [Google AI Studio API Keys](https://aistudio.google.com/app/apikey) and add it as `GEMINI_API_KEY`. It is used only for product metadata and compact persisted database reports, never raw file text or chunks.
-3. Optionally add `GROQ_API_KEY` for file text, image understanding and audio transcription. First enable account-level ZDR in Groq; only then set `GROQ_ZDR_CONFIRMED=true`. Without both, all Groq file/media calls remain disabled.
-4. Keep the generated `SUPERVISOR_API_TOKEN` value; do not replace it with the site's voice token or another AI key.
-5. Save the environment changes and manually deploy the service. Automatic deploys are disabled for this service.
-6. Confirm `/health` identifies Gemini's role as product metadata/database-report review and shows Groq's privacy gate. Then use the authenticated `/v1/ready` endpoint to verify the service token.
+Back4App Containers is not selected for a persistent endpoint: Back4App's own September 2026 engineering guide says the free URL expires 60 minutes after deployment. Northflank and Koyeb are excluded because their current official signup/billing guidance requires a valid payment method. Hugging Face's free CPU hardware does not permit creating a Docker/Gradio compute Space on a free plan.
 
-### Connect Laravel to this exact service
+Sources:
+- https://render.com/docs/your-first-deploy
+- https://render.com/docs/free
+- https://render.com/changelog/free-web-services-now-remain-active-while-receiving-websocket-messages
+- https://www.back4app.com/blog/deploy-node-app-dockerfile-back4app
+- https://northflank.com/pricing
+- https://www.koyeb.com/docs/faqs/pricing
+- https://huggingface.co/docs/hub/spaces-overview
 
-Set these values in the Laravel application's hosting environment (not in frontend JavaScript and not in Git):
+### Queue recovery after offline processing
 
-```dotenv
-FARAST_PRODUCT_SUPERVISOR_URL=https://farast-product-supervisor-dhp5.onrender.com
-FARAST_PRODUCT_SUPERVISOR_TOKEN=<the exact SUPERVISOR_API_TOKEN from this Render service>
-FARAST_PRODUCT_SUPERVISOR_TIMEOUT=40
-```
+When the domestic Runflare node returns `processing_mode=offline_structural_only`, Laravel saves the extracted content and marks the document as `extracted` or `partial`, not semantically complete. The existing queue is not allowed to call this a successful AI review.
 
-The Laravel token must match the generated Render token exactly. Do not use `FARAST_VOICE_TOKEN`, `FARAST_AI_GATEWAY_URL`, `GEMINI_API_KEY`, or any secret from the existing AI/voice service for this connection. After changing Laravel environment values, clear/rebuild the Laravel configuration cache using the hosting provider's supported terminal/deploy workflow.
+The scheduled `farast:retry-offline-product-documents` command checks only due offline documents. It probes the primary endpoint's authenticated `/v1/ready` and re-dispatches the existing `ProcessProductDocument` job only when a provider-assisted primary is ready. If the primary is still unavailable or the free quota is exhausted, the document remains recoverable and receives another six-hour retry delay. No second queue or second document pipeline is created.
 
-The authenticated readiness probe can be checked without sending a product file:
+## Domestic Runflare fallback
 
-```bash
-curl -i https://farast-product-supervisor-dhp5.onrender.com/v1/ready \
-  -H "Authorization: Bearer <SUPERVISOR_API_TOKEN>"
-```
+The same Docker image can run as a temporary domestic fallback node. It is not a VPN, proxy, tunnel, or data store. Runflare's free tier is limited to three months, has no backup, and is explicitly unsuitable for production-critical data. Runflare's terms prohibit VPN/proxy/tunneling workloads.
 
-A successful response confirms the Render token is accepted and reports whether Gemini product review and ZDR-gated Groq file review are configured. It does not make a paid provider request.
+For the Runflare instance, set only:
+- `SUPERVISOR_API_TOKEN`: a new, dedicated random token, different from the primary node.
+- `SUPERVISOR_OFFLINE_MODE=true`.
 
-Never paste API keys or the supervisor token into this chat. Enter them only in the corresponding hosting Environment pages.
+Do not configure Cloudflare, Gemini or Groq credentials on this node. Offline mode deliberately skips all external model calls:
+- file reviews perform bounded local file inspection and text extraction, return content chunks and warnings, and never authorize publication;
+- product metadata reviews return `needs_changes` with an explicit manual-review warning, never an AI approval;
+- after international connectivity returns, Laravel's existing queue can retry the full review through the primary endpoint.
+
+The Laravel `ProductSupervisorClient` now fails over to the next configured endpoint on connection errors, HTTP 408/425/429 and 5xx responses. The primary service maps upstream provider 401/403 access restrictions to 503 so the client can try the next endpoint. It does not fail over on ordinary validation errors such as 400/413/422.
+
+### Runflare setup and renewal
+
+1. Create a free project in the Iran cluster and one Docker service using the existing `services/product-supervisor/Dockerfile`.
+2. Connect the existing public GitHub repository through Runflare's GitHub OAuth app; select branch `main`, directory/build context `services/product-supervisor`, and enable auto-pull.
+3. Set the two environment variables above in Runflare's service settings. Do not attach a database or persistent volume.
+4. Verify public `/health` reports `offline_mode: true` and authenticated `/v1/ready` reports `processing_mode: offline_structural_only`.
+5. Set the new URL and its separate token as Laravel's Product Supervisor fallback endpoint only after the health/readiness test.
+
+When the free service expires and is deleted, run `runflare-recreate.cmd` from Windows CMD. It opens the Runflare portal, creates a private local `runflare.env` from the example if needed, copies its contents to the clipboard without printing the token, and then invokes `runflare deploy`. In the portal, create a new Docker item, paste the copied values into Environment Variables → Bulk Edit, save, and return to the CMD window.
+ 
+Keep `runflare.env` private; it is ignored by Git. Its `SUPERVISOR_API_TOKEN` must match Laravel's `FARAST_PRODUCT_SUPERVISOR_FALLBACK_TOKEN`. For an already-existing Docker item, use the simpler `runflare-deploy.cmd`.
+ 
+Runflare's documented CLI deploy command targets an existing project and Docker item; it does not create the new item automatically. The portal creation step cannot be removed without an officially supported project-creation API. No data recovery is needed from Runflare because it stores no source-of-truth data.
+
+Official Runflare documentation:
+- https://runflare.com/free-cloud-hosting/
+- https://docs.runflare.com/docker/docker-create-app/
+- https://docs.runflare.com/docker/deploy-github/
+- https://docs.runflare.com/docker/deploy-cli/
+
+## Provider secrets
+
+The service never needs a frontend key. Keep all provider keys and the dedicated supervisor token in the worker's secret environment only. Do not commit keys, put them in frontend code, or send them through chat.
 
 ## API
 
@@ -83,18 +117,21 @@ Both review endpoints require `Authorization: Bearer <SUPERVISOR_API_TOKEN>`. Fi
 
 ## Local run
 
-Render and local deployments use Python 3.12.11, pinned in `.python-version` to ensure prebuilt Pydantic Core wheels are available.
+The Docker image and local development use Python 3.12; `.python-version` pins the local interpreter for prebuilt Pydantic Core wheels.
 
 ```bash
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 export SUPERVISOR_API_TOKEN='local-only-secret'
-export GEMINI_API_KEY='your-own-key'
-export GROQ_API_KEY='your-own-key'
+export CLOUDFLARE_ACCOUNT_ID='your-account-id'
+export CLOUDFLARE_API_TOKEN='your-workers-ai-token'
+# Optional fallbacks:
+# export GEMINI_API_KEY='your-own-key'
+# export GROQ_API_KEY='your-own-key'
 # Set only after enabling account-level Groq ZDR:
 # export GROQ_ZDR_CONFIRMED=true
 uvicorn main:app --reload --port 8091
 ```
 
-Run unit tests with `python -m unittest discover -s tests`.
+Run unit tests with `pytest -q`.

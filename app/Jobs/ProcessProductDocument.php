@@ -22,8 +22,17 @@ class ProcessProductDocument implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    // Keep transient provider/storage outages in the durable queue instead of
+    // permanently failing a document after only a few short attempts.
     public int $tries = 3;
     public int $timeout = 600;
+    public array $backoff = [60, 300, 900, 1800, 3600];
+
+    public function retryUntil(): \DateTimeInterface
+    {
+        // Free Workers AI quotas reset daily; keep the durable job alive across temporary quota windows.
+        return now()->addDays(3);
+    }
 
     public function __construct(public readonly int $documentId)
     {
@@ -395,6 +404,12 @@ class ProcessProductDocument implements ShouldQueue
                 'findings' => $payload['findings'] ?? [],
                 'warnings' => $payload['warnings'] ?? [],
                 'provider_status' => $payload['provider_status'] ?? [],
+                'processing_mode' => ($payload['processing_mode'] ?? null) === 'offline_structural_only'
+                    ? 'offline_structural_only'
+                    : 'provider_assisted',
+                'offline_retry_after' => ($payload['processing_mode'] ?? null) === 'offline_structural_only'
+                    ? now()->addHours(6)->timestamp
+                    : null,
                 'media_reports' => (array) ($payload['media_reports'] ?? []),
                 'analysis_batch_count' => (int) ($payload['analysis_batch_count'] ?? 0),
                 'successful_analysis_batches' => (int) ($payload['successful_analysis_batches'] ?? 0),
