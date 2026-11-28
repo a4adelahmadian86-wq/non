@@ -229,6 +229,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
 
         $this->assertDatabaseHas('storage_backup_usage_periods', [
             'storage_volume_id' => $volume->id,
+            'source_read_operations' => 2,
             'source_read_bytes' => 1024,
             'source_read_operations' => 1,
         ]);
