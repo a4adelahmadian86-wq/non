@@ -26,7 +26,8 @@ The responsibility-history migration intentionally does not rewrite existing use
 - Team supervisors receive one primary team assignment and secondary assignments for their other recognized supervisor/manager/owner teams.
 - The protected master administrator is not backfilled into role_assignments; its legacy admin identity remains the source of its global authorization.
 - Team supervisors without at least one organization-backed team are skipped. Resolve their team/org relationship before backfilling.
-- Accounts marked access_control_managed = true with no active assignment, and accounts whose legacy role is missing or inactive, are skipped. Resolve these manually; do not guess a scope or role.
+- Accounts marked access_control_managed = true with no active assignment receive a no-permission primary placeholder at own scope. Existing explicit direct grants remain intact; no legacy role permissions are inferred.
+- Accounts whose legacy role is missing or inactive and which are not access-control-managed are skipped. Resolve these manually; do not guess a scope or role.
 
 ## Important
 

@@ -469,7 +469,7 @@ class AdminController extends Controller
 
         $canManageStaffLifecycle = $actor->isAdmin() && $console->sectionAllowed($actor, 'access');
         $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
-            ? DB::table('roles')->where('is_active', true)->where('key', '!=', 'admin')->orderBy('name')->get(['key', 'name'])
+            ? DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'unassigned'])->orderBy('name')->get(['key', 'name'])
             : collect();
         $departments = $canManageStaffLifecycle && Schema::hasTable('departments')
             ? DB::table('departments')->where('is_active', true)->orderBy('name')->get(['id', 'name'])

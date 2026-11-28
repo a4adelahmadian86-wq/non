@@ -46,6 +46,19 @@ return new class extends Migration {
             });
         }
 
+        if (Schema::hasTable('roles')) {
+            DB::table('roles')->insertOrIgnore([
+                [
+                    'key' => 'unassigned',
+                    'name' => 'نیازمند تعیین مسئولیت',
+                    'is_system' => true,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
+            ]);
+        }
+
         if (Schema::hasTable('role_assignments')) {
             Schema::table('role_assignments', function (Blueprint $table): void {
                 if (! Schema::hasColumn('role_assignments', 'is_primary')) {

@@ -107,7 +107,20 @@ class BackfillPrimaryResponsibilities extends Command
         }
 
         if ($user->access_control_managed) {
-            return null;
+            $unassignedRole = DB::table('roles')->where('key', 'unassigned')->where('is_active', true)->first();
+            if (! $unassignedRole) {
+                return null;
+            }
+
+            return [
+                'promote_assignment_id' => null,
+                'role_id' => (int) $unassignedRole->id,
+                'role_key' => 'unassigned',
+                'scope' => 'own',
+                'organization_id' => null,
+                'team_ids' => [],
+                'title' => 'نیازمند تعیین مسئولیت',
+            ];
         }
 
         $role = DB::table('roles')->where('key', $user->role)->where('is_active', true)->first();

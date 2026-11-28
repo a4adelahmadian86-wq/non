@@ -293,6 +293,23 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id, 'is_primary' => true]);
     }
 
+    public function test_managed_account_gets_no_access_primary_without_losing_explicit_direct_grants(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => true]);
+        app(\App\Services\AuthorizationService::class)->grantDirectPermission($actor, $subject, 'documents.view', 'allow', 'own');
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $subject->id,
+            'is_primary' => true,
+            'title' => 'نیازمند تعیین مسئولیت',
+        ]);
+        $this->assertTrue(app(\App\Services\AuthorizationService::class)->allows($subject->fresh(), 'documents.view'));
+        $this->assertFalse(app(\App\Services\AuthorizationService::class)->allows($subject->fresh(), 'billing.manage'));
+    }
+
     public function test_backfill_promotes_existing_secondary_assignment_without_replacing_its_role(): void
     {
         $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => true]);
