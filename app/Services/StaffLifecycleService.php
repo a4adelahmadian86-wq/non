@@ -118,6 +118,96 @@ class StaffLifecycleService
         }, 3);
     }
 
+    public function createStaffAccount(
+        User $actor,
+        string $name,
+        string $mobile,
+        string $roleKey,
+        string $title,
+        string $scope = 'own',
+        ?int $organizationId = null,
+        ?int $teamId = null,
+        ?int $departmentId = null
+    ): User {
+        $this->assertPersonnelManagementAccess($actor);
+        $name = trim($name);
+        $mobile = trim($mobile);
+
+        if ($name === '' || mb_strlen($name) < 2 || mb_strlen($name) > 120) {
+            throw ValidationException::withMessages(['name' => 'نام نیروی جدید معتبر نیست.']);
+        }
+        if (! preg_match('/^09\d{9}$/', $mobile)) {
+            throw ValidationException::withMessages(['mobile' => 'شماره موبایل معتبر نیست.']);
+        }
+        if (DB::table('users')->where('mobile', $mobile)->exists()) {
+            throw ValidationException::withMessages(['mobile' => 'این شماره قبلاً حساب دارد؛ همان حساب را بازیابی و فعال کنید.']);
+        }
+        if (in_array($roleKey, ['admin', 'user', 'unassigned'], true)) {
+            throw ValidationException::withMessages(['role_key' => 'برای ساخت حساب نیروی جدید، یک مسئولیت پرسنلی معتبر انتخاب کنید.']);
+        }
+        $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
+        if (! $role) {
+            throw ValidationException::withMessages(['role_key' => 'مسئولیت انتخاب‌شده فعال نیست.']);
+        }
+        if ($roleKey === User::ROLE_ORGANIZATION_MANAGER && $scope !== 'organization') {
+            throw ValidationException::withMessages(['scope' => 'مدیر سازمان باید با محدوده سازمانی ایجاد شود.']);
+        }
+        if ($roleKey === User::ROLE_TEAM_SUPERVISOR && $scope !== 'team') {
+            throw ValidationException::withMessages(['scope' => 'سرپرست تیم باید با محدوده تیمی ایجاد شود.']);
+        }
+
+        return DB::transaction(function () use ($actor, $name, $mobile, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): User {
+            if (DB::table('users')->where('mobile', $mobile)->lockForUpdate()->exists()) {
+                throw ValidationException::withMessages(['mobile' => 'این شماره هم‌زمان توسط حساب دیگری ثبت شده است.']);
+            }
+
+            $user = User::query()->create([
+                'name' => $name,
+                'mobile' => $mobile,
+                'email' => null,
+                'password' => null,
+                'role' => 'user',
+                'is_verified' => false,
+                'is_blocked' => false,
+                'organization_id' => $organizationId,
+            ]);
+
+            if ($scope === 'team' && $teamId !== null) {
+                $teamRole = $roleKey === User::ROLE_TEAM_SUPERVISOR ? 'supervisor' : 'employee';
+                DB::table('team_user')->insertOrIgnore([
+                    'team_id' => $teamId,
+                    'user_id' => $user->id,
+                    'team_role' => $teamRole,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+            }
+
+            $this->setPrimaryResponsibility($actor, $user, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId);
+
+            if (DB::getSchemaBuilder()->hasTable('access_audit_logs')) {
+                DB::table('access_audit_logs')->insert([
+                    'actor_id' => $actor->id,
+                    'subject_id' => $user->id,
+                    'event' => 'staff.account.created',
+                    'subject_type' => 'user',
+                    'subject_record_id' => $user->id,
+                    'context' => json_encode([
+                        'role_key' => $roleKey,
+                        'scope' => $scope,
+                        'organization_id' => $organizationId,
+                        'team_id' => $teamId,
+                    ], JSON_UNESCAPED_UNICODE),
+                    'ip_address' => request()->ip(),
+                    'user_agent' => substr((string) request()->userAgent(), 0, 500),
+                    'created_at' => now(),
+                ]);
+            }
+
+            return $user->fresh();
+        }, 3);
+    }
+
     public function createDepartment(User $actor, string $name, string $key, ?int $organizationId = null): object
     {
         $this->assertPersonnelManagementAccess($actor);

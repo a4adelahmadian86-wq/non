@@ -58,6 +58,31 @@
 
             @if(($canManageStaffLifecycle ?? false))
                 <details style="margin:0 0 16px;padding:14px;border:1px solid #e1e7f0;border-radius:12px;background:#fbfcff">
+                    <summary style="cursor:pointer;font-weight:700;color:#263b5c">ایجاد حساب نیروی جدید</summary>
+                    <form method="post" action="{{ route('admin.access-control.users.store') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px">
+                        @csrf
+                        <input name="name" required minlength="2" maxlength="120" placeholder="نام و نام خانوادگی">
+                        <input name="mobile" required inputmode="numeric" maxlength="32" placeholder="شماره موبایل ۰۹۱۲...">
+                        <select name="role_key" required>
+                            <option value="">مسئولیت اصلی</option>
+                            @foreach($responsibilityRoles->whereNotIn('key', ['user']) as $staffRole)
+                                <option value="{{ $staffRole->key }}">{{ $staffRole->name }}</option>
+                            @endforeach
+                        </select>
+                        <input name="title" required maxlength="160" placeholder="عنوان مسئولیت">
+                        <select name="scope" required>
+                            <option value="own">محدوده شخصی</option>
+                            <option value="organization">سازمانی</option>
+                            <option value="team">تیمی</option>
+                            <option value="global">سراسری</option>
+                        </select>
+                        <select name="organization_id"><option value="">سازمان</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
+                        <select name="team_id"><option value="">تیم</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->name }}</option>@endforeach</select>
+                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $department)<option value="{{ $department->id }}">{{ $department->name }}</option>@endforeach</select>
+                        <button class="save-mini" type="submit">ایجاد حساب و مسئولیت اصلی</button>
+                    </form>
+                </details>
+                <details style="margin:0 0 16px;padding:14px;border:1px solid #e1e7f0;border-radius:12px;background:#fbfcff">
                     <summary style="cursor:pointer;font-weight:700;color:#263b5c">ایجاد دپارتمان</summary>
                     <form method="post" action="{{ route('admin.access-control.departments.store') }}" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px">
                         @csrf

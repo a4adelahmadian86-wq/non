@@ -110,6 +110,35 @@ class StaffLifecycleServiceTest extends TestCase
         );
     }
 
+    public function test_manager_created_staff_account_is_unverified_and_has_primary_responsibility(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $user = app(StaffLifecycleService::class)->createStaffAccount(
+            $actor,
+            'کارشناس جدید',
+            '09123456789',
+            'employee',
+            'کارشناس اجرایی',
+            'own'
+        );
+
+        $this->assertDatabaseHas('users', [
+            'id' => $user->id,
+            'mobile' => '09123456789',
+            'role' => 'employee',
+            'is_verified' => false,
+            'password' => null,
+            'access_control_managed' => true,
+        ]);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $user->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $user->id,
+            'title' => 'کارشناس اجرایی',
+        ]);
+    }
+
     public function test_department_creation_records_an_audit_event_and_organization_scope(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
