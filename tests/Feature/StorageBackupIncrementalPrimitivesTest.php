@@ -180,9 +180,11 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
             'status' => 'healthy',
             'priority' => 1,
         ]);
+        $backupKey = str_repeat('backup-key-', 8);
         $object = StorageBackupObject::create([
             'storage_volume_id' => $volume->id,
             'sha256' => str_repeat('a', 64),
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
             'size_bytes' => 128,
             'object_key' => 'objects/aa/'.str_repeat('b', 64).'.enc',
             'encrypted_size_bytes' => 160,
@@ -201,7 +203,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $method->setAccessible(true);
 
         try {
-            $method->invoke($service, $volume, str_repeat('a', 64));
+            $method->invoke($service, $volume, str_repeat('a', 64), $backupKey);
             $this->fail('A missing referenced blob must stop the run instead of silently rereading Iran primary.');
         } catch (\ReflectionException $exception) {
             throw $exception;
