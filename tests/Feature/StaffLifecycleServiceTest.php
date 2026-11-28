@@ -297,6 +297,15 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertNotNull(DB::table('role_assignments')->where('id', $assignment->id)->value('ended_at'));
     }
 
+    public function test_master_admin_cannot_receive_secondary_responsibility(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'کارشناس');
+    }
+
     public function test_primary_responsibility_of_master_admin_cannot_be_changed(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

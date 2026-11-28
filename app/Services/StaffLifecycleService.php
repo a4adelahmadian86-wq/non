@@ -69,6 +69,9 @@ class StaffLifecycleService
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
             $subject = User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            if ($subject->isAdmin()) {
+                throw ValidationException::withMessages(['user' => 'مدیر اصلی هویت سیستمی محافظت‌شده است و مسئولیت دیگری نمی‌پذیرد.']);
+            }
             $this->ensurePrimaryBeforeSecondary($actor, $subject);
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
