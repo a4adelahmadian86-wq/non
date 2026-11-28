@@ -527,7 +527,10 @@ class AdminController extends Controller
         $scope = 'own';
         $organizationId = null;
         $teamId = null;
-        if ($data['role'] === User::ROLE_ORGANIZATION_MANAGER && $user->organization_id) {
+        if ($data['role'] === User::ROLE_ORGANIZATION_MANAGER) {
+            if (! $user->organization_id) {
+                throw ValidationException::withMessages(['role' => 'برای تعیین مدیر سازمان، ابتدا سازمان کاربر را مشخص کنید.']);
+            }
             $scope = 'organization';
             $organizationId = (int) $user->organization_id;
         } elseif ($data['role'] === User::ROLE_TEAM_SUPERVISOR) {
@@ -537,11 +540,12 @@ class AdminController extends Controller
                     ->where('team_user.user_id', $user->id)->whereIn('team_user.team_role', ['manager', 'owner', 'supervisor'])
                     ->orderBy('teams.id')->select('teams.*')->first();
             }
-            if ($team) {
-                $scope = 'team';
-                $teamId = (int) $team->id;
-                $organizationId = (int) $team->organization_id;
+            if (! $team || ! $team->organization_id) {
+                throw ValidationException::withMessages(['role' => 'برای تعیین سرپرست تیم، ابتدا عضویت یا سرپرستی یک تیم سازمان‌دار را ثبت کنید.']);
             }
+            $scope = 'team';
+            $teamId = (int) $team->id;
+            $organizationId = (int) $team->organization_id;
         }
 
         $titles = [

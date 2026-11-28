@@ -138,6 +138,43 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertSame(User::ROLE_EMPLOYEE, $user->fresh()->role);
     }
 
+    public function test_backfill_promotes_existing_secondary_assignment_without_replacing_its_role(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $assignment = app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'کارشناس');
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $this->assertDatabaseHas('role_assignments', [
+            'id' => $assignment->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $subject->id,
+            'role_id' => $assignment->role_id,
+        ]);
+    }
+
+    public function test_staff_lifecycle_html_form_returns_to_the_user_directory(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+
+        $response = $this->actingAs($actor)
+            ->from('/admin/users')
+            ->post(route('admin.access-control.users.responsibility.primary', $subject), [
+                'role_key' => 'employee',
+                'title' => 'کارشناس اجرایی',
+                'scope' => 'own',
+            ]);
+
+        $response->assertRedirect('/admin/users');
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $subject->id,
+            'is_primary' => true,
+            'title' => 'کارشناس اجرایی',
+        ]);
+    }
+
     public function test_backfilled_master_admin_keeps_global_authorization(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'access_control_managed' => false]);

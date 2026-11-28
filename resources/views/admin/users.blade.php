@@ -136,7 +136,7 @@
                             <form method="post" action="{{ route('admin.users.role', $u) }}" style="display:inline">@csrf
                                 <label style="display:flex;gap:6px;align-items:center">
                                     <select name="role" style="padding:6px 8px;border-radius:8px;border:1px solid #d7dbe7">
-                                        @foreach(\App\Models\User::DASHBOARD_ROLES as $r)<option value="{{ $r }}" @selected($u->role===$r)>{{ $roleLabels[$r] ?? $r }}</option>@endforeach
+                                        @foreach(array_filter(\App\Models\User::DASHBOARD_ROLES, fn ($r) => $r !== \App\Models\User::ROLE_ADMIN) as $r)<option value="{{ $r }}" @selected($u->role===$r)>{{ $roleLabels[$r] ?? $r }}</option>@endforeach
                                     </select>
                                     <button class="save-mini" title="ذخیره نقش"><i class="fa-solid fa-user-tag"></i></button>
                                 </label>
