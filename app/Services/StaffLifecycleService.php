@@ -29,9 +29,6 @@ class StaffLifecycleService
             if ($roleKey === 'unassigned') {
                 throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
             }
-            if ($roleKey === 'unassigned') {
-                throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
-            }
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             if (! $role) {
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
