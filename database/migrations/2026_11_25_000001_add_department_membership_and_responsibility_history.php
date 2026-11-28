@@ -72,7 +72,7 @@ return new class extends Migration {
         // This migration owns durable personnel history. A silent no-op rollback
         // would desynchronize Laravel's migration ledger from the actual schema.
         // Require an explicit, separately reviewed archival/restore procedure.
-        throw new \\RuntimeException(
+        throw new \RuntimeException(
             'This migration is intentionally irreversible because it contains personnel history. Use a reviewed backup/restore procedure.'
         );
     }
