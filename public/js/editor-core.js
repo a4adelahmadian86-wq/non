@@ -13,6 +13,7 @@ const setStatus=(text,type='info')=>{const a=$('#statusText'),b=$('#saveState');
 const toast=(text,type='info')=>{let x=$('#farastEditorMessage');if(!x){x=document.createElement('div');x.id='farastEditorMessage';document.body.appendChild(x)}x.textContent=text;x.dataset.type=type;clearTimeout(x._timer);x._timer=setTimeout(()=>x.remove(),2800)};
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 const getEditors=()=>$$('.farast-editor');
+// Canonical coordinates are section/block plus an optional list item or table cell. Offsets are UTF-16 code units (matching JS strings and DOM offsets); ranges retain anchor/focus direction while start/end are ordered. DOM Range objects are transient adapter values and are never stored in canonical selection state.
 const editorOffsetUnit='utf16';
 const locateDocumentBlock=(blockId,model=state.model)=>{
   const sections=model?.sections||[];
