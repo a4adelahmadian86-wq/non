@@ -175,6 +175,7 @@ class StaffLifecycleServiceTest extends TestCase
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'user', 'مشتری عادی');
         $assignment = app(\App\Services\AuthorizationService::class)->assignRole($actor, $subject, 'employee', 'own');
 
         app(\App\Services\AuthorizationService::class)->revokeRoleAssignment($actor, $assignment->id);
