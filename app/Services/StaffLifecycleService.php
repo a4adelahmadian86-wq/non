@@ -252,8 +252,14 @@ class StaffLifecycleService
 
     private function ensurePrimaryBeforeSecondary(User $actor, User $subject): void
     {
-        if ($subject->isAdmin() || DB::table('role_assignments')
-            ->where('user_id', $subject->id)->where('is_primary', true)->whereNull('ended_at')->exists()) {
+        $hasCurrentPrimary = DB::table('role_assignments')
+            ->where('user_id', $subject->id)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->exists();
+        if ($subject->isAdmin() || $hasCurrentPrimary) {
             return;
         }
 
