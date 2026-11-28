@@ -161,17 +161,28 @@ class StaffLifecycleService
 
     private function assertNoDuplicateSeniorPost(User $subject, string $roleKey, string $title, bool $ignoreCurrentPrimary): void
     {
-        if ($roleKey !== 'senior_manager' && trim($title) !== 'مدیر ارشد') {
+        $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
+        $isSeniorTitle = $roleKey === 'senior_manager' || str_starts_with($normalize($title), $normalize('مدیر ارشد'));
+        if (! $isSeniorTitle) {
             return;
         }
-        $query = DB::table('role_assignments')->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+
+        $existing = DB::table('role_assignments')
+            ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $subject->id)
             ->whereNull('role_assignments.ended_at')
-            ->where(fn ($builder) => $builder->where('roles.key', 'senior_manager')->orWhere('role_assignments.title', 'مدیر ارشد'));
-        if ($ignoreCurrentPrimary) {
-            $query->where('role_assignments.is_primary', false);
-        }
-        if ($query->exists()) {
+            ->get(['roles.key as role_key', 'role_assignments.title', 'role_assignments.is_primary']);
+
+        $duplicate = $existing->contains(function (object $assignment) use ($normalize, $ignoreCurrentPrimary): bool {
+            if ($ignoreCurrentPrimary && (bool) $assignment->is_primary) {
+                return false;
+            }
+
+            return $assignment->role_key === 'senior_manager'
+                || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد'));
+        });
+
+        if ($duplicate) {
             throw ValidationException::withMessages(['title' => 'این فرد هم‌اکنون یک مسئولیت مدیر ارشد فعال دارد.']);
         }
     }

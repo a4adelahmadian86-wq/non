@@ -473,6 +473,12 @@ class AdminController extends Controller
         $departments = $canManageStaffLifecycle && Schema::hasTable('departments')
             ? DB::table('departments')->where('is_active', true)->orderBy('name')->get(['id', 'name'])
             : collect();
+        $organizations = $canManageStaffLifecycle && Schema::hasTable('organizations')
+            ? DB::table('organizations')->orderBy('name')->get(['id', 'name'])
+            : collect();
+        $teams = $canManageStaffLifecycle && Schema::hasTable('teams')
+            ? DB::table('teams')->orderBy('name')->get(['id', 'name', 'organization_id'])
+            : collect();
 
         $paginatedUsers = $query->paginate(25)->withQueryString();
         $responsibilityAssignments = $canManageStaffLifecycle && Schema::hasTable('role_assignments')
@@ -496,6 +502,8 @@ class AdminController extends Controller
             'canManageStaffLifecycle' => $canManageStaffLifecycle,
             'responsibilityRoles' => $responsibilityRoles,
             'departments' => $departments,
+            'organizations' => $organizations,
+            'teams' => $teams,
             'responsibilityAssignments' => $responsibilityAssignments,
         ]);
     }

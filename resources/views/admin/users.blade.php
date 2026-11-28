@@ -99,8 +99,8 @@
                                         <select name="role_key" required>@foreach($responsibilityRoles as $r)<option value="{{ $r->key }}">{{ $r->name }}</option>@endforeach</select>
                                         <input name="title" required maxlength="160" placeholder="عنوان مسئولیت">
                                         <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
-                                        <input name="organization_id" type="number" min="1" placeholder="شناسه سازمان (برای دامنه سازمانی/تیمی)">
-                                        <input name="team_id" type="number" min="1" placeholder="شناسه تیم (برای دامنه تیمی)">
+                                        <select name="organization_id"><option value="">بدون سازمان</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
+                                        <select name="team_id"><option value="">بدون تیم</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->name }} ({{ $team->organization_id }})</option>@endforeach</select>
                                         <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
                                         <button class="save-mini" type="submit">ثبت مسئولیت اصلی</button>
                                     </form>
@@ -110,8 +110,8 @@
                                         <select name="role_key" required>@foreach($responsibilityRoles as $r)<option value="{{ $r->key }}">{{ $r->name }}</option>@endforeach</select>
                                         <input name="title" required maxlength="160" placeholder="عنوان مسئولیت">
                                         <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
-                                        <input name="organization_id" type="number" min="1" placeholder="شناسه سازمان (برای دامنه سازمانی/تیمی)">
-                                        <input name="team_id" type="number" min="1" placeholder="شناسه تیم (برای دامنه تیمی)">
+                                        <select name="organization_id"><option value="">بدون سازمان</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
+                                        <select name="team_id"><option value="">بدون تیم</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->name }} ({{ $team->organization_id }})</option>@endforeach</select>
                                         <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
                                         <button class="save-mini" type="submit">افزودن مسئولیت فرعی</button>
                                     </form>
