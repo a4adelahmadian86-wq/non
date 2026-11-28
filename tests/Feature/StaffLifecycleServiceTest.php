@@ -354,6 +354,40 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id, 'is_primary' => true]);
     }
 
+    public function test_backfill_replaces_expired_primary_without_losing_its_history(): void
+    {
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => false]);
+        $roleId = DB::table('roles')->where('key', 'employee')->value('id');
+        $expiredAt = now()->subDay();
+        $oldAssignmentId = DB::table('role_assignments')->insertGetId([
+            'user_id' => $subject->id,
+            'role_id' => $roleId,
+            'scope' => 'own',
+            'starts_at' => now()->subDays(3),
+            'expires_at' => $expiredAt,
+            'is_primary' => true,
+            'active_primary_user_id' => $subject->id,
+            'title' => 'مسئولیت منقضی',
+            'created_at' => now()->subDays(3),
+            'updated_at' => now()->subDays(3),
+        ]);
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $this->assertDatabaseHas('role_assignments', [
+            'id' => $oldAssignmentId,
+            'is_primary' => false,
+            'active_primary_user_id' => null,
+            'ended_at' => $expiredAt,
+        ]);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $subject->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $subject->id,
+            'ended_at' => null,
+        ]);
+    }
+
     public function test_managed_account_gets_no_access_primary_without_losing_explicit_direct_grants(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

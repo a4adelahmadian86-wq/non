@@ -80,8 +80,8 @@ class BackfillPrimaryResponsibilities extends Command
             ->whereNull('ended_at')
             ->get(['id', 'starts_at', 'expires_at']);
         $hasCurrentPrimary = $primaryRows->contains(function (object $assignment): bool {
-            $started = $assignment->starts_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->starts_at)->lte(now());
-            $notExpired = $assignment->expires_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->expires_at)->gt(now());
+            $started = $assignment->starts_at === null || \Illuminate\Support\Carbon::parse($assignment->starts_at)->lte(now());
+            $notExpired = $assignment->expires_at === null || \Illuminate\Support\Carbon::parse($assignment->expires_at)->gt(now());
             return $started && $notExpired;
         });
         if ($hasCurrentPrimary) {
@@ -206,7 +206,7 @@ class BackfillPrimaryResponsibilities extends Command
                 if (! $stale) {
                     continue;
                 }
-                $expired = $stale->expires_at !== null && \\Illuminate\\Support\\Carbon::parse($stale->expires_at)->lte($now);
+                $expired = $stale->expires_at !== null && \Illuminate\Support\Carbon::parse($stale->expires_at)->lte($now);
                 DB::table('role_assignments')->where('id', $staleId)->update([
                     'is_primary' => false,
                     'active_primary_user_id' => null,
