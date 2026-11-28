@@ -192,6 +192,44 @@ class StorageBackupIncrementalRestoreTest extends TestCase
         $this->assertSame(3, $result['format_version']);
         $this->assertSame($sql, file_get_contents($extracted.'/database/database.sql'));
         $this->assertSame($managed, file_get_contents($extracted.'/managed/3/products/probe.txt'));
+
+        // A manifest re-encrypted with a valid cipher but stale inventory HMAC
+        // must still be rejected before any remote object is read.
+        $tamperedManifest = $manifest;
+        $tamperedManifest['managed_entries']['managed/3/products/probe.txt']['object_key'] = 'objects/ab/'.str_repeat('c', 64).'.enc';
+        $tamperedPlainPath = $work.'/manifest-tampered.json';
+        $tamperedJson = json_encode($tamperedManifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        file_put_contents($tamperedPlainPath, $tamperedJson);
+        $tamperedEncryptedPath = $work.'/manifest-tampered.enc';
+        $tamperedMeta = $cipher->encryptFile($tamperedPlainPath, $tamperedEncryptedPath, $backupKey);
+        $tamperedRun = new StorageBackupRun([
+            'storage_volume_id' => $volume->id,
+            'backup_type' => 'weekly',
+            'source_name' => 'application',
+            'status' => 'completed',
+            'object_key' => 'manifests/weekly/tampered.enc',
+            'metadata' => [
+                'format_version' => 3,
+                'manifest_plaintext_size' => $tamperedMeta['size_bytes'],
+                'manifest_plaintext_sha256' => $tamperedMeta['sha256'],
+            ],
+        ]);
+        $tamperedRun->setRelation('volume', $volume);
+        $noRemoteAccess = Mockery::mock(StorageManager::class);
+        $noRemoteAccess->shouldNotReceive('volumeDisk');
+        $tamperedService = new StorageBackupService($noRemoteAccess);
+
+        try {
+            $tamperedService->materializeIncrementalManifest(
+                $tamperedRun,
+                $tamperedEncryptedPath,
+                $work,
+                $work.'/tampered-extracted'
+            );
+            $this->fail('A manifest with a stale inventory HMAC must be rejected.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('امضای موجودی Manifest', $exception->getMessage());
+        }
     }
 
     public function test_restore_creates_and_exhausts_current_month_budget_when_snapshot_has_no_row(): void
