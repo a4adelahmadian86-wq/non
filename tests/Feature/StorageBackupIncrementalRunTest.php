@@ -204,6 +204,7 @@ class StorageBackupIncrementalRunTest extends TestCase
 
         $secondPayload = 'FARAST knowledge payload version two - changed';
         file_put_contents($sourcePath, $secondPayload);
+        clearstatcache(true, $sourcePath);
         $managedFile->update([
             'size_bytes' => strlen($secondPayload),
             'checksum' => hash('sha256', $secondPayload),
