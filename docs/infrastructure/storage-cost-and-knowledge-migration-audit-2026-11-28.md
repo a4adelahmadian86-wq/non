@@ -551,10 +551,9 @@ When the user has created a Tigris account and private bucket, the intended FARA
 - monthly local operation ceilings: 8,000 Class A and 80,000 Class B (below 10,000 / 100,000 free)
 - monthly Iran-primary source-read ceiling: 5 GiB; per-run ceiling: 4 GiB; count HEAD+GET as two operations per new source object
 - retain verified orphan objects for 35 days to resume interrupted baseline runs
-- monthly Iran-primary source-read ceiling: 5 GiB; per-run ceiling: 1 GiB
 - no Infrequent Access or Archive tier; Standard only
 
-This preset is not configured. No Tigris account, bucket, token or network request has been created. Do not enter credentials until PR #767 passes all required checks and restore tests. Google Drive remains the preferred capacity candidate, but its dedicated OAuth adapter has not yet been implemented.
+This preset is not configured. No Tigris account, bucket, token or network request has been created. Do not enter credentials until PR #767 passes all required checks and restore tests. Google Drive is excluded for FARAST application/database backups unless Google grants express prior written consent under its Drive API terms.
 
 ### 13.1 Existing code touchpoints audited for the knowledge-bundle migration
 
