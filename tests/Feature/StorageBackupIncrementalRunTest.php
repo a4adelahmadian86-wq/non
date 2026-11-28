@@ -274,6 +274,119 @@ class StorageBackupIncrementalRunTest extends TestCase
         $this->assertDatabaseHas('storage_managed_files', ['id' => $newManagedFile->id]);
     }
 
+    public function test_missing_source_checksum_fails_before_any_iran_head_or_get(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push') || ! class_exists(\ZipArchive::class)) {
+            $this->markTestSkipped('Sodium secretstream and ZipArchive are required.');
+        }
+
+        $this->switchToFileBackedDatabase();
+        config([
+            'storage_management.backup.encryption_key' => str_repeat('missing-checksum-key-', 3),
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+            'storage_management.backup.max_iran_ops_per_month' => 7000,
+            'storage_management.backup.max_iran_source_read_bytes_per_month' => 5 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_iran_source_read_bytes_per_run' => 4 * 1024 * 1024 * 1024,
+        ]);
+
+        $sourceVolume = StorageVolume::forceCreate([
+            'drive_key' => 'iran_primary',
+            'name' => 'Missing checksum source',
+            'driver' => 'local',
+            'capacity_bytes' => 64 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $targetVolume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Missing checksum Tigris target',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        StorageManagedFile::create([
+            'storage_volume_id' => $sourceVolume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'knowledge/missing-checksum.json',
+            'file_key_hash' => hash('sha256', 'knowledge/missing-checksum.json'),
+            'original_name' => 'missing-checksum.json',
+            'mime' => 'application/json',
+            'size_bytes' => 123,
+            'checksum' => null,
+            'classification' => 'critical',
+            'source_module' => 'product_knowledge',
+            'source_type' => 'fixture',
+            'source_id' => 99,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => [],
+        ]);
+
+        $remoteObjects = [];
+        $sourceHeadCount = 0;
+        $sourceGetCount = 0;
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('backup-target');
+        $storage->shouldReceive('uploadBackup')->andReturnUsing(
+            function (StorageVolume $volume, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = file_get_contents($localPath);
+            }
+        );
+        $storage->shouldReceive('size')->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects, &$sourceHeadCount, $sourceVolume): int {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    $sourceHeadCount++;
+                    return 123;
+                }
+
+                return strlen($remoteObjects[$key] ?? '');
+            }
+        );
+        $storage->shouldReceive('downloadTo')->andReturnUsing(
+            function (string $disk, string $key, string $destination) use (&$remoteObjects, &$sourceGetCount, $sourceVolume): void {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    $sourceGetCount++;
+                    throw new RuntimeException('Iran source GET must not occur without a checksum.');
+                }
+                if (! isset($remoteObjects[$key]) || file_put_contents($destination, $remoteObjects[$key]) === false) {
+                    throw new RuntimeException('Expected local backup fixture object is missing.');
+                }
+            }
+        );
+        $storage->shouldReceive('delete')->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects): bool {
+                unset($remoteObjects[$key]);
+                return true;
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $runMethod = new \ReflectionMethod($service, 'runIncrementalLocked');
+        $runMethod->setAccessible(true);
+
+        try {
+            $runMethod->invoke($service, 'weekly', collect([$targetVolume]));
+            $this->fail('A managed file without a checksum must fail closed.');
+        } catch (\ReflectionException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $this->assertStringContainsString('checksum', mb_strtolower($exception->getMessage()));
+        }
+
+        $this->assertSame(0, $sourceHeadCount, 'No metered HEAD request may occur when the SQL checksum is missing.');
+        $this->assertSame(0, $sourceGetCount, 'No metered GET may occur when the SQL checksum is missing.');
+    }
+
     private function switchToFileBackedDatabase(): void
     {
         $this->originalDefaultConnection = config('database.default');
