@@ -46,7 +46,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   await page.keyboard.insertText(sample);
   await expect(editor).toContainText(sample);
 
-  const selection = await page.evaluate(() => {
+  const selectionProbe = await page.evaluate(() => {
     const editorElement = document.querySelector('.farast-editor');
     const walker = document.createTreeWalker(editorElement, NodeFilter.SHOW_TEXT);
     const nodes = [];
