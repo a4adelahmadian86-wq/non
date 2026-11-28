@@ -233,6 +233,41 @@ class StorageBackupPreflightTest extends TestCase
     }
 
 
+    public function test_multiple_active_tigris_targets_fail_closed_before_any_source_read(): void
+    {
+        config([
+            'storage_management.backup.encryption_key' => '',
+            'storage_management.backup.enable_iran_replica' => false,
+        ]);
+
+        foreach (['farast-backups-a', 'farast-backups-b'] as $bucket) {
+            StorageVolume::forceCreate([
+                'drive_key' => 'foreign_backup',
+                'name' => 'Tigris target '.$bucket,
+                'provider' => 'tigris',
+                'driver' => 's3',
+                'endpoint' => 'https://t3.storage.dev',
+                'region' => 'auto',
+                'bucket' => $bucket,
+                'credentials' => ['key' => 'test', 'secret' => 'test', 'region' => 'auto', 'use_path_style_endpoint' => false],
+                'is_active' => true,
+                'status' => 'healthy',
+                'priority' => 1,
+            ]);
+        }
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('uploadBackup');
+
+        try {
+            (new StorageBackupService($storage))->runWeekly('manual');
+            $this->fail('Multiple active Tigris destinations must be rejected to prevent duplicate Iran-primary reads.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('فقط یک مقصد Tigris', $exception->getMessage());
+        }
+    }
+
     public function test_billable_or_unapproved_s3_provider_is_not_a_backup_target(): void
     {
         config([
