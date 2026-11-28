@@ -585,7 +585,7 @@ class StorageBackupService
                             throw new RuntimeException('فایل مدیریت‌شده فاقد SHA-256 معتبر است؛ بکاپ بدون خواندن کامل مبدأ متوقف شد: '.$file->id);
                         }
 
-                        $object = $this->findReusableBackupObject($target, $checksum);
+                        $object = $this->findReusableBackupObject($target, $checksum, $backupKey);
                         if (! $object) {
                             if ($file->volume->drive_key !== 'iran_primary') {
                                 throw new RuntimeException('خواندن خودکار از فضای دوردست تأییدنشده غیرفعال است؛ برای جلوگیری از هزینه، فقط مبدأ ایران با سقف مصرف مشخص خوانده می‌شود.');
@@ -751,11 +751,12 @@ class StorageBackupService
         }
     }
 
-    private function findReusableBackupObject(StorageVolume $target, string $checksum): ?StorageBackupObject
+    private function findReusableBackupObject(StorageVolume $target, string $checksum, string $backupKey): ?StorageBackupObject
     {
         $object = StorageBackupObject::query()
             ->where('storage_volume_id', $target->id)
             ->where('sha256', $checksum)
+            ->where('key_fingerprint', $this->backupKeyFingerprint($backupKey))
             ->first();
 
         if (! $object) {
@@ -797,7 +798,7 @@ class StorageBackupService
             throw new RuntimeException('محاسبه هویت فایل برای بکاپ افزایشی ناموفق بود.');
         }
 
-        $existing = $allowReuse ? $this->findReusableBackupObject($target, $checksum) : null;
+        $existing = $allowReuse ? $this->findReusableBackupObject($target, $checksum, $backupKey) : null;
         if ($existing) {
             if ((int) $existing->size_bytes !== $size) {
                 throw new RuntimeException('یک SHA-256 با اندازه متفاوت در مخزن بکاپ ثبت شده است.');
@@ -852,6 +853,7 @@ class StorageBackupService
                     ->lockForUpdate()
                     ->where('storage_volume_id', $target->id)
                     ->where('sha256', $checksum)
+                    ->where('key_fingerprint', $this->backupKeyFingerprint($backupKey))
                     ->first();
                 $oldEncryptedSize = $object ? (int) $object->encrypted_size_bytes : 0;
                 $isNew = ! $object;
@@ -859,6 +861,7 @@ class StorageBackupService
                 $object->fill([
                     'storage_volume_id' => $target->id,
                     'sha256' => $checksum,
+                    'key_fingerprint' => $this->backupKeyFingerprint($backupKey),
                     'size_bytes' => $size,
                     'object_key' => $objectKey,
                     'encrypted_size_bytes' => $encryptedMeta['encrypted_size_bytes'],
@@ -976,6 +979,11 @@ class StorageBackupService
                     'updated_at' => now(),
                 ]);
         });
+    }
+
+    private function backupKeyFingerprint(string $backupKey): string
+    {
+        return hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey);
     }
 
     private function manifestHmacKey(string $backupKey): string
