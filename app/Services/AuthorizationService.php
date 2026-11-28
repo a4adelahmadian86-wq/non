@@ -587,6 +587,7 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
         return DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+            User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
 
@@ -690,11 +691,12 @@ class AuthorizationService
     public function revokeRoleAssignment(User $actor, int $assignmentId, ?Request $request = null): void
     {
         DB::transaction(function () use ($actor, $assignmentId, $request): void {
+            $preview = DB::table('role_assignments')->where('id', $assignmentId)->first();
+            abort_unless($preview, 404);
+            $subject = User::query()->whereKey($preview->user_id)->lockForUpdate()->firstOrFail();
             $assignment = DB::table('role_assignments')->where('id', $assignmentId)->lockForUpdate()->first();
             abort_unless($assignment, 404);
             abort_if((bool) $assignment->is_primary && $assignment->ended_at === null, 422, 'مسئولیت اصلی را نمی‌توان از مسیر لغو نقش پایان داد؛ آن را با مسئولیت اصلی دیگری جایگزین کنید.');
-
-            $subject = User::query()->findOrFail($assignment->user_id);
             abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
 
             DB::table('role_assignments')->where('id', $assignment->id)->update([

@@ -61,9 +61,6 @@ class StaffLifecycleService
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
             $subject = User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             $this->ensurePrimaryBeforeSecondary($actor, $subject);
-            if ($subject->isAdmin() && $roleKey === 'admin') {
-                throw ValidationException::withMessages(['role_key' => 'انتساب نقش مدیر اصلی از مسیر عادی مجاز نیست.']);
-            }
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
             }
@@ -90,6 +87,11 @@ class StaffLifecycleService
     {
         $this->assertPersonnelManagementAccess($actor);
         DB::transaction(function () use ($actor, $assignmentId): void {
+            $preview = DB::table('role_assignments')->where('id', $assignmentId)->first();
+            if (! $preview) {
+                throw ValidationException::withMessages(['assignment' => 'مسئولیت فعال پیدا نشد.']);
+            }
+            $subject = User::query()->whereKey($preview->user_id)->lockForUpdate()->firstOrFail();
             $assignment = DB::table('role_assignments')->where('id', $assignmentId)->lockForUpdate()->first();
             if (! $assignment || $assignment->ended_at !== null) {
                 throw ValidationException::withMessages(['assignment' => 'مسئولیت فعال پیدا نشد.']);
@@ -98,9 +100,8 @@ class StaffLifecycleService
                 throw ValidationException::withMessages(['assignment' => 'مسئولیت اصلی باید با مسئولیت اصلی دیگری جایگزین شود.']);
             }
             DB::table('role_assignments')->where('id', $assignmentId)->update([
-                'ended_at' => now(), 'updated_at' => now(), 'is_primary' => false, 'active_primary_user_id' => null,
+                'ended_at' => now(), 'expires_at' => now(), 'updated_at' => now(), 'is_primary' => false, 'active_primary_user_id' => null,
             ]);
-            $subject = User::query()->findOrFail($assignment->user_id);
             $this->audit($actor, $subject, 'responsibility.ended', ['assignment_id' => $assignmentId]);
         }, 3);
     }
