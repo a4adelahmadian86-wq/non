@@ -446,7 +446,7 @@ class AdminController extends Controller
         $role = (string) $request->query('role', '');
         $status = (string) $request->query('status', '');
 
-        $query = User::with(['wallet', 'organization'])->latest();
+        $query = User::with(['wallet', 'organization', 'departments'])->latest();
         if ($visibleIds !== null) {
             $query->whereIn('id', $visibleIds);
         }
@@ -474,14 +474,29 @@ class AdminController extends Controller
             ? DB::table('departments')->where('is_active', true)->orderBy('name')->get(['id', 'name'])
             : collect();
 
+        $paginatedUsers = $query->paginate(25)->withQueryString();
+        $responsibilityAssignments = $canManageStaffLifecycle && Schema::hasTable('role_assignments')
+            ? DB::table('role_assignments')
+                ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                ->whereIn('role_assignments.user_id', $paginatedUsers->getCollection()->pluck('id'))
+                ->whereNull('role_assignments.ended_at')
+                ->where(fn ($builder) => $builder->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+                ->where(fn ($builder) => $builder->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
+                ->orderByDesc('role_assignments.is_primary')
+                ->orderBy('role_assignments.id')
+                ->get(['role_assignments.id', 'role_assignments.user_id', 'role_assignments.title', 'role_assignments.scope', 'role_assignments.is_primary', 'role_assignments.department_id', 'roles.key as role_key'])
+                ->groupBy('user_id')
+            : collect();
+
         return view('admin.users', [
-            'users' => $query->paginate(25)->withQueryString(),
+            'users' => $paginatedUsers,
             'filters' => ['q' => $search, 'role' => $role, 'status' => $status],
             'scopeSummary' => $console->scopeSummary($actor),
             'console' => $console,
             'canManageStaffLifecycle' => $canManageStaffLifecycle,
             'responsibilityRoles' => $responsibilityRoles,
             'departments' => $departments,
+            'responsibilityAssignments' => $responsibilityAssignments,
         ]);
     }
 
