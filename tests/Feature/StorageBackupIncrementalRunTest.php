@@ -112,7 +112,9 @@ class StorageBackupIncrementalRunTest extends TestCase
         $storage = Mockery::mock(StorageManager::class);
         $storage->shouldReceive('volumeDisk')->andReturn('backup-target');
         $storage->shouldReceive('exists')->andReturnUsing(
-            fn (string $disk, string $key): bool => $disk === 'backup-target' && array_key_exists($key, $remoteObjects)
+            function (string $disk, string $key) use (&$remoteObjects): bool {
+                return $disk === 'backup-target' && array_key_exists($key, $remoteObjects);
+            }
         );
         $storage->shouldReceive('uploadBackup')->andReturnUsing(
             function (StorageVolume $volume, string $key, string $localPath) use (&$remoteObjects): void {
@@ -124,7 +126,9 @@ class StorageBackupIncrementalRunTest extends TestCase
             }
         );
         $storage->shouldReceive('size')->andReturnUsing(
-            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+            function (string $disk, string $key) use (&$remoteObjects): int {
+                return strlen($remoteObjects[$key] ?? '');
+            }
         );
         $storage->shouldReceive('downloadTo')->andReturnUsing(
             function (string $disk, string $key, string $destination) use ($sourceVolume, $sourcePath, &$sourceReadCount, &$remoteObjects): void {
@@ -169,7 +173,7 @@ class StorageBackupIncrementalRunTest extends TestCase
         $this->assertSame('completed', $secondResult['status']);
         $this->assertSame(1, $sourceReadCount, 'An unchanged managed object must be reused without another Iran-primary read.');
         $this->assertSame(0, $secondResult['source_read_bytes']);
-        $this->assertSame($firstManagedObject->id, StorageBackupObject::query()
+        $this->assertSame((int) $firstManagedObject->id, (int) StorageBackupObject::query()
             ->where('storage_volume_id', $targetVolume->id)
             ->where('sha256', hash('sha256', $firstPayload))
             ->value('id'));
