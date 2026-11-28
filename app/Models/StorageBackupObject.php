@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 class StorageBackupObject extends Model
 {
     protected $fillable = [
-        'storage_volume_id', 'sha256', 'size_bytes', 'object_key',
+        'storage_volume_id', 'sha256', 'key_fingerprint', 'size_bytes', 'object_key',
         'encrypted_size_bytes', 'status', 'verified_at', 'metadata',
     ];
 
