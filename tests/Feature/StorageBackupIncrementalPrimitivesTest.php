@@ -7,6 +7,7 @@ use App\Models\StorageVolume;
 use App\Services\Storage\StorageBackupService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
 use Mockery;
 use ReflectionMethod;
 use RuntimeException;
@@ -159,6 +160,56 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertSame(2, count($remoteObjects));
         $this->assertSame(2, StorageBackupObject::query()->count());
         $this->assertSame(2, (int) $volume->fresh()->object_count);
+    }
+
+    public function test_recent_orphaned_blobs_are_kept_for_resumable_retries_then_pruned_after_grace(): void
+    {
+        config(['storage_management.backup.orphan_grace_days' => 35]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Orphan grace fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024,
+            'used_bytes' => 256,
+            'object_count' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $object = StorageBackupObject::create([
+            'storage_volume_id' => $volume->id,
+            'sha256' => str_repeat('d', 64),
+            'key_fingerprint' => str_repeat('e', 64),
+            'size_bytes' => 200,
+            'object_key' => 'objects/ab/'.str_repeat('f', 64).'.enc',
+            'encrypted_size_bytes' => 256,
+            'status' => 'verified',
+            'verified_at' => now(),
+            'metadata' => ['source_kind' => 'interrupted_baseline'],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->once()->andReturn('backup-target');
+        $storage->shouldReceive('delete')->once()->with('backup-target', $object->object_key)->andReturn(true);
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'pruneOrphanBackupObjects');
+        $method->setAccessible(true);
+
+        $method->invoke($service, $volume);
+        $this->assertDatabaseHas('storage_backup_objects', ['id' => $object->id]);
+
+        Carbon::setTestNow(now()->addDays(36));
+        try {
+            $method->invoke($service, $volume);
+        } finally {
+            Carbon::setTestNow();
+        }
+
+        $this->assertDatabaseMissing('storage_backup_objects', ['id' => $object->id]);
+        $this->assertSame(0, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(0, (int) $volume->fresh()->object_count);
     }
 
     public function test_monthly_tigris_operation_budget_stops_before_overage(): void
