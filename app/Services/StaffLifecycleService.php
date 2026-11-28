@@ -26,9 +26,6 @@ class StaffLifecycleService
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
             }
-            if ($roleKey === User::ROLE_USER) {
-                throw ValidationException::withMessages(['role_key' => 'تبدیل به مشتری عادی باید از مسیر پایان همکاری انجام شود.']);
-            }
             if ($roleKey === 'unassigned') {
                 throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
             }
@@ -459,9 +456,6 @@ class StaffLifecycleService
             return;
         }
 
-        if ($subject->role === User::ROLE_USER) {
-            throw ValidationException::withMessages(['primary' => 'برای افزودن مسئولیت فرعی، ابتدا مسئولیت اصلی پرسنلی را تعیین کنید.']);
-        }
         if ($subject->access_control_managed) {
             throw ValidationException::withMessages(['primary' => 'برای این حساب ابتدا مسئولیت اصلی را به‌صورت صریح تعیین کنید.']);
         }
