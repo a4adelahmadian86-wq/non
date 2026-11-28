@@ -71,7 +71,7 @@ class StaffLifecycleService
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
-            $this->validateDepartment($departmentId);
+            $this->validateDepartment($departmentId, $organizationId, $subject->organization_id);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, false);
             $id = DB::table('role_assignments')->insertGetId([
                 'user_id' => $subject->id, 'role_id' => $role->id, 'scope' => $scope,

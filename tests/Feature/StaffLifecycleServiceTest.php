@@ -75,13 +75,14 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_department_membership_cannot_cross_organization_boundaries(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $organizationA = \\App\\Models\\Organization::factory()->create();
-        $organizationB = \\App\\Models\\Organization::factory()->create();
-        $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationA->id]);
+        $now = now();
+        $organizationA = DB::table('organizations')->insertGetId(['name' => 'سازمان اول', 'slug' => 'org-a', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+        $organizationB = DB::table('organizations')->insertGetId(['name' => 'سازمان دوم', 'slug' => 'org-b', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
+        $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationA]);
         $department = \\App\\Models\\Department::query()->create([
             'name' => 'دپارتمان سازمان دوم',
             'key' => 'org-b-dept',
-            'organization_id' => $organizationB->id,
+            'organization_id' => $organizationB,
             'is_active' => true,
         ]);
 

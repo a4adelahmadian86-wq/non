@@ -59,7 +59,14 @@ class User extends Authenticatable
     public function canvaConnection(): \Illuminate\Database\Eloquent\Relations\HasOne { return $this->hasOne(CanvaConnection::class); }
 
     public function roleAssignments(): HasMany { return $this->hasMany(RoleAssignment::class); }
-    public function primaryResponsibility(): HasOne { return $this->hasOne(RoleAssignment::class)->where('is_primary', true)->whereNull('ended_at'); }
+    public function primaryResponsibility(): HasOne
+    {
+        return $this->hasOne(RoleAssignment::class)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
     public function departments(): BelongsToMany
     {
         return $this->belongsToMany(Department::class, 'department_user')
