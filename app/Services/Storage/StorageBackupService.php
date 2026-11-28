@@ -520,6 +520,10 @@ class StorageBackupService
             throw new RuntimeException('مقصد خارجی سالم برای بکاپ افزایشی وجود ندارد.');
         }
 
+        // Validate source metadata before creating or uploading the core snapshot.
+        // Invalid legacy rows must not consume external storage or source traffic.
+        $this->preflightIncrementalManagedFiles();
+
         $work = storage_path('app/backup-work/'.bin2hex(random_bytes(12)));
         if (! mkdir($work, 0700, true) && ! is_dir($work)) {
             throw new RuntimeException('ساخت فضای موقت بکاپ افزایشی ناموفق بود.');
@@ -792,6 +796,31 @@ class StorageBackupService
         $object->update(['verified_at' => now()]);
 
         return $object;
+    }
+
+    private function preflightIncrementalManagedFiles(): void
+    {
+        StorageManagedFile::query()
+            ->whereIn('status', ['active', 'delete_pending'])
+            ->whereNotNull('storage_volume_id')
+            ->with('volume')
+            ->orderBy('id')
+            ->chunkById(500, function ($files): void {
+                foreach ($files as $file) {
+                    if (! $file->volume) {
+                        throw new RuntimeException('فایل مدیریت‌شده به فضای ذخیره‌سازی معتبر متصل نیست: '.$file->id);
+                    }
+
+                    $checksum = strtolower((string) $file->checksum);
+                    if (! preg_match('/^[a-f0-9]{64}$/', $checksum)) {
+                        throw new RuntimeException('فایل مدیریت‌شده فاقد SHA-256 معتبر است؛ بکاپ بدون خواندن کامل مبدأ متوقف شد: '.$file->id);
+                    }
+
+                    if ((int) $file->size_bytes < 0 || trim((string) $file->file_key) === '') {
+                        throw new RuntimeException('فراداده اندازه یا مسیر فایل مدیریت‌شده معتبر نیست؛ بکاپ پیش از آپلود متوقف شد: '.$file->id);
+                    }
+                }
+            });
     }
 
     private function storeBackupObject(
