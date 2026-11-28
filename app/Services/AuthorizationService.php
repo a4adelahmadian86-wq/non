@@ -584,6 +584,7 @@ class AuthorizationService
         abort_unless(in_array($scope, self::SCOPES, true), 422, 'محدوده دسترسی معتبر نیست.');
         abort_unless($this->validScopeContext($scope, $organizationId, $teamId), 422, 'پارامترهای محدوده دسترسی کامل یا سازگار نیستند.');
         abort_unless($this->canManageScope($actor, $subject, $scope, $organizationId, $teamId), 403);
+        abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
         return DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
@@ -656,15 +657,9 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
+        abort_if($subject->isAdmin(), 422, 'مدیر اصلی به مجوز مستقیم نیاز ندارد و هویت سیستمی او قابل محدودسازی نیست.');
 
         return DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
-            if ($subject->role === User::ROLE_ADMIN) {
-                DB::table('users')->where('id', $subject->id)->update([
-                    'access_control_managed' => true,
-                    'updated_at' => now(),
-                ]);
-                $subject->setAttribute('access_control_managed', true);
-            }
 
             $id = DB::table('user_permission_grants')->insertGetId([
                 'user_id' => $subject->id,

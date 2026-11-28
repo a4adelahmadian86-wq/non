@@ -255,6 +255,22 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertNull($second->active_primary_user_id);
     }
 
+    public function test_master_admin_cannot_be_given_another_role_or_direct_permission(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'access_control_managed' => false]);
+        $authorization = app(\App\Services\AuthorizationService::class);
+
+        try {
+            $authorization->assignRole($admin, $admin, 'employee', 'global');
+            $this->fail('Master admin role assignment should be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertFalse($admin->fresh()->access_control_managed);
+        $this->assertTrue($authorization->allows($admin->fresh(), 'access.manage'));
+    }
+
     public function test_legacy_revoke_cannot_end_a_primary_responsibility(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
