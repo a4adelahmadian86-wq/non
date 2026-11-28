@@ -62,6 +62,16 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertSame(1, DB::table('role_assignments')->where('user_id', $subject->id)->where('is_primary', true)->whereNull('ended_at')->count());
     }
 
+    public function test_user_hard_delete_is_restricted_while_responsibility_history_exists(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
+
+        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $subject->delete();
+    }
+
     public function test_department_rejoining_preserves_previous_membership_periods(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
