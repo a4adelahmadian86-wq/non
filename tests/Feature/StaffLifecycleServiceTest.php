@@ -350,6 +350,34 @@ class StaffLifecycleServiceTest extends TestCase
         ]);
     }
 
+    public function test_legacy_role_dropdown_to_customer_uses_full_dismissal_lifecycle(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $lifecycle = app(StaffLifecycleService::class);
+        $lifecycle->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
+        $lifecycle->addSecondaryResponsibility($actor, $subject, 'observer', 'ناظر');
+        $department = $lifecycle->createDepartment($actor, 'عملیات', 'operations');
+        $lifecycle->setDepartmentMembership($actor, $subject, $department->id, true);
+        app(\App\Services\AuthorizationService::class)->grantDirectPermission($actor, $subject, 'documents.view', 'allow', 'own');
+
+        $response = $this->actingAs($actor)
+            ->from('/admin/users')
+            ->post(route('admin.users.role', $subject), ['role' => 'user']);
+
+        $response->assertRedirect('/admin/users');
+        $this->assertSame('user', $subject->fresh()->role);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $subject->id,
+            'role_id' => DB::table('roles')->where('key', 'user')->value('id'),
+            'is_primary' => true,
+            'ended_at' => null,
+        ]);
+        $this->assertNotNull(DB::table('role_assignments')->where('user_id', $subject->id)->where('role_id', DB::table('roles')->where('key', 'employee')->value('id'))->value('ended_at'));
+        $this->assertNotNull(DB::table('user_permission_grants')->where('user_id', $subject->id)->value('expires_at'));
+        $this->assertNotNull(DB::table('department_user')->where('user_id', $subject->id)->value('left_at'));
+    }
+
     public function test_staff_lifecycle_html_form_returns_to_the_user_directory(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

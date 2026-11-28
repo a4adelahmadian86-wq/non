@@ -546,6 +546,18 @@ class AdminController extends Controller
         $role = DB::table('roles')->where('key', $data['role'])->where('is_active', true)->first();
         abort_unless($role, 422, 'نقش انتخاب‌شده فعال نیست.');
 
+        $previousRole = $user->role;
+        if ($data['role'] === 'user') {
+            $lifecycle->dismissToCustomer($request->user(), $user);
+            if (Schema::hasTable('audit_logs')) {
+                $audit->record($request->user()->id, 'admin.user.role_changed', $request->ip(), [
+                    'target_user_id' => $user->id, 'from' => $previousRole, 'to' => 'user', 'via' => 'dismissal',
+                ]);
+            }
+
+            return back()->with('status', "همکاری «{$user->name}» پایان یافت و سوابق مشتری حفظ شد.");
+        }
+
         $scope = 'own';
         $organizationId = null;
         $teamId = null;
@@ -578,7 +590,6 @@ class AdminController extends Controller
             User::ROLE_OBSERVER => 'ناظر',
             User::ROLE_GUEST => 'مهمان',
         ];
-        $previousRole = $user->role;
         $lifecycle->setPrimaryResponsibility($request->user(), $user, $data['role'], $titles[$data['role']] ?? $data['role'], $scope, $organizationId, $teamId);
 
         if (Schema::hasTable('audit_logs')) {
