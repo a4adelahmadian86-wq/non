@@ -276,7 +276,7 @@ class AdminStorageController extends Controller
                 ->where('drive_key', 'foreign_backup')
                 ->where('provider', 'tigris')
                 ->where('is_active', true)
-                ->whereKeyNot($volume->id)
+                ->where('id', '!=', $volume->id)
                 ->exists();
             if ($anotherActiveTarget) {
                 return back()->withErrors([
