@@ -600,9 +600,17 @@ class StorageBackupService
                                 $sourceReadBytes += $size;
                             }
 
-                            $this->reserveBackupUsage($target, 'source_read', 1, $size);
+                            $sourceDisk = 'storage_volume:'.$file->storage_volume_id;
+                            // Reserve both the HEAD preflight and GET before touching
+                            // the Iran-resident source. This catches stale size metadata
+                            // before any metered object bytes are downloaded.
+                            $this->reserveBackupUsage($target, 'source_read', 2, $size);
+                            $remoteSize = $this->storage->size($sourceDisk, $file->file_key);
+                            if ($remoteSize !== $size) {
+                                throw new RuntimeException('اندازه واقعی فایل در مبدأ ایران با رکورد پایگاه داده مطابقت ندارد؛ پیش از دانلود متوقف شد: '.$file->id);
+                            }
                             $temporary = $work.'/managed-source-'.$file->id;
-                            $this->storage->downloadTo('storage_volume:'.$file->storage_volume_id, $file->file_key, $temporary);
+                            $this->storage->downloadTo($sourceDisk, $file->file_key, $temporary);
                             $actualSize = @filesize($temporary);
                             $actualChecksum = @hash_file('sha256', $temporary);
                             if (! is_int($actualSize) || $actualSize !== $size
