@@ -21,6 +21,7 @@ use App\Services\EmailService;
 use App\Services\MailConfigService;
 use App\Services\PricingEngine;
 use App\Services\PricingPolicyAdminService;
+use App\Services\StaffLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -544,7 +545,7 @@ class AdminController extends Controller
         }
 
         $titles = [
-            User::ROLE_USER => 'مشتری عادی',
+            'user' => 'مشتری عادی',
             User::ROLE_EMPLOYEE => 'کارشناس اجرایی',
             User::ROLE_ORGANIZATION_MANAGER => 'مدیر سازمان',
             User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
