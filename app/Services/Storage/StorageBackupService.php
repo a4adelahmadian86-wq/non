@@ -1083,7 +1083,7 @@ class StorageBackupService
             ->whereDoesntHave('runs')
             // Keep recent verified objects so a failed baseline resumes without
             // rereading the Iran source on the next scheduled attempt.
-            ->where('created_at', '<', now()->subDays(14))
+            ->where('created_at', '<', now()->subDays(max(14, (int) config('storage_management.backup.orphan_grace_days', 35))))
             ->orderBy('id')
             ->get();
 
