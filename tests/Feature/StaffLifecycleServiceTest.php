@@ -97,7 +97,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
 
-        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'admin', 'مدیر اصلی');
     }
 
@@ -108,7 +108,7 @@ class StaffLifecycleServiceTest extends TestCase
         $service = app(StaffLifecycleService::class);
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد فروش');
 
-        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
         $service->addSecondaryResponsibility($actor, $subject, 'employee', 'مدیر ارشد آموزش');
     }
 
