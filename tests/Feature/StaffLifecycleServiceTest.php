@@ -68,7 +68,7 @@ class StaffLifecycleServiceTest extends TestCase
         $subject = User::factory()->create(['role' => 'user']);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
 
-        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $this->expectException(\Illuminate\Database\QueryException::class);
         $subject->delete();
     }
 
