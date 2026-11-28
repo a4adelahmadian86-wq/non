@@ -206,7 +206,8 @@ class BackfillPrimaryResponsibilities extends Command
                     return false;
                 }
             } else {
-                if ($user->fresh()->access_control_managed) {
+                $freshManaged = (bool) $user->fresh()->access_control_managed;
+                if (($plan['role_key'] === 'unassigned') !== $freshManaged) {
                     return false;
                 }
 
