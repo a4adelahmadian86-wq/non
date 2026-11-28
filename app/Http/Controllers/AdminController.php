@@ -466,11 +466,22 @@ class AdminController extends Controller
             $query->where('is_blocked', false);
         }
 
+        $canManageStaffLifecycle = $actor->isAdmin() && $console->sectionAllowed($actor, 'access');
+        $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
+            ? DB::table('roles')->where('is_active', true)->where('key', '!=', 'admin')->orderBy('name')->get(['key', 'name'])
+            : collect();
+        $departments = $canManageStaffLifecycle && Schema::hasTable('departments')
+            ? DB::table('departments')->where('is_active', true)->orderBy('name')->get(['id', 'name'])
+            : collect();
+
         return view('admin.users', [
             'users' => $query->paginate(25)->withQueryString(),
             'filters' => ['q' => $search, 'role' => $role, 'status' => $status],
             'scopeSummary' => $console->scopeSummary($actor),
             'console' => $console,
+            'canManageStaffLifecycle' => $canManageStaffLifecycle,
+            'responsibilityRoles' => $responsibilityRoles,
+            'departments' => $departments,
         ]);
     }
 

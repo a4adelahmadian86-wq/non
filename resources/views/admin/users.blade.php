@@ -81,6 +81,48 @@
                                 </label>
                             </form>
                         @endif
+                        @if(($canManageStaffLifecycle ?? false) && !$u->isAdmin())
+                            <details style="flex:1 1 100%;margin-top:12px;padding:14px;border:1px solid #e1e7f0;border-radius:12px;background:#fbfcff">
+                                <summary style="cursor:pointer;font-weight:700;color:#263b5c">مسئولیت‌ها، دپارتمان و وضعیت همکاری</summary>
+                                <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:14px">
+                                    <form method="post" action="{{ route('admin.access-control.users.responsibility.primary', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff;border:1px solid #e7ebf2;border-radius:10px">
+                                        @csrf
+                                        <b>تعیین مسئولیت اصلی</b>
+                                        <select name="role_key" required>@foreach($responsibilityRoles as $r)<option value="{{ $r->key }}">{{ $r->name }}</option>@endforeach</select>
+                                        <input name="title" required maxlength="160" placeholder="عنوان مسئولیت">
+                                        <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
+                                        <input name="organization_id" type="number" min="1" placeholder="شناسه سازمان (برای دامنه سازمانی/تیمی)">
+                                        <input name="team_id" type="number" min="1" placeholder="شناسه تیم (برای دامنه تیمی)">
+                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <button class="save-mini" type="submit">ثبت مسئولیت اصلی</button>
+                                    </form>
+                                    <form method="post" action="{{ route('admin.access-control.users.responsibility.secondary', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff;border:1px solid #e7ebf2;border-radius:10px">
+                                        @csrf
+                                        <b>افزودن مسئولیت فرعی</b>
+                                        <select name="role_key" required>@foreach($responsibilityRoles as $r)<option value="{{ $r->key }}">{{ $r->name }}</option>@endforeach</select>
+                                        <input name="title" required maxlength="160" placeholder="عنوان مسئولیت">
+                                        <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
+                                        <input name="organization_id" type="number" min="1" placeholder="شناسه سازمان (برای دامنه سازمانی/تیمی)">
+                                        <input name="team_id" type="number" min="1" placeholder="شناسه تیم (برای دامنه تیمی)">
+                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <button class="save-mini" type="submit">افزودن مسئولیت فرعی</button>
+                                    </form>
+                                    <form method="post" action="{{ route('admin.access-control.users.departments.update', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff;border:1px solid #e7ebf2;border-radius:10px">
+                                        @csrf @method('PUT')
+                                        <b>عضویت دپارتمان</b>
+                                        <select name="department_id" required>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <input type="hidden" name="member" value="1">
+                                        <button class="save-mini" type="submit">افزودن به دپارتمان</button>
+                                    </form>
+                                    <form method="post" action="{{ route('admin.access-control.users.dismiss', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff8f4;border:1px solid #f0ded3;border-radius:10px">
+                                        @csrf
+                                        <b>برکناری و بازگردانی به مشتری عادی</b>
+                                        <p style="font-size:11px;color:#7b6a60;margin:0">دسترسی‌های پرسنلی پایان می‌یابد؛ سوابق خرید، فایل‌ها و داده‌های مالکیتی حذف نمی‌شوند.</p>
+                                        <button class="block-mini" type="submit" onclick="return confirm('همکاری این فرد پایان یابد و دسترسی مشتری عادی حفظ شود؟')">برکناری</button>
+                                    </form>
+                                </div>
+                            </details>
+                        @endif
                         @if(!$u->isAdmin())
                             <form method="post" action="{{ route('admin.user.capabilities', $u) }}" class="user-modern-controls">
                                 @csrf
