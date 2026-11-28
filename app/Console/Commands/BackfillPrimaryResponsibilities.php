@@ -123,21 +123,25 @@ class BackfillPrimaryResponsibilities extends Command
             $scope = 'organization';
             $organizationId = (int) $user->organization_id;
         } elseif ($user->role === User::ROLE_TEAM_SUPERVISOR) {
-            $teamIds = DB::table('teams')->where('supervisor_id', $user->id)->pluck('id');
+            $teamIds = DB::table('teams')->where('supervisor_id', $user->id)
+                ->whereNotNull('organization_id')->pluck('id');
             if (Schema::hasTable('team_user')) {
                 $teamIds = $teamIds->merge(
                     DB::table('team_user')
-                        ->where('user_id', $user->id)
-                        ->whereIn('team_role', ['manager', 'owner', 'supervisor'])
-                        ->pluck('team_id')
+                        ->join('teams', 'teams.id', '=', 'team_user.team_id')
+                        ->where('team_user.user_id', $user->id)
+                        ->whereIn('team_user.team_role', ['manager', 'owner', 'supervisor'])
+                        ->whereNotNull('teams.organization_id')
+                        ->pluck('team_user.team_id')
                 );
             }
             $teamIds = $teamIds->map(fn ($id) => (int) $id)->unique()->values();
-            if ($teamIds->isNotEmpty()) {
-                $scope = 'team';
-                $organizationId = DB::table('teams')->where('id', $teamIds->first())->value('organization_id');
-                $organizationId = $organizationId === null ? null : (int) $organizationId;
+            // Do not invent an organization scope for supervisors without an organization-backed team.
+            if ($teamIds->isEmpty()) {
+                return null;
             }
+            $scope = 'team';
+            $organizationId = (int) DB::table('teams')->where('id', $teamIds->first())->value('organization_id');
         }
 
         return [

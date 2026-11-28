@@ -25,6 +25,7 @@ The responsibility-history migration intentionally does not rewrite existing use
 - If no active assignment exists, an account with access_control_managed = false receives a primary assignment matching its existing active legacy role. The legacy users.role value is not rewritten.
 - Team supervisors receive one primary team assignment and secondary assignments for their other recognized supervisor/manager/owner teams.
 - The protected master administrator is not backfilled into role_assignments; its legacy admin identity remains the source of its global authorization.
+- Team supervisors without at least one organization-backed team are skipped. Resolve their team/org relationship before backfilling.
 - Accounts marked access_control_managed = true with no active assignment, and accounts whose legacy role is missing or inactive, are skipped. Resolve these manually; do not guess a scope or role.
 
 ## Important

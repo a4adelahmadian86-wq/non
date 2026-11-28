@@ -234,6 +234,17 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertSame(User::ROLE_EMPLOYEE, $user->fresh()->role);
     }
 
+    public function test_backfill_skips_team_supervisor_without_an_organization_backed_team(): void
+    {
+        User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_TEAM_SUPERVISOR, 'access_control_managed' => false]);
+
+        $this->artisan('farast:backfill-primary-responsibilities')->assertExitCode(0);
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id, 'is_primary' => true]);
+    }
+
     public function test_backfill_promotes_existing_secondary_assignment_without_replacing_its_role(): void
     {
         $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => true]);
