@@ -72,6 +72,23 @@ class StaffLifecycleServiceTest extends TestCase
         $subject->delete();
     }
 
+    public function test_department_membership_cannot_cross_organization_boundaries(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $organizationA = \\App\\Models\\Organization::factory()->create();
+        $organizationB = \\App\\Models\\Organization::factory()->create();
+        $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationA->id]);
+        $department = \\App\\Models\\Department::query()->create([
+            'name' => 'دپارتمان سازمان دوم',
+            'key' => 'org-b-dept',
+            'organization_id' => $organizationB->id,
+            'is_active' => true,
+        ]);
+
+        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        app(StaffLifecycleService::class)->setDepartmentMembership($actor, $subject, $department->id, true);
+    }
+
     public function test_department_rejoining_preserves_previous_membership_periods(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

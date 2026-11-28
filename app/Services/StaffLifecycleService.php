@@ -31,7 +31,7 @@ class StaffLifecycleService
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
-            $this->validateDepartment($departmentId);
+            $this->validateDepartment($departmentId, $organizationId, $subject->organization_id);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, true);
 
             DB::table('role_assignments')->where('user_id', $subject->id)
@@ -60,6 +60,9 @@ class StaffLifecycleService
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
             User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            if ($subject->isAdmin()) {
+                throw ValidationException::withMessages(['user' => 'افزودن مسئولیت فرعی به مدیر اصلی از این مسیر مجاز نیست.']);
+            }
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
             }
@@ -109,6 +112,22 @@ class StaffLifecycleService
             $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
             if (! $department) {
                 throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
+            }
+            if ($department->organization_id !== null) {
+                $organizationId = (int) $department->organization_id;
+                $hasOrganizationMembership = (int) ($subject->organization_id ?? 0) === $organizationId
+                    || DB::table('role_assignments')->where('user_id', $subject->id)->where('organization_id', $organizationId)->whereNull('ended_at')->exists()
+                    || DB::table('teams')->where('organization_id', $organizationId)->where('supervisor_id', $subject->id)->exists();
+                if (! $hasOrganizationMembership && DB::getSchemaBuilder()->hasTable('team_user')) {
+                    $hasOrganizationMembership = DB::table('team_user')
+                        ->join('teams', 'teams.id', '=', 'team_user.team_id')
+                        ->where('team_user.user_id', $subject->id)
+                        ->where('teams.organization_id', $organizationId)
+                        ->exists();
+                }
+                if (! $hasOrganizationMembership) {
+                    throw ValidationException::withMessages(['department_id' => 'ابتدا عضویت کاربر در سازمان مربوط به این دپارتمان را مشخص کنید.']);
+                }
             }
             $activeMembership = DB::table('department_user')
                 ->where('department_id', $departmentId)->where('user_id', $subject->id)
@@ -190,10 +209,22 @@ class StaffLifecycleService
         }
     }
 
-    private function validateDepartment(?int $departmentId): void
+    private function validateDepartment(?int $departmentId, ?int $organizationId = null, ?int $subjectOrganizationId = null): void
     {
-        if ($departmentId !== null && ! DB::table('departments')->where('id', $departmentId)->where('is_active', true)->exists()) {
+        if ($departmentId === null) {
+            return;
+        }
+
+        $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
+        if (! $department) {
             throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
+        }
+
+        if ($department->organization_id !== null) {
+            $expectedOrganizationId = $organizationId ?? $subjectOrganizationId;
+            if ($expectedOrganizationId === null || (int) $department->organization_id !== (int) $expectedOrganizationId) {
+                throw ValidationException::withMessages(['department_id' => 'دپارتمان انتخاب‌شده متعلق به سازمان این مسئولیت نیست.']);
+            }
         }
     }
 
