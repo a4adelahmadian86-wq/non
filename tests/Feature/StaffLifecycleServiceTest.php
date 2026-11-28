@@ -120,6 +120,31 @@ class StaffLifecycleServiceTest extends TestCase
         app(StaffLifecycleService::class)->endResponsibility($actor, $assignment->id);
     }
 
+    public function test_legacy_revoke_cannot_end_a_primary_responsibility(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        $assignment = app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
+
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
+        app(\App\Services\AuthorizationService::class)->revokeRoleAssignment($actor, $assignment->id);
+    }
+
+    public function test_legacy_revoke_ends_secondary_assignment_without_deleting_history(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        $assignment = app(\App\Services\AuthorizationService::class)->assignRole($actor, $subject, 'employee', 'own');
+
+        app(\App\Services\AuthorizationService::class)->revokeRoleAssignment($actor, $assignment->id);
+
+        $this->assertDatabaseHas('role_assignments', [
+            'id' => $assignment->id,
+            'is_primary' => false,
+        ]);
+        $this->assertNotNull(DB::table('role_assignments')->where('id', $assignment->id)->value('ended_at'));
+    }
+
     public function test_primary_responsibility_of_master_admin_cannot_be_changed(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

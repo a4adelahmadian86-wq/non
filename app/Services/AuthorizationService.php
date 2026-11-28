@@ -678,18 +678,24 @@ class AuthorizationService
 
     public function revokeRoleAssignment(User $actor, int $assignmentId, ?Request $request = null): void
     {
-        $assignment = DB::table('role_assignments')->where('id', $assignmentId)->first();
-        abort_unless($assignment, 404);
-        $subject = User::query()->findOrFail($assignment->user_id);
-        abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
+        DB::transaction(function () use ($actor, $assignmentId, $request): void {
+            $assignment = DB::table('role_assignments')->where('id', $assignmentId)->lockForUpdate()->first();
+            abort_unless($assignment, 404);
+            abort_if((bool) $assignment->is_primary && $assignment->ended_at === null, 422, 'مسئولیت اصلی را نمی‌توان از مسیر لغو نقش پایان داد؛ آن را با مسئولیت اصلی دیگری جایگزین کنید.');
 
-        DB::transaction(function () use ($actor, $subject, $assignment, $request): void {
-            DB::table('role_assignments')->where('id', $assignment->id)->update(['expires_at' => now(), 'updated_at' => now()]);
+            $subject = User::query()->findOrFail($assignment->user_id);
+            abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
+
+            DB::table('role_assignments')->where('id', $assignment->id)->update([
+                'expires_at' => now(),
+                'ended_at' => now(),
+                'updated_at' => now(),
+            ]);
             $this->audit('role.assignment.revoked', $actor, $subject, null, [
                 'assignment_id' => $assignment->id,
                 'role_id' => $assignment->role_id,
             ], $request);
-        });
+        }, 3);
     }
 
     public function revokeDirectPermission(User $actor, int $grantId, ?Request $request = null): void
