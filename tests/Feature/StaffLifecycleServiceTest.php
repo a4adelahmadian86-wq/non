@@ -136,6 +136,20 @@ class StaffLifecycleServiceTest extends TestCase
         ]);
     }
 
+    public function test_department_responsibility_accepts_existing_team_membership_without_user_organization_id(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $organizationId = DB::table('organizations')->insertGetId(['name' => 'سازمان تیمی', 'slug' => 'team-org', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $teamId = DB::table('teams')->insertGetId(['organization_id' => $organizationId, 'name' => 'تیم اجرایی', 'slug' => 'execution', 'created_at' => now(), 'updated_at' => now()]);
+        $subject = User::factory()->create(['role' => 'user', 'organization_id' => null]);
+        DB::table('team_user')->insert(['team_id' => $teamId, 'user_id' => $subject->id, 'team_role' => 'employee', 'created_at' => now(), 'updated_at' => now()]);
+        $department = \\App\\Models\\Department::query()->create(['name' => 'دپارتمان تیم اجرایی', 'key' => 'execution-dept', 'organization_id' => $organizationId, 'is_active' => true]);
+
+        $assignment = app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس تیم', 'own', null, null, $department->id);
+
+        $this->assertSame($department->id, $assignment->department_id);
+    }
+
     public function test_department_membership_cannot_cross_organization_boundaries(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

@@ -116,7 +116,7 @@
                                         <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
                                         <select name="organization_id"><option value="">بدون سازمان</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
                                         <select name="team_id"><option value="">بدون تیم</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->name }} ({{ $team->organization_id }})</option>@endforeach</select>
-                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }} ({{ $d->organization_id ? 'سازمان #'.$d->organization_id : 'سراسری' }})</option>@endforeach</select>
                                         <button class="save-mini" type="submit">ثبت مسئولیت اصلی</button>
                                     </form>
                                     <form method="post" action="{{ route('admin.access-control.users.responsibility.secondary', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff;border:1px solid #e7ebf2;border-radius:10px">
@@ -127,13 +127,13 @@
                                         <select name="scope" required><option value="own">شخصی</option><option value="team">تیمی</option><option value="organization">سازمانی</option><option value="global">سراسری</option></select>
                                         <select name="organization_id"><option value="">بدون سازمان</option>@foreach($organizations as $organization)<option value="{{ $organization->id }}">{{ $organization->name }}</option>@endforeach</select>
                                         <select name="team_id"><option value="">بدون تیم</option>@foreach($teams as $team)<option value="{{ $team->id }}">{{ $team->name }} ({{ $team->organization_id }})</option>@endforeach</select>
-                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <select name="department_id"><option value="">بدون دپارتمان</option>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }} ({{ $d->organization_id ? 'سازمان #'.$d->organization_id : 'سراسری' }})</option>@endforeach</select>
                                         <button class="save-mini" type="submit">افزودن مسئولیت فرعی</button>
                                     </form>
                                     <form method="post" action="{{ route('admin.access-control.users.departments.update', $u) }}" style="display:grid;gap:7px;padding:12px;background:#fff;border:1px solid #e7ebf2;border-radius:10px">
                                         @csrf @method('PUT')
                                         <b>عضویت دپارتمان</b>
-                                        <select name="department_id" required>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }}</option>@endforeach</select>
+                                        <select name="department_id" required>@foreach($departments as $d)<option value="{{ $d->id }}">{{ $d->name }} ({{ $d->organization_id ? 'سازمان #'.$d->organization_id : 'سراسری' }})</option>@endforeach</select>
                                         <input type="hidden" name="member" value="1">
                                         <button class="save-mini" type="submit">افزودن به دپارتمان</button>
                                         <button class="block-mini" type="submit" onclick="this.form.elements.member.value='0'">خروج از دپارتمان انتخاب‌شده</button>

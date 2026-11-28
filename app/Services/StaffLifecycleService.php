@@ -37,7 +37,7 @@ class StaffLifecycleService
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
-            $this->validateDepartment($departmentId, $organizationId, $subject->organization_id);
+            $this->validateDepartment($departmentId, $organizationId, $subject);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, true);
 
             DB::table('role_assignments')->where('user_id', $subject->id)
@@ -75,7 +75,7 @@ class StaffLifecycleService
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
-            $this->validateDepartment($departmentId, $organizationId, $subject->organization_id);
+            $this->validateDepartment($departmentId, $organizationId, $subject);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, false);
             $id = DB::table('role_assignments')->insertGetId([
                 'user_id' => $subject->id, 'role_id' => $role->id, 'scope' => $scope,
@@ -303,25 +303,39 @@ class StaffLifecycleService
         }
     }
 
-    private function validateDepartment(?int $departmentId, ?int $organizationId = null, ?int $subjectOrganizationId = null): void
+    private function validateDepartment(?int $departmentId, ?int $organizationId = null, ?User $subject = null): void
     {
-        if ($departmentId === null) {
+        if ($departmentId === null) return;
+        $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
+        if (! $department) throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
+        if ($department->organization_id === null) return;
+
+        $departmentOrganizationId = (int) $department->organization_id;
+        if ($organizationId !== null) {
+            if ((int) $organizationId !== $departmentOrganizationId) {
+                throw ValidationException::withMessages(['department_id' => 'دپارتمان انتخاب‌شده متعلق به سازمان این مسئولیت نیست.']);
+            }
             return;
         }
 
-        $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
-        if (! $department) {
-            throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
+        $belongsToOrganization = $subject !== null && (int) ($subject->organization_id ?? 0) === $departmentOrganizationId;
+        if (! $belongsToOrganization && $subject !== null) {
+            $belongsToOrganization = DB::table('role_assignments')
+                ->where('user_id', $subject->id)->where('organization_id', $departmentOrganizationId)
+                ->whereNull('ended_at')->exists()
+                || DB::table('teams')->where('organization_id', $departmentOrganizationId)
+                    ->where('supervisor_id', $subject->id)->exists();
         }
-
-        if ($department->organization_id !== null) {
-            $expectedOrganizationId = $organizationId ?? $subjectOrganizationId;
-            if ($expectedOrganizationId === null || (int) $department->organization_id !== (int) $expectedOrganizationId) {
-                throw ValidationException::withMessages(['department_id' => 'دپارتمان انتخاب‌شده متعلق به سازمان این مسئولیت نیست.']);
-            }
+        if (! $belongsToOrganization && $subject !== null && DB::getSchemaBuilder()->hasTable('team_user')) {
+            $belongsToOrganization = DB::table('team_user')
+                ->join('teams', 'teams.id', '=', 'team_user.team_id')
+                ->where('team_user.user_id', $subject->id)
+                ->where('teams.organization_id', $departmentOrganizationId)->exists();
+        }
+        if (! $belongsToOrganization) {
+            throw ValidationException::withMessages(['department_id' => 'ابتدا عضویت کاربر در سازمان مربوط به این دپارتمان را مشخص کنید.']);
         }
     }
-
     private function validateScope(string $scope, ?int $organizationId, ?int $teamId): void
     {
         if (! in_array($scope, AuthorizationService::SCOPES, true)) {
