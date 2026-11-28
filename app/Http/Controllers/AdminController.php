@@ -492,13 +492,13 @@ class AdminController extends Controller
                 ->get([
                     'role_assignments.id', 'role_assignments.user_id', 'role_assignments.title',
                     'role_assignments.scope', 'role_assignments.is_primary', 'role_assignments.department_id',
-                    'role_assignments.started_at', 'role_assignments.starts_at', 'role_assignments.expires_at',
+                    'role_assignments.starts_at', 'role_assignments.expires_at',
                     'role_assignments.ended_at', 'roles.key as role_key', 'departments.name as department_name',
                 ])
                 ->map(function ($assignment) {
                     $assignment->is_active = $assignment->ended_at === null
-                        && ($assignment->starts_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->starts_at)->lte(now()))
-                        && ($assignment->expires_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->expires_at)->gt(now()));
+                        && ($assignment->starts_at === null || \Illuminate\Support\Carbon::parse($assignment->starts_at)->lte(now()))
+                        && ($assignment->expires_at === null || \Illuminate\Support\Carbon::parse($assignment->expires_at)->gt(now()));
                     return $assignment;
                 })
                 ->groupBy('user_id')

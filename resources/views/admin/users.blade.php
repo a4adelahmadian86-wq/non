@@ -101,7 +101,7 @@
                                 @if(($departmentMembershipHistory->get($u->id) ?? collect())->isNotEmpty())
                                     <b style="margin-right:8px">تاریخچه عضویت دپارتمان:</b>
                                     @foreach($departmentMembershipHistory->get($u->id) as $membership)
-                                        <span class="role-badge">{{ $membership->department_name }} · {{ \\Illuminate\\Support\\Carbon::parse($membership->joined_at)->format('Y-m-d') }} تا {{ $membership->left_at ? \\Illuminate\\Support\\Carbon::parse($membership->left_at)->format('Y-m-d') : 'اکنون' }}</span>
+                                        <span class="role-badge">{{ $membership->department_name }} · {{ \Illuminate\Support\Carbon::parse($membership->joined_at)->format('Y-m-d') }} تا {{ $membership->left_at ? \Illuminate\Support\Carbon::parse($membership->left_at)->format('Y-m-d') : 'اکنون' }}</span>
                                     @endforeach
                                 @endif
                             </div>
