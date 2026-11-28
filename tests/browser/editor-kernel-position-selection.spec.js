@@ -89,6 +89,48 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(restored.text).toBe(sample);
   expect(restored.anchorOffset).toBe(sample.length);
   expect(restored.focusOffset).toBe(0);
+  const directionCases = await page.evaluate(() => {
+    const editorElement = document.querySelector('.farast-editor');
+    const walker = document.createTreeWalker(editorElement, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue?.length) nodes.push(node);
+    }
+    if (!nodes.length) throw new Error('No text nodes available for direction checks.');
+
+    const nativeSelection = getSelection();
+    nativeSelection.collapse(nodes[0], 0);
+    nativeSelection.extend(nodes[nodes.length - 1], nodes[nodes.length - 1].nodeValue.length);
+    const forward = window.FarastEditor.getSelection();
+
+    nativeSelection.collapse(nodes[0], 0);
+    const collapsed = window.FarastEditor.getSelection();
+    return {
+      forward: {
+        direction: forward?.direction,
+        anchor: forward?.anchor?.offset,
+        focus: forward?.focus?.offset,
+        text: forward?.text,
+      },
+      collapsed: {
+        direction: collapsed?.direction,
+        collapsed: collapsed?.collapsed,
+        anchor: collapsed?.anchor?.offset,
+        focus: collapsed?.focus?.offset,
+        text: collapsed?.text,
+      },
+    };
+  });
+  expect(directionCases.forward.direction).toBe('forward');
+  expect(directionCases.forward.anchor).toBe(0);
+  expect(directionCases.forward.focus).toBe(sample.length);
+  expect(directionCases.forward.text).toBe(sample);
+  expect(directionCases.collapsed.direction).toBe('forward');
+  expect(directionCases.collapsed.collapsed).toBeTruthy();
+  expect(directionCases.collapsed.anchor).toBe(directionCases.collapsed.focus);
+  expect(directionCases.collapsed.text).toBe('');
+
 
   const fixture = await page.evaluate(() => {
     const phrase = 'می\u200cروم e\u0301 😀';
