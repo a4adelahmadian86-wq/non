@@ -467,7 +467,7 @@ class AdminController extends Controller
             $query->where('is_blocked', false);
         }
 
-        $canManageStaffLifecycle = $actor->isAdmin() && $console->sectionAllowed($actor, 'access');
+        $canManageStaffLifecycle = $console->sectionAllowed($actor, 'access');
         $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
             ? DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'unassigned'])->orderBy('name')->get(['key', 'name'])
             : collect();
