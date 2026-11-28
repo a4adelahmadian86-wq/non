@@ -108,6 +108,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
             'id' => 1,
             'object_key' => $coreKey,
             'sha256' => $coreMeta['sha256'],
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
             'size_bytes' => $coreMeta['size_bytes'],
             'encrypted_size_bytes' => $coreMeta['encrypted_size_bytes'],
         ];
@@ -115,6 +116,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
             'id' => 2,
             'object_key' => $managedKey,
             'sha256' => $managedMeta['sha256'],
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
             'size_bytes' => $managedMeta['size_bytes'],
             'encrypted_size_bytes' => $managedMeta['encrypted_size_bytes'],
             'source_kind' => 'managed_remote',
