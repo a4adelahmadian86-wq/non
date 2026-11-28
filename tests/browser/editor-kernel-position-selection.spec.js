@@ -131,6 +131,78 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(directionCases.collapsed.anchor).toBe(directionCases.collapsed.focus);
   expect(directionCases.collapsed.text).toBe('');
 
+  const nestedDom = await page.evaluate(() => {
+    const editorElement = document.querySelector('.farast-editor');
+    const section = window.FarastEditor.state.model.sections[0];
+    const originalBlocks = section.blocks;
+    const listModel = {
+      id: 'position-list',
+      type: 'list',
+      items: [{ id: 'position-item', runs: [{ text: 'متن فهرست' }] }],
+    };
+    const tableModel = {
+      id: 'position-table',
+      type: 'table',
+      rows: [{ cells: [{ id: 'position-cell', runs: [{ text: 'متن جدول' }] }] }],
+    };
+    section.blocks = [...originalBlocks, listModel, tableModel];
+
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:absolute;left:-10000px;top:0;';
+    const list = document.createElement('ul');
+    list.dataset.blockId = 'position-list';
+    const item = document.createElement('li');
+    item.dataset.itemId = 'position-item';
+    item.textContent = 'متن فهرست';
+    list.appendChild(item);
+
+    const table = document.createElement('table');
+    table.dataset.blockId = 'position-table';
+    const tbody = document.createElement('tbody');
+    const row = document.createElement('tr');
+    const cell = document.createElement('td');
+    cell.dataset.cellId = 'position-cell';
+    cell.textContent = 'متن جدول';
+    row.appendChild(cell);
+    tbody.appendChild(row);
+    table.appendChild(tbody);
+    holder.append(list, table);
+    editorElement.appendChild(holder);
+
+    const selectText = element => {
+      const textNode = element.firstChild;
+      const nativeSelection = getSelection();
+      nativeSelection.collapse(textNode, 0);
+      nativeSelection.extend(textNode, textNode.nodeValue.length);
+      return window.FarastEditor.getSelection();
+    };
+    const listSelection = selectText(item);
+    const tableSelection = selectText(cell);
+    const result = {
+      list: {
+        itemId: listSelection?.itemId,
+        nestedItemId: listSelection?.start?.itemId,
+        text: listSelection?.text,
+      },
+      table: {
+        cellId: tableSelection?.cellId,
+        nestedCellId: tableSelection?.start?.cellId,
+        text: tableSelection?.text,
+      },
+    };
+
+    getSelection()?.removeAllRanges();
+    holder.remove();
+    section.blocks = originalBlocks;
+    return result;
+  });
+  expect(nestedDom.list.itemId).toBe('position-item');
+  expect(nestedDom.list.nestedItemId).toBe('position-item');
+  expect(nestedDom.list.text).toBe('متن فهرست');
+  expect(nestedDom.table.cellId).toBe('position-cell');
+  expect(nestedDom.table.nestedCellId).toBe('position-cell');
+  expect(nestedDom.table.text).toBe('متن جدول');
+
 
   const fixture = await page.evaluate(() => {
     const phrase = 'می\u200cروم e\u0301 😀';
