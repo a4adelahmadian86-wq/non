@@ -39,6 +39,13 @@ return new class extends Migration {
             });
         }
 
+        if (Schema::hasTable('user_permission_grants') && Schema::hasColumn('user_permission_grants', 'user_id')) {
+            Schema::table('user_permission_grants', function (Blueprint $table): void {
+                $table->dropForeign(['user_id']);
+                $table->foreign('user_id')->references('id')->on('users')->restrictOnDelete();
+            });
+        }
+
         if (Schema::hasTable('role_assignments')) {
             Schema::table('role_assignments', function (Blueprint $table): void {
                 if (! Schema::hasColumn('role_assignments', 'is_primary')) {

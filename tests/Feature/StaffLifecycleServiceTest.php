@@ -134,6 +134,16 @@ class StaffLifecycleServiceTest extends TestCase
         app(StaffLifecycleService::class)->setDepartmentMembership($actor, $subject, $department->id, true);
     }
 
+    public function test_user_hard_delete_is_restricted_while_direct_permission_history_exists(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        app(\App\Services\AuthorizationService::class)->grantDirectPermission($actor, $subject, 'documents.view', 'allow', 'own');
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        $subject->delete();
+    }
+
     public function test_department_rejoining_preserves_previous_membership_periods(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
