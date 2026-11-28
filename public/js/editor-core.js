@@ -249,7 +249,17 @@ const formatRuns=(runs,start,end,patch)=>{let out=splitRuns(splitRuns(runs,start
 const selectionRange=()=>{
   const raw=getSelectionInfo(),stored=state.lastSelection||state.selection;
   let candidate=raw?.anchor?raw:(stored?.anchor||stored?.start?stored:null);
-  if(!candidate){
+  const normalizeCandidate=source=>{
+    if(!source)return null;
+    const backward=source.direction==='backward';
+    return normalizeDocumentRange({
+      anchor:source.anchor||(backward?source.end:source.start),
+      focus:source.focus||(backward?source.start:(source.end||source.start)),
+      direction:source.direction
+    });
+  };
+  let normalized=normalizeCandidate(candidate);
+  if(!normalized){
     const active=document.activeElement?.closest?.('.farast-editor');
     if(!active)return null;
     const blocks=state.model?.sections?.flatMap(section=>section.blocks||[])||[];
@@ -259,13 +269,8 @@ const selectionRange=()=>{
     const section=(state.model?.sections||[]).find(entry=>(entry.blocks||[]).some(block=>block.id===target.id));
     const position={sectionId:section?.id,blockId:target.id,offset:runsText(target.runs||[]).length,offsetUnit:editorOffsetUnit};
     candidate={anchor:position,focus:position,text:''};
+    normalized=normalizeCandidate(candidate);
   }
-  const backward=candidate.direction==='backward';
-  const normalized=normalizeDocumentRange({
-    anchor:candidate.anchor||(backward?candidate.end:candidate.start),
-    focus:candidate.focus||(backward?candidate.start:(candidate.end||candidate.start)),
-    direction:candidate.direction
-  });
   if(!normalized)return null;
   const result={
     ...candidate,
@@ -273,7 +278,7 @@ const selectionRange=()=>{
     blockId:normalized.start.blockId,
     startOffset:normalized.start.offset,
     endOffset:normalized.end.offset,
-    text:candidate.text||''
+    text:candidate?.text||''
   };
   state.selection=result;
   return result;
