@@ -68,6 +68,12 @@ class BackfillPrimaryResponsibilities extends Command
 
     private function planFor(User $user): ?array
     {
+        // The master administrator is a protected system identity. Keep its
+        // legacy global authorization path rather than creating a scoped assignment.
+        if ($user->isAdmin()) {
+            return null;
+        }
+
         $primaryExists = DB::table('role_assignments')
             ->where('user_id', $user->id)
             ->where('is_primary', true)
@@ -113,9 +119,7 @@ class BackfillPrimaryResponsibilities extends Command
         $organizationId = null;
         $teamIds = collect();
 
-        if ($user->role === User::ROLE_ADMIN) {
-            $scope = 'global';
-        } elseif ($user->role === User::ROLE_ORGANIZATION_MANAGER && $user->organization_id) {
+        if ($user->role === User::ROLE_ORGANIZATION_MANAGER && $user->organization_id) {
             $scope = 'organization';
             $organizationId = (int) $user->organization_id;
         } elseif ($user->role === User::ROLE_TEAM_SUPERVISOR) {
@@ -144,7 +148,6 @@ class BackfillPrimaryResponsibilities extends Command
             'organization_id' => $organizationId,
             'team_ids' => $teamIds->all(),
             'title' => match ($user->role) {
-                User::ROLE_ADMIN => 'مدیر اصلی',
                 User::ROLE_ORGANIZATION_MANAGER => 'مدیر سازمان',
                 User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
                 User::ROLE_EMPLOYEE => 'کارشناس اجرایی',

@@ -185,19 +185,13 @@ class StaffLifecycleServiceTest extends TestCase
         ]);
     }
 
-    public function test_backfilled_master_admin_keeps_global_authorization(): void
+    public function test_backfill_preserves_master_admin_as_protected_legacy_system_identity(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'access_control_managed' => false]);
 
         $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
 
-        $this->assertDatabaseHas('role_assignments', [
-            'user_id' => $admin->id,
-            'is_primary' => true,
-            'active_primary_user_id' => $admin->id,
-            'scope' => 'global',
-            'title' => 'مدیر اصلی',
-        ]);
+        $this->assertDatabaseMissing('role_assignments', ['user_id' => $admin->id]);
         $authorization = app(\App\Services\AuthorizationService::class);
         $this->assertTrue($authorization->allows($admin->fresh(), 'access.manage'));
         $this->assertSame('global', $authorization->effectiveScope($admin->fresh()));

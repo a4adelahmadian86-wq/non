@@ -163,10 +163,6 @@ class AuthorizationService
             return false;
         }
 
-        if ($user->isAdmin()) {
-            return true;
-        }
-
         $scope = in_array($effectiveScope, self::SCOPES, true)
             ? $effectiveScope
             : $this->effectiveScope($user);
@@ -394,10 +390,6 @@ class AuthorizationService
             return true;
         }
 
-        if ($user->isAdmin()) {
-            return true;
-        }
-
         $assignments = $this->activeAssignments($user);
         if ($assignments->isNotEmpty()) {
             return $this->assignedRoleAllows($assignments, $permission);
@@ -435,10 +427,6 @@ class AuthorizationService
             return false;
         }
         if ($direct->contains(fn (object $grant): bool => $grant->effect === 'allow')) {
-            return true;
-        }
-
-        if ($user->isAdmin()) {
             return true;
         }
 
