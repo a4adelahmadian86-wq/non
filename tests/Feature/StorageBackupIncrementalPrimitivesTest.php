@@ -96,6 +96,71 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertStringNotContainsString(hash('sha256', 'sensitive FARAST backup payload'), $first->object_key);
     }
 
+    public function test_deduplication_does_not_reuse_ciphertext_after_backup_key_rotation(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $this->markTestSkipped('Sodium secretstream is not available in this PHP runtime.');
+        }
+
+        config([
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Tigris key rotation fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $work = $this->temporaryDirectory();
+        $source = $work.'/source.txt';
+        file_put_contents($source, 'same plaintext must be encrypted again under a rotated key');
+
+        $remoteObjects = [];
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('storage_volume:'.$volume->id);
+        $storage->shouldReceive('uploadBackup')->twice()->andReturnUsing(
+            function (StorageVolume $target, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = file_get_contents($localPath);
+            }
+        );
+        $storage->shouldReceive('size')->twice()->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects): int {
+                return strlen($remoteObjects[$key] ?? '');
+            }
+        );
+        $storage->shouldReceive('downloadTo')->twice()->andReturnUsing(
+            function (string $disk, string $key, string $targetPath) use (&$remoteObjects): void {
+                file_put_contents($targetPath, $remoteObjects[$key] ?? '');
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'storeBackupObject');
+        $method->setAccessible(true);
+        $firstKey = str_repeat('first-backup-key-', 3);
+        $secondKey = str_repeat('second-backup-key-', 3);
+
+        $first = $method->invoke($service, $volume, $source, $firstKey, $work, ['source_kind' => 'test']);
+        $second = $method->invoke($service, $volume, $source, $secondKey, $work, ['source_kind' => 'test']);
+
+        $this->assertNotSame($first->id, $second->id);
+        $this->assertNotSame($first->key_fingerprint, $second->key_fingerprint);
+        $this->assertNotSame($first->object_key, $second->object_key);
+        $this->assertSame(2, count($remoteObjects));
+        $this->assertSame(2, StorageBackupObject::query()->count());
+        $this->assertSame(2, (int) $volume->fresh()->object_count);
+    }
+
     public function test_monthly_tigris_operation_budget_stops_before_overage(): void
     {
         config([
