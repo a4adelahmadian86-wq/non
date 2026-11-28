@@ -162,9 +162,15 @@ class StorageBackupIncrementalRestoreTest extends TestCase
         ]);
         $run->setRelation('volume', $volume);
 
+        $remoteDirectory = $work.'/remote';
+        mkdir($remoteDirectory, 0700, true);
+        $coreRemotePath = $remoteDirectory.'/core.enc';
+        $managedRemotePath = $remoteDirectory.'/managed.enc';
+        copy($coreEncrypted, $coreRemotePath);
+        copy($managedEncrypted, $managedRemotePath);
         $remote = [
-            $coreKey => $coreEncrypted,
-            $managedKey => $managedEncrypted,
+            $coreKey => $coreRemotePath,
+            $managedKey => $managedRemotePath,
         ];
         $storage = Mockery::mock(StorageManager::class);
         $storage->shouldReceive('volumeDisk')->once()->with($volume)->andReturn('storage_volume:'.$volume->id);
