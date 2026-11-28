@@ -139,6 +139,51 @@ class StaffLifecycleServiceTest extends TestCase
         ]);
     }
 
+    public function test_manager_created_team_supervisor_gets_team_membership_and_scoped_primary(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $now = now();
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان تیم',
+            'slug' => 'team-org',
+            'status' => 'active',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+        $teamId = DB::table('teams')->insertGetId([
+            'organization_id' => $organizationId,
+            'name' => 'تیم پشتیبانی',
+            'slug' => 'support',
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $user = app(StaffLifecycleService::class)->createStaffAccount(
+            $actor,
+            'سرپرست جدید',
+            '09123456780',
+            User::ROLE_TEAM_SUPERVISOR,
+            'سرپرست پشتیبانی',
+            'team',
+            $organizationId,
+            $teamId
+        );
+
+        $this->assertSame($organizationId, (int) $user->organization_id);
+        $this->assertDatabaseHas('team_user', [
+            'team_id' => $teamId,
+            'user_id' => $user->id,
+            'team_role' => 'supervisor',
+        ]);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $user->id,
+            'scope' => 'team',
+            'organization_id' => $organizationId,
+            'team_id' => $teamId,
+            'is_primary' => true,
+        ]);
+    }
+
     public function test_department_creation_records_an_audit_event_and_organization_scope(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
