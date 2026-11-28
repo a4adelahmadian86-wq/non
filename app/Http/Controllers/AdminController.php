@@ -496,8 +496,11 @@ class AdminController extends Controller
                     'role_assignments.ended_at', 'roles.key as role_key', 'departments.name as department_name',
                 ])
                 ->map(function ($assignment) {
+                    $assignment->is_future = $assignment->ended_at === null
+                        && $assignment->starts_at !== null
+                        && \Illuminate\Support\Carbon::parse($assignment->starts_at)->isFuture();
                     $assignment->is_active = $assignment->ended_at === null
-                        && ($assignment->starts_at === null || \Illuminate\Support\Carbon::parse($assignment->starts_at)->lte(now()))
+                        && ! $assignment->is_future
                         && ($assignment->expires_at === null || \Illuminate\Support\Carbon::parse($assignment->expires_at)->gt(now()));
                     return $assignment;
                 })
