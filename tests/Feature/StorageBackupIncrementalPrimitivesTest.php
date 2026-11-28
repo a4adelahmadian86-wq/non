@@ -162,6 +162,71 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertSame(2, (int) $volume->fresh()->object_count);
     }
 
+    public function test_partial_remote_upload_is_deleted_and_never_registered(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $this->markTestSkipped('Sodium secretstream is not available in this PHP runtime.');
+        }
+
+        config([
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Partial upload fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $work = $this->temporaryDirectory();
+        $source = $work.'/source.txt';
+        file_put_contents($source, 'partial remote uploads must never be left as untracked backup blobs');
+
+        $remoteObjects = [];
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->once()->andReturn('backup-target');
+        $storage->shouldReceive('uploadBackup')->once()->andReturnUsing(
+            function (StorageVolume $target, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = 'partial-object-bytes';
+                throw new RuntimeException('simulated connection reset after partial upload');
+            }
+        );
+        $storage->shouldReceive('delete')->once()->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects): bool {
+                unset($remoteObjects[$key]);
+                return true;
+            }
+        );
+        $storage->shouldNotReceive('size');
+        $storage->shouldNotReceive('downloadTo');
+
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'storeBackupObject');
+        $method->setAccessible(true);
+
+        try {
+            $method->invoke($service, $volume, $source, str_repeat('partial-upload-key-', 3), $work, ['source_kind' => 'test']);
+            $this->fail('A partial upload must fail and be cleaned up.');
+        } catch (\ReflectionException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $this->assertStringContainsString('simulated connection reset', $exception->getMessage());
+        }
+
+        $this->assertSame([], $remoteObjects);
+        $this->assertSame(0, StorageBackupObject::query()->count());
+        $this->assertSame(0, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(0, (int) $volume->fresh()->object_count);
+    }
+
     public function test_recent_orphaned_blobs_are_kept_for_resumable_retries_then_pruned_after_grace(): void
     {
         config(['storage_management.backup.orphan_grace_days' => 35]);
