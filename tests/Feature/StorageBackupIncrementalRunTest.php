@@ -106,6 +106,25 @@ class StorageBackupIncrementalRunTest extends TestCase
             'status' => 'active',
             'metadata' => [],
         ]);
+        $deletedPayload = 'this source was deleted before the snapshot';
+        $deletedFileKey = 'knowledge/products/42/deleted.json';
+        StorageManagedFile::create([
+            'storage_volume_id' => $sourceVolume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => $deletedFileKey,
+            'file_key_hash' => hash('sha256', $deletedFileKey),
+            'original_name' => 'deleted.json',
+            'mime' => 'application/json',
+            'size_bytes' => strlen($deletedPayload),
+            'checksum' => hash('sha256', $deletedPayload),
+            'classification' => 'critical',
+            'source_module' => 'product_knowledge',
+            'source_type' => 'fixture',
+            'source_id' => 43,
+            'visibility' => 'private',
+            'status' => 'deleted',
+            'metadata' => [],
+        ]);
 
         $remoteObjects = [];
         $sourceReadCount = 0;
@@ -164,6 +183,7 @@ class StorageBackupIncrementalRunTest extends TestCase
         $this->assertSame('completed', $firstResult['status']);
         $this->assertSame(1, $sourceReadCount);
         $this->assertSame(strlen($firstPayload), $firstResult['source_read_bytes']);
+        $this->assertSame(0, StorageBackupObject::query()->where('storage_volume_id', $targetVolume->id)->where('sha256', hash('sha256', $deletedPayload))->count(), 'Deleted managed files must not be copied into a new snapshot.');
         $firstManagedObject = StorageBackupObject::query()
             ->where('storage_volume_id', $targetVolume->id)
             ->where('sha256', hash('sha256', $firstPayload))
