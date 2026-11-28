@@ -79,14 +79,14 @@ class StaffLifecycleServiceTest extends TestCase
         $organizationA = DB::table('organizations')->insertGetId(['name' => 'سازمان اول', 'slug' => 'org-a', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
         $organizationB = DB::table('organizations')->insertGetId(['name' => 'سازمان دوم', 'slug' => 'org-b', 'status' => 'active', 'created_at' => $now, 'updated_at' => $now]);
         $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationA]);
-        $department = \\App\\Models\\Department::query()->create([
+        $department = \App\Models\Department::query()->create([
             'name' => 'دپارتمان سازمان دوم',
             'key' => 'org-b-dept',
             'organization_id' => $organizationB,
             'is_active' => true,
         ]);
 
-        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
         app(StaffLifecycleService::class)->setDepartmentMembership($actor, $subject, $department->id, true);
     }
 
