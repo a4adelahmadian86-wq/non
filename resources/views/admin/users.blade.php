@@ -88,19 +88,21 @@
                             <div style="flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:11px">
                                 <b>مسئولیت‌های فعال:</b>
                                 @forelse(($responsibilityAssignments->get($u->id) ?? collect()) as $assignment)
-                                    <span class="role-badge">{{ $assignment->title ?: $assignment->role_key }} · {{ $assignment->is_primary ? 'اصلی' : 'فرعی' }} · {{ $assignment->scope }}</span>
-                                    @if(!$assignment->is_primary)
+                                    <span class="role-badge">{{ $assignment->title ?: $assignment->role_key }} · {{ $assignment->is_primary ? 'اصلی' : 'فرعی' }} · {{ $assignment->scope }} · {{ $assignment->is_active ? 'فعال' : 'پایان‌یافته/منقضی' }}@if($assignment->department_name) · {{ $assignment->department_name }} @endif</span>
+                                    @if(!$assignment->is_primary && $assignment->is_active)
                                         <form method="post" action="{{ route('admin.access-control.responsibility.end', $assignment->id) }}" style="display:inline">
                                             @csrf @method('DELETE')
                                             <button class="block-mini" type="submit" title="پایان مسئولیت فرعی">پایان</button>
                                         </form>
                                     @endif
                                 @empty
-                                    <span style="color:#9aa5b5">مسئولیت فعالی ثبت نشده است</span>
+                                    <span style="color:#9aa5b5">سابقه مسئولیتی ثبت نشده است</span>
                                 @endforelse
-                                @if($u->departments->isNotEmpty())
-                                    <b style="margin-right:8px">دپارتمان‌ها:</b>
-                                    @foreach($u->departments as $department)<span class="role-badge">{{ $department->name }}</span>@endforeach
+                                @if(($departmentMembershipHistory->get($u->id) ?? collect())->isNotEmpty())
+                                    <b style="margin-right:8px">تاریخچه عضویت دپارتمان:</b>
+                                    @foreach($departmentMembershipHistory->get($u->id) as $membership)
+                                        <span class="role-badge">{{ $membership->department_name }} · {{ \\Illuminate\\Support\\Carbon::parse($membership->joined_at)->format('Y-m-d') }} تا {{ $membership->left_at ? \\Illuminate\\Support\\Carbon::parse($membership->left_at)->format('Y-m-d') : 'اکنون' }}</span>
+                                    @endforeach
                                 @endif
                             </div>
                             <details style="flex:1 1 100%;margin-top:8px;padding:14px;border:1px solid #e1e7f0;border-radius:12px;background:#fbfcff">

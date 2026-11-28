@@ -485,13 +485,31 @@ class AdminController extends Controller
         $responsibilityAssignments = $canManageStaffLifecycle && Schema::hasTable('role_assignments')
             ? DB::table('role_assignments')
                 ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                ->leftJoin('departments', 'departments.id', '=', 'role_assignments.department_id')
                 ->whereIn('role_assignments.user_id', $paginatedUsers->getCollection()->pluck('id'))
-                ->whereNull('role_assignments.ended_at')
-                ->where(fn ($builder) => $builder->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
-                ->where(fn ($builder) => $builder->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
-                ->orderByDesc('role_assignments.is_primary')
-                ->orderBy('role_assignments.id')
-                ->get(['role_assignments.id', 'role_assignments.user_id', 'role_assignments.title', 'role_assignments.scope', 'role_assignments.is_primary', 'role_assignments.department_id', 'roles.key as role_key'])
+                ->orderByDesc('role_assignments.starts_at')
+                ->orderByDesc('role_assignments.id')
+                ->get([
+                    'role_assignments.id', 'role_assignments.user_id', 'role_assignments.title',
+                    'role_assignments.scope', 'role_assignments.is_primary', 'role_assignments.department_id',
+                    'role_assignments.started_at', 'role_assignments.starts_at', 'role_assignments.expires_at',
+                    'role_assignments.ended_at', 'roles.key as role_key', 'departments.name as department_name',
+                ])
+                ->map(function ($assignment) {
+                    $assignment->is_active = $assignment->ended_at === null
+                        && ($assignment->starts_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->starts_at)->lte(now()))
+                        && ($assignment->expires_at === null || \\Illuminate\\Support\\Carbon::parse($assignment->expires_at)->gt(now()));
+                    return $assignment;
+                })
+                ->groupBy('user_id')
+            : collect();
+
+        $departmentMembershipHistory = $canManageStaffLifecycle && Schema::hasTable('department_user')
+            ? DB::table('department_user')
+                ->join('departments', 'departments.id', '=', 'department_user.department_id')
+                ->whereIn('department_user.user_id', $paginatedUsers->getCollection()->pluck('id'))
+                ->orderByDesc('department_user.joined_at')
+                ->get(['department_user.id', 'department_user.user_id', 'department_user.joined_at', 'department_user.left_at', 'departments.name as department_name'])
                 ->groupBy('user_id')
             : collect();
 
@@ -506,6 +524,7 @@ class AdminController extends Controller
             'organizations' => $organizations,
             'teams' => $teams,
             'responsibilityAssignments' => $responsibilityAssignments,
+            'departmentMembershipHistory' => $departmentMembershipHistory,
         ]);
     }
 
