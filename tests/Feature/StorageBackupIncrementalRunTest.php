@@ -1,0 +1,253 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StorageBackupObject;
+use App\Models\StorageBackupRun;
+use App\Models\StorageManagedFile;
+use App\Models\StorageVolume;
+use App\Services\Storage\StorageBackupService;
+use App\Services\Storage\StorageManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\DB;
+use Mockery;
+use RuntimeException;
+use Tests\TestCase;
+
+class StorageBackupIncrementalRunTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private array $temporaryPaths = [];
+    private ?string $originalDefaultConnection = null;
+
+    protected function tearDown(): void
+    {
+        if ($this->originalDefaultConnection !== null) {
+            DB::setDefaultConnection($this->originalDefaultConnection);
+            DB::purge('backup_test');
+        }
+
+        foreach ($this->temporaryPaths as $path) {
+            if (is_dir($path)) {
+                $this->removeDirectory($path);
+            } elseif (is_file($path)) {
+                @unlink($path);
+            }
+        }
+
+        parent::tearDown();
+    }
+
+    public function test_baseline_unchanged_and_changed_runs_only_read_new_managed_content(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push') || ! class_exists(\ZipArchive::class)) {
+            $this->markTestSkipped('Sodium secretstream and ZipArchive are required.');
+        }
+
+        $this->switchToFileBackedDatabase();
+
+        $backupKey = str_repeat('incremental-run-test-key-', 3);
+        config([
+            'storage_management.backup.encryption_key' => $backupKey,
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+            'storage_management.backup.max_iran_ops_per_month' => 7000,
+            'storage_management.backup.max_iran_source_read_bytes_per_month' => 5 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_iran_source_read_bytes_per_run' => 1024 * 1024 * 1024,
+            'storage_management.backup.keep_latest' => 1,
+        ]);
+
+        $sourceVolume = StorageVolume::forceCreate([
+            'drive_key' => 'iran_primary',
+            'name' => 'Iran source fixture',
+            'driver' => 'local',
+            'capacity_bytes' => 64 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $targetVolume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Tigris backup fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $work = $this->temporaryDirectory();
+        $sourcePath = $work.'/managed-source.bin';
+        $firstPayload = 'FARAST knowledge payload version one';
+        file_put_contents($sourcePath, $firstPayload);
+        $fileKey = 'knowledge/products/42/content.json';
+        $managedFile = StorageManagedFile::create([
+            'storage_volume_id' => $sourceVolume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => $fileKey,
+            'file_key_hash' => hash('sha256', $fileKey),
+            'original_name' => 'content.json',
+            'mime' => 'application/json',
+            'size_bytes' => strlen($firstPayload),
+            'checksum' => hash('sha256', $firstPayload),
+            'classification' => 'critical',
+            'source_module' => 'product_knowledge',
+            'source_type' => 'fixture',
+            'source_id' => 42,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => [],
+        ]);
+
+        $remoteObjects = [];
+        $sourceReadCount = 0;
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('backup-target');
+        $storage->shouldReceive('exists')->andReturnUsing(
+            fn (string $disk, string $key): bool => $disk === 'backup-target' && array_key_exists($key, $remoteObjects)
+        );
+        $storage->shouldReceive('uploadBackup')->andReturnUsing(
+            function (StorageVolume $volume, string $key, string $localPath) use (&$remoteObjects): void {
+                $bytes = file_get_contents($localPath);
+                if (! is_string($bytes)) {
+                    throw new RuntimeException('Could not read local encrypted backup object.');
+                }
+                $remoteObjects[$key] = $bytes;
+            }
+        );
+        $storage->shouldReceive('size')->andReturnUsing(
+            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+        );
+        $storage->shouldReceive('downloadTo')->andReturnUsing(
+            function (string $disk, string $key, string $destination) use ($sourceVolume, $sourcePath, &$sourceReadCount, &$remoteObjects): void {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    $sourceReadCount++;
+                    if (! copy($sourcePath, $destination)) {
+                        throw new RuntimeException('Could not read Iran-primary source fixture.');
+                    }
+                    return;
+                }
+                if ($disk === 'backup-target' && isset($remoteObjects[$key])) {
+                    if (file_put_contents($destination, $remoteObjects[$key]) === false) {
+                        throw new RuntimeException('Could not read remote backup fixture.');
+                    }
+                    return;
+                }
+                throw new RuntimeException('Requested backup fixture object does not exist.');
+            }
+        );
+        $storage->shouldReceive('delete')->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects): bool {
+                unset($remoteObjects[$key]);
+                return true;
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $runMethod = new \ReflectionMethod($service, 'runIncrementalLocked');
+        $runMethod->setAccessible(true);
+        $execute = fn (): array => $runMethod->invoke($service, 'weekly', collect([$targetVolume]));
+
+        $firstResult = $execute()[0];
+        $this->assertSame('completed', $firstResult['status']);
+        $this->assertSame(1, $sourceReadCount);
+        $this->assertSame(strlen($firstPayload), $firstResult['source_read_bytes']);
+        $firstManagedObject = StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $firstPayload))
+            ->firstOrFail();
+
+        $secondResult = $execute()[0];
+        $this->assertSame('completed', $secondResult['status']);
+        $this->assertSame(1, $sourceReadCount, 'An unchanged managed object must be reused without another Iran-primary read.');
+        $this->assertSame(0, $secondResult['source_read_bytes']);
+        $this->assertSame($firstManagedObject->id, StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $firstPayload))
+            ->value('id'));
+
+        $secondPayload = 'FARAST knowledge payload version two - changed';
+        file_put_contents($sourcePath, $secondPayload);
+        $managedFile->update([
+            'size_bytes' => strlen($secondPayload),
+            'checksum' => hash('sha256', $secondPayload),
+        ]);
+
+        $thirdResult = $execute()[0];
+        $this->assertSame('completed', $thirdResult['status']);
+        $this->assertSame(2, $sourceReadCount, 'A changed managed object must be read exactly once.');
+        $this->assertSame(strlen($secondPayload), $thirdResult['source_read_bytes']);
+        $this->assertDatabaseHas('storage_backup_usage_periods', [
+            'storage_volume_id' => $targetVolume->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'source_read_operations' => 2,
+            'source_read_bytes' => strlen($firstPayload) + strlen($secondPayload),
+        ]);
+        $this->assertSame(1, StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $secondPayload))
+            ->count());
+        $this->assertSame(0, StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $firstPayload))
+            ->count(), 'The superseded managed blob should be pruned after its last manifest reference is removed.');
+        $this->assertSame(1, StorageBackupRun::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('source_name', 'application')
+            ->where('status', 'completed')
+            ->count(), 'Retention should leave only the newest completed backup manifest.');
+        $this->assertSame($managedFile->id, StorageManagedFile::query()->value('id'));
+    }
+
+    private function switchToFileBackedDatabase(): void
+    {
+        $this->originalDefaultConnection = config('database.default');
+        $databasePath = $this->temporaryDirectory().'/backup-test.sqlite';
+        touch($databasePath);
+
+        $sqliteConfig = config('database.connections.sqlite');
+        $sqliteConfig['database'] = $databasePath;
+        config(['database.connections.backup_test' => $sqliteConfig]);
+        DB::purge('backup_test');
+        DB::setDefaultConnection('backup_test');
+
+        $exitCode = Artisan::call('migrate', ['--database' => 'backup_test', '--force' => true]);
+        if ($exitCode !== 0) {
+            throw new RuntimeException('Could not migrate the file-backed backup integration database: '.Artisan::output());
+        }
+    }
+
+    private function temporaryDirectory(): string
+    {
+        $path = sys_get_temp_dir().'/farast-incremental-run-'.bin2hex(random_bytes(8));
+        if (! mkdir($path, 0700, true) && ! is_dir($path)) {
+            throw new RuntimeException('Could not create temporary test directory.');
+        }
+        $this->temporaryPaths[] = $path;
+
+        return $path;
+    }
+
+    private function removeDirectory(string $directory): void
+    {
+        if (! is_dir($directory)) {
+            return;
+        }
+        $iterator = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($directory, \FilesystemIterator::SKIP_DOTS),
+            \RecursiveIteratorIterator::CHILD_FIRST
+        );
+        foreach ($iterator as $item) {
+            $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+        }
+        @rmdir($directory);
+    }
+}
