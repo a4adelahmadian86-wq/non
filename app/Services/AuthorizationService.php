@@ -591,11 +591,7 @@ class AuthorizationService
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
 
-            DB::table('users')->where('id', $subject->id)->update([
-                'access_control_managed' => true,
-                'updated_at' => now(),
-            ]);
-            $subject->setAttribute('access_control_managed', true);
+            abort_if($roleKey === 'admin', 422, 'نقش مدیر اصلی از مسیر انتساب عادی قابل واگذاری نیست.');
 
             $hasPrimary = DB::table('role_assignments')
                 ->where('user_id', $subject->id)
@@ -603,6 +599,14 @@ class AuthorizationService
                 ->whereNull('ended_at')
                 ->exists();
             $isPrimary = ! $subject->isAdmin() && ! $hasPrimary;
+
+            $userUpdates = ['access_control_managed' => true, 'updated_at' => now()];
+            if ($isPrimary && in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {
+                $userUpdates['role'] = $roleKey;
+                $subject->setAttribute('role', $roleKey);
+            }
+            DB::table('users')->where('id', $subject->id)->update($userUpdates);
+            $subject->setAttribute('access_control_managed', true);
 
             $id = DB::table('role_assignments')->insertGetId([
                 'user_id' => $subject->id,

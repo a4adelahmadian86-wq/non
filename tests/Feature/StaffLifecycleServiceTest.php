@@ -157,6 +157,7 @@ class StaffLifecycleServiceTest extends TestCase
 
         $this->assertTrue((bool) $first->is_primary);
         $this->assertSame($subject->id, (int) $first->active_primary_user_id);
+        $this->assertSame(User::ROLE_EMPLOYEE, $subject->fresh()->role);
         $this->assertFalse((bool) $second->is_primary);
         $this->assertNull($second->active_primary_user_id);
     }
