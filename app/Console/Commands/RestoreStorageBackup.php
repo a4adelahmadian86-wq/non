@@ -226,7 +226,6 @@ class RestoreStorageBackup extends Command
                                     'sha256' => $reference['sha256'],
                                     'key_fingerprint' => $reference['key_fingerprint'],
                                     'size_bytes' => $reference['size_bytes'],
-                                    'key_fingerprint' => $reference['key_fingerprint'],
                                     'object_key' => $reference['object_key'],
                                     'encrypted_size_bytes' => $reference['encrypted_size_bytes'],
                                     'status' => 'verified',
