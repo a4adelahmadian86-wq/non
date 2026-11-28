@@ -32,6 +32,7 @@ class User extends Authenticatable
 
     public const DASHBOARD_ROLES = [
         self::ROLE_ADMIN,
+        self::ROLE_USER,
         self::ROLE_ORGANIZATION_MANAGER,
         self::ROLE_TEAM_SUPERVISOR,
         self::ROLE_EMPLOYEE,

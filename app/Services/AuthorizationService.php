@@ -592,7 +592,7 @@ class AuthorizationService
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
 
-            abort_if(in_array($roleKey, ['admin', 'unassigned'], true), 422, 'این نقش سیستمی از مسیر انتساب عادی قابل واگذاری نیست.');
+            abort_if(in_array($roleKey, ['admin', 'user', 'unassigned'], true), 422, 'این نقش سیستمی از مسیر انتساب عادی قابل واگذاری نیست.');
 
             $hasPrimary = DB::table('role_assignments')
                 ->where('user_id', $subject->id)

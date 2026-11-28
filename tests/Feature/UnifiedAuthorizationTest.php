@@ -107,9 +107,10 @@ class UnifiedAuthorizationTest extends TestCase
         ]);
     }
 
-    public function test_admin_with_a_limited_assignment_cannot_bypass_record_scope(): void
+    public function test_scoped_manager_with_a_limited_assignment_cannot_bypass_record_scope(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $root = User::factory()->create(['role' => 'admin']);
+        $limited = User::factory()->create(['role' => 'employee']);
         $other = User::factory()->create(['role' => 'employee']);
         $permission = $this->permission('documents.view');
         $accessPermission = $this->permission('access.manage');
@@ -124,31 +125,31 @@ class UnifiedAuthorizationTest extends TestCase
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $permission->id]);
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $accessPermission->id]);
         $assignment = app(AuthorizationService::class)->assignRole(
-            $admin,
-            $admin,
+            $root,
+            $limited,
             'limited_admin',
             'own',
         );
         $assignmentId = (int) $assignment->id;
 
         self::assertFalse(app(AuthorizationService::class)->allowsRecord(
-            $admin,
+            $limited,
             'documents.view',
             $this->record(['user_id' => $other->id]),
         ));
         $authorization = app(AuthorizationService::class);
-        $authorization->revokeRoleAssignment($admin, $assignmentId);
-        self::assertFalse($authorization->allows($admin, 'access.manage'));
+        $authorization->revokeRoleAssignment($root, $assignmentId);
+        self::assertFalse($authorization->allows($limited, 'access.manage'));
         self::assertFalse($authorization->allowsRecord(
-            $admin,
+            $limited,
             'documents.view',
             $this->record(['user_id' => $admin->id]),
         ));
 
         $root = User::factory()->create(['role' => 'admin']);
-        $authorization->grantDirectPermission($root, $admin, 'access.manage', 'allow', 'own');
+        $authorization->grantDirectPermission($root, $limited, 'access.manage', 'allow', 'own');
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-        $authorization->assignRole($admin, $admin, 'employee', 'global');
+        $authorization->assignRole($limited, $limited, 'employee', 'global');
     }
 
     public function test_team_assignment_limits_console_scope_and_record_access(): void

@@ -358,8 +358,8 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_legacy_revoke_ends_secondary_assignment_without_deleting_history(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => 'user']);
-        app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'user', 'مشتری عادی');
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
         $assignment = app(\App\Services\AuthorizationService::class)->assignRole($actor, $subject, 'employee', 'own');
 
         app(\App\Services\AuthorizationService::class)->revokeRoleAssignment($actor, $assignment->id);
