@@ -212,6 +212,34 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertSame('missing', $object->fresh()->status);
     }
 
+    public function test_core_archive_can_exclude_managed_staging_files_that_are_manifested_separately(): void
+    {
+        if (! class_exists(\ZipArchive::class)) {
+            $this->markTestSkipped('ZipArchive is not available in this PHP runtime.');
+        }
+
+        $directory = $this->temporaryDirectory();
+        file_put_contents($directory.'/staged.txt', 'staged managed file');
+        file_put_contents($directory.'/ordinary.txt', 'ordinary private file');
+
+        $archivePath = $directory.'/core.zip';
+        $zip = new \ZipArchive();
+        $this->assertSame(true, $zip->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+        $entries = [];
+        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
+        $method = new ReflectionMethod($service, 'addDirectory');
+        $method->setAccessible(true);
+        $arguments = [$zip, $directory, 'private', &$entries, ['staged.txt' => true]];
+        $method->invokeArgs($service, $arguments);
+        $this->assertTrue($zip->close());
+
+        $verify = new \ZipArchive();
+        $this->assertSame(true, $verify->open($archivePath));
+        $this->assertFalse($verify->locateName('private/staged.txt') !== false);
+        $this->assertNotFalse($verify->locateName('private/ordinary.txt'));
+        $verify->close();
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
