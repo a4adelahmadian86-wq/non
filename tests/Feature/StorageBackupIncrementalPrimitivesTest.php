@@ -219,8 +219,10 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         }
 
         $directory = $this->temporaryDirectory();
-        file_put_contents($directory.'/staged.txt', 'staged managed file');
-        file_put_contents($directory.'/ordinary.txt', 'ordinary private file');
+        $sourceDirectory = $directory.'/source';
+        mkdir($sourceDirectory, 0700, true);
+        file_put_contents($sourceDirectory.'/staged.txt', 'staged managed file');
+        file_put_contents($sourceDirectory.'/ordinary.txt', 'ordinary private file');
 
         $archivePath = $directory.'/core.zip';
         $zip = new \ZipArchive();
@@ -229,7 +231,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $service = new StorageBackupService(Mockery::mock(StorageManager::class));
         $method = new ReflectionMethod($service, 'addDirectory');
         $method->setAccessible(true);
-        $arguments = [$zip, $directory, 'private', &$entries, ['staged.txt' => true]];
+        $arguments = [$zip, $sourceDirectory, 'private', &$entries, ['staged.txt' => true]];
         $method->invokeArgs($service, $arguments);
         $this->assertTrue($zip->close());
 
