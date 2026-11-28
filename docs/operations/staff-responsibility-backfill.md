@@ -31,3 +31,7 @@ The responsibility-history migration intentionally does not rewrite existing use
 ## Important
 
 The command is deliberately conservative. A skipped account is not proof that its lifecycle is complete. Do not run the write option against production until the dry-run has been reviewed on staging, a backup is available, and the resulting authorization behavior has been verified.
+
+## Rollback policy
+
+This schema migration intentionally refuses automatic rollback. Dropping its tables or columns would destroy responsibility and department-membership history; leaving the schema in place while marking the migration rolled back would also desynchronize the migration ledger. Use a separately reviewed backup/restore procedure for any schema reversal.
