@@ -227,6 +227,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $archivePath = $directory.'/core.zip';
         $zip = new \ZipArchive();
         $this->assertSame(true, $zip->open($archivePath, \ZipArchive::CREATE | \ZipArchive::OVERWRITE));
+        $this->assertTrue($zip->setPassword('fixture-password'));
         $entries = [];
         $service = new StorageBackupService(Mockery::mock(StorageManager::class));
         $method = new ReflectionMethod($service, 'addDirectory');
