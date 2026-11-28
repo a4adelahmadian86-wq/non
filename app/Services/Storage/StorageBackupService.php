@@ -171,7 +171,7 @@ class StorageBackupService
                 || ! is_string($object['sha256'] ?? null)
                 || ! preg_match('/^[a-f0-9]{64}$/i', $object['sha256'])
                 || ! is_string($object['key_fingerprint'] ?? null)
-                || ! hash_equals($this->backupKeyFingerprint($backupKey), $object['key_fingerprint'])) {
+                || ! preg_match('/^[a-f0-9]{64}$/i', $object['key_fingerprint'])) {
                 throw new RuntimeException('مرجع یکی از Blobهای بکاپ افزایشی نامعتبر است.');
             }
 
@@ -850,7 +850,7 @@ class StorageBackupService
         }
 
         try {
-            return DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata): StorageBackupObject {
+            return DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata, $backupKey): StorageBackupObject {
                 $object = StorageBackupObject::query()
                     ->lockForUpdate()
                     ->where('storage_volume_id', $target->id)
