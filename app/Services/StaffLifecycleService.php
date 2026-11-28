@@ -32,15 +32,13 @@ class StaffLifecycleService
             if ($roleKey === 'unassigned') {
                 throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
             }
-            if ($roleKey === 'unassigned') {
-                throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
-            }
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             if (! $role) {
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
             $this->validateDepartment($departmentId, $organizationId, $subject);
+            $this->ensureTeamMembership($subject, $roleKey, $scope, $teamId);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, true);
 
             DB::table('role_assignments')->where('user_id', $subject->id)
@@ -76,12 +74,16 @@ class StaffLifecycleService
             if ($roleKey === 'admin') {
                 throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
             }
+            if ($roleKey === 'unassigned') {
+                throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
+            }
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             if (! $role) {
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
             }
             $this->validateScope($scope, $organizationId, $teamId);
             $this->validateDepartment($departmentId, $organizationId, $subject);
+            $this->ensureTeamMembership($subject, $roleKey, $scope, $teamId);
             $this->assertNoDuplicateSeniorPost($subject, $roleKey, $title, false);
             $id = DB::table('role_assignments')->insertGetId([
                 'user_id' => $subject->id, 'role_id' => $role->id, 'scope' => $scope,
@@ -321,6 +323,12 @@ class StaffLifecycleService
             if (DB::getSchemaBuilder()->hasTable('department_user')) {
                 DB::table('department_user')->where('user_id', $subject->id)->whereNull('left_at')->update(['left_at' => now(), 'updated_at' => now()]);
             }
+            if (DB::getSchemaBuilder()->hasTable('team_user')) {
+                DB::table('team_user')->where('user_id', $subject->id)->delete();
+            }
+            if (DB::getSchemaBuilder()->hasTable('teams')) {
+                DB::table('teams')->where('supervisor_id', $subject->id)->update(['supervisor_id' => null, 'updated_at' => now()]);
+            }
             if (DB::getSchemaBuilder()->hasTable('user_permission_grants')) {
                 DB::table('user_permission_grants')->where('user_id', $subject->id)->where(function ($query): void {
                     $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
@@ -338,6 +346,28 @@ class StaffLifecycleService
             $subject->forceFill(['role' => 'user', 'access_control_managed' => false])->save();
             $this->audit($actor, $subject, 'staff.dismissed_to_customer', ['legacy_role_before' => $previousRole]);
         }, 3);
+    }
+
+    private function ensureTeamMembership(User $subject, string $roleKey, string $scope, ?int $teamId): void
+    {
+        if ($scope !== 'team' || $teamId === null || ! DB::getSchemaBuilder()->hasTable('team_user')) {
+            return;
+        }
+
+        DB::table('team_user')->insertOrIgnore([
+            'team_id' => $teamId,
+            'user_id' => $subject->id,
+            'team_role' => $roleKey === User::ROLE_TEAM_SUPERVISOR ? 'supervisor' : 'employee',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        if ($roleKey === User::ROLE_TEAM_SUPERVISOR) {
+            DB::table('teams')->where('id', $teamId)->whereNull('supervisor_id')->update([
+                'supervisor_id' => $subject->id,
+                'updated_at' => now(),
+            ]);
+        }
     }
 
     private function ensurePrimaryBeforeSecondary(User $actor, User $subject): void

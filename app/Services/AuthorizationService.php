@@ -603,6 +603,22 @@ class AuthorizationService
             abort_if(! $hasPrimary && ! $windowIsCurrent, 422, 'برای انتساب زمان‌بندی‌شده ابتدا باید مسئولیت اصلی فعال تعیین شود.');
             $isPrimary = ! $subject->isAdmin() && ! $hasPrimary && $windowIsCurrent;
 
+            if ($scope === 'team' && $teamId !== null && DB::getSchemaBuilder()->hasTable('team_user')) {
+                DB::table('team_user')->insertOrIgnore([
+                    'team_id' => $teamId,
+                    'user_id' => $subject->id,
+                    'team_role' => $roleKey === User::ROLE_TEAM_SUPERVISOR ? 'supervisor' : 'employee',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                if ($roleKey === User::ROLE_TEAM_SUPERVISOR) {
+                    DB::table('teams')->where('id', $teamId)->whereNull('supervisor_id')->update([
+                        'supervisor_id' => $subject->id,
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+
             $userUpdates = ['access_control_managed' => true, 'updated_at' => now()];
             if ($isPrimary && in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {
                 $userUpdates['role'] = $roleKey;
