@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Console\Commands\RestoreStorageBackup;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
 use App\Services\Storage\StorageBackupObjectCipher;
@@ -189,6 +190,40 @@ class StorageBackupIncrementalRestoreTest extends TestCase
         $this->assertSame(3, $result['format_version']);
         $this->assertSame($sql, file_get_contents($extracted.'/database/database.sql'));
         $this->assertSame($managed, file_get_contents($extracted.'/managed/3/products/probe.txt'));
+    }
+
+    public function test_restore_creates_and_exhausts_current_month_budget_when_snapshot_has_no_row(): void
+    {
+        config([
+            'storage_management.backup.max_class_a_ops_per_month' => 80,
+            'storage_management.backup.max_class_b_ops_per_month' => 800,
+            'storage_management.backup.max_iran_ops_per_month' => 700,
+            'storage_management.backup.max_iran_source_read_bytes_per_month' => 5 * 1024 * 1024 * 1024,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Restore budget fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $command = new RestoreStorageBackup();
+        $method = new \ReflectionMethod($command, 'exhaustBackupUsageAfterRestore');
+        $method->setAccessible(true);
+        $method->invoke($command, $volume);
+
+        $this->assertDatabaseHas('storage_backup_usage_periods', [
+            'storage_volume_id' => $volume->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'class_a_operations' => 80,
+            'class_b_operations' => 800,
+            'source_read_operations' => 700,
+            'source_read_bytes' => 5 * 1024 * 1024 * 1024,
+        ]);
     }
 
     private function temporaryDirectory(): string
