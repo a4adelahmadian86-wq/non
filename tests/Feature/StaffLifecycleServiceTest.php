@@ -121,6 +121,41 @@ class StaffLifecycleServiceTest extends TestCase
         $service->addSecondaryResponsibility($actor, $subject, 'employee', 'مدیر ارشد آموزش');
     }
 
+    public function test_backfill_command_is_dry_run_by_default_and_preserves_legacy_role(): void
+    {
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => false]);
+
+        $this->artisan('farast:backfill-primary-responsibilities')->assertExitCode(0);
+        $this->assertDatabaseMissing('role_assignments', ['user_id' => $user->id, 'is_primary' => true]);
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $user->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $user->id,
+            'title' => 'کارشناس اجرایی',
+        ]);
+        $this->assertSame(User::ROLE_EMPLOYEE, $user->fresh()->role);
+    }
+
+    public function test_backfilled_master_admin_keeps_global_authorization(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'access_control_managed' => false]);
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $admin->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $admin->id,
+            'scope' => 'global',
+            'title' => 'مدیر اصلی',
+        ]);
+        $authorization = app(\\App\\Services\\AuthorizationService::class);
+        $this->assertTrue($authorization->allows($admin->fresh(), 'access.manage'));
+        $this->assertSame('global', $authorization->effectiveScope($admin->fresh()));
+    }
+
     public function test_a_user_cannot_hold_two_active_senior_manager_posts(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

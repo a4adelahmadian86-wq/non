@@ -1,0 +1,210 @@
+<?php
+
+namespace App\Console\Commands;
+
+use App\Models\User;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+
+class BackfillPrimaryResponsibilities extends Command
+{
+    protected $signature = 'farast:backfill-primary-responsibilities {--apply : Persist the reviewed backfill plan}';
+
+    protected $description = 'Conservatively backfill missing primary responsibilities without changing legacy roles or managed access.';
+
+    public function handle(): int
+    {
+        if (! Schema::hasTable('roles') || ! Schema::hasTable('role_assignments')) {
+            $this->error('Access-control schema is not available. Run migrations first.');
+
+            return self::FAILURE;
+        }
+
+        $apply = (bool) $this->option('apply');
+        $counts = ['eligible' => 0, 'applied' => 0, 'skipped' => 0];
+
+        User::query()->orderBy('id')->chunkById(200, function ($users) use ($apply, &$counts): void {
+            foreach ($users as $user) {
+                $plan = $this->planFor($user);
+                if ($plan === null) {
+                    $counts['skipped']++;
+                    continue;
+                }
+
+                $counts['eligible']++;
+                if (! $apply) {
+                    $this->line(sprintf(
+                        'Would assign user #%d: %s (%s, %s)',
+                        $user->id,
+                        $plan['title'],
+                        $plan['role_key'],
+                        $plan['scope']
+                    ));
+                    continue;
+                }
+
+                if ($this->applyPlan($user, $plan)) {
+                    $counts['applied']++;
+                } else {
+                    $counts['skipped']++;
+                }
+            }
+        });
+
+        $this->newLine();
+        $this->info(($apply ? 'Applied' : 'Dry-run') . ' primary-responsibility backfill.');
+        $this->table(['Eligible', 'Applied', 'Skipped'], [[
+            $counts['eligible'],
+            $counts['applied'],
+            $counts['skipped'],
+        ]]);
+        if (! $apply) {
+            $this->comment('No data was changed. Re-run with --apply only after reviewing this plan.');
+        }
+
+        return self::SUCCESS;
+    }
+
+    private function planFor(User $user): ?array
+    {
+        if ($user->access_control_managed) {
+            return null;
+        }
+
+        $activeAssignments = DB::table('role_assignments')
+            ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+            ->where('role_assignments.user_id', $user->id)
+            ->where('roles.is_active', true)
+            ->whereNull('role_assignments.ended_at')
+            ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
+            ->exists();
+
+        if ($activeAssignments) {
+            return null;
+        }
+
+        $role = DB::table('roles')->where('key', $user->role)->where('is_active', true)->first();
+        if (! $role) {
+            return null;
+        }
+
+        $scope = 'own';
+        $organizationId = null;
+        $teamIds = collect();
+
+        if ($user->role === User::ROLE_ADMIN) {
+            $scope = 'global';
+        } elseif ($user->role === User::ROLE_ORGANIZATION_MANAGER && $user->organization_id) {
+            $scope = 'organization';
+            $organizationId = (int) $user->organization_id;
+        } elseif ($user->role === User::ROLE_TEAM_SUPERVISOR) {
+            $teamIds = DB::table('teams')->where('supervisor_id', $user->id)->pluck('id');
+            if (Schema::hasTable('team_user')) {
+                $teamIds = $teamIds->merge(
+                    DB::table('team_user')
+                        ->where('user_id', $user->id)
+                        ->whereIn('team_role', ['manager', 'owner', 'supervisor'])
+                        ->pluck('team_id')
+                );
+            }
+            $teamIds = $teamIds->map(fn ($id) => (int) $id)->unique()->values();
+            if ($teamIds->isNotEmpty()) {
+                $scope = 'team';
+                $organizationId = (int) DB::table('teams')->where('id', $teamIds->first())->value('organization_id');
+            }
+        }
+
+        return [
+            'role_id' => (int) $role->id,
+            'role_key' => (string) $user->role,
+            'scope' => $scope,
+            'organization_id' => $organizationId,
+            'team_ids' => $teamIds->all(),
+            'title' => match ($user->role) {
+                User::ROLE_ADMIN => 'مدیر اصلی',
+                User::ROLE_ORGANIZATION_MANAGER => 'مدیر سازمان',
+                User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
+                User::ROLE_EMPLOYEE => 'کارشناس اجرایی',
+                User::ROLE_OBSERVER => 'ناظر',
+                User::ROLE_GUEST => 'مهمان',
+                default => 'مشتری عادی',
+            },
+        ];
+    }
+
+    private function applyPlan(User $user, array $plan): bool
+    {
+        return DB::transaction(function () use ($user, $plan): bool {
+            User::query()->whereKey($user->id)->lockForUpdate()->firstOrFail();
+
+            if ($user->fresh()->access_control_managed) {
+                return false;
+            }
+
+            $hasActiveAssignment = DB::table('role_assignments')
+                ->where('user_id', $user->id)
+                ->whereNull('ended_at')
+                ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->exists();
+
+            if ($hasActiveAssignment) {
+                return false;
+            }
+
+            $now = now();
+            DB::table('role_assignments')->insert([
+                'user_id' => $user->id,
+                'role_id' => $plan['role_id'],
+                'scope' => $plan['scope'],
+                'organization_id' => $plan['organization_id'],
+                'team_id' => $plan['team_ids'][0] ?? null,
+                'assigned_by' => null,
+                'starts_at' => $now,
+                'is_primary' => true,
+                'active_primary_user_id' => $user->id,
+                'title' => $plan['title'],
+                'created_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            foreach (array_slice($plan['team_ids'], 1) as $teamId) {
+                $teamOrganizationId = DB::table('teams')->where('id', $teamId)->value('organization_id');
+                DB::table('role_assignments')->insert([
+                    'user_id' => $user->id,
+                    'role_id' => $plan['role_id'],
+                    'scope' => 'team',
+                    'organization_id' => $teamOrganizationId,
+                    'team_id' => $teamId,
+                    'assigned_by' => null,
+                    'starts_at' => $now,
+                    'is_primary' => false,
+                    'active_primary_user_id' => null,
+                    'title' => $plan['title'] . ' · تیم',
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+            }
+
+            if (Schema::hasTable('access_audit_logs')) {
+                DB::table('access_audit_logs')->insert([
+                    'actor_id' => null,
+                    'subject_id' => $user->id,
+                    'event' => 'responsibility.primary.backfilled',
+                    'subject_type' => 'user',
+                    'subject_record_id' => $user->id,
+                    'context' => json_encode([
+                        'role_key' => $plan['role_key'],
+                        'scope' => $plan['scope'],
+                        'team_ids' => $plan['team_ids'],
+                    ], JSON_UNESCAPED_UNICODE),
+                    'created_at' => $now,
+                ]);
+            }
+
+            return true;
+        }, 3);
+    }
+}
