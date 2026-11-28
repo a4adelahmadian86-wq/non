@@ -89,6 +89,7 @@ class StorageBackupIncrementalRunTest extends TestCase
         $firstPayload = 'FARAST knowledge payload version one';
         file_put_contents($sourcePath, $firstPayload);
         $fileKey = 'knowledge/products/42/content.json';
+        $sourcePaths = [$fileKey => $sourcePath];
         $managedFile = StorageManagedFile::create([
             'storage_volume_id' => $sourceVolume->id,
             'drive_key' => 'iran_primary',
@@ -145,19 +146,19 @@ class StorageBackupIncrementalRunTest extends TestCase
             }
         );
         $storage->shouldReceive('size')->andReturnUsing(
-            function (string $disk, string $key) use (&$remoteObjects, $sourceVolume, $sourcePath): int {
+            function (string $disk, string $key) use (&$remoteObjects, $sourceVolume, &$sourcePaths): int {
                 if ($disk === 'storage_volume:'.$sourceVolume->id) {
-                    return (int) filesize($sourcePath);
+                    return isset($sourcePaths[$key]) ? (int) filesize($sourcePaths[$key]) : 0;
                 }
 
                 return strlen($remoteObjects[$key] ?? '');
             }
         );
         $storage->shouldReceive('downloadTo')->andReturnUsing(
-            function (string $disk, string $key, string $destination) use ($sourceVolume, $sourcePath, &$sourceReadCount, &$remoteObjects): void {
+            function (string $disk, string $key, string $destination) use ($sourceVolume, &$sourcePaths, &$sourceReadCount, &$remoteObjects): void {
                 if ($disk === 'storage_volume:'.$sourceVolume->id) {
                     $sourceReadCount++;
-                    if (! copy($sourcePath, $destination)) {
+                    if (! isset($sourcePaths[$key]) || ! copy($sourcePaths[$key], $destination)) {
                         throw new RuntimeException('Could not read Iran-primary source fixture.');
                     }
                     return;
@@ -202,6 +203,38 @@ class StorageBackupIncrementalRunTest extends TestCase
             ->where('sha256', hash('sha256', $firstPayload))
             ->value('id'));
 
+        $newPayload = 'A second document added after the initial baseline';
+        $newSourcePath = $work.'/new-managed-source.bin';
+        file_put_contents($newSourcePath, $newPayload);
+        $newFileKey = 'knowledge/products/42/new-content.json';
+        $sourcePaths[$newFileKey] = $newSourcePath;
+        $newManagedFile = StorageManagedFile::create([
+            'storage_volume_id' => $sourceVolume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => $newFileKey,
+            'file_key_hash' => hash('sha256', $newFileKey),
+            'original_name' => 'new-content.json',
+            'mime' => 'application/json',
+            'size_bytes' => strlen($newPayload),
+            'checksum' => hash('sha256', $newPayload),
+            'classification' => 'critical',
+            'source_module' => 'product_knowledge',
+            'source_type' => 'fixture',
+            'source_id' => 44,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => [],
+        ]);
+
+        $thirdResult = $execute()[0];
+        $this->assertSame('completed', $thirdResult['status']);
+        $this->assertSame(2, $sourceReadCount, 'A newly added managed object must be read exactly once.');
+        $this->assertSame(strlen($newPayload), $thirdResult['source_read_bytes']);
+        $this->assertSame(1, StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $newPayload))
+            ->count());
+
         $secondPayload = 'FARAST knowledge payload version two - changed';
         file_put_contents($sourcePath, $secondPayload);
         clearstatcache(true, $sourcePath);
@@ -210,20 +243,24 @@ class StorageBackupIncrementalRunTest extends TestCase
             'checksum' => hash('sha256', $secondPayload),
         ]);
 
-        $thirdResult = $execute()[0];
-        $this->assertSame('completed', $thirdResult['status']);
-        $this->assertSame(2, $sourceReadCount, 'A changed managed object must be read exactly once.');
-        $this->assertSame(strlen($secondPayload), $thirdResult['source_read_bytes']);
+        $fourthResult = $execute()[0];
+        $this->assertSame('completed', $fourthResult['status']);
+        $this->assertSame(3, $sourceReadCount, 'A changed managed object must be read exactly once, while the new object is reused.');
+        $this->assertSame(strlen($secondPayload), $fourthResult['source_read_bytes']);
         $this->assertDatabaseHas('storage_backup_usage_periods', [
             'storage_volume_id' => $targetVolume->id,
             'period_start' => now()->startOfMonth()->toDateString(),
-            'source_read_operations' => 4,
-            'source_read_bytes' => strlen($firstPayload) + strlen($secondPayload),
+            'source_read_operations' => 6,
+            'source_read_bytes' => strlen($firstPayload) + strlen($newPayload) + strlen($secondPayload),
         ]);
         $this->assertSame(1, StorageBackupObject::query()
             ->where('storage_volume_id', $targetVolume->id)
             ->where('sha256', hash('sha256', $secondPayload))
             ->count());
+        $this->assertSame(1, StorageBackupObject::query()
+            ->where('storage_volume_id', $targetVolume->id)
+            ->where('sha256', hash('sha256', $newPayload))
+            ->count(), 'A newly added object must remain referenced by the latest manifest.');
         $this->assertSame(0, StorageBackupObject::query()
             ->where('storage_volume_id', $targetVolume->id)
             ->where('sha256', hash('sha256', $firstPayload))
