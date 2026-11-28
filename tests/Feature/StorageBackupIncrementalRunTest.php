@@ -387,6 +387,119 @@ class StorageBackupIncrementalRunTest extends TestCase
         $this->assertSame(0, $sourceGetCount, 'No metered GET may occur when the SQL checksum is missing.');
     }
 
+    public function test_source_head_size_mismatch_stops_before_metered_get(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push') || ! class_exists(\ZipArchive::class)) {
+            $this->markTestSkipped('Sodium secretstream and ZipArchive are required.');
+        }
+
+        $this->switchToFileBackedDatabase();
+        config([
+            'storage_management.backup.encryption_key' => str_repeat('size-preflight-key-', 3),
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+            'storage_management.backup.max_iran_ops_per_month' => 7000,
+            'storage_management.backup.max_iran_source_read_bytes_per_month' => 5 * 1024 * 1024 * 1024,
+            'storage_management.backup.max_iran_source_read_bytes_per_run' => 4 * 1024 * 1024 * 1024,
+        ]);
+
+        $sourceVolume = StorageVolume::forceCreate([
+            'drive_key' => 'iran_primary',
+            'name' => 'Stale size source',
+            'driver' => 'local',
+            'capacity_bytes' => 64 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $targetVolume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Stale size Tigris target',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        StorageManagedFile::create([
+            'storage_volume_id' => $sourceVolume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'knowledge/stale-size.json',
+            'file_key_hash' => hash('sha256', 'knowledge/stale-size.json'),
+            'original_name' => 'stale-size.json',
+            'mime' => 'application/json',
+            'size_bytes' => 3,
+            'checksum' => hash('sha256', 'abc'),
+            'classification' => 'critical',
+            'source_module' => 'product_knowledge',
+            'source_type' => 'fixture',
+            'source_id' => 100,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => [],
+        ]);
+
+        $remoteObjects = [];
+        $sourceHeadCount = 0;
+        $sourceGetCount = 0;
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('backup-target');
+        $storage->shouldReceive('uploadBackup')->andReturnUsing(
+            function (StorageVolume $volume, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = file_get_contents($localPath);
+            }
+        );
+        $storage->shouldReceive('size')->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects, &$sourceHeadCount, $sourceVolume): int {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    $sourceHeadCount++;
+                    return 4;
+                }
+
+                return strlen($remoteObjects[$key] ?? '');
+            }
+        );
+        $storage->shouldReceive('downloadTo')->andReturnUsing(
+            function (string $disk, string $key, string $destination) use (&$remoteObjects, &$sourceGetCount, $sourceVolume): void {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    $sourceGetCount++;
+                    throw new RuntimeException('Iran source GET must not occur after a size mismatch.');
+                }
+                if (! isset($remoteObjects[$key]) || file_put_contents($destination, $remoteObjects[$key]) === false) {
+                    throw new RuntimeException('Expected local backup fixture object is missing.');
+                }
+            }
+        );
+        $storage->shouldReceive('delete')->andReturnUsing(
+            function (string $disk, string $key) use (&$remoteObjects): bool {
+                unset($remoteObjects[$key]);
+                return true;
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $runMethod = new \ReflectionMethod($service, 'runIncrementalLocked');
+        $runMethod->setAccessible(true);
+
+        try {
+            $runMethod->invoke($service, 'weekly', collect([$targetVolume]));
+            $this->fail('A stale source size must stop the backup before GET.');
+        } catch (\ReflectionException $exception) {
+            throw $exception;
+        } catch (\Throwable $exception) {
+            $this->assertStringContainsString('اندازه واقعی فایل', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $sourceHeadCount, 'Exactly one HEAD size preflight is expected.');
+        $this->assertSame(0, $sourceGetCount, 'A stale size must prevent the metered GET.');
+    }
+
     private function switchToFileBackedDatabase(): void
     {
         $this->originalDefaultConnection = config('database.default');
