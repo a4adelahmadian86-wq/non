@@ -488,25 +488,56 @@ class AdminController extends Controller
     /**
      * تغییر نقش کاربر (فقط سوپرادمین؛ ثبت ممیزی).
      */
-    public function updateUserRole(Request $request, User $user, AdminConsoleService $console, AuditLogService $audit)
+    public function updateUserRole(Request $request, User $user, AdminConsoleService $console, AuditLogService $audit, StaffLifecycleService $lifecycle)
     {
         abort_unless($request->user()?->isAdmin(), 403, 'تغییر نقش فقط توسط مدیر اصلی ممکن است.');
         abort_unless($console->sectionAllowed($request->user(), 'access'), 403, 'تغییر نقش فقط در دامنهٔ سراسری مجاز است.');
         $console->authorizeAction($request->user(), 'users', $user->id);
-        abort_if($user->isAdmin() && $user->id !== $request->user()->id, 403, 'نقش مدیر اصلی قابل تغییر نیست.');
+        abort_if($user->isAdmin(), 403, 'نقش مدیر اصلی قابل تغییر نیست.');
 
-        $d = $request->validate(['role' => ['required', 'in:' . implode(',', User::DASHBOARD_ROLES)]]);
+        $allowedRoles = array_values(array_filter(User::DASHBOARD_ROLES, fn ($role) => $role !== User::ROLE_ADMIN));
+        $data = $request->validate(['role' => ['required', 'in:' . implode(',', $allowedRoles)]]);
+        $role = DB::table('roles')->where('key', $data['role'])->where('is_active', true)->first();
+        abort_unless($role, 422, 'نقش انتخاب‌شده فعال نیست.');
 
-        $old = $user->role;
-        $user->update(['role' => $d['role']]);
+        $scope = 'own';
+        $organizationId = null;
+        $teamId = null;
+        if ($data['role'] === User::ROLE_ORGANIZATION_MANAGER && $user->organization_id) {
+            $scope = 'organization';
+            $organizationId = (int) $user->organization_id;
+        } elseif ($data['role'] === User::ROLE_TEAM_SUPERVISOR) {
+            $team = DB::table('teams')->where('supervisor_id', $user->id)->orderBy('id')->first();
+            if (! $team) {
+                $team = DB::table('team_user')->join('teams', 'teams.id', '=', 'team_user.team_id')
+                    ->where('team_user.user_id', $user->id)->whereIn('team_user.team_role', ['manager', 'owner', 'supervisor'])
+                    ->orderBy('teams.id')->select('teams.*')->first();
+            }
+            if ($team) {
+                $scope = 'team';
+                $teamId = (int) $team->id;
+                $organizationId = (int) $team->organization_id;
+            }
+        }
+
+        $titles = [
+            User::ROLE_USER => 'مشتری عادی',
+            User::ROLE_EMPLOYEE => 'کارشناس اجرایی',
+            User::ROLE_ORGANIZATION_MANAGER => 'مدیر سازمان',
+            User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
+            User::ROLE_OBSERVER => 'ناظر',
+            User::ROLE_GUEST => 'مهمان',
+        ];
+        $previousRole = $user->role;
+        $lifecycle->setPrimaryResponsibility($request->user(), $user, $data['role'], $titles[$data['role']] ?? $data['role'], $scope, $organizationId, $teamId);
 
         if (Schema::hasTable('audit_logs')) {
             $audit->record($request->user()->id, 'admin.user.role_changed', $request->ip(), [
-                'target_user_id' => $user->id, 'from' => $old, 'to' => $d['role'],
+                'target_user_id' => $user->id, 'from' => $previousRole, 'to' => $data['role'],
             ]);
         }
 
-        return back()->with('status', "نقش کاربر «{$user->name}» از {$old} به {$d['role']} تغییر کرد.");
+        return back()->with('status', "مسئولیت اصلی «{$user->name}» از {$previousRole} به {$data['role']} تغییر کرد.");
     }
 
     private function databaseReachable(): bool

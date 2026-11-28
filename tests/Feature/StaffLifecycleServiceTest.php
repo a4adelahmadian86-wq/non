@@ -92,6 +92,15 @@ class StaffLifecycleServiceTest extends TestCase
         app(StaffLifecycleService::class)->endResponsibility($actor, $assignment->id);
     }
 
+    public function test_admin_role_cannot_be_assigned_through_regular_responsibility_endpoints(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+
+        $this->expectException(\\Illuminate\\Validation\\ValidationException::class);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'admin', 'مدیر اصلی');
+    }
+
     public function test_a_user_cannot_hold_two_active_senior_manager_posts(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

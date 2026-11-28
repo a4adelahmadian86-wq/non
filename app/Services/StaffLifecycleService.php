@@ -20,6 +20,9 @@ class StaffLifecycleService
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
             User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            if ($roleKey === 'admin') {
+                throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
+            }
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             if (! $role) {
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
@@ -54,6 +57,9 @@ class StaffLifecycleService
         $this->assertPersonnelManagementAccess($actor);
         return DB::transaction(function () use ($actor, $subject, $roleKey, $title, $scope, $organizationId, $teamId, $departmentId): object {
             User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
+            if ($roleKey === 'admin') {
+                throw ValidationException::withMessages(['role_key' => 'انتساب مسئولیت مدیر اصلی از مسیر عادی مجاز نیست.']);
+            }
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             if (! $role) {
                 throw ValidationException::withMessages(['role_key' => 'عنوان مسئولیت معتبر و فعال نیست.']);
