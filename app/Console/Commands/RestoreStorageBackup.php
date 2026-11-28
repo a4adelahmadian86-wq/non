@@ -261,42 +261,55 @@ class RestoreStorageBackup extends Command
                         report($reconcileException);
                     }
 
-                    // A restore is exceptional. Conservatively exhaust this month's
-                    // external and Iran-source budgets so no automatic retry can overrun them.
-                    DB::table('storage_backup_usage_periods')
-                        ->where('storage_volume_id', $volume->id)
-                        ->where('period_start', now()->startOfMonth()->toDateString())
-                        ->update([
-                            'class_a_operations' => max(
-                                (int) DB::table('storage_backup_usage_periods')
-                                    ->where('storage_volume_id', $volume->id)
-                                    ->where('period_start', now()->startOfMonth()->toDateString())
-                                    ->value('class_a_operations'),
-                                (int) config('storage_management.backup.max_class_a_ops_per_month', 8000)
-                            ),
-                            'class_b_operations' => max(
-                                (int) DB::table('storage_backup_usage_periods')
-                                    ->where('storage_volume_id', $volume->id)
-                                    ->where('period_start', now()->startOfMonth()->toDateString())
-                                    ->value('class_b_operations'),
-                                (int) config('storage_management.backup.max_class_b_ops_per_month', 80000)
-                            ),
-                            'source_read_operations' => max(
-                                (int) DB::table('storage_backup_usage_periods')
-                                    ->where('storage_volume_id', $volume->id)
-                                    ->where('period_start', now()->startOfMonth()->toDateString())
-                                    ->value('source_read_operations'),
-                                (int) config('storage_management.backup.max_iran_ops_per_month', 7000)
-                            ),
-                            'source_read_bytes' => max(
-                                (int) DB::table('storage_backup_usage_periods')
-                                    ->where('storage_volume_id', $volume->id)
-                                    ->where('period_start', now()->startOfMonth()->toDateString())
-                                    ->value('source_read_bytes'),
-                                (int) config('storage_management.backup.max_iran_source_read_bytes_per_month', 5368709120)
-                            ),
+                    // The restored database snapshot predates this backup run's usage
+                    // reservations. Create the current period if it did not exist in the
+                    // snapshot, then conservatively exhaust it so restore cannot reset quotas.
+                    $periodStart = now()->startOfMonth()->toDateString();
+                    DB::transaction(function () use ($volume, $periodStart): void {
+                        DB::table('storage_backup_usage_periods')->insertOrIgnore([
+                            'storage_volume_id' => $volume->id,
+                            'period_start' => $periodStart,
+                            'class_a_operations' => 0,
+                            'class_b_operations' => 0,
+                            'source_read_operations' => 0,
+                            'source_read_bytes' => 0,
+                            'uploaded_bytes' => 0,
+                            'downloaded_bytes' => 0,
+                            'created_at' => now(),
                             'updated_at' => now(),
                         ]);
+
+                        $usage = DB::table('storage_backup_usage_periods')
+                            ->where('storage_volume_id', $volume->id)
+                            ->where('period_start', $periodStart)
+                            ->lockForUpdate()
+                            ->first();
+                        if (! $usage) {
+                            throw new RuntimeException('دفتر مصرف ماهانه پس از بازیابی قابل بازسازی نیست؛ بکاپ خودکار باید متوقف بماند.');
+                        }
+
+                        DB::table('storage_backup_usage_periods')
+                            ->where('id', $usage->id)
+                            ->update([
+                                'class_a_operations' => max(
+                                    (int) $usage->class_a_operations,
+                                    (int) config('storage_management.backup.max_class_a_ops_per_month', 8000)
+                                ),
+                                'class_b_operations' => max(
+                                    (int) $usage->class_b_operations,
+                                    (int) config('storage_management.backup.max_class_b_ops_per_month', 80000)
+                                ),
+                                'source_read_operations' => max(
+                                    (int) $usage->source_read_operations,
+                                    (int) config('storage_management.backup.max_iran_ops_per_month', 7000)
+                                ),
+                                'source_read_bytes' => max(
+                                    (int) $usage->source_read_bytes,
+                                    (int) config('storage_management.backup.max_iran_source_read_bytes_per_month', 5368709120)
+                                ),
+                                'updated_at' => now(),
+                            ]);
+                    });
                 }
             } else {
                 // Bootstrap recovery has no surviving storage_backup_runs row.
