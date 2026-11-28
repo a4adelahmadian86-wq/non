@@ -124,7 +124,7 @@ class UnifiedAuthorizationTest extends TestCase
         ]);
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $permission->id]);
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $accessPermission->id]);
-        app(\\App\\Services\\StaffLifecycleService::class)->setPrimaryResponsibility($root, $limited, 'guest', 'مهمان');
+        app(\App\Services\StaffLifecycleService::class)->setPrimaryResponsibility($root, $limited, 'guest', 'مهمان');
         $assignment = app(AuthorizationService::class)->assignRole(
             $root,
             $limited,
