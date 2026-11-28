@@ -145,7 +145,11 @@ class StorageBackupIncrementalRunTest extends TestCase
             }
         );
         $storage->shouldReceive('size')->andReturnUsing(
-            function (string $disk, string $key) use (&$remoteObjects): int {
+            function (string $disk, string $key) use (&$remoteObjects, $sourceVolume, $sourcePath): int {
+                if ($disk === 'storage_volume:'.$sourceVolume->id) {
+                    return (int) filesize($sourcePath);
+                }
+
                 return strlen($remoteObjects[$key] ?? '');
             }
         );
@@ -212,7 +216,7 @@ class StorageBackupIncrementalRunTest extends TestCase
         $this->assertDatabaseHas('storage_backup_usage_periods', [
             'storage_volume_id' => $targetVolume->id,
             'period_start' => now()->startOfMonth()->toDateString(),
-            'source_read_operations' => 2,
+            'source_read_operations' => 4,
             'source_read_bytes' => strlen($firstPayload) + strlen($secondPayload),
         ]);
         $this->assertSame(1, StorageBackupObject::query()
