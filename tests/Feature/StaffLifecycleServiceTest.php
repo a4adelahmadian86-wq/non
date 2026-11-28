@@ -72,6 +72,24 @@ class StaffLifecycleServiceTest extends TestCase
         $subject->delete();
     }
 
+    public function test_primary_responsibility_rejects_inconsistent_scope_context(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان دامنه',
+            'slug' => 'scope-org',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility(
+            $actor, $subject, 'employee', 'کارشناس', 'own', $organizationId
+        );
+    }
+
     public function test_department_creation_records_an_audit_event_and_organization_scope(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

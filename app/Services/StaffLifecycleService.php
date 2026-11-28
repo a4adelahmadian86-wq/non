@@ -321,14 +321,27 @@ class StaffLifecycleService
         if (! in_array($scope, AuthorizationService::SCOPES, true)) {
             throw ValidationException::withMessages(['scope' => 'دامنه دسترسی معتبر نیست.']);
         }
-        if ($scope === 'organization' && ! $organizationId) {
-            throw ValidationException::withMessages(['organization_id' => 'برای دامنه سازمان، سازمان الزامی است.']);
+
+        if (in_array($scope, ['global', 'own'], true) && ($organizationId !== null || $teamId !== null)) {
+            throw ValidationException::withMessages(['scope' => 'دامنه سراسری یا شخصی نباید سازمان یا تیم داشته باشد.']);
         }
-        if ($scope === 'team' && (! $teamId || ! $organizationId)) {
-            throw ValidationException::withMessages(['team_id' => 'برای دامنه تیم، سازمان و تیم الزامی است.']);
+
+        if ($scope === 'organization') {
+            if ($organizationId === null || $teamId !== null) {
+                throw ValidationException::withMessages(['organization_id' => 'برای دامنه سازمان فقط شناسه سازمان الزامی است.']);
+            }
+            if (! DB::table('organizations')->where('id', $organizationId)->exists()) {
+                throw ValidationException::withMessages(['organization_id' => 'سازمان انتخاب‌شده پیدا نشد.']);
+            }
         }
-        if ($teamId && ! DB::table('teams')->where('id', $teamId)->where('organization_id', $organizationId)->exists()) {
-            throw ValidationException::withMessages(['team_id' => 'تیم با سازمان انتخاب‌شده تطبیق ندارد.']);
+
+        if ($scope === 'team') {
+            if ($teamId === null || $organizationId === null) {
+                throw ValidationException::withMessages(['team_id' => 'برای دامنه تیم، سازمان و تیم الزامی است.']);
+            }
+            if (! DB::table('teams')->where('id', $teamId)->where('organization_id', $organizationId)->exists()) {
+                throw ValidationException::withMessages(['team_id' => 'تیم با سازمان انتخاب‌شده تطبیق ندارد.']);
+            }
         }
     }
 
