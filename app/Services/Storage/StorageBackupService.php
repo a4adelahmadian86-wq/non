@@ -158,7 +158,7 @@ class StorageBackupService
             throw new RuntimeException('امضای موجودی Manifest بکاپ افزایشی معتبر نیست.');
         }
 
-        $validateObject = function (mixed $object): array {
+        $validateObject = function (mixed $object) use ($backupKey): array {
             if (! is_array($object)
                 || ! is_int($object['id'] ?? null)
                 || $object['id'] < 1
@@ -169,7 +169,9 @@ class StorageBackupService
                 || ! is_int($object['encrypted_size_bytes'] ?? null)
                 || $object['encrypted_size_bytes'] < 1
                 || ! is_string($object['sha256'] ?? null)
-                || ! preg_match('/^[a-f0-9]{64}$/i', $object['sha256'])) {
+                || ! preg_match('/^[a-f0-9]{64}$/i', $object['sha256'])
+                || ! is_string($object['key_fingerprint'] ?? null)
+                || ! hash_equals($this->backupKeyFingerprint($backupKey), $object['key_fingerprint'])) {
                 throw new RuntimeException('مرجع یکی از Blobهای بکاپ افزایشی نامعتبر است.');
             }
 
@@ -997,6 +999,7 @@ class StorageBackupService
             'id' => (int) $object->id,
             'object_key' => (string) $object->object_key,
             'sha256' => (string) $object->sha256,
+            'key_fingerprint' => (string) $object->key_fingerprint,
             'size_bytes' => (int) $object->size_bytes,
             'encrypted_size_bytes' => (int) $object->encrypted_size_bytes,
         ];
