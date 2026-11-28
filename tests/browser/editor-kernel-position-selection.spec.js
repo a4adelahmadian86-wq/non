@@ -1,0 +1,190 @@
+const { test, expect } = require('@playwright/test');
+
+test.afterEach(async ({ page }) => {
+  try {
+    const csrf = await page.locator('meta[name="csrf-token"]').getAttribute('content');
+    if (csrf) {
+      await page.evaluate(async token => {
+        await fetch('/logout', {
+          method: 'POST',
+          headers: { 'X-CSRF-TOKEN': token, Accept: 'application/json' },
+          credentials: 'same-origin',
+        });
+      }, csrf);
+    }
+  } catch (_) {}
+});
+
+test('Editor keeps canonical model positions, UTF-16 offsets and backward selection direction', async ({ page }) => {
+  test.setTimeout(120_000);
+  const password = \`\${process.env.GITHUB_RUN_ID || 'local'}-farast-e2e\`;
+
+  await page.goto('/login?continue=/projects/new');
+  await page.locator('input[name="mobile"]').fill('09151234567');
+  const phoneResponsePromise = page.waitForResponse(response => response.url().endsWith('/login/phone'));
+  await page.getByRole('button', { name: /ادامه با شماره موبایل/ }).click();
+  const phoneResponse = await phoneResponsePromise;
+  if (!phoneResponse.ok()) {
+    throw new Error(\`/login/phone failed: \${phoneResponse.status()} \${await phoneResponse.text()}\`);
+  }
+
+  await expect(page).toHaveURL(/\/login\/password/);
+  await page.locator('input[name="password"]').fill(password);
+  await page.getByRole('button', { name: 'ورود به حساب' }).click();
+  await expect(page).toHaveURL(/\/projects\/new/);
+
+  await page.locator('#choices .project-card').filter({ hasText: 'تایپ' }).first().click();
+  await page.getByRole('button', { name: 'خودم تایپ می‌کنم' }).click();
+  await page.locator('#choices .project-card').first().click();
+  await page.getByRole('button', { name: 'ایجاد پروژه' }).click();
+  await expect(page).toHaveURL(/\/editor(?:\?.*)?$/);
+  await expect(page.locator('#farastWord')).toHaveAttribute('data-editor-ready', '1', { timeout: 10_000 });
+
+  const editor = page.locator('.farast-editor').first();
+  await editor.click();
+  const sample = 'می\\u200cروم e\\u0301 😀';
+  await page.keyboard.insertText(sample);
+  await expect(editor).toContainText(sample);
+
+  const selection = await page.evaluate(() => {
+    const editorElement = document.querySelector('.farast-editor');
+    const walker = document.createTreeWalker(editorElement, NodeFilter.SHOW_TEXT);
+    const nodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      if (node.nodeValue?.length) nodes.push(node);
+    }
+    if (!nodes.length) throw new Error('No text node was created by Editor input.');
+
+    const nativeSelection = getSelection();
+    nativeSelection.collapse(nodes[nodes.length - 1], nodes[nodes.length - 1].nodeValue.length);
+    nativeSelection.extend(nodes[0], 0);
+    return window.FarastEditor.getSelection();
+  });
+
+  expect(selection).toBeTruthy();
+  expect(selection.direction).toBe('backward');
+  expect(selection.offsetUnit).toBe('utf16');
+  expect(selection.anchor.offset).toBeGreaterThan(selection.focus.offset);
+  expect(selection.start.offset).toBe(0);
+  expect(selection.end.offset).toBe(sample.length);
+  expect(selection.text).toBe(sample);
+  expect(Object.prototype.hasOwnProperty.call(selection, 'range')).toBeFalsy();
+  expect(selection.anchor.sectionId).toBeTruthy();
+
+  const restored = await page.evaluate(info => {
+    const ok = window.FarastEditor.restoreSelection(info);
+    const nativeSelection = getSelection();
+    const canonical = window.FarastEditor.getSelection();
+    return {
+      ok,
+      direction: canonical?.direction,
+      text: nativeSelection.toString(),
+      anchorOffset: canonical?.anchor?.offset,
+      focusOffset: canonical?.focus?.offset,
+    };
+  }, selection);
+  expect(restored.ok).toBeTruthy();
+  expect(restored.direction).toBe('backward');
+  expect(restored.text).toBe(sample);
+  expect(restored.anchorOffset).toBe(sample.length);
+  expect(restored.focusOffset).toBe(0);
+
+  const fixture = await page.evaluate(() => {
+    const phrase = 'می\\u200cروم e\\u0301 😀';
+    const model = {
+      sections: [{
+        id: 'section-rtl',
+        blocks: [
+          { id: 'rtl-paragraph', type: 'paragraph', direction: 'rtl', runs: [{ text: phrase }] },
+          { id: 'ltr-paragraph', type: 'paragraph', direction: 'ltr', runs: [{ text: 'English text' }] },
+          {
+            id: 'list-block',
+            type: 'list',
+            items: [
+              { id: 'list-item-1', runs: [{ text: 'مورد اول' }] },
+              { id: 'list-item-2', runs: [{ text: 'مورد دوم' }] },
+            ],
+          },
+          {
+            id: 'table-block',
+            type: 'table',
+            rows: [{
+              cells: [
+                { id: 'cell-1', runs: [{ text: 'خانه اول' }] },
+                { id: 'cell-2', runs: [{ text: 'خانه دوم' }] },
+              ],
+            }],
+          },
+        ],
+      }],
+    };
+    const api = window.FarastEditor;
+    const start = api.normalizePosition({ blockId: 'rtl-paragraph', offset: -4 }, model);
+    const end = api.normalizePosition({ blockId: 'rtl-paragraph', offset: 999 }, model);
+    const surrogateInterior = api.normalizePosition({
+      blockId: 'rtl-paragraph',
+      offset: phrase.indexOf('😀') + 1,
+    }, model);
+    const unsupportedUnit = api.normalizePosition({
+      blockId: 'rtl-paragraph',
+      offset: 1,
+      offsetUnit: 'grapheme',
+    }, model);
+    const ltr = api.normalizePosition({ blockId: 'ltr-paragraph', offset: 3 }, model);
+    const listItem = api.normalizePosition({
+      blockId: 'list-block',
+      itemId: 'list-item-2',
+      offset: 4,
+    }, model);
+    const tableCell = api.normalizePosition({
+      blockId: 'table-block',
+      cellId: 'cell-2',
+      offset: 99,
+    }, model);
+    const listOrder = api.comparePositions(
+      { blockId: 'list-block', itemId: 'list-item-1', offset: 4 },
+      { blockId: 'list-block', itemId: 'list-item-2', offset: 0 },
+      model,
+    );
+    const cellOrder = api.comparePositions(
+      { blockId: 'table-block', cellId: 'cell-1', offset: 4 },
+      { blockId: 'table-block', cellId: 'cell-2', offset: 0 },
+      model,
+    );
+    const crossBlockBackward = api.normalizeRange({
+      anchor: { blockId: 'table-block', cellId: 'cell-2', offset: 2 },
+      focus: { blockId: 'rtl-paragraph', offset: 0 },
+    }, model);
+
+    return {
+      phraseLength: phrase.length,
+      start,
+      end,
+      surrogateInterior,
+      unsupportedUnit,
+      ltr,
+      listItem,
+      tableCell,
+      listOrder,
+      cellOrder,
+      crossBlockBackward,
+    };
+  });
+
+  expect(fixture.start.offset).toBe(0);
+  expect(fixture.end.offset).toBe(fixture.phraseLength);
+  expect(fixture.surrogateInterior.offset).toBeGreaterThan(0);
+  expect(fixture.unsupportedUnit).toBeNull();
+  expect(fixture.ltr.sectionId).toBe('section-rtl');
+  expect(fixture.listItem.itemId).toBe('list-item-2');
+  expect(fixture.listItem.offset).toBe(4);
+  expect(fixture.tableCell.cellId).toBe('cell-2');
+  expect(fixture.tableCell.offset).toBe('خانه دوم'.length);
+  expect(fixture.listOrder).toBe(-1);
+  expect(fixture.cellOrder).toBe(-1);
+  expect(fixture.crossBlockBackward.direction).toBe('backward');
+  expect(fixture.crossBlockBackward.start.blockId).toBe('rtl-paragraph');
+  expect(fixture.crossBlockBackward.end.blockId).toBe('table-block');
+  expect(fixture.crossBlockBackward.anchor.cellId).toBe('cell-2');
+});
