@@ -42,6 +42,56 @@ class StaffAccountActivationTest extends TestCase
         ]);
     }
 
+    public function test_admin_created_staff_account_completes_the_full_otp_activation_path(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = app(\App\Services\StaffLifecycleService::class)->createStaffAccount(
+            $actor,
+            'کارشناس تازه',
+            '09120004571',
+            User::ROLE_EMPLOYEE,
+            'کارشناس اجرایی',
+            'own'
+        );
+
+        $this->assertFalse($user->is_verified);
+        $this->assertNull($user->password);
+
+        $session = app('session')->driver();
+        $session->flush();
+        $sms = \Mockery::mock(SmsService::class);
+        $sms->shouldReceive('sendOtp')->once();
+        app()->instance(SmsService::class, $sms);
+
+        $phoneRequest = Request::create('/login/phone', 'POST', ['mobile' => $user->mobile]);
+        $phoneRequest->setLaravelSession($session);
+        $phoneResponse = (new AuthController())->phoneContinue($phoneRequest);
+
+        $this->assertSame('activate', $phoneResponse->getData(true)['mode']);
+        $this->assertTrue($session->get('register.staff_activation'));
+        $session->put('register.verified_mobile', $user->mobile);
+        $session->put('register.verified_at', now()->timestamp);
+
+        $registerRequest = Request::create('/register', 'POST', [
+            'name' => 'کارشناس تازه',
+            'password' => 'SecureStaffPassword123',
+            'password_confirmation' => 'SecureStaffPassword123',
+        ]);
+        $registerRequest->setLaravelSession($session);
+        (new AuthController())->registerStore($registerRequest, \Mockery::mock(EmailService::class));
+
+        $this->assertDatabaseCount('users', 2);
+        $fresh = $user->fresh();
+        $this->assertTrue($fresh->is_verified);
+        $this->assertSame(User::ROLE_EMPLOYEE, $fresh->role);
+        $this->assertTrue(Hash::check('SecureStaffPassword123', $fresh->password));
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $fresh->id,
+            'is_primary' => true,
+            'active_primary_user_id' => $fresh->id,
+        ]);
+    }
+
     public function test_manager_created_unverified_account_uses_the_existing_mobile_for_otp_activation(): void
     {
         $user = User::factory()->create([
