@@ -380,7 +380,7 @@ class StorageBackupIncrementalRunTest extends TestCase
         } catch (\ReflectionException $exception) {
             throw $exception;
         } catch (\Throwable $exception) {
-            $this->assertStringContainsString('checksum', mb_strtolower($exception->getMessage()));
+            $this->assertStringContainsString('SHA-256', $exception->getMessage());
         }
 
         $this->assertSame(0, $sourceHeadCount, 'No metered HEAD request may occur when the SQL checksum is missing.');
