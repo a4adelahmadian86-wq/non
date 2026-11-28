@@ -24,6 +24,7 @@ class StorageBackupIncrementalRestoreCommandTest extends TestCase
     private array $originalSqlite;
     private string $originalBackupKey;
     private array $volumeIds = [];
+    private ?int $managedFileId = null;
     private ?string $workDirectory = null;
 
     protected function setUp(): void
@@ -64,6 +65,9 @@ class StorageBackupIncrementalRestoreCommandTest extends TestCase
 
         foreach ($this->volumeIds as $volumeId) {
             File::deleteDirectory(storage_path('app/storage-volumes/'.$volumeId));
+        }
+        if ($this->managedFileId !== null) {
+            File::deleteDirectory(storage_path('app/private/restore-recovery/'.$this->managedFileId));
         }
         if ($this->workDirectory !== null) {
             File::deleteDirectory($this->workDirectory);
@@ -146,6 +150,7 @@ class StorageBackupIncrementalRestoreCommandTest extends TestCase
             'status' => 'active',
             'metadata' => [],
         ]);
+        $this->managedFileId = (int) $managedFile->id;
         $sourceVolume->update([
             'used_bytes' => strlen($payload),
             'object_count' => 1,
