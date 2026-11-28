@@ -134,6 +134,8 @@ const getSelectionInfo=()=>{
   if(!range)return null;
   return{
     ...range,
+    ...(range.start.itemId&&range.start.itemId===range.end.itemId?{itemId:range.start.itemId}:{}),
+    ...(range.start.cellId&&range.start.cellId===range.end.cellId?{cellId:range.start.cellId}:{}),
     blockId:range.start.blockId,
     startOffset:range.start.offset,
     endOffset:range.end.offset,
@@ -280,6 +282,10 @@ const selectionRange=()=>{
     endOffset:normalized.end.offset,
     text:candidate?.text||''
   };
+  if(normalized.start.itemId&&normalized.start.itemId===normalized.end.itemId)result.itemId=normalized.start.itemId;
+  else delete result.itemId;
+  if(normalized.start.cellId&&normalized.start.cellId===normalized.end.cellId)result.cellId=normalized.start.cellId;
+  else delete result.cellId;
   state.selection=result;
   return result;
 };
