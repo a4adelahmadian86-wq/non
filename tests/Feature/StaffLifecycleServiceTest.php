@@ -178,6 +178,24 @@ class StaffLifecycleServiceTest extends TestCase
         $subject->delete();
     }
 
+    public function test_department_membership_can_be_ended_after_organization_membership_is_removed_and_department_is_inactive(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $organizationId = DB::table('organizations')->insertGetId(['name' => 'سازمان موقت', 'slug' => 'temporary-org', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
+        $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationId]);
+        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان موقت', 'key' => 'temporary-dept', 'organization_id' => $organizationId, 'is_active' => true]);
+
+        $service = app(StaffLifecycleService::class);
+        $service->setDepartmentMembership($actor, $subject, $department->id, true);
+        $subject->forceFill(['organization_id' => null])->save();
+        $department->forceFill(['is_active' => false])->save();
+
+        $service->setDepartmentMembership($actor, $subject, $department->id, false);
+
+        $this->assertDatabaseHas('department_user', ['department_id' => $department->id, 'user_id' => $subject->id]);
+        $this->assertNotNull(DB::table('department_user')->where('department_id', $department->id)->where('user_id', $subject->id)->value('left_at'));
+    }
+
     public function test_department_rejoining_preserves_previous_membership_periods(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);

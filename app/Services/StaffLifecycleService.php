@@ -166,14 +166,17 @@ class StaffLifecycleService
         $this->assertPersonnelManagementAccess($actor);
         DB::transaction(function () use ($actor, $subject, $departmentId, $member): void {
             User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
-            $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
-            if (! $department) {
-                throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
+            $department = DB::table('departments')->where('id', $departmentId)->first();
+            if (! $department || ($member && ! $department->is_active)) {
+                throw ValidationException::withMessages(['department_id' => 'برای افزودن عضو، دپارتمان باید موجود و فعال باشد.']);
             }
-            if ($department->organization_id !== null) {
+            if ($member && $department->organization_id !== null) {
                 $organizationId = (int) $department->organization_id;
                 $hasOrganizationMembership = (int) ($subject->organization_id ?? 0) === $organizationId
-                    || DB::table('role_assignments')->where('user_id', $subject->id)->where('organization_id', $organizationId)->whereNull('ended_at')->exists()
+                    || DB::table('role_assignments')->where('user_id', $subject->id)->where('organization_id', $organizationId)->whereNull('ended_at')
+                        ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                        ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                        ->exists()
                     || DB::table('teams')->where('organization_id', $organizationId)->where('supervisor_id', $subject->id)->exists();
                 if (! $hasOrganizationMembership && DB::getSchemaBuilder()->hasTable('team_user')) {
                     $hasOrganizationMembership = DB::table('team_user')
@@ -325,7 +328,10 @@ class StaffLifecycleService
         if (! $belongsToOrganization && $subject !== null) {
             $belongsToOrganization = DB::table('role_assignments')
                 ->where('user_id', $subject->id)->where('organization_id', $departmentOrganizationId)
-                ->whereNull('ended_at')->exists()
+                ->whereNull('ended_at')
+                ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->exists()
                 || DB::table('teams')->where('organization_id', $departmentOrganizationId)
                     ->where('supervisor_id', $subject->id)->exists();
         }
