@@ -12,7 +12,7 @@ return new class extends Migration {
                 $table->id();
                 $table->string('name', 160);
                 $table->string('key', 100)->unique();
-                $table->foreignId('organization_id')->nullable()->constrained()->nullOnDelete();
+                $table->foreignId('organization_id')->nullable()->constrained()->restrictOnDelete();
                 $table->boolean('is_active')->default(true);
                 $table->timestamps();
             });

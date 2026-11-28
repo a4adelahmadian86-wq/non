@@ -62,6 +62,26 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertSame(1, DB::table('role_assignments')->where('user_id', $subject->id)->where('is_primary', true)->whereNull('ended_at')->count());
     }
 
+    public function test_organization_hard_delete_is_restricted_while_its_department_exists(): void
+    {
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان دارای دپارتمان',
+            'slug' => 'org-with-department',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        \App\Models\Department::query()->create([
+            'name' => 'دپارتمان سازمانی',
+            'key' => 'org-protected-department',
+            'organization_id' => $organizationId,
+            'is_active' => true,
+        ]);
+
+        $this->expectException(\Illuminate\Database\QueryException::class);
+        DB::table('organizations')->where('id', $organizationId)->delete();
+    }
+
     public function test_user_hard_delete_is_restricted_while_responsibility_history_exists(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
