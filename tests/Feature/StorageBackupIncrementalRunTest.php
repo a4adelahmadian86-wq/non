@@ -322,7 +322,7 @@ class StorageBackupIncrementalRunTest extends TestCase
             'original_name' => 'missing-checksum.json',
             'mime' => 'application/json',
             'size_bytes' => 123,
-            'checksum' => null,
+            'checksum' => '',
             'classification' => 'critical',
             'source_module' => 'product_knowledge',
             'source_type' => 'fixture',
