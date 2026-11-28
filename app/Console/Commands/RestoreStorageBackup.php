@@ -216,6 +216,7 @@ class RestoreStorageBackup extends Command
                             $object = StorageBackupObject::query()
                                 ->where('storage_volume_id', $volume->id)
                                 ->where('sha256', $reference['sha256'])
+                                ->where('key_fingerprint', $reference['key_fingerprint'])
                                 ->lockForUpdate()
                                 ->first();
 
@@ -223,7 +224,9 @@ class RestoreStorageBackup extends Command
                                 $object = StorageBackupObject::create([
                                     'storage_volume_id' => $volume->id,
                                     'sha256' => $reference['sha256'],
+                                    'key_fingerprint' => $reference['key_fingerprint'],
                                     'size_bytes' => $reference['size_bytes'],
+                                    'key_fingerprint' => $reference['key_fingerprint'],
                                     'object_key' => $reference['object_key'],
                                     'encrypted_size_bytes' => $reference['encrypted_size_bytes'],
                                     'status' => 'verified',
