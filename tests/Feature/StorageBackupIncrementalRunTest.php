@@ -270,7 +270,8 @@ class StorageBackupIncrementalRunTest extends TestCase
             ->where('source_name', 'application')
             ->where('status', 'completed')
             ->count(), 'Retention should leave only the newest completed backup manifest.');
-        $this->assertSame($managedFile->id, StorageManagedFile::query()->value('id'));
+        $this->assertDatabaseHas('storage_managed_files', ['id' => $managedFile->id]);
+        $this->assertDatabaseHas('storage_managed_files', ['id' => $newManagedFile->id]);
     }
 
     private function switchToFileBackedDatabase(): void
