@@ -543,6 +543,7 @@ class StorageBackupService
         $uploadedManifestKey = null;
         try {
             $this->pruneOrphanBackupObjects($target);
+            $this->pruneOrphanBackupManifests($target);
             $corePath = $work.'/farast-core.zip';
             $this->createArchive($corePath, $work, $backupKey, false);
             $objectIds = [];
@@ -1230,6 +1231,54 @@ class StorageBackupService
         $host = strtolower((string) parse_url($endpoint, PHP_URL_HOST));
 
         return $host === 'arvanstorage.ir' || str_ends_with($host, '.arvanstorage.ir');
+    }
+
+    private function pruneOrphanBackupManifests(StorageVolume $target): void
+    {
+        $grace = max(14, (int) config('storage_management.backup.orphan_grace_days', 35));
+        $runs = StorageBackupRun::query()
+            ->where('storage_volume_id', $target->id)
+            ->where('source_name', 'application')
+            ->where('status', 'failed')
+            ->whereNotNull('object_key')
+            ->where('created_at', '<', now()->subDays($grace))
+            ->orderBy('id')
+            ->get();
+
+        foreach ($runs as $run) {
+            if (! (bool) data_get($run->metadata, 'cleanup_pending', false)) {
+                continue;
+            }
+
+            try {
+                $this->reserveBackupUsage($target, 'class_a');
+                $this->storage->delete($this->storage->volumeDisk($target), $run->object_key);
+                DB::transaction(function () use ($target, $run): void {
+                    $lockedRun = StorageBackupRun::query()->lockForUpdate()->find($run->id);
+                    if (! $lockedRun || $lockedRun->status !== 'failed' || ! $lockedRun->object_key) {
+                        return;
+                    }
+                    $lockedTarget = StorageVolume::query()->lockForUpdate()->find($target->id);
+                    if ($lockedTarget) {
+                        $lockedTarget->update([
+                            'used_bytes' => max(0, (int) $lockedTarget->used_bytes - (int) $lockedRun->size_bytes),
+                            'object_count' => max(0, (int) $lockedTarget->object_count - 1),
+                        ]);
+                    }
+                    $metadata = (array) $lockedRun->metadata;
+                    $metadata['cleanup_pending'] = false;
+                    $metadata['cleanup_completed_at'] = now()->toIso8601String();
+                    $metadata['pruned_object_key'] = $lockedRun->object_key;
+                    $lockedRun->update([
+                        'status' => 'pruned',
+                        'object_key' => null,
+                        'metadata' => $metadata,
+                    ]);
+                });
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
     }
 
     private function pruneOrphanBackupObjects(StorageVolume $target): void
