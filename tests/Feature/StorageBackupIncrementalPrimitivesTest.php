@@ -612,7 +612,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $object = StorageBackupObject::create([
             'storage_volume_id' => $volume->id,
             'sha256' => $checksum,
-            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-key-fingerprint-v1', $backupKey),
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
             'size_bytes' => strlen($payload),
             'object_key' => 'objects/ab/missing-managed-blob.enc',
             'encrypted_size_bytes' => 500,
