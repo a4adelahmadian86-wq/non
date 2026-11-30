@@ -694,6 +694,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertNull($method->invoke($service, $volume, $object->sha256, $backupKey));
         $this->assertSame('missing', $object->fresh()->status);
         $this->assertNotNull(data_get($object->fresh()->metadata, 'stale_upload_recovery_at'));
+        $this->assertNull($method->invoke($service, $volume, $object->sha256, $backupKey));
         $storage->shouldNotHaveReceived('exists');
     }
 
