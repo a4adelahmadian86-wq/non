@@ -1066,8 +1066,8 @@ class StorageBackupService
             });
         } catch (\Throwable $uploadException) {
             $preserveExisting = $hadExistingObject && $object->runs()->exists();
-            $remoteDeleted = ! $uploadAttempted || $preserveExisting;
-            if ($uploadAttempted && ! $preserveExisting) {
+            $remoteDeleted = ! $uploadAttempted && ! $hadExistingObject;
+            if (! $preserveExisting && ($uploadAttempted || $hadExistingObject)) {
                 try {
                     // Count a possible cleanup request before issuing it. If the
                     // free-tier budget is exhausted, keep the reservation and fail closed.
