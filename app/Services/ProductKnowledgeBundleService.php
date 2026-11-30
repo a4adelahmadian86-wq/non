@@ -114,8 +114,8 @@ class ProductKnowledgeBundleService
                         (int) $document->product_id,
                         'private'
                     );
-                    $this->assertIranPrimaryManagedFile($managed);
                     $stored[] = $managed;
+                    $this->assertIranPrimaryManagedFile($managed);
 
                     $range = $this->shardRange($type, $shardItems);
                     $shards[] = [
@@ -169,8 +169,8 @@ class ProductKnowledgeBundleService
                 (int) $document->product_id,
                 'private'
             );
-            $this->assertIranPrimaryManagedFile($manifestManaged);
             $stored[] = $manifestManaged;
+            $this->assertIranPrimaryManagedFile($manifestManaged);
 
             $artifact = DB::transaction(function () use ($document, $manifestManaged, $manifest, $schemaVersion, $shards, $stored, $storage): StoreProductDocumentArtifact {
                 $locked = StoreProductDocument::query()->whereKey($document->id)->lockForUpdate()->firstOrFail();
