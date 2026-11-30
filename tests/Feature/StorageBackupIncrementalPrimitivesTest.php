@@ -474,10 +474,9 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
-    public function test_external_backup_egress_budget_stops_before_free_allowance_is_exceeded(): void
+    public function test_external_backup_download_bytes_are_metered_for_audit(): void
     {
         config([
-            'storage_management.backup.max_target_egress_bytes_per_month' => 100,
             'storage_management.backup.max_class_b_ops_per_month' => 100,
         ]);
 
@@ -493,19 +492,13 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
 
         $service = new StorageBackupService(Mockery::mock(StorageManager::class));
         $service->reserveExternalBackupRead($volume, 1, 80);
-
-        try {
-            $service->reserveExternalBackupRead($volume, 1, 21);
-            $this->fail('The second remote download must be blocked before exceeding the monthly egress budget.');
-        } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('سقف امن دریافت ماهانه', $exception->getMessage());
-        }
+        $service->reserveExternalBackupRead($volume, 1, 21);
 
         $this->assertDatabaseHas('storage_backup_usage_periods', [
             'storage_volume_id' => $volume->id,
             'period_start' => now()->startOfMonth()->toDateString(),
-            'class_b_operations' => 1,
-            'downloaded_bytes' => 80,
+            'class_b_operations' => 2,
+            'downloaded_bytes' => 101,
         ]);
     }
 
