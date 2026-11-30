@@ -259,8 +259,8 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $connections->verify($volume, true);
-            return back()->with('status', 'آزمون خواندن، نوشتن و حذف موفق بود.');
+            $connections->verify($volume, false, true);
+            return back()->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی شد؛ هیچ فایل آزمایشی آپلود/حذف و هیچ فهرست کاملی از اشیا خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());
