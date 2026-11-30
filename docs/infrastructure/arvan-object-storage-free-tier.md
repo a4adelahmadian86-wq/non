@@ -856,7 +856,7 @@ The application already has an S3-compatible storage adapter and an administrato
 - The bucket must remain private. Do not configure public ACLs, public object URLs, CDN, CORS, or static website hosting.
 - The connection preflight uses authenticated bucket-level HEAD only. It does not create, upload, read, list, or delete a probe object. A successful preflight confirms bucket access, not write permission; the first real upload is verified separately.
 - New S3 objects carry a SHA-256 user metadata header. FARAST verifies the uploaded object's Content-Length and metadata with one HEAD request instead of downloading the entire object again. This avoids doubling transfer/egress for every upload. Local-volume verification remains unchanged.
-- The routine health-check interval for this low-volume Iranian drive is 24 hours. Full inventory/listing is not part of connection preflight or routine health checks.
+- The routine health-check interval for this low-volume Iranian drive is 24 hours. Full inventory/listing is not part of connection preflight, the admin volume-page health button, or routine health checks; all of those use the low-cost bucket HEAD check.
 - Arvan is never accepted as a backup destination. External backup is a separate drive and separate provider.
 
 ### Connection form JSON (template only)
