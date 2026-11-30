@@ -74,6 +74,7 @@ class StorageBackupService
                     continue;
                 }
                 try {
+                    $this->reserveBackupUsage($target, 'class_a');
                     $this->storage->delete($disk, $oldObject->object_key);
                     DB::transaction(function () use ($target, $oldObject): void {
                         $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($oldObject->id);
@@ -484,6 +485,7 @@ class StorageBackupService
                     $results[] = ['volume_id' => $target->id, 'status' => 'completed', 'object_key' => $objectKey];
                 } catch (\Throwable $exception) {
                     try {
+                        $this->reserveBackupUsage($target, 'class_a');
                         $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
                     } catch (\Throwable $cleanupException) {
                         report($cleanupException);
@@ -1243,6 +1245,7 @@ class StorageBackupService
 
         foreach ($orphans as $orphan) {
             try {
+                $this->reserveBackupUsage($target, 'class_a');
                 $this->storage->delete($this->storage->volumeDisk($target), $orphan->object_key);
                 DB::transaction(function () use ($target, $orphan): void {
                     $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($orphan->id);
@@ -1292,6 +1295,7 @@ class StorageBackupService
 
             try {
                 // Delete the old manifest first. Its referenced blobs remain protected by pivot rows.
+                $this->reserveBackupUsage($target, 'class_a');
                 $this->storage->delete($this->storage->volumeDisk($target), $oldRun->object_key);
                 $oldObjects = $oldRun->backupObjects()->get();
 
@@ -1325,6 +1329,7 @@ class StorageBackupService
                     }
 
                     try {
+                        $this->reserveBackupUsage($target, 'class_a');
                         $this->storage->delete($this->storage->volumeDisk($target), $oldObject->object_key);
                         DB::transaction(function () use ($target, $oldObject): void {
                             $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($oldObject->id);
