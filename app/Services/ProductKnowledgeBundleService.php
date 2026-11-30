@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\StorageManagedFile;
+use App\Models\StorageVolume;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
 use App\Services\Storage\StorageManager;
@@ -33,6 +34,14 @@ class ProductKnowledgeBundleService
             || ! $document->file
             || ! hash_equals((string) $document->source_sha256, (string) $document->file->sha256)) {
             return ['status' => 'not_ready', 'reason' => 'source_or_processing_state_not_current'];
+        }
+
+        if (! StorageVolume::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('is_active', true)
+            ->where('status', 'healthy')
+            ->exists()) {
+            return ['status' => 'pending_storage', 'reason' => 'iran_primary_unavailable'];
         }
 
         $existing = $document->artifacts()
