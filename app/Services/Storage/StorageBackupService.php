@@ -623,9 +623,9 @@ class StorageBackupService
             $this->pruneOrphanBackupManifests($target);
             $corePath = $work.'/farast-core.zip';
             $this->createArchive($corePath, $work, $backupKey, false);
-            $objectIds = [];
-            [$coreReference, $coreObjectIds] = $this->storeCoreBackupObjects($target, $corePath, $backupKey, $work);
-            $objectIds = array_merge($objectIds, $coreObjectIds);
+            $coreObjectIds = [];
+            $coreReference = $this->storeCoreBackupObjects($target, $corePath, $backupKey, $work, $coreObjectIds);
+            $objectIds = $coreObjectIds;
 
             $entries = [];
             $sourceReadBytes = 0;
@@ -890,8 +890,13 @@ class StorageBackupService
                     report($recordException);
                 }
             }
-            if (isset($coreObject) && $coreObject instanceof StorageBackupObject) {
-                $this->cleanupUnreferencedBackupObject($target, $coreObject);
+            if (isset($coreObjectIds) && is_array($coreObjectIds)) {
+                foreach (array_unique($coreObjectIds) as $coreObjectId) {
+                    $coreObject = StorageBackupObject::query()->find((int) $coreObjectId);
+                    if ($coreObject) {
+                        $this->cleanupUnreferencedBackupObject($target, $coreObject);
+                    }
+                }
             }
             $snapshotLock->update([
                 'status' => 'failed',
@@ -911,13 +916,14 @@ class StorageBackupService
      * is larger than one chunk. Small snapshots keep the original single-blob
      * representation for compact manifests and backwards-compatible restore.
      *
-     * @return array{0: array, 1: array<int>}
+     * @param array<int> $objectIds Receives each stored chunk ID immediately, including partial runs.
      */
     private function storeCoreBackupObjects(
         StorageVolume $target,
         string $corePath,
         string $backupKey,
-        string $work
+        string $work,
+        array &$objectIds
     ): array {
         $size = @filesize($corePath);
         $checksum = @hash_file('sha256', $corePath);
@@ -930,7 +936,9 @@ class StorageBackupService
                 'source_kind' => 'local_snapshot_core',
             ]);
 
-            return [$this->backupObjectManifestEntry($object), [(int) $object->id]];
+            $objectIds[] = (int) $object->id;
+
+            return $this->backupObjectManifestEntry($object);
         }
 
         $input = @fopen($corePath, 'rb');
@@ -939,7 +947,6 @@ class StorageBackupService
         }
 
         $chunks = [];
-        $objectIds = [];
         $totalBytes = 0;
         $wholeHash = hash_init('sha256');
         $index = 0;
@@ -990,13 +997,13 @@ class StorageBackupService
             throw new RuntimeException('مجموع قطعه‌های آرشیو هسته بکاپ با فایل اصلی مطابقت ندارد.');
         }
 
-        return [[
+        return [
             'format' => 'chunked-v1',
             'size_bytes' => $size,
             'sha256' => $checksum,
             'chunk_size_bytes' => self::CORE_CHUNK_BYTES,
             'chunks' => $chunks,
-        ], $objectIds];
+        ];
     }
 
     private function findReusableBackupObject(StorageVolume $target, string $checksum, string $backupKey): ?StorageBackupObject
