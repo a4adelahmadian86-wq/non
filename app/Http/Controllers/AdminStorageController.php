@@ -132,6 +132,11 @@ class AdminStorageController extends Controller
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
             return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
         }
+        if ($data['drive_key'] === 'iran_primary' && $healthCheckInterval !== 1440) {
+            return back()->withErrors([
+                'connection_json' => 'برای جلوگیری از مصرف غیرضروری عملیات رایگان آروان، بررسی خودکار درایو اصلی ایران حداقل روزی یک‌بار و دقیقاً هر ۱۴۴۰ دقیقه انجام می‌شود.',
+            ])->withInput($request->except('connection_json'));
+        }
 
         $credentials = (array) ($connection['credentials'] ?? []);
         $endpoint = (string) ($connection['endpoint'] ?? ($credentials['endpoint'] ?? ''));
