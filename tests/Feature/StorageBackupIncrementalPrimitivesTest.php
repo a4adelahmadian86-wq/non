@@ -277,6 +277,76 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertSame(0, (int) $volume->fresh()->object_count);
     }
 
+    public function test_large_core_snapshot_is_split_into_reusable_encrypted_chunks(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $this->markTestSkipped('Sodium secretstream is not available in this PHP runtime.');
+        }
+
+        $backupKey = str_repeat('chunked-core-test-key-', 3);
+        config([
+            'storage_management.backup.encryption_key' => $backupKey,
+            'storage_management.backup.max_target_storage_bytes' => 32 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+            'storage_management.backup.max_iran_ops_per_month' => 7000,
+            'storage_management.backup.max_iran_source_read_bytes_per_month' => 5 * 1024 * 1024 * 1024,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Chunked core fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 32 * 1024 * 1024,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $work = $this->temporaryDirectory();
+        $source = $work.'/large-core.zip';
+        $stream = fopen($source, 'wb');
+        fwrite($stream, str_repeat('A', 8 * 1024 * 1024));
+        fwrite($stream, str_repeat('B', 1024));
+        fclose($stream);
+        $expectedSize = filesize($source);
+        $expectedSha = hash_file('sha256', $source);
+
+        $remoteObjects = [];
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('storage_volume:'.$volume->id);
+        $storage->shouldReceive('uploadBackup')->twice()->andReturnUsing(
+            function (StorageVolume $target, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = file_get_contents($localPath);
+            }
+        );
+        $storage->shouldReceive('size')->twice()->andReturnUsing(
+            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+        );
+        $storage->shouldReceive('downloadTo')->twice()->andReturnUsing(
+            function (string $disk, string $key, string $destination) use (&$remoteObjects): void {
+                file_put_contents($destination, $remoteObjects[$key] ?? '');
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'storeCoreBackupObjects');
+        $method->setAccessible(true);
+        [$descriptor, $objectIds] = $method->invoke($service, $volume, $source, $backupKey, $work);
+
+        $this->assertSame('chunked-v1', $descriptor['format']);
+        $this->assertSame($expectedSize, $descriptor['size_bytes']);
+        $this->assertSame($expectedSha, $descriptor['sha256']);
+        $this->assertSame(8388608, $descriptor['chunk_size_bytes']);
+        $this->assertCount(2, $descriptor['chunks']);
+        $this->assertCount(2, $objectIds);
+        $this->assertCount(2, $remoteObjects);
+        $this->assertSame(2, (int) $volume->fresh()->object_count);
+    }
+
     public function test_monthly_tigris_operation_budget_stops_before_overage(): void
     {
         config([
