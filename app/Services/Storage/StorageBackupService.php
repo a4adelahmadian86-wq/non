@@ -1479,7 +1479,9 @@ class StorageBackupService
         $region = strtolower((string) ($volume->region ?: data_get($volume->credentials, 'region', '')));
         $pathStyle = (bool) data_get($volume->credentials, 'use_path_style_endpoint', true);
 
-        return $volume->driver === 's3'
+        return strtolower((string) $volume->provider) === 'tigris'
+            && $volume->drive_key === 'foreign_backup'
+            && $volume->driver === 's3'
             && $scheme === 'https'
             && $host === 't3.storage.dev'
             && ($port === null || $port === 443)
