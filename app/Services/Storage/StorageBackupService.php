@@ -1129,10 +1129,6 @@ class StorageBackupService
                 if ($nextSourceOperations > $maxIranOps || $nextSourceBytes > $maxIranBytes) {
                     throw new RuntimeException('سقف امن عملیات یا ترافیک خواندن ماهانه از مبدأ ایران تکمیل شده است؛ عملیات متوقف شد.');
                 }
-                $maxTargetEgress = max(1, (int) config('storage_management.backup.max_target_egress_bytes_per_month', 20000000000));
-                if ($nextDownloadedBytes > $maxTargetEgress) {
-                    throw new RuntimeException('سقف امن دریافت ماهانه از فضای بکاپ خارجی تکمیل شده است؛ برای جلوگیری از هزینه، دانلود متوقف شد.');
-                }
             } elseif ($volume->drive_key === 'iran_primary') {
                 $maxOps = max(1, (int) config('storage_management.backup.max_iran_ops_per_month', 7000));
                 if ($nextA + $nextB > $maxOps) {
