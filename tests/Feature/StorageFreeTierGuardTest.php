@@ -39,7 +39,7 @@ class StorageFreeTierGuardTest extends TestCase
                 'credentials' => [
                     'key' => 'test-access-key',
                     'secret' => 'test-secret-key',
-                    'use_path_style_endpoint' => true,
+                    'use_path_style_endpoint' => false,
                 ],
             ], JSON_THROW_ON_ERROR),
         ]);
