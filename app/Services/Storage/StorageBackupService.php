@@ -548,10 +548,8 @@ class StorageBackupService
             $corePath = $work.'/farast-core.zip';
             $this->createArchive($corePath, $work, $backupKey, false);
             $objectIds = [];
-            $coreObject = $this->storeBackupObject($target, $corePath, $backupKey, $work, [
-                'source_kind' => 'local_snapshot_core',
-            ]);
-            $objectIds[] = (int) $coreObject->id;
+            [$coreReference, $coreObjectIds] = $this->storeCoreBackupObjects($target, $corePath, $backupKey, $work);
+            $objectIds = array_merge($objectIds, $coreObjectIds);
 
             $entries = [];
             $sourceReadBytes = 0;
@@ -659,9 +657,9 @@ class StorageBackupService
                 'application' => config('app.name'),
                 'database_driver' => config('database.connections.'.config('database.default').'.driver', config('database.default')),
                 'storage_policy' => 'farast-storage-core-v1',
-                'core' => $this->backupObjectManifestEntry($coreObject),
+                'core' => $coreReference,
                 'managed_entries' => $entries,
-                'entry_count' => count($entries) + 1,
+                'entry_count' => count($entries) + (isset($coreReference['chunks']) ? count($coreReference['chunks']) : 1),
                 'source_read_bytes' => $sourceReadBytes,
             ];
             $inventory = [
@@ -828,6 +826,101 @@ class StorageBackupService
         } finally {
             $this->removeDirectory($work);
         }
+    }
+
+    private const CORE_CHUNK_BYTES = 8388608;
+
+    /**
+     * Store the local database/files snapshot as reusable encrypted chunks when it
+     * is larger than one chunk. Small snapshots keep the original single-blob
+     * representation for compact manifests and backwards-compatible restore.
+     *
+     * @return array{0: array, 1: array<int>}
+     */
+    private function storeCoreBackupObjects(
+        StorageVolume $target,
+        string $corePath,
+        string $backupKey,
+        string $work
+    ): array {
+        $size = @filesize($corePath);
+        $checksum = @hash_file('sha256', $corePath);
+        if (! is_int($size) || $size < 1 || ! is_string($checksum)) {
+            throw new RuntimeException('اندازه یا SHA-256 آرشیو هسته بکاپ قابل محاسبه نیست.');
+        }
+
+        if ($size <= self::CORE_CHUNK_BYTES) {
+            $object = $this->storeBackupObject($target, $corePath, $backupKey, $work, [
+                'source_kind' => 'local_snapshot_core',
+            ]);
+
+            return [$this->backupObjectManifestEntry($object), [(int) $object->id]];
+        }
+
+        $input = @fopen($corePath, 'rb');
+        if (! is_resource($input)) {
+            throw new RuntimeException('خواندن جریانی آرشیو هسته بکاپ ناموفق بود.');
+        }
+
+        $chunks = [];
+        $objectIds = [];
+        $totalBytes = 0;
+        $wholeHash = hash_init('sha256');
+        $index = 0;
+        try {
+            while (! feof($input)) {
+                $buffer = '';
+                while (strlen($buffer) < self::CORE_CHUNK_BYTES && ! feof($input)) {
+                    $piece = fread($input, self::CORE_CHUNK_BYTES - strlen($buffer));
+                    if (! is_string($piece)) {
+                        throw new RuntimeException('خواندن یکی از قطعه‌های آرشیو هسته بکاپ ناموفق بود.');
+                    }
+                    if ($piece === '') {
+                        if (feof($input)) {
+                            break;
+                        }
+                        throw new RuntimeException('جریان آرشیو هسته بکاپ پیش از پایان متوقف شد.');
+                    }
+                    $buffer .= $piece;
+                }
+
+                if ($buffer === '') {
+                    break;
+                }
+
+                $chunkPath = $work.'/core-chunk-'.$index.'.bin';
+                if (file_put_contents($chunkPath, $buffer, LOCK_EX) !== strlen($buffer)) {
+                    throw new RuntimeException('نوشتن قطعه موقت آرشیو هسته بکاپ ناموفق بود.');
+                }
+                hash_update($wholeHash, $buffer);
+                $totalBytes += strlen($buffer);
+
+                $object = $this->storeBackupObject($target, $chunkPath, $backupKey, $work, [
+                    'source_kind' => 'local_snapshot_core_chunk',
+                    'chunk_index' => $index,
+                ]);
+                $chunks[] = $this->backupObjectManifestEntry($object);
+                $objectIds[] = (int) $object->id;
+                @unlink($chunkPath);
+                sodium_memzero($buffer);
+                $index++;
+            }
+        } finally {
+            fclose($input);
+        }
+
+        $actualChecksum = hash_final($wholeHash);
+        if ($totalBytes !== $size || ! hash_equals($checksum, $actualChecksum) || $chunks === []) {
+            throw new RuntimeException('مجموع قطعه‌های آرشیو هسته بکاپ با فایل اصلی مطابقت ندارد.');
+        }
+
+        return [[
+            'format' => 'chunked-v1',
+            'size_bytes' => $size,
+            'sha256' => $checksum,
+            'chunk_size_bytes' => self::CORE_CHUNK_BYTES,
+            'chunks' => $chunks,
+        ], $objectIds];
     }
 
     private function findReusableBackupObject(StorageVolume $target, string $checksum, string $backupKey): ?StorageBackupObject
