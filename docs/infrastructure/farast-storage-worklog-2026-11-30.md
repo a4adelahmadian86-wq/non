@@ -35,8 +35,10 @@
 - Sets the iran_primary health check interval to exactly 1440 minutes (once daily).
 - Uses one authenticated bucket-level HEAD for preflight/manual/routine checks; it does not create, upload, download, delete or list probe objects.
 - Adds SHA-256 metadata and Content-MD5 on S3 writes, then verifies object size and SHA-256 metadata through HEAD rather than downloading the whole object again.
-- PR #769 remains OPEN and DRAFT, is mergeable, and has not been merged. CI success does not remove the remaining authenticated-connection gate.
-- No S3 credentials have been used; no authenticated S3 request or object transfer has been performed; no production deployment or live database write has occurred.
+- PR #769 was merged into main on 2026-11-30 via squash commit `32c865f6a82b4af8614e2ae4db73da47a2d52703`.
+- The final documentation-only admin-view wording correction was commit `399950e4b4774809fabe791fdf761f714ea38ce5`; the three passing CI runs below apply to the code-bearing PR head `8f110b6d292f18b7aec312f00d008e14f43bd99f`, not to the later docs-only commits or merge commit. No workflow runs/status checks have been reported for the merge SHA.
+- The merged code is confirmed present on main. This is a Git merge only; no Production deployment, live database write, environment change, or service restart has been performed.
+- No S3 credentials have been used; no authenticated S3 request or object transfer has been performed. The authenticated bucket HEAD remains the next connection gate.
 
 ## Confirmed Arvan account facts
 
