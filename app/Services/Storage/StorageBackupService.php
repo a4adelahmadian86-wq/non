@@ -1244,14 +1244,14 @@ class StorageBackupService
         $runs = StorageBackupRun::query()
             ->where('storage_volume_id', $target->id)
             ->where('source_name', 'application')
-            ->where('status', 'failed')
+            ->whereIn('status', ['failed', 'uploading'])
             ->whereNotNull('object_key')
             ->where('created_at', '<', now()->subDays($grace))
             ->orderBy('id')
             ->get();
 
         foreach ($runs as $run) {
-            if (! (bool) data_get($run->metadata, 'cleanup_pending', false)) {
+            if ($run->status === 'failed' && ! (bool) data_get($run->metadata, 'cleanup_pending', false)) {
                 continue;
             }
 
@@ -1260,7 +1260,7 @@ class StorageBackupService
                 $this->storage->delete($this->storage->volumeDisk($target), $run->object_key);
                 DB::transaction(function () use ($target, $run): void {
                     $lockedRun = StorageBackupRun::query()->lockForUpdate()->find($run->id);
-                    if (! $lockedRun || $lockedRun->status !== 'failed' || ! $lockedRun->object_key) {
+                    if (! $lockedRun || ! in_array($lockedRun->status, ['failed', 'uploading'], true) || ! $lockedRun->object_key) {
                         return;
                     }
                     $lockedTarget = StorageVolume::query()->lockForUpdate()->find($target->id);
