@@ -849,15 +849,20 @@ class StorageBackupService
         if ($object->status === 'uploading') {
             $started = data_get($object->metadata, 'upload_started_at');
             $startedAt = is_string($started) ? \Illuminate\Support\Carbon::parse($started) : $object->created_at;
-            if ($startedAt && $startedAt->greaterThan(now()->subHours(2))) {
+            if ($startedAt && $startedAt->greaterThan(now()->subHours(24))) {
                 throw new RuntimeException('آپلود قبلی همین Blob هنوز تازه و نامشخص است؛ تا پایان مهلت بازیابی، آپلود تکراری انجام نمی‌شود.');
             }
-        } elseif (! in_array($object->status, ['verified', 'missing', 'uploading'], true)) {
+            $metadata = (array) $object->metadata;
+            $metadata['stale_upload_recovery_at'] = now()->toIso8601String();
+            $object->update(['status' => 'missing', 'metadata' => $metadata]);
+
+            return null;
+        } elseif (! in_array($object->status, ['verified', 'missing'], true)) {
             throw new RuntimeException('وضعیت Blob ثبت‌شده برای این محتوا قابل اعتماد نیست؛ بکاپ متوقف شد.');
         }
 
-        // Reconcile retained objects monthly. Missing/stale-upload rows are
-        // checked immediately and may be safely rehydrated from their source,
+        // Reconcile retained objects monthly. Missing rows are checked
+        // immediately and may be safely rehydrated from their source,
         // subject to the explicit Iran read budgets in the caller.
         if ($object->status === 'verified' && $object->verified_at && $object->verified_at->greaterThan(now()->subDays(30))) {
             return $object;
