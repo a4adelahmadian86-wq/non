@@ -502,6 +502,85 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
+    public function test_failed_run_core_blob_is_deleted_and_capacity_released_when_unreferenced(): void
+    {
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Core cleanup fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 1024 * 1024,
+            'used_bytes' => 500,
+            'object_count' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $object = StorageBackupObject::create([
+            'storage_volume_id' => $volume->id,
+            'sha256' => hash('sha256', 'core snapshot'),
+            'key_fingerprint' => hash('sha256', 'backup key'),
+            'size_bytes' => 400,
+            'object_key' => 'objects/ab/core-snapshot.enc',
+            'encrypted_size_bytes' => 500,
+            'status' => 'verified',
+            'verified_at' => now(),
+            'metadata' => ['source_kind' => 'local_snapshot_core'],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->once()->andReturn('storage_volume:'.$volume->id);
+        $storage->shouldReceive('delete')->once()->with('storage_volume:'.$volume->id, $object->object_key);
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'cleanupUnreferencedBackupObject');
+        $method->setAccessible(true);
+        $method->invoke($service, $volume, $object);
+
+        $this->assertDatabaseMissing('storage_backup_objects', ['id' => $object->id]);
+        $this->assertSame(0, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(0, (int) $volume->fresh()->object_count);
+    }
+
+    public function test_failed_core_blob_delete_keeps_capacity_reserved_and_blocks_reuse(): void
+    {
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Core cleanup failure fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 1024 * 1024,
+            'used_bytes' => 500,
+            'object_count' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $object = StorageBackupObject::create([
+            'storage_volume_id' => $volume->id,
+            'sha256' => hash('sha256', 'core snapshot failed'),
+            'key_fingerprint' => hash('sha256', 'backup key'),
+            'size_bytes' => 400,
+            'object_key' => 'objects/ab/core-snapshot-failed.enc',
+            'encrypted_size_bytes' => 500,
+            'status' => 'verified',
+            'verified_at' => now(),
+            'metadata' => ['source_kind' => 'local_snapshot_core'],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->once()->andReturn('storage_volume:'.$volume->id);
+        $storage->shouldReceive('delete')->once()->andThrow(new RuntimeException('simulated cleanup failure'));
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'cleanupUnreferencedBackupObject');
+        $method->setAccessible(true);
+        $method->invoke($service, $volume, $object);
+
+        $this->assertSame('cleanup_pending', $object->fresh()->status);
+        $this->assertTrue((bool) data_get($object->fresh()->metadata, 'cleanup_pending'));
+        $this->assertSame(500, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(1, (int) $volume->fresh()->object_count);
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
