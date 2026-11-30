@@ -191,7 +191,8 @@ class StorageBackupService
                 || ! is_string($coreDescriptor['sha256'] ?? null)
                 || ! preg_match('/^[a-f0-9]{64}$/i', $coreDescriptor['sha256'])
                 || ! is_int($coreDescriptor['chunk_size_bytes'] ?? null)
-                || $coreDescriptor['chunk_size_bytes'] !== self::CORE_CHUNK_BYTES
+                || $coreDescriptor['chunk_size_bytes'] < 1048576
+                || $coreDescriptor['chunk_size_bytes'] > 67108864
                 || ! is_array($coreDescriptor['chunks'])
                 || $coreDescriptor['chunks'] === []) {
                 throw new RuntimeException('ساختار قطعه‌های آرشیو هسته بکاپ افزایشی نامعتبر است.');
@@ -206,8 +207,8 @@ class StorageBackupService
             try {
                 foreach (array_values($coreDescriptor['chunks']) as $index => $chunkData) {
                     $chunk = $validateObject($chunkData);
-                    if ($chunk['size_bytes'] < 1 || $chunk['size_bytes'] > self::CORE_CHUNK_BYTES
-                        || ($index < count($coreDescriptor['chunks']) - 1 && $chunk['size_bytes'] !== self::CORE_CHUNK_BYTES)) {
+                    if ($chunk['size_bytes'] < 1 || $chunk['size_bytes'] > $coreDescriptor['chunk_size_bytes']
+                        || ($index < count($coreDescriptor['chunks']) - 1 && $chunk['size_bytes'] !== $coreDescriptor['chunk_size_bytes'])) {
                         throw new RuntimeException('اندازه یکی از قطعه‌های آرشیو هسته بکاپ نامعتبر است.');
                     }
 
