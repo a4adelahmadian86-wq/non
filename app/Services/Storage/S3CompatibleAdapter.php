@@ -22,6 +22,7 @@ class S3CompatibleAdapter
         try {
             $this->request($volume, 'PUT', $key, [], $stream, 'UNSIGNED-PAYLOAD', [
                 'Content-Length' => (string) $size,
+                'Content-MD5' => base64_encode(md5_file($localPath, true)),
                 'Content-Type' => mime_content_type($localPath) ?: 'application/octet-stream',
                 'x-amz-meta-farast-sha256' => hash_file('sha256', $localPath),
             ]);
@@ -55,7 +56,10 @@ class S3CompatibleAdapter
                 $response = $this->request($volume, 'PUT', $key, [
                     'partNumber' => (string) $partNumber,
                     'uploadId' => $uploadId,
-                ], $partStream, 'UNSIGNED-PAYLOAD', ['Content-Length' => (string) strlen($part)]);
+                ], $partStream, 'UNSIGNED-PAYLOAD', [
+                    'Content-Length' => (string) strlen($part),
+                    'Content-MD5' => base64_encode(md5($part, true)),
+                ]);
                 fclose($partStream);
                 $etag = trim((string) $response->getHeaderLine('ETag'), '"');
                 if ($etag === '') throw new RuntimeException('ETag بخش آپلودشده دریافت نشد.');
