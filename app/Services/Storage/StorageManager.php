@@ -381,7 +381,7 @@ class StorageManager
 
             $reserved = DB::table('storage_volume_reservations')
                 ->where('storage_volume_id', $volume->id)
-                ->whereIn('status', ['active', 'cleanup_pending'])
+                ->whereIn('status', ['active', 'cleanup_pending', 'cleaning'])
                 ->where(function ($query): void {
                     $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
                 });
@@ -529,6 +529,9 @@ class StorageManager
                 $builder->where('status', 'cleanup_pending')
                     ->orWhere(function ($active): void {
                         $active->where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now());
+                    })
+                    ->orWhere(function ($staleCleaning): void {
+                        $staleCleaning->where('status', 'cleaning')->where('updated_at', '<=', now()->subMinutes(10));
                     });
             })
             ->orderBy('id')
@@ -537,13 +540,32 @@ class StorageManager
             $query->where('storage_volume_id', $volumeId);
         }
 
-        $reservations = $query->get();
+        $candidateIds = $query->pluck('id');
         $cleaned = 0;
-        foreach ($reservations as $reservation) {
+        foreach ($candidateIds as $candidateId) {
+            $reservation = DB::transaction(function () use ($candidateId): ?object {
+                $locked = DB::table('storage_volume_reservations')->where('id', $candidateId)->lockForUpdate()->first();
+                if (! $locked) return null;
+
+                $eligible = $locked->status === 'cleanup_pending'
+                    || ($locked->status === 'active' && $locked->expires_at !== null && now()->greaterThanOrEqualTo($locked->expires_at))
+                    || ($locked->status === 'cleaning' && $locked->updated_at !== null && now()->subMinutes(10)->greaterThanOrEqualTo($locked->updated_at));
+                if (! $eligible) return null;
+
+                DB::table('storage_volume_reservations')->where('id', $candidateId)->update([
+                    'status' => 'cleaning',
+                    'updated_at' => now(),
+                ]);
+
+                return $locked;
+            }, 3);
+
+            if (! $reservation) continue;
+
             try {
                 $volume = StorageVolume::query()->find((int) $reservation->storage_volume_id);
                 if (! $volume) {
-                    DB::table('storage_volume_reservations')->where('id', $reservation->id)->delete();
+                    DB::table('storage_volume_reservations')->where('id', $candidateId)->delete();
                     $cleaned++;
                     continue;
                 }
@@ -558,13 +580,14 @@ class StorageManager
                 }
 
                 DB::table('storage_volume_reservations')
-                    ->where('id', $reservation->id)
-                    ->whereIn('status', ['active', 'cleanup_pending'])
+                    ->where('id', $candidateId)
+                    ->where('status', 'cleaning')
                     ->delete();
                 $cleaned++;
             } catch (\Throwable $exception) {
                 DB::table('storage_volume_reservations')
-                    ->where('id', $reservation->id)
+                    ->where('id', $candidateId)
+                    ->where('status', 'cleaning')
                     ->update([
                         'status' => 'cleanup_pending',
                         'expires_at' => null,
