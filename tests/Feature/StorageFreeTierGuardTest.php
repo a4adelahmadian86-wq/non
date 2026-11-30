@@ -53,6 +53,35 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
     }
 
+    public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan low-cost health-check volume',
+            'driver' => 's3',
+            'provider' => 'arvan',
+            'region' => 'ir-thr-at1',
+            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'bucket' => 'farast-private',
+            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-thr-at1'],
+            'capacity_bytes' => 4500000000,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with($volume, false, true)
+            ->andReturn(['bucket_access' => true]);
+
+        $response = app(AdminStorageController::class)->verify($volume, $connections);
+
+        $this->assertNotNull($response);
+    }
+
     public function test_healthy_volume_is_not_probed_before_its_configured_interval(): void
     {
         StorageVolume::create([
