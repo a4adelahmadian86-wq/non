@@ -845,6 +845,10 @@ class StorageBackupService
         if (in_array($object->status, ['cleanup_pending', 'deletion_pending'], true)) {
             throw new RuntimeException('پاک‌سازی Blob قبلی هنوز تعیین تکلیف نشده است؛ برای جلوگیری از مصرف بیش از سقف، بکاپ متوقف شد.');
         }
+        if ($object->status === 'missing'
+            && (data_get($object->metadata, 'stale_upload_recovery_at') || data_get($object->metadata, 'remote_object_size_mismatch_at'))) {
+            return null;
+        }
 
         if ($object->status === 'uploading') {
             $started = data_get($object->metadata, 'upload_started_at');
