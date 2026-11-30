@@ -40,6 +40,15 @@ Status: draft implementation under PR #767; `FARAST_BACKUP_INCREMENTAL=false`; n
 7. Retain the latest verified weekly snapshot and latest verified manual snapshot (configurable, bounded). After the new manifest is verified, remove old manifests and garbage-collect only blobs that have no remaining run references. Delete remote blobs before deleting their DB rows/counters. Keep verified orphan blobs for 35 days so an interrupted baseline can reuse already-uploaded content; garbage-collect only after the grace period.
 8. Restore downloads the selected encrypted manifest and its referenced blobs, authenticates/decrypts each blob into the existing safe staging paths, then reuses the current database restore and remote-object staging flow. Existing ZIP v1/v2 restore remains supported for old backups.
 
+### Important limitation before enabling at larger scale
+
+The current v3 format is **incremental for managed object blobs, not for the database/local-files core archive**. Each run still creates a complete encrypted core snapshot (database dump plus local private/public files) and uploads it as a new content-addressed blob. That core blob is verified and retained alongside the previous verified run until the new manifest is committed. Therefore:
+- the full compressed core snapshot must fit under the provider's per-object and local capacity limits;
+- old and new core snapshots may temporarily coexist during safe rotation;
+- if the database/core snapshot becomes large, the current 9 GB B2 / 4 GiB Tigris cap may prevent rotation even when the final retained backup would fit.
+
+Do not describe this as fully incremental database backup and do not enable it for a large core snapshot until a separate chunked-core format (or a tested database-native incremental strategy) is implemented. The current PR intentionally keeps the feature disabled by default.
+
 ### Encryption
 
 - Use PHP Sodium `secretstream_xchacha20poly1305` for bounded-memory streaming encryption/decryption. Never read a multi-GB file into a PHP string.
