@@ -28,17 +28,18 @@ class StorageFreeTierGuardTest extends TestCase
             'drive_key' => 'iran_primary',
             'connection_json' => json_encode([
                 'driver' => 's3',
-                'region' => 'region-1',
-                'endpoint' => 'https://s3.example.com',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'capacity_bytes' => 4500000000,
                 'file_limit' => 10000,
                 'max_file_bytes' => 104857600,
-                'health_check_interval_minutes' => 60,
+                'health_check_interval_minutes' => 1440,
                 'credentials' => [
                     'key' => 'test-access-key',
                     'secret' => 'test-secret-key',
-                    'use_path_style_endpoint' => true,
+                    'use_path_style_endpoint' => false,
                 ],
             ], JSON_THROW_ON_ERROR),
         ]);
@@ -49,7 +50,37 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(4500000000, (int) $volume->capacity_bytes);
         $this->assertSame(10000, (int) $volume->file_limit);
         $this->assertSame(104857600, (int) $volume->max_file_bytes);
-        $this->assertSame(60, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
+    }
+
+    public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan low-cost health-check volume',
+            'driver' => 's3',
+            'provider' => 'arvan',
+            'region' => 'ir-thr-at1',
+            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'bucket' => 'farast-private',
+            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-thr-at1'],
+            'capacity_bytes' => 4500000000,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with($volume, false, true)
+            ->andReturn(['bucket_access' => true]);
+
+        $response = app(AdminStorageController::class)->verify($volume, $connections);
+
+        $this->assertNotNull($response);
     }
 
     public function test_healthy_volume_is_not_probed_before_its_configured_interval(): void
@@ -248,13 +279,13 @@ class StorageFreeTierGuardTest extends TestCase
 
         $adapter = Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('probe')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
-            ->andReturn(['read' => true, 'write' => true, 'delete' => true]);
+            ->andReturn(['bucket_access' => true]);
         $adapter->shouldNotReceive('inventory');
 
         $service = new StorageConnectionService($adapter);
         $result = $service->verify($volume, false, true);
 
-        $this->assertSame(['read' => true, 'write' => true, 'delete' => true], $result);
+        $this->assertSame(['bucket_access' => true], $result);
         $this->assertSame('healthy', $volume->fresh()->status);
         $this->assertSame(1234, (int) $volume->fresh()->used_bytes);
         $this->assertSame(7, (int) $volume->fresh()->object_count);
@@ -305,7 +336,9 @@ class StorageFreeTierGuardTest extends TestCase
             'drive_key' => 'iran_primary',
             'connection_json' => json_encode([
                 'driver' => 's3',
-                'endpoint' => 'https://s3.example.com',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
             ], JSON_THROW_ON_ERROR),

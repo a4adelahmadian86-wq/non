@@ -843,3 +843,76 @@ The app can create/manage buckets, mount buckets, upload/download batches, edit 
 ### 19.9 Work not performed
 
 No bucket has been created. No credentials have been used. No S3 API request, upload, download, listing, deletion or endpoint health probe has been sent. No paid add-on has been enabled. No production or main-branch change has been made by this documentation pass.
+## FARAST connection profile (2026-11-30)
+
+The application already has an S3-compatible storage adapter and an administrator-managed iran_primary drive. This change hardens the connection path specifically for Arvan Standard:
+
+- Only the exact Standard endpoints are accepted for the Iranian primary drive:
+  - Simin: https://s3.ir-thr-at1.arvanstorage.ir, signing region ir-thr-at1.
+  - Shahriar: https://s3.ir-tbz-sh1.arvanstorage.ir, signing region ir-tbz-sh1.
+- Endpoint and signing region must match. Generic central endpoints, EU endpoints, HiOps endpoints, and other providers are rejected for this drive.
+- The internal FARAST capacity ceiling defaults to 4,500,000,000 bytes (4.5 GB decimal), and max single object defaults to 4 GiB. These are conservative application-side caps, not provider-reported usage.
+- S3 path-style addressing is required for Arvan Standard: use_path_style_endpoint=true. This matches the ArvanCloud provider configuration in Rclone; do not switch to virtual-host style without a verified provider test.
+- The bucket must remain private and dedicated exclusively to FARAST. Do not place unrelated/manual objects in it, because FARAST's internal quota ledger only accounts for objects managed by the application. Do not configure public ACLs, public object URLs, CDN, CORS, or static website hosting.
+- The connection preflight uses authenticated bucket-level HEAD only. It does not create, upload, read, list, or delete a probe object. A successful preflight confirms bucket access, not write permission; the first real upload is verified separately.
+- New S3 objects carry a SHA-256 user metadata header and a Content-MD5 request checksum so the provider can validate the uploaded payload. FARAST verifies the uploaded object's Content-Length and SHA-256 metadata with one HEAD request instead of downloading the entire object again. This avoids doubling transfer/egress for every upload. Local-volume verification remains unchanged.
+- The routine health-check interval for this low-volume Iranian drive is 24 hours. Full inventory/listing is not part of connection preflight, the admin volume-page health button, or routine health checks; all of those use the low-cost bucket HEAD check.
+- Arvan is never accepted as a backup destination. External backup is a separate drive and separate provider.
+
+### Connection form JSON (template only)
+
+Use this only after the chosen Standard endpoint shows active/ready in the Arvan panel and after the bucket has been created as private. Replace the bucket and credential placeholders in the admin form; never commit real keys to Git.
+
+```json
+{
+  "driver": "s3",
+  "provider": "arvan",
+  "name": "FARAST Iran Knowledge",
+  "region": "ir-thr-at1",
+  "endpoint": "https://s3.ir-thr-at1.arvanstorage.ir",
+  "bucket": "farast-knowledge-ir",
+  "capacity_bytes": 4500000000,
+  "max_file_bytes": 4294967296,
+  "health_check_interval_minutes": 1440,
+  "credentials": {
+    "key": "ACCESS_KEY_ID",
+    "secret": "SECRET_ACCESS_KEY",
+    "use_path_style_endpoint": true
+  }
+}
+```
+
+Choose exactly one matching pair: Simin + ir-thr-at1, or Shahriar + ir-tbz-sh1. Do not submit the example while the endpoint is still provisioning. The bucket name is only a suggested name and may already be taken globally.
+
+The access and secret keys are stored in the application's encrypted storage_volumes.credentials field. The connection form is an administrator-only action. Do not send credentials in chat, issue comments, screenshots, or Git commits.
+
+### Current account state — 2026-11-30
+
+The user confirms that the private bucket `farast-knowledge-ir` has been created and its bucket region is `ir-thr-at1` (Simin / Iran Central). The bucket URL previously supplied by the user is `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`; this is the bucket URL shown in the panel, not the S3 service endpoint selected for Laravel signing. For the S3 client use the documented Standard/Simin endpoint `https://s3.ir-thr-at1.arvanstorage.ir` with signing region `ir-thr-at1`.
+
+The Rclone ArvanCloud provider configuration independently lists that endpoint/region pair and sets `force_path_style: true` (see https://github.com/rclone/rclone/blob/master/backend/s3/provider/ArvanCloud.yaml). The application must therefore use path-style addressing. No authenticated S3 request has yet verified this account's credentials or bucket access. Do not claim the connection is live until the protected admin form completes its authenticated bucket HEAD check.
+
+No credentials have been used in this work, no objects have been uploaded/downloaded/listed/deleted, and no production data has been migrated.
+
+
+### Current knowledge-data boundary (audited 2026-11-30)
+
+Arvan is not yet the canonical store for the product knowledge database. The current main branch still writes document chunks, evidence-backed facts, and reader pages to MySQL from ProcessProductDocument. These rows are still read directly by:
+- ProductKnowledgeService (chunks and facts for AI context and content generation).
+- StoreController (reader page retrieval and page/chunk-linked audio display).
+- GenerateProductDocumentAudio (document chunks for speech generation).
+
+Therefore, simply changing the file-storage drive to Arvan does not move the knowledge database. The source documents and generated PDF/audio artifacts already use the managed-file storage abstraction, but the semantic knowledge rows remain in MySQL.
+
+Object Storage is a blob store, not a query engine: it does not provide SQL joins, WHERE clauses, or full-text search over JSON bundles. Therefore the final architecture must retain a small MySQL catalogue/index (document ID, product ID, source SHA-256, bundle schema/version, object key, checksum, size, review status and timestamps). Do not solve retrieval by downloading every bundle for every question. Use a compact searchable index for discovery and a bounded local cache for frequently accessed verified bundles; fetch only the required product/document/page bundle. Any cache must have a strict size limit and be rebuildable from Arvan.
+
+The safe migration sequence is:
+1. Connect and validate the private Arvan Standard bucket without migrating data.
+2. Confirm a small test upload preserves the custom SHA-256 metadata header and passes HEAD verification; download and compare that one test object during the explicit first integration test if provider metadata behavior is uncertain.
+3. Implement an immutable, versioned, compressed and authenticated knowledge bundle per source document, including chunks, facts, pages, source hash, review/completeness metadata and schema version.
+4. Keep the existing MySQL rows as the read source while writing and verifying bundles (dual-write).
+5. Update every identified reader/AI/audio consumer to prefer a verified bundle and retain MySQL fallback.
+6. Run round-trip, stale-source, corruption, missing-object, outage, retry, and rollback tests.
+7. Only after verified usage and a full restore drill, add a separately controlled cleanup job for old MySQL chunk/fact/page rows. Never delete those rows as part of the initial connection or upload.
+
+No step above has migrated or deleted existing knowledge rows. The first Arvan connection only establishes the managed object-storage destination for existing file workflows; the knowledge-bundle migration is a separate, later phase.

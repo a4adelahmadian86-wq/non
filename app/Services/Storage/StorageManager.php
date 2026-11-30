@@ -41,7 +41,7 @@ class StorageManager
         foreach ($volumes as $volume) {
             try {
                 $this->writeToVolume($volume, $key, $file->getRealPath());
-                $this->verifyWrittenObject($volume, $key, $checksum);
+                $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
                 try {
                     return $this->register($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
                 } catch (\Throwable $exception) {
@@ -392,8 +392,13 @@ class StorageManager
         $this->s3->putFile($volume, $key, $localPath);
     }
 
-    private function verifyWrittenObject(StorageVolume $volume, string $key, string $expectedChecksum): void
+    private function verifyWrittenObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
     {
+        if ($volume->driver === 's3') {
+            $this->s3->verifyUploadedObject($volume, $key, $expectedChecksum, $expectedSize);
+            return;
+        }
+
         $temporary = tempnam(sys_get_temp_dir(), 'farast-storage-verify');
         if (! is_string($temporary)) {
             throw new RuntimeException('ساخت فایل موقت برای تأیید صحت آپلود ناموفق بود.');

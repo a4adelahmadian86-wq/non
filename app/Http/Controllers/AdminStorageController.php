@@ -132,6 +132,11 @@ class AdminStorageController extends Controller
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
             return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
         }
+        if ($data['drive_key'] === 'iran_primary' && $healthCheckInterval !== 1440) {
+            return back()->withErrors([
+                'connection_json' => 'برای جلوگیری از مصرف غیرضروری عملیات رایگان آروان، بررسی خودکار درایو اصلی ایران حداقل روزی یک‌بار و دقیقاً هر ۱۴۴۰ دقیقه انجام می‌شود.',
+            ])->withInput($request->except('connection_json'));
+        }
 
         $credentials = (array) ($connection['credentials'] ?? []);
         $endpoint = (string) ($connection['endpoint'] ?? ($credentials['endpoint'] ?? ''));
@@ -152,6 +157,46 @@ class AdminStorageController extends Controller
         $provider = trim((string) ($connection['provider'] ?? $host));
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
+
+        if ($data['drive_key'] === 'iran_primary') {
+            $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));
+            $allowedArvanRegions = [
+                'ir-thr-at1' => 's3.ir-thr-at1.arvanstorage.ir',
+                'ir-tbz-sh1' => 's3.ir-tbz-sh1.arvanstorage.ir',
+            ];
+            $bucketValid = preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', $bucket) === 1;
+            if (strtolower($provider) !== 'arvan'
+                || ! isset($allowedArvanRegions[$region])
+                || strtolower($host) !== $allowedArvanRegions[$region]
+                || ! $bucketValid) {
+                return back()->withErrors([
+                    'connection_json' => 'درایو اصلی ایران فقط برای فضای Standard آروان در منطقه Simin (ir-thr-at1) یا Shahriar (ir-tbz-sh1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. Endpoint عمومی، اروپا و HiOps پذیرفته نمی‌شوند.',
+                ])->withInput($request->except('connection_json'));
+            }
+
+            if (($limits['capacity_bytes'] ?? null) === null) {
+                $limits['capacity_bytes'] = 4500000000;
+            }
+            if (($limits['capacity_bytes'] ?? 0) > 4500000000) {
+                return back()->withErrors([
+                    'connection_json' => 'سقف داخلی FARAST برای باکت رایگان آروان حداکثر ۴٫۵ میلیارد بایت است تا سهمیه ۵ گیگابایتی ناخواسته پر نشود.',
+                ])->withInput($request->except('connection_json'));
+            }
+            if (($limits['max_file_bytes'] ?? null) === null) {
+                $limits['max_file_bytes'] = 4294967296;
+            }
+            if (($limits['max_file_bytes'] ?? 0) > 4294967296) {
+                return back()->withErrors([
+                    'connection_json' => 'برای فضای رایگان آروان، حداکثر اندازه هر فایل در FARAST برابر ۴ گیگابایت تنظیم می‌شود.',
+                ])->withInput($request->except('connection_json'));
+            }
+
+            $provider = 'arvan';
+            $connection['region'] = $region;
+            $credentials['region'] = $region;
+            $credentials['use_path_style_endpoint'] = true;
+        }
+
         foreach (['key', 'secret', 'bucket', 'region', 'endpoint', 'use_path_style_endpoint'] as $key) {
             if (array_key_exists($key, $connection) && ! array_key_exists($key, $credentials)) {
                 $credentials[$key] = $connection[$key];
@@ -181,7 +226,7 @@ class AdminStorageController extends Controller
 
         try {
             $connections->verify($volume, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'اتصال با موفقیت بررسی و ثبت شد؛ موجودی کامل اشیا عمداً در این مرحله خوانده نشد.');
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی و اتصال ثبت شد؛ هیچ فایل آزمایشی یا فهرست کاملی از اشیا خوانده نشد. مجوز نوشتن هنگام اولین آپلود واقعی بررسی می‌شود.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
@@ -219,8 +264,8 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $connections->verify($volume, true);
-            return back()->with('status', 'آزمون خواندن، نوشتن و حذف موفق بود.');
+            $connections->verify($volume, false, true);
+            return back()->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی شد؛ هیچ فایل آزمایشی آپلود/حذف و هیچ فهرست کاملی از اشیا خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());
