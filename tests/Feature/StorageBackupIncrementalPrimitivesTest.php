@@ -581,6 +581,84 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertSame(1, (int) $volume->fresh()->object_count);
     }
 
+    public function test_missing_managed_blob_is_rehydrated_from_source_and_reuses_reserved_row(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $this->markTestSkipped('Sodium secretstream is not available in this PHP runtime.');
+        }
+
+        config([
+            'storage_management.backup.encryption_key' => str_repeat('backup-key-', 8),
+            'storage_management.backup.max_target_storage_bytes' => 4 * 1024 * 1024,
+            'storage_management.backup.max_class_a_ops_per_month' => 8000,
+            'storage_management.backup.max_class_b_ops_per_month' => 80000,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Missing blob rehydration fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 4 * 1024 * 1024,
+            'used_bytes' => 500,
+            'object_count' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $payload = 'recoverable managed source content';
+        $checksum = hash('sha256', $payload);
+        $backupKey = str_repeat('backup-key-', 8);
+        $object = StorageBackupObject::create([
+            'storage_volume_id' => $volume->id,
+            'sha256' => $checksum,
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-key-fingerprint-v1', $backupKey),
+            'size_bytes' => strlen($payload),
+            'object_key' => 'objects/ab/missing-managed-blob.enc',
+            'encrypted_size_bytes' => 500,
+            'status' => 'verified',
+            'verified_at' => now()->subDays(31),
+            'metadata' => ['source_kind' => 'managed_remote'],
+        ]);
+
+        $work = $this->temporaryDirectory();
+        $source = $work.'/source.txt';
+        file_put_contents($source, $payload);
+        $remoteObjects = [];
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('volumeDisk')->andReturn('storage_volume:'.$volume->id);
+        $storage->shouldReceive('exists')->once()->andReturn(false);
+        $storage->shouldReceive('uploadBackup')->once()->andReturnUsing(
+            function (StorageVolume $target, string $key, string $localPath) use (&$remoteObjects): void {
+                $remoteObjects[$key] = file_get_contents($localPath);
+            }
+        );
+        $storage->shouldReceive('size')->once()->andReturnUsing(
+            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+        );
+        $storage->shouldReceive('downloadTo')->once()->andReturnUsing(
+            function (string $disk, string $key, string $destination) use (&$remoteObjects): void {
+                file_put_contents($destination, $remoteObjects[$key] ?? '');
+            }
+        );
+
+        $service = new StorageBackupService($storage);
+        $find = new ReflectionMethod($service, 'findReusableBackupObject');
+        $find->setAccessible(true);
+        $this->assertNull($find->invoke($service, $volume, $checksum, $backupKey));
+        $this->assertSame('missing', $object->fresh()->status);
+
+        $store = new ReflectionMethod($service, 'storeBackupObject');
+        $store->setAccessible(true);
+        $restored = $store->invoke($service, $volume, $source, $backupKey, $work, ['source_kind' => 'managed_remote'], false);
+
+        $this->assertSame($object->id, $restored->id);
+        $this->assertSame('verified', $restored->status);
+        $this->assertSame(1, (int) $volume->fresh()->object_count);
+        $this->assertSame((int) $restored->encrypted_size_bytes, (int) $volume->fresh()->used_bytes);
+        $this->assertCount(1, $remoteObjects);
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
