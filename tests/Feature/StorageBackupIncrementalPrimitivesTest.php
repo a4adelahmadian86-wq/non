@@ -453,12 +453,12 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
-    public function test_remote_backup_read_reservation_rejects_unapproved_destinations(): void
+    public function test_remote_backup_read_reservation_rejects_non_backup_volumes(): void
     {
         $volume = StorageVolume::forceCreate([
-            'drive_key' => 'foreign_backup',
-            'name' => 'Unapproved read fixture',
-            'provider' => 'other',
+            'drive_key' => 'iran_primary',
+            'name' => 'Non-backup read fixture',
+            'provider' => 'arvan',
             'driver' => 'local',
             'is_active' => true,
             'status' => 'healthy',
