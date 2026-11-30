@@ -4,9 +4,10 @@
 
 - Repository: `a4adelahmadian86-wq/non`
 - Authoritative branch: `main`
-- Current main HEAD verified from GitHub: `329d68801188d398daaf46ebdd19b075797a0c5d`
+- Main HEAD verified immediately before this documentation-only follow-up: `7121803102c79c3bd50204f5125ddab709be245e`.
 - PR #769 merged by squash as `32c865f6a82b4af8614e2ae4db73da47a2d52703`.
 - PR #770 merged by squash as `329d68801188d398daaf46ebdd19b075797a0c5d`.
+- PR #771 merged by squash as `7121803102c79c3bd50204f5125ddab709be245e` (documentation-only deployment-gate correction).
 - This worklog is documentation only. No Production deployment, live DB write, environment mutation, service restart, or authenticated Arvan request has been performed.
 
 ## Merged storage work
@@ -24,7 +25,7 @@
 - Code-bearing PR head: `8f110b6d292f18b7aec312f00d008e14f43bd99f`.
 - Three workflows succeeded on that exact PR head: FARAST CI #8138, FARAST Phase 4 Agent #7319, and FARAST Phase 3 Commerce Tests #4755.
 - The configured voice-model-smoke job was skipped.
-- These results apply to the code-bearing PR head, not the later docs-only commits or merge commit. No workflow runs/status checks were reported for merge SHA `32c865f6a82b4af8614e2ae4db73da47a2d52703` or current main HEAD `329d68801188d398daaf46ebdd19b075797a0c5d`.
+- These results apply to the code-bearing PR head, not the later docs-only commits or merge commit. No workflow runs/status checks were reported for merge SHA `32c865f6a82b4af8614e2ae4db73da47a2d52703` or current main HEAD `7121803102c79c3bd50204f5125ddab709be245e`.
 - The merged code is present on main. A Git merge is not a Production deployment.
 
 ## Separate draft PR #767 — incremental encrypted backups
@@ -64,7 +65,7 @@
 - `DEPLOY.md` identifies the main Laravel application as running on a shared host outside Render. It says updates are received from GitHub `main` by an Update Bot.
 - The same deployment guide explicitly says the Update Bot's code, workflow, and destination settings are not present in this repository. It also says the actual Laravel production host, production domain, and live database cannot be identified from repository files alone.
 - `.github/workflows/release.yml` is a manually dispatched version/tag + GitHub Release workflow. It validates successful test workflows for the exact main SHA and creates a GitHub Release; it does **not** deploy the Laravel app or run production migrations.
-- The repository's `render.yaml` describes auxiliary Python services, not the main Laravel app. The connected Railway workspace query returned no accessible projects. Neither is an authorized substitute for the existing shared host.
+- The repository's `render.yaml` describes auxiliary Python services, not the main Laravel app. The connected Railway workspace query returned no accessible projects. No workflow runs were returned for the documentation-only PR #771 merge SHA. Neither is an authorized substitute for the existing shared host.
 - Therefore, do not trigger a new hosting service, point production traffic elsewhere, run migrations, or claim deployment based only on the Git merge.
 - The next operational step requires access to the existing shared-host control panel or its Update Bot interface so the exact main SHA can be released under the controlled procedure in `DEPLOY.md`. The user must provide that access point at the next handoff; do not request passwords, tokens, or secret values in chat.
 - Before a live release: take and verify database + storage backups; stage the exact release SHA and required PDF.js assets; preserve the existing `.env` and shared `storage/`; pause scheduler and queue workers gracefully; inspect migration status and review migrations; run migrations only after backup verification; rebuild caches; resume workers/scheduler; run `farast:health-check`, `storage:check-volumes --limit=100`, queue/scheduler checks, and external HTTP smoke checks. Keep rollback controlled; never run destructive rollback blindly.
