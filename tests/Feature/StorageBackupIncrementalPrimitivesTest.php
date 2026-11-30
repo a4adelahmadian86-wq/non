@@ -659,6 +659,44 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $this->assertCount(1, $remoteObjects);
     }
 
+    public function test_stale_uploading_blob_is_marked_missing_for_safe_rehydration(): void
+    {
+        $backupKey = str_repeat('backup-key-', 8);
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Stale upload recovery fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'capacity_bytes' => 1024 * 1024,
+            'used_bytes' => 500,
+            'object_count' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $object = StorageBackupObject::create([
+            'storage_volume_id' => $volume->id,
+            'sha256' => hash('sha256', 'stale uploading payload'),
+            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
+            'size_bytes' => 20,
+            'object_key' => 'objects/ab/stale-upload.enc',
+            'encrypted_size_bytes' => 500,
+            'status' => 'uploading',
+            'verified_at' => null,
+            'metadata' => ['upload_started_at' => now()->subDays(2)->toIso8601String()],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $service = new StorageBackupService($storage);
+        $method = new ReflectionMethod($service, 'findReusableBackupObject');
+        $method->setAccessible(true);
+
+        $this->assertNull($method->invoke($service, $volume, $object->sha256, $backupKey));
+        $this->assertSame('missing', $object->fresh()->status);
+        $this->assertNotNull(data_get($object->fresh()->metadata, 'stale_upload_recovery_at'));
+        $storage->shouldNotHaveReceived('exists');
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
