@@ -852,7 +852,7 @@ The application already has an S3-compatible storage adapter and an administrato
   - Shahriar: https://s3.ir-tbz-sh1.arvanstorage.ir, signing region ir-tbz-sh1.
 - Endpoint and signing region must match. Generic central endpoints, EU endpoints, HiOps endpoints, and other providers are rejected for this drive.
 - The internal FARAST capacity ceiling defaults to 4,500,000,000 bytes (4.5 GB decimal), and max single object defaults to 4 GiB. These are conservative application-side caps, not provider-reported usage.
-- S3 virtual-host style is required: use_path_style_endpoint=false.
+- S3 path-style addressing is required for Arvan Standard: use_path_style_endpoint=true. This matches the ArvanCloud provider configuration in Rclone; do not switch to virtual-host style without a verified provider test.
 - The bucket must remain private and dedicated exclusively to FARAST. Do not place unrelated/manual objects in it, because FARAST's internal quota ledger only accounts for objects managed by the application. Do not configure public ACLs, public object URLs, CDN, CORS, or static website hosting.
 - The connection preflight uses authenticated bucket-level HEAD only. It does not create, upload, read, list, or delete a probe object. A successful preflight confirms bucket access, not write permission; the first real upload is verified separately.
 - New S3 objects carry a SHA-256 user metadata header and a Content-MD5 request checksum so the provider can validate the uploaded payload. FARAST verifies the uploaded object's Content-Length and SHA-256 metadata with one HEAD request instead of downloading the entire object again. This avoids doubling transfer/egress for every upload. Local-volume verification remains unchanged.
@@ -877,7 +877,7 @@ Use this only after the chosen Standard endpoint shows active/ready in the Arvan
   "credentials": {
     "key": "ACCESS_KEY_ID",
     "secret": "SECRET_ACCESS_KEY",
-    "use_path_style_endpoint": false
+    "use_path_style_endpoint": true
   }
 }
 ```
@@ -886,9 +886,13 @@ Choose exactly one matching pair: Simin + ir-thr-at1, or Shahriar + ir-tbz-sh1. 
 
 The access and secret keys are stored in the application's encrypted storage_volumes.credentials field. The connection form is an administrator-only action. Do not send credentials in chat, issue comments, screenshots, or Git commits.
 
-### Not yet performed
+### Current account state — 2026-11-30
 
-No bucket has been created, no Arvan key has been used, no endpoint has been probed, and no production data has been uploaded or migrated. The account's current endpoint readiness must be confirmed in the Arvan panel before the first connection attempt.
+The user confirms that the private bucket `farast-knowledge-ir` has been created and its bucket region is `ir-thr-at1` (Simin / Iran Central). The bucket URL previously supplied by the user is `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`; this is the bucket URL shown in the panel, not the S3 service endpoint selected for Laravel signing. For the S3 client use the documented Standard/Simin endpoint `https://s3.ir-thr-at1.arvanstorage.ir` with signing region `ir-thr-at1`.
+
+The Rclone ArvanCloud provider configuration independently lists that endpoint/region pair and sets `force_path_style: true` (see https://github.com/rclone/rclone/blob/master/backend/s3/provider/ArvanCloud.yaml). The application must therefore use path-style addressing. No authenticated S3 request has yet verified this account's credentials or bucket access. Do not claim the connection is live until the protected admin form completes its authenticated bucket HEAD check.
+
+No credentials have been used in this work, no objects have been uploaded/downloaded/listed/deleted, and no production data has been migrated.
 
 
 ### Current knowledge-data boundary (audited 2026-11-30)
