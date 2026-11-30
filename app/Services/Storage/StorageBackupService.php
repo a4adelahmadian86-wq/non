@@ -684,9 +684,42 @@ class StorageBackupService
             }
 
             $uploadedManifestKey = 'manifests/'.$backupType.'/'.now()->format('Y/m/d').'/'.Str::uuid().'.enc';
-            $this->assertBackupTargetCapacity($target, $manifestMeta['encrypted_size_bytes']);
+            $manifestRun = DB::transaction(function () use ($target, $backupType, $startedAt, $uploadedManifestKey, $manifestMeta, $manifestChecksum, $manifest, $objectIds): StorageBackupRun {
+                $lockedTarget = StorageVolume::query()->lockForUpdate()->findOrFail($target->id);
+                $this->assertBackupTargetCapacity($lockedTarget, (int) $manifestMeta['encrypted_size_bytes']);
+                $run = StorageBackupRun::create([
+                    'storage_volume_id' => $lockedTarget->id,
+                    'backup_type' => $backupType,
+                    'source_name' => 'application',
+                    'status' => 'uploading',
+                    'object_key' => $uploadedManifestKey,
+                    'size_bytes' => $manifestMeta['encrypted_size_bytes'],
+                    'checksum' => $manifestChecksum,
+                    'started_at' => $startedAt,
+                    'metadata' => [
+                        'format_version' => 3,
+                        'manifest_plaintext_size' => $manifestMeta['size_bytes'],
+                        'manifest_plaintext_sha256' => $manifestMeta['sha256'],
+                        'encrypted' => true,
+                        'encryption' => 'Sodium secretstream XChaCha20-Poly1305',
+                        'object_count' => count($objectIds),
+                        'source_read_bytes' => $manifest['source_read_bytes'],
+                        'upload_state' => 'reserved',
+                    ],
+                ]);
+                $lockedTarget->update([
+                    'used_bytes' => (int) $lockedTarget->used_bytes + (int) $manifestMeta['encrypted_size_bytes'],
+                    'object_count' => (int) $lockedTarget->object_count + 1,
+                ]);
+
+                return $run;
+            });
+
+            $manifestUploadAttempted = false;
             $this->reserveBackupUsage($target, 'class_a');
+            $manifestUploadAttempted = true;
             $this->storage->uploadBackup($target, $uploadedManifestKey, $manifestEncryptedPath);
+
             $this->reserveBackupUsage($target, 'class_b');
             if ($this->storage->size($this->storage->volumeDisk($target), $uploadedManifestKey) !== $manifestMeta['encrypted_size_bytes']) {
                 throw new RuntimeException('اندازه Manifest پس از انتقال با فایل محلی مطابقت ندارد.');
@@ -707,35 +740,21 @@ class StorageBackupService
                 $manifestMeta['sha256']
             );
 
-            $run = DB::transaction(function () use ($target, $backupType, $startedAt, $uploadedManifestKey, $manifestMeta, $manifestChecksum, $objectIds, $manifest): StorageBackupRun {
-                $run = StorageBackupRun::create([
-                    'storage_volume_id' => $target->id,
-                    'backup_type' => $backupType,
-                    'source_name' => 'application',
+            $run = DB::transaction(function () use ($manifestRun, $objectIds): StorageBackupRun {
+                $lockedRun = StorageBackupRun::query()->lockForUpdate()->findOrFail($manifestRun->id);
+                if ($lockedRun->status !== 'uploading') {
+                    throw new RuntimeException('وضعیت رزرو Manifest هنگام تأیید آپلود تغییر کرده است.');
+                }
+                $metadata = (array) $lockedRun->metadata;
+                $metadata['upload_state'] = 'verified';
+                $lockedRun->update([
                     'status' => 'completed',
-                    'object_key' => $uploadedManifestKey,
-                    'size_bytes' => $manifestMeta['encrypted_size_bytes'],
-                    'checksum' => $manifestChecksum,
-                    'started_at' => $startedAt,
                     'completed_at' => now(),
-                    'metadata' => [
-                        'format_version' => 3,
-                        'manifest_plaintext_size' => $manifestMeta['size_bytes'],
-                        'manifest_plaintext_sha256' => $manifestMeta['sha256'],
-                        'encrypted' => true,
-                        'encryption' => 'Sodium secretstream XChaCha20-Poly1305',
-                        'object_count' => count($objectIds),
-                        'source_read_bytes' => $manifest['source_read_bytes'],
-                    ],
+                    'metadata' => $metadata,
                 ]);
-                $run->backupObjects()->sync($objectIds);
-                $lockedTarget = StorageVolume::query()->lockForUpdate()->findOrFail($target->id);
-                $lockedTarget->update([
-                    'used_bytes' => (int) $lockedTarget->used_bytes + (int) $manifestMeta['encrypted_size_bytes'],
-                    'object_count' => (int) $lockedTarget->object_count + 1,
-                ]);
+                $lockedRun->backupObjects()->sync($objectIds);
 
-                return $run;
+                return $lockedRun->fresh();
             });
 
             $snapshotLock->update(['status' => 'completed', 'completed_at' => now()]);
@@ -750,11 +769,47 @@ class StorageBackupService
                 'source_read_bytes' => $sourceReadBytes,
             ]];
         } catch (\Throwable $exception) {
-            if (is_string($uploadedManifestKey)) {
+            $manifestDeleted = ! ($manifestUploadAttempted ?? false);
+            if (is_string($uploadedManifestKey) && ($manifestUploadAttempted ?? false)) {
                 try {
+                    $this->reserveBackupUsage($target, 'class_a');
                     $this->storage->delete($this->storage->volumeDisk($target), $uploadedManifestKey);
+                    $manifestDeleted = true;
                 } catch (\Throwable $cleanupException) {
                     report($cleanupException);
+                }
+            }
+            if (isset($manifestRun) && $manifestRun instanceof StorageBackupRun) {
+                try {
+                    DB::transaction(function () use ($target, $manifestRun, $manifestDeleted, $exception): void {
+                        $lockedRun = StorageBackupRun::query()->lockForUpdate()->find($manifestRun->id);
+                        if (! $lockedRun) {
+                            return;
+                        }
+                        if ($manifestDeleted) {
+                            $lockedTarget = StorageVolume::query()->lockForUpdate()->find($target->id);
+                            if ($lockedTarget) {
+                                $lockedTarget->update([
+                                    'used_bytes' => max(0, (int) $lockedTarget->used_bytes - (int) $lockedRun->size_bytes),
+                                    'object_count' => max(0, (int) $lockedTarget->object_count - 1),
+                                ]);
+                            }
+                            $lockedRun->delete();
+
+                            return;
+                        }
+                        $metadata = (array) $lockedRun->metadata;
+                        $metadata['cleanup_pending'] = true;
+                        $metadata['cleanup_failure_at'] = now()->toIso8601String();
+                        $lockedRun->update([
+                            'status' => 'failed',
+                            'completed_at' => now(),
+                            'error_message' => mb_substr($exception->getMessage(), 0, 1000),
+                            'metadata' => $metadata,
+                        ]);
+                    });
+                } catch (\Throwable $recordException) {
+                    report($recordException);
                 }
             }
             $snapshotLock->update([
