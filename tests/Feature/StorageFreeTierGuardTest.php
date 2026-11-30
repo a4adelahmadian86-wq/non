@@ -35,7 +35,7 @@ class StorageFreeTierGuardTest extends TestCase
                 'capacity_bytes' => 4500000000,
                 'file_limit' => 10000,
                 'max_file_bytes' => 104857600,
-                'health_check_interval_minutes' => 60,
+                'health_check_interval_minutes' => 1440,
                 'credentials' => [
                     'key' => 'test-access-key',
                     'secret' => 'test-secret-key',
@@ -50,7 +50,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(4500000000, (int) $volume->capacity_bytes);
         $this->assertSame(10000, (int) $volume->file_limit);
         $this->assertSame(104857600, (int) $volume->max_file_bytes);
-        $this->assertSame(60, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
     }
 
     public function test_healthy_volume_is_not_probed_before_its_configured_interval(): void
