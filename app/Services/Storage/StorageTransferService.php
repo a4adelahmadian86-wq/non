@@ -19,7 +19,10 @@ use RuntimeException;
 
 class StorageTransferService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        private readonly StorageManager $storage
+    ) {}
 
     public function syncSourceReference(StorageManagedFile $file, string $disk): void
     {
@@ -182,17 +185,30 @@ class StorageTransferService
         $moved = 0;
         foreach ($files as $file) {
             $targetDrive = (string) data_get($file->metadata, 'target_drive', $file->drive_key);
-            $target = StorageVolume::query()
+            $targets = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
                 ->where('status', 'healthy')
-                ->where(fn ($q) => $q->whereNull('capacity_bytes')->orWhereRaw('(capacity_bytes - used_bytes) >= ?', [(int) $file->size_bytes]))
                 ->where(fn ($q) => $q->whereNull('max_file_bytes')->orWhere('max_file_bytes', '>=', (int) $file->size_bytes))
-                ->where(fn ($q) => $q->whereNull('file_limit')->orWhereRaw('object_count < file_limit'))
                 ->orderBy('priority')
-                ->first();
+                ->get();
 
-            if (! $target) {
+            $target = null;
+            $reservationKey = null;
+            foreach ($targets as $candidate) {
+                try {
+                    $candidateReservation = $this->storage->reserveManagedFileTransfer($candidate, $file);
+                    if ($candidateReservation !== null) {
+                        $target = $candidate;
+                        $reservationKey = $candidateReservation;
+                        break;
+                    }
+                } catch (\Throwable $reservationException) {
+                    report($reservationException);
+                }
+            }
+
+            if (! $target || ! is_string($reservationKey)) {
                 $file->update(['status' => 'pending_transfer']);
                 continue;
             }
@@ -213,8 +229,6 @@ class StorageTransferService
                 continue;
             }
 
-            $uploaded = false;
-            $writeAttempted = false;
             try {
                 $stream = $source->readStream($file->file_key);
                 if (! is_resource($stream)) {
@@ -240,63 +254,17 @@ class StorageTransferService
                 }
 
                 $objectKey = StoragePath::normalizeObjectKey($file->file_key);
-                if ($target->driver === 's3') {
-                    $writeAttempted = true;
-                    $this->s3->putFile($target, $objectKey, $temp);
-                    $uploaded = true;
-                    $verificationPath = tempnam(sys_get_temp_dir(), 'farast-transfer-verify');
-                    if (! is_string($verificationPath)) {
-                        throw new RuntimeException('ساخت فایل موقت برای تأیید انتقال ناموفق بود.');
-                    }
-                    try {
-                        $this->s3->downloadTo($target, $objectKey, $verificationPath);
-                        $destinationHash = hash_file('sha256', $verificationPath);
-                    } finally {
-                        @unlink($verificationPath);
-                    }
-                } elseif ($target->driver === 'local') {
-                    $destination = StoragePath::localVolumePath($target, $objectKey);
-                    if (! is_dir(dirname($destination)) && ! mkdir(dirname($destination), 0750, true) && ! is_dir(dirname($destination))) {
-                        throw new RuntimeException('ساخت پوشه مقصد ناموفق بود.');
-                    }
-                    $destinationTemp = dirname($destination).'/.farast-transfer-'.bin2hex(random_bytes(12)).'.tmp';
-                    $writeAttempted = true;
-                    try {
-                        if (! copy($temp, $destinationTemp) || ! rename($destinationTemp, $destination)) {
-                            throw new RuntimeException('ثبت اتمیک فایل روی مقصد ناموفق بود.');
-                        }
-                    } finally {
-                        if (is_file($destinationTemp)) @unlink($destinationTemp);
-                    }
-                    $uploaded = true;
-                    $destinationHash = hash_file('sha256', $destination);
-                } else {
-                    throw new RuntimeException('درایور مقصد برای انتقال فایل پشتیبانی نمی‌شود.');
-                }
+                $this->storage->uploadBackup($target, $objectKey, $temp);
+                $this->storage->verifyManagedUpload($target, $objectKey, (string) $file->checksum, (int) $file->size_bytes);
 
-                if (! is_string($destinationHash) || ! hash_equals((string) $file->checksum, $destinationHash)) {
-                    throw new RuntimeException('Checksum فایل مقصد پس از انتقال با نسخه مبدأ مطابقت ندارد.');
-                }
-
-                $newDisk = 'storage_volume:'.$target->id;
-                DB::transaction(function () use ($file, $target, $newDisk): void {
-                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->findOrFail($file->id);
-                    if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                        throw new RuntimeException('وضعیت فایل هنگام ثبت انتقال تغییر کرده است.');
+                $this->storage->commitManagedFileTransfer(
+                    $reservationKey,
+                    $target,
+                    $file,
+                    function (StorageManagedFile $lockedFile, string $newDisk): void {
+                        $this->syncSourceReference($lockedFile, $newDisk);
                     }
-                    $lockedFile->update([
-                        'storage_volume_id' => $target->id,
-                        'status' => 'active',
-                        'metadata' => array_merge((array) $lockedFile->metadata, [
-                            'disk' => $newDisk,
-                            'transferred_at' => now()->toIso8601String(),
-                            'transfer_error' => null,
-                        ]),
-                    ]);
-                    $this->syncSourceReference($lockedFile->fresh(), $newDisk);
-                    $target->increment('used_bytes', (int) $lockedFile->size_bytes);
-                    $target->increment('object_count');
-                });
+                );
 
                 try {
                     if ($source->exists($file->file_key) && ! $source->delete($file->file_key)) {
@@ -313,20 +281,7 @@ class StorageTransferService
                 $this->cleanupOrphanedSource($file->fresh());
                 $moved++;
             } catch (\Throwable $exception) {
-                if ($uploaded || $writeAttempted) {
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $file->file_key);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $file->file_key);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی فایل ناقص مقصد ناموفق بود.');
-                            }
-                        }
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                    }
-                }
+                $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
                 $target->update([
                     'status' => 'error',
                     'last_checked_at' => now(),
