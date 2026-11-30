@@ -1356,8 +1356,11 @@ class StorageBackupService
             ->where('storage_volume_id', $target->id)
             ->whereDoesntHave('runs')
             // Keep recent verified objects so a failed baseline resumes without
-            // rereading the Iran source on the next scheduled attempt.
-            ->where('created_at', '<', now()->subDays($grace))
+            // rereading the Iran source. Retry explicit cleanup-pending rows promptly.
+            ->where(function ($query) use ($grace): void {
+                $query->where('created_at', '<', now()->subDays($grace))
+                    ->orWhere('status', 'cleanup_pending');
+            })
             ->chunkById(100, function ($orphans) use ($target): void {
                 foreach ($orphans as $orphan) {
                     try {
@@ -1382,7 +1385,11 @@ class StorageBackupService
                         try {
                             $metadata = (array) $orphan->metadata;
                             $metadata['cleanup_pending'] = true;
-                            $orphan->update(['metadata' => $metadata]);
+                            $metadata['cleanup_failure_at'] = now()->toIso8601String();
+                            $orphan->update([
+                                'status' => 'cleanup_pending',
+                                'metadata' => $metadata,
+                            ]);
                         } catch (\Throwable $recordException) {
                             report($recordException);
                         }
