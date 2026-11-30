@@ -1,73 +1,93 @@
 # FARAST storage and knowledge-base worklog — 2026-11-30
 
-## Repository baseline
+## Current repository state
 
-- Repository: a4adelahmadian86-wq/non
-- Target branch: main
-- Main SHA observed during this work: 19871c971388f337e3363532271d76dbcf69f5ff
-- All work in this worklog is isolated to pull-request branches. No Production deployment or live database write was performed.
+- Repository: `a4adelahmadian86-wq/non`
+- Authoritative branch: `main`
+- Current main HEAD verified from GitHub: `329d68801188d398daaf46ebdd19b075797a0c5d`
+- PR #769 merged by squash as `32c865f6a82b4af8614e2ae4db73da47a2d52703`.
+- PR #770 merged by squash as `329d68801188d398daaf46ebdd19b075797a0c5d`.
+- This worklog is documentation only. No Production deployment, live DB write, environment mutation, service restart, or authenticated Arvan request has been performed.
 
-## Already merged into main
+## Merged storage work
 
-| PR | Result | Scope |
+| PR | State | Scope |
 |---|---|---|
-| #761 | Merged | Internal storage quota guards and lower-cost health-check scheduling. These are not provider-side billing meters. |
+| #761 | Merged | Internal storage quota guards and lower-cost health-check scheduling. These are application controls, not provider billing meters. |
 | #762 | Merged | Arvan Object Storage documentation and safe configuration guidance. |
 | #766 | Merged | Reject Arvan as a backup destination, preflight backup targets, avoid reading iran_primary for full snapshots by default, and bound old-backup retention. |
+| #769 | Merged | Arvan primary-storage endpoint validation, path-style addressing, reduced-cost HEAD-only health checks, bounded application quotas, and HEAD metadata upload verification. |
+| #770 | Merged | Documentation correction recording the actual #769 merge and CI evidence. |
 
-## Draft PR #767 — external incremental backups
+### PR #769 CI evidence
 
-- Branch: feat/incremental-backup-manifests-2026-11-28
-- Head recorded during this work: 72eb5873ca08a243d06df76c96f490a3aeff496a
-- Required GitHub checks were reported successful; voice-model-smoke was skipped by its configured branch condition.
-- Implements encrypted content-addressed backup objects, immutable manifests and restore support, with conservative operation/source-read budgets.
-- External destination is restricted to Tigris Standard; Arvan is explicitly excluded from backups.
-- No Tigris account, bucket, key or backup has been created. The feature remains disabled by default and separate from the Arvan primary-storage connection.
+- Code-bearing PR head: `8f110b6d292f18b7aec312f00d008e14f43bd99f`.
+- Three workflows succeeded on that exact PR head: FARAST CI #8138, FARAST Phase 4 Agent #7319, and FARAST Phase 3 Commerce Tests #4755.
+- The configured voice-model-smoke job was skipped.
+- These results apply to the code-bearing PR head, not the later docs-only commits or merge commit. No workflow runs/status checks were reported for merge SHA `32c865f6a82b4af8614e2ae4db73da47a2d52703` or current main HEAD `329d68801188d398daaf46ebdd19b075797a0c5d`.
+- The merged code is present on main. A Git merge is not a Production deployment.
 
-## Draft PR #769 — Arvan primary storage cost and safety
+## Separate draft PR #767 — incremental encrypted backups
 
-- Branch: feat/arvan-primary-storage-cost-safety-2026-11-30
-- Head SHA with successful CI: 8f110b6d292f18b7aec312f00d008e14f43bd99f
-- All three workflow runs for that exact SHA completed successfully: FARAST CI #8138, FARAST Phase 4 Agent #7319, and FARAST Phase 3 Commerce Tests #4755. The voice-model-smoke job was skipped by workflow conditions; all other listed FARAST CI jobs succeeded.
-- Restricts iran_primary to the exact Arvan Standard Simin or Shahriar endpoint and matching signing region.
-- Enforces path-style addressing (use_path_style_endpoint=true), as specified by the ArvanCloud provider configuration.
-- Sets application-side ceilings of 4.5 GB total capacity and 4 GiB maximum object size. These are not provider-reported usage or billing limits.
-- Sets the iran_primary health check interval to exactly 1440 minutes (once daily).
-- Uses one authenticated bucket-level HEAD for preflight/manual/routine checks; it does not create, upload, download, delete or list probe objects.
-- Adds SHA-256 metadata and Content-MD5 on S3 writes, then verifies object size and SHA-256 metadata through HEAD rather than downloading the whole object again.
-- PR #769 was merged into main on 2026-11-30 via squash commit `32c865f6a82b4af8614e2ae4db73da47a2d52703`.
-- The final documentation-only admin-view wording correction was commit `399950e4b4774809fabe791fdf761f714ea38ce5`; the three passing CI runs below apply to the code-bearing PR head `8f110b6d292f18b7aec312f00d008e14f43bd99f`, not to the later docs-only commits or merge commit. No workflow runs/status checks have been reported for the merge SHA.
-- The merged code is confirmed present on main. This is a Git merge only; no Production deployment, live database write, environment change, or service restart has been performed.
-- No S3 credentials have been used; no authenticated S3 request or object transfer has been performed. The authenticated bucket HEAD remains the next connection gate.
+- PR #767 remains OPEN and DRAFT; it is not merged.
+- Current PR head observed: `06d579e961e46f0f306a78ad30ef85090d8b67bf`.
+- Its implementation head had successful required code checks; the configured voice-model-smoke job was skipped. Later follow-up commits are documented in the PR.
+- It implements content-addressed encrypted backup objects, immutable manifests and restore support, with conservative operation/source-read budgets.
+- External backup target is restricted to Tigris Standard; Arvan is explicitly excluded.
+- `FARAST_BACKUP_INCREMENTAL` defaults to false. No Tigris account, bucket, key, production backup, or restore drill has been created/performed.
+- Do not merge or enable this feature until the provider setup and a real isolated restore drill are completed and reviewed.
 
-## Confirmed Arvan account facts
+## Confirmed Arvan bucket configuration
 
-- User confirms the private bucket farast-knowledge-ir exists.
-- User confirms bucket region ir-thr-at1 (Simin / Iran Central).
-- User-provided bucket URL: https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir
-- S3 API endpoint for the client: https://s3.ir-thr-at1.arvanstorage.ir
-- S3 signing region: ir-thr-at1
-- Path-style addressing: true.
-- Multi-zone remains OFF. Keep the bucket private. Do not enable Object Lock, Versioning, lifecycle deletion, public ACL, CDN, CORS, static website hosting or paid add-ons in this phase.
-- Access Key and Secret Key must be entered only through the protected administrator storage form after deployment; never put them in chat, screenshots, issue comments or Git.
+- User-confirmed private bucket: `farast-knowledge-ir`.
+- Region: `ir-thr-at1` (Simin / Iran Central).
+- User-provided bucket URL: `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`.
+- S3 API endpoint: `https://s3.ir-thr-at1.arvanstorage.ir`.
+- Signing region: `ir-thr-at1`.
+- Path-style addressing: `true`.
+- Multi-Zone: OFF. Keep the bucket private.
+- Do not enable Object Lock, Versioning, lifecycle deletion, public ACL, CDN, CORS, static website hosting, or paid add-ons in this phase.
+- Access Key and Secret Key must be entered only in the protected FARAST administrator storage form after the application release is deployed. Never put credentials in chat, screenshots, issue comments, Git, or worklogs.
 
-## Important database boundary
+### Cost and safety behavior in merged code
 
-Arvan Object Storage is a blob store, not a MySQL database or query engine. The current main branch already routes product source files and generated artifacts through StorageManager, but semantic knowledge rows remain in MySQL:
+- `iran_primary` is restricted to supported Arvan Standard endpoint/region combinations.
+- S3 path-style addressing is enforced.
+- Application-side capacity ceiling: 4.5 GB; maximum object size: 4 GiB. These do not cap provider-side egress, request charges, or other billing.
+- `iran_primary` routine health check interval: 1440 minutes (daily).
+- Preflight/manual/routine connection verification uses one authenticated bucket-level HEAD; it does not create, upload, download, delete, or list probe objects.
+- Uploaded object verification uses HEAD metadata/size rather than downloading the object again.
+- No S3 credential has been used. No authenticated HEAD, upload, download, list, or delete has been performed. Bucket access and write permission remain unverified.
+
+## Deployment gate — current blocker
+
+- `DEPLOY.md` identifies the main Laravel application as running on a shared host outside Render. It says updates are received from GitHub `main` by an Update Bot.
+- The same deployment guide explicitly says the Update Bot's code, workflow, and destination settings are not present in this repository. It also says the actual Laravel production host, production domain, and live database cannot be identified from repository files alone.
+- `.github/workflows/release.yml` is a manually dispatched version/tag + GitHub Release workflow. It validates successful test workflows for the exact main SHA and creates a GitHub Release; it does **not** deploy the Laravel app or run production migrations.
+- The repository's `render.yaml` describes auxiliary Python services, not the main Laravel app. The connected Railway workspace query returned no accessible projects. Neither is an authorized substitute for the existing shared host.
+- Therefore, do not trigger a new hosting service, point production traffic elsewhere, run migrations, or claim deployment based only on the Git merge.
+- The next operational step requires access to the existing shared-host control panel or its Update Bot interface so the exact main SHA can be released under the controlled procedure in `DEPLOY.md`. The user must provide that access point at the next handoff; do not request passwords, tokens, or secret values in chat.
+- Before a live release: take and verify database + storage backups; stage the exact release SHA and required PDF.js assets; preserve the existing `.env` and shared `storage/`; pause scheduler and queue workers gracefully; inspect migration status and review migrations; run migrations only after backup verification; rebuild caches; resume workers/scheduler; run `farast:health-check`, `storage:check-volumes --limit=100`, queue/scheduler checks, and external HTTP smoke checks. Keep rollback controlled; never run destructive rollback blindly.
+
+## Knowledge database boundary
+
+Arvan Object Storage is a blob store, not a MySQL database or query engine. The current app already routes product source files and generated artifacts through the managed storage abstraction, but semantic knowledge remains in MySQL:
 
 - document chunks,
 - evidence-backed facts,
 - reader pages,
 - processing and review metadata.
 
-Known direct consumers include ProductKnowledgeService, StoreController's reader/page path, and GenerateProductDocumentAudio. Moving the storage drive to Arvan does not move these knowledge rows.
+Known direct consumers include ProductKnowledgeService, StoreController's reader/page path, and GenerateProductDocumentAudio. Moving the file-storage drive to Arvan does not move these knowledge rows.
 
-The later migration must use versioned per-document knowledge bundles with source SHA-256, schema version, review/completeness metadata, chunks, facts and pages. Retain a compact searchable MySQL catalogue/index. The safe sequence is dual-write, verify, switch every consumer with MySQL fallback, complete restore/corruption/outage tests, and only then consider controlled deletion of old rows. No knowledge rows have been migrated or deleted.
+The later migration must use immutable, versioned per-document knowledge bundles containing source SHA-256, schema version, review/completeness metadata, chunks, facts, and pages. Retain a compact searchable MySQL catalogue/index. Safe order: dual-write, verify, switch every consumer with MySQL fallback, complete restore/corruption/outage/retry/rollback tests, and only then consider separately controlled deletion of old rows. No semantic knowledge rows have been migrated or deleted.
 
-## Safety and remaining steps
+## Explicitly not done
 
-- PR #769 must remain draft until deployed code performs the authenticated bucket HEAD check through the protected admin form.
-- A successful HEAD confirms bucket access only; it does not prove write permission. The first real upload must be separately authorized and verified.
-- The 4.5 GB FARAST application cap does not hard-cap provider-side monthly egress, request charges or other billing.
-- No Production deployment, live Laravel database mutation, environment change, service restart, authenticated provider request, object upload/download/list/delete, or knowledge-row migration/deletion has been performed.
-- No paid service has been activated.
+- No Production deployment or host configuration change.
+- No live Laravel database migration/write or service restart.
+- No S3 credentials entered or authenticated provider request made.
+- No Arvan object upload/download/list/delete.
+- No Tigris account/bucket/credential or backup created.
+- No semantic knowledge-row migration or deletion.
+- No paid infrastructure activated.
