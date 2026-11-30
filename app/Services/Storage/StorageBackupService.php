@@ -1289,44 +1289,44 @@ class StorageBackupService
 
     private function pruneOrphanBackupObjects(StorageVolume $target): void
     {
-        $orphans = StorageBackupObject::query()
+        $grace = max(14, (int) config('storage_management.backup.orphan_grace_days', 35));
+        StorageBackupObject::query()
             ->where('storage_volume_id', $target->id)
             ->whereDoesntHave('runs')
             // Keep recent verified objects so a failed baseline resumes without
             // rereading the Iran source on the next scheduled attempt.
-            ->where('created_at', '<', now()->subDays(max(14, (int) config('storage_management.backup.orphan_grace_days', 35))))
-            ->orderBy('id')
-            ->get();
-
-        foreach ($orphans as $orphan) {
-            try {
-                $this->reserveBackupUsage($target, 'class_a');
-                $this->storage->delete($this->storage->volumeDisk($target), $orphan->object_key);
-                DB::transaction(function () use ($target, $orphan): void {
-                    $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($orphan->id);
-                    if (! $lockedObject || $lockedObject->runs()->exists()) {
-                        return;
+            ->where('created_at', '<', now()->subDays($grace))
+            ->chunkById(100, function ($orphans) use ($target): void {
+                foreach ($orphans as $orphan) {
+                    try {
+                        $this->reserveBackupUsage($target, 'class_a');
+                        $this->storage->delete($this->storage->volumeDisk($target), $orphan->object_key);
+                        DB::transaction(function () use ($target, $orphan): void {
+                            $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($orphan->id);
+                            if (! $lockedObject || $lockedObject->runs()->exists()) {
+                                return;
+                            }
+                            $lockedVolume = StorageVolume::query()->lockForUpdate()->find($target->id);
+                            if ($lockedVolume) {
+                                $lockedVolume->update([
+                                    'used_bytes' => max(0, (int) $lockedVolume->used_bytes - (int) $lockedObject->encrypted_size_bytes),
+                                    'object_count' => max(0, (int) $lockedVolume->object_count - 1),
+                                ]);
+                            }
+                            $lockedObject->delete();
+                        });
+                    } catch (\Throwable $exception) {
+                        report($exception);
+                        try {
+                            $metadata = (array) $orphan->metadata;
+                            $metadata['cleanup_pending'] = true;
+                            $orphan->update(['metadata' => $metadata]);
+                        } catch (\Throwable $recordException) {
+                            report($recordException);
+                        }
                     }
-                    $lockedVolume = StorageVolume::query()->lockForUpdate()->find($target->id);
-                    if ($lockedVolume) {
-                        $lockedVolume->update([
-                            'used_bytes' => max(0, (int) $lockedVolume->used_bytes - (int) $lockedObject->encrypted_size_bytes),
-                            'object_count' => max(0, (int) $lockedVolume->object_count - 1),
-                        ]);
-                    }
-                    $lockedObject->delete();
-                });
-            } catch (\Throwable $exception) {
-                report($exception);
-                try {
-                    $metadata = (array) $orphan->metadata;
-                    $metadata['cleanup_pending'] = true;
-                    $orphan->update(['metadata' => $metadata]);
-                } catch (\Throwable $recordException) {
-                    report($recordException);
                 }
-            }
-        }
+            });
     }
 
     private function pruneOldBackups(StorageVolume $target, StorageBackupRun $currentRun): void
