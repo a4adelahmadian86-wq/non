@@ -306,6 +306,7 @@ class StorageBackupIncrementalRestoreCommandTest extends TestCase
             'class_b_operations' => 80000,
             'source_read_operations' => 7000,
             'source_read_bytes' => 5 * 1024 * 1024 * 1024,
+            'downloaded_bytes' => 20000000000,
         ]);
     }
 }
