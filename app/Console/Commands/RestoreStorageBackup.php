@@ -78,6 +78,7 @@ class RestoreStorageBackup extends Command
 
         try {
             if ($run) {
+                $backup->reserveExternalBackupRead($run->volume);
                 $storage->downloadTo($storage->volumeDisk($run->volume), $run->object_key, $archive);
             } elseif (! is_string($sourceArchive) || ! copy($sourceArchive, $archive)) {
                 throw new RuntimeException('کپی آرشیو محلی به فضای موقت بازیابی ناموفق بود.');
