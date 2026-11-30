@@ -141,7 +141,8 @@ class StorageBackupService
             || ! in_array((string) ($manifest['database_driver'] ?? ''), ['sqlite', 'mysql', 'mariadb', 'pgsql'], true)
             || ! is_array($manifest['core'] ?? null)
             || ! is_array($manifest['managed_entries'] ?? null)
-            || (int) ($manifest['entry_count'] ?? -1) !== count($manifest['managed_entries']) + 1) {
+            || (int) ($manifest['entry_count'] ?? -1) !== count($manifest['managed_entries'])
+                + (is_array($manifest['core']['chunks'] ?? null) ? count($manifest['core']['chunks']) : 1)) {
             throw new RuntimeException('ساختار Manifest بکاپ افزایشی ناقص یا ناسازگار است.');
         }
 
@@ -179,22 +180,97 @@ class StorageBackupService
             return $object;
         };
 
-        $core = $validateObject($manifest['core']);
         $targetDisk = $this->storage->volumeDisk($target);
-        $coreEncryptedPath = $work.'/core.zip.enc';
         $coreArchivePath = $work.'/core.zip';
-        $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $core['encrypted_size_bytes']);
-        $this->storage->downloadTo($targetDisk, $core['object_key'], $coreEncryptedPath);
-        if (@filesize($coreEncryptedPath) !== $core['encrypted_size_bytes']) {
-            throw new RuntimeException('اندازه Blob اصلی بکاپ افزایشی با Manifest مطابقت ندارد.');
+
+        if (isset($manifest['core']['chunks'])) {
+            $coreDescriptor = $manifest['core'];
+            if (($coreDescriptor['format'] ?? null) !== 'chunked-v1'
+                || ! is_int($coreDescriptor['size_bytes'] ?? null)
+                || $coreDescriptor['size_bytes'] < 1
+                || ! is_string($coreDescriptor['sha256'] ?? null)
+                || ! preg_match('/^[a-f0-9]{64}$/i', $coreDescriptor['sha256'])
+                || ! is_int($coreDescriptor['chunk_size_bytes'] ?? null)
+                || $coreDescriptor['chunk_size_bytes'] !== self::CORE_CHUNK_BYTES
+                || ! is_array($coreDescriptor['chunks'])
+                || $coreDescriptor['chunks'] === []) {
+                throw new RuntimeException('ساختار قطعه‌های آرشیو هسته بکاپ افزایشی نامعتبر است.');
+            }
+
+            $output = @fopen($coreArchivePath, 'wb');
+            if (! is_resource($output)) {
+                throw new RuntimeException('ساخت فایل بازسازی آرشیو هسته بکاپ ناموفق بود.');
+            }
+            $coreHash = hash_init('sha256');
+            $coreBytes = 0;
+            try {
+                foreach (array_values($coreDescriptor['chunks']) as $index => $chunkData) {
+                    $chunk = $validateObject($chunkData);
+                    if ($chunk['size_bytes'] < 1 || $chunk['size_bytes'] > self::CORE_CHUNK_BYTES
+                        || ($index < count($coreDescriptor['chunks']) - 1 && $chunk['size_bytes'] !== self::CORE_CHUNK_BYTES)) {
+                        throw new RuntimeException('اندازه یکی از قطعه‌های آرشیو هسته بکاپ نامعتبر است.');
+                    }
+
+                    $encryptedPath = $work.'/core-chunk-'.$index.'.enc';
+                    $plainPath = $work.'/core-chunk-'.$index.'.plain';
+                    $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $chunk['encrypted_size_bytes']);
+                    $this->storage->downloadTo($targetDisk, $chunk['object_key'], $encryptedPath);
+                    if (@filesize($encryptedPath) !== $chunk['encrypted_size_bytes']) {
+                        throw new RuntimeException('اندازه قطعه رمزنگاری‌شده هسته بکاپ با Manifest مطابقت ندارد.');
+                    }
+                    app(StorageBackupObjectCipher::class)->decryptFile(
+                        $encryptedPath,
+                        $plainPath,
+                        $backupKey,
+                        $chunk['size_bytes'],
+                        $chunk['sha256']
+                    );
+
+                    $input = @fopen($plainPath, 'rb');
+                    if (! is_resource($input)) {
+                        throw new RuntimeException('خواندن قطعه رمزگشایی‌شده هسته بکاپ ناموفق بود.');
+                    }
+                    try {
+                        if (stream_copy_to_stream($input, $output) !== $chunk['size_bytes']) {
+                            throw new RuntimeException('بازسازی جریانی آرشیو هسته بکاپ ناقص بود.');
+                        }
+                    } finally {
+                        fclose($input);
+                    }
+                    if (! hash_update_file($coreHash, $plainPath)) {
+                        throw new RuntimeException('محاسبه Checksum آرشیو هسته بکاپ ناموفق بود.');
+                    }
+                    $coreBytes += $chunk['size_bytes'];
+                    @unlink($encryptedPath);
+                    @unlink($plainPath);
+                }
+                fflush($output);
+                if (function_exists('fsync')) @fsync($output);
+            } finally {
+                fclose($output);
+            }
+
+            $actualCoreSha = hash_final($coreHash);
+            if ($coreBytes !== $coreDescriptor['size_bytes']
+                || ! hash_equals(strtolower($coreDescriptor['sha256']), $actualCoreSha)) {
+                throw new RuntimeException('اندازه یا SHA-256 آرشیو بازسازی‌شده هسته با Manifest مطابقت ندارد.');
+            }
+        } else {
+            $core = $validateObject($manifest['core']);
+            $coreEncryptedPath = $work.'/core.zip.enc';
+            $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $core['encrypted_size_bytes']);
+            $this->storage->downloadTo($targetDisk, $core['object_key'], $coreEncryptedPath);
+            if (@filesize($coreEncryptedPath) !== $core['encrypted_size_bytes']) {
+                throw new RuntimeException('اندازه Blob اصلی بکاپ افزایشی با Manifest مطابقت ندارد.');
+            }
+            app(StorageBackupObjectCipher::class)->decryptFile(
+                $coreEncryptedPath,
+                $coreArchivePath,
+                $backupKey,
+                $core['size_bytes'],
+                $core['sha256']
+            );
         }
-        app(StorageBackupObjectCipher::class)->decryptFile(
-            $coreEncryptedPath,
-            $coreArchivePath,
-            $backupKey,
-            $core['size_bytes'],
-            $core['sha256']
-        );
         $this->verifyArchive($coreArchivePath);
 
         $zip = new ZipArchive();
