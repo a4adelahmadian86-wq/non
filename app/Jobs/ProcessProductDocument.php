@@ -8,6 +8,7 @@ use App\Models\StoreProductPreview;
 use App\Models\StoreProductFile;
 use App\Jobs\GenerateProductDocumentAudio;
 use App\Services\ProductSupervisorClient;
+use App\Services\ProductKnowledgeBundleService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -39,7 +40,7 @@ class ProcessProductDocument implements ShouldQueue
         $this->onQueue('documents');
     }
 
-    public function handle(ProductSupervisorClient $supervisor, StorageManager $storage): void
+    public function handle(ProductSupervisorClient $supervisor, StorageManager $storage, ProductKnowledgeBundleService $bundles): void
     {
         $document = StoreProductDocument::query()
             ->with(['file.product.category', 'file.product.tags'])
@@ -577,6 +578,19 @@ class ProcessProductDocument implements ShouldQueue
         }
 
         $processedDocument = $document->fresh();
+        if ($processedDocument && in_array($processedDocument->processing_status, ['completed', 'extracted', 'partial'], true)) {
+            $bundleResult = $bundles->publish($processedDocument, $storage);
+            if (! in_array($bundleResult['status'] ?? null, ['published', 'already_published'], true)) {
+                $structure = (array) ($processedDocument->structure_json ?? []);
+                $structure['knowledge_bundle'] = [
+                    'status' => (string) (($bundleResult['status'] ?? null) === 'pending_storage' ? 'pending_storage' : 'pending'),
+                    'reason' => (string) ($bundleResult['reason'] ?? 'bundle_not_published'),
+                    'source_sha256' => (string) $processedDocument->source_sha256,
+                ];
+                $processedDocument->update(['structure_json' => $structure]);
+            }
+        }
+
         if ($processedDocument
             && $file->purpose === 'product_download'
             && (bool) data_get($processedDocument->structure_json, 'reader.ready', false)
