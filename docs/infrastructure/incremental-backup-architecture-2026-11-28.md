@@ -89,13 +89,13 @@ No provider account, bucket, key or API call has been created by this work. When
 5. **Implemented on PR #767:** v3 restore materialization into existing safe staging paths; legacy ZIP restore remains supported.
 6. **Implemented on PR #767:** reference-aware retention, 35-day verified-orphan grace for interrupted baseline retries, monthly HEAD reconciliation, and one-active-Tigris enforcement.
 7. **Added on PR #767:** service-level baseline/unchanged/changed/new-object tests; deleted-file exclusion; zero repeated source reads for unchanged content; two-request HEAD+GET accounting; orphan grace/reuse and key-rotation dedup tests; authenticated manifest-tamper rejection; and a full v3 restore-command test that restores the database, managed-file staging, backup inventory and exhausted quota ledger. Existing legacy ZIP v1/v2 restore tests remain in the suite. **Still required before enablement:** all required CI on the final head and a live non-sensitive Tigris upload/restore drill. The latest suite also passes dedicated tests that fail closed on missing SHA-256, reject stale HEAD size before GET, and remove partial remote uploads.
-8. The latest observed CI on 2026-11-30 passed all required checks on head `6d0e30a`; later commits add initial-manifest egress metering, pre-upload capacity reservations, cleanup tracking, Backblaze B2 support and tests. The current head must complete CI again. Voice-model smoke is skipped by workflow condition. Keep PR #767 draft and `FARAST_BACKUP_INCREMENTAL=false` until all required checks pass.
+8. On 2026-11-30, the completed Phase 3 test job on code head `892620e` passed **1,040 tests, 5 skipped, 5,901 assertions**; the Phase 4 agent job also passed. The current PR head `0c9d8d2` adds documentation only; final-head CI is still queued/in progress. Voice-model smoke is skipped by workflow condition. Keep PR #767 draft and `FARAST_BACKUP_INCREMENTAL=false` until all required checks pass.
 9. Only after the user has created a Tigris account and configured a private bucket through the protected admin UI, perform one tiny non-sensitive upload/restore drill and verify quotas. The initial baseline is resumable, capped at 1 GiB/run and 5 GiB/month, and counts HEAD+GET as two Iran operations per new object with a 7,000/month cap. Preserve both `FARAST_BACKUP_ENCRYPTION_KEY` and Laravel `APP_KEY`; never enable production backup automatically merely because a volume exists.
 
 ## Non-actions
 
 - No Arvan API call, bucket creation, upload, download, listing, deletion, or credential use.
 - No Cloudflare R2 subscription or payment setup.
-- No Tigris or Upload.am account/API token creation.
+- No Tigris or Upload.am account/API token creation; no Backblaze B2 API call or bucket setup.
 - No live data migration, deletion, or production environment change.
 - No override of `FARAST_BACKUP_ALLOW_IRAN_PRIMARY_FULL_READS`.
