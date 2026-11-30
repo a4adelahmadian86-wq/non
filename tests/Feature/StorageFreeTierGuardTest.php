@@ -28,8 +28,9 @@ class StorageFreeTierGuardTest extends TestCase
             'drive_key' => 'iran_primary',
             'connection_json' => json_encode([
                 'driver' => 's3',
-                'region' => 'region-1',
-                'endpoint' => 'https://s3.example.com',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'capacity_bytes' => 4500000000,
                 'file_limit' => 10000,
@@ -38,7 +39,7 @@ class StorageFreeTierGuardTest extends TestCase
                 'credentials' => [
                     'key' => 'test-access-key',
                     'secret' => 'test-secret-key',
-                    'use_path_style_endpoint' => true,
+                    'use_path_style_endpoint' => false,
                 ],
             ], JSON_THROW_ON_ERROR),
         ]);
@@ -248,13 +249,13 @@ class StorageFreeTierGuardTest extends TestCase
 
         $adapter = Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('probe')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
-            ->andReturn(['read' => true, 'write' => true, 'delete' => true]);
+            ->andReturn(['bucket_access' => true]);
         $adapter->shouldNotReceive('inventory');
 
         $service = new StorageConnectionService($adapter);
         $result = $service->verify($volume, false, true);
 
-        $this->assertSame(['read' => true, 'write' => true, 'delete' => true], $result);
+        $this->assertSame(['bucket_access' => true], $result);
         $this->assertSame('healthy', $volume->fresh()->status);
         $this->assertSame(1234, (int) $volume->fresh()->used_bytes);
         $this->assertSame(7, (int) $volume->fresh()->object_count);
@@ -305,7 +306,9 @@ class StorageFreeTierGuardTest extends TestCase
             'drive_key' => 'iran_primary',
             'connection_json' => json_encode([
                 'driver' => 's3',
-                'endpoint' => 'https://s3.example.com',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
             ], JSON_THROW_ON_ERROR),
