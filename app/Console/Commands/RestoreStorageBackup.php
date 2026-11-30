@@ -205,7 +205,10 @@ class RestoreStorageBackup extends Command
 
                 if (is_array($incrementalManifest)) {
                     $volume = StorageVolume::query()->findOrFail($run->storage_volume_id);
-                    $references = [(array) $incrementalManifest['core']];
+                    $coreReference = (array) $incrementalManifest['core'];
+                    $references = is_array($coreReference['chunks'] ?? null)
+                        ? array_map(static fn ($chunk): array => (array) $chunk, $coreReference['chunks'])
+                        : [$coreReference];
                     foreach ((array) $incrementalManifest['managed_entries'] as $entry) {
                         $references[] = (array) $entry;
                     }
