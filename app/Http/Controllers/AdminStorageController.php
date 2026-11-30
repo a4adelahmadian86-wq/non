@@ -152,6 +152,46 @@ class AdminStorageController extends Controller
         $provider = trim((string) ($connection['provider'] ?? $host));
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
+
+        if ($data['drive_key'] === 'iran_primary') {
+            $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));
+            $allowedArvanRegions = [
+                'ir-thr-at1' => 's3.ir-thr-at1.arvanstorage.ir',
+                'ir-tbz-sh1' => 's3.ir-tbz-sh1.arvanstorage.ir',
+            ];
+            $bucketValid = preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', $bucket) === 1;
+            if (strtolower($provider) !== 'arvan'
+                || ! isset($allowedArvanRegions[$region])
+                || strtolower($host) !== $allowedArvanRegions[$region]
+                || ! $bucketValid) {
+                return back()->withErrors([
+                    'connection_json' => 'درایو اصلی ایران فقط برای فضای Standard آروان در منطقه Simin (ir-thr-at1) یا Shahriar (ir-tbz-sh1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. Endpoint عمومی، اروپا و HiOps پذیرفته نمی‌شوند.',
+                ])->withInput($request->except('connection_json'));
+            }
+
+            if (($limits['capacity_bytes'] ?? null) === null) {
+                $limits['capacity_bytes'] = 4500000000;
+            }
+            if (($limits['capacity_bytes'] ?? 0) > 4500000000) {
+                return back()->withErrors([
+                    'connection_json' => 'سقف داخلی FARAST برای باکت رایگان آروان حداکثر ۴٫۵ میلیارد بایت است تا سهمیه ۵ گیگابایتی ناخواسته پر نشود.',
+                ])->withInput($request->except('connection_json'));
+            }
+            if (($limits['max_file_bytes'] ?? null) === null) {
+                $limits['max_file_bytes'] = 4294967296;
+            }
+            if (($limits['max_file_bytes'] ?? 0) > 4294967296) {
+                return back()->withErrors([
+                    'connection_json' => 'برای فضای رایگان آروان، حداکثر اندازه هر فایل در FARAST برابر ۴ گیگابایت تنظیم می‌شود.',
+                ])->withInput($request->except('connection_json'));
+            }
+
+            $provider = 'arvan';
+            $connection['region'] = $region;
+            $credentials['region'] = $region;
+            $credentials['use_path_style_endpoint'] = false;
+        }
+
         foreach (['key', 'secret', 'bucket', 'region', 'endpoint', 'use_path_style_endpoint'] as $key) {
             if (array_key_exists($key, $connection) && ! array_key_exists($key, $credentials)) {
                 $credentials[$key] = $connection[$key];
