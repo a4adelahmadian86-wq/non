@@ -324,7 +324,9 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
             }
         );
         $storage->shouldReceive('size')->twice()->andReturnUsing(
-            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+            function (string $disk, string $key) use (&$remoteObjects): int {
+                return strlen($remoteObjects[$key] ?? '');
+            }
         );
         $storage->shouldReceive('downloadTo')->twice()->andReturnUsing(
             function (string $disk, string $key, string $destination) use (&$remoteObjects): void {
@@ -335,7 +337,8 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $service = new StorageBackupService($storage);
         $method = new ReflectionMethod($service, 'storeCoreBackupObjects');
         $method->setAccessible(true);
-        [$descriptor, $objectIds] = $method->invoke($service, $volume, $source, $backupKey, $work);
+        $objectIds = [];
+        $descriptor = $method->invoke($service, $volume, $source, $backupKey, $work, $objectIds);
 
         $this->assertSame('chunked-v1', $descriptor['format']);
         $this->assertSame($expectedSize, $descriptor['size_bytes']);
