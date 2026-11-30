@@ -6,6 +6,7 @@ use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use ReflectionMethod;
@@ -50,6 +51,32 @@ class StorageVolumeCapacityReservationTest extends TestCase
         $this->assertSame(0, DB::table('storage_volume_reservations')->where('storage_volume_id', $volume->id)->count());
         $third = $reserve->invoke($manager, $volume, 'products/third.pdf', 40);
         $this->assertIsString($third);
+
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-reservation-test-');
+        file_put_contents($temporary, str_repeat('x', 40));
+        $upload = new UploadedFile($temporary, 'third.pdf', 'application/pdf', UPLOAD_ERR_OK, true);
+        $commit = new ReflectionMethod($manager, 'commitVolumeUploadReservation');
+        $commit->setAccessible(true);
+        $result = $commit->invoke(
+            $manager,
+            $third,
+            $volume,
+            'products/third.pdf',
+            $upload,
+            hash('sha256', str_repeat('x', 40)),
+            StorageManager::CRITICAL,
+            'products',
+            'product',
+            1,
+            1,
+            'private'
+        );
+        @unlink($temporary);
+
+        $this->assertSame('active', $result['status']);
+        $this->assertSame(40, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(1, (int) $volume->fresh()->object_count);
+        $this->assertDatabaseMissing('storage_volume_reservations', ['reservation_key' => $third]);
     }
 
     public function test_expired_upload_reservation_is_deleted_before_capacity_is_reused(): void
