@@ -39,7 +39,7 @@ class StorageFreeTierGuardTest extends TestCase
                 'credentials' => [
                     'key' => 'test-access-key',
                     'secret' => 'test-secret-key',
-                    'use_path_style_endpoint' => false,
+                    'use_path_style_endpoint' => true,
                 ],
             ], JSON_THROW_ON_ERROR),
         ]);
@@ -51,6 +51,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(10000, (int) $volume->file_limit);
         $this->assertSame(104857600, (int) $volume->max_file_bytes);
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
     public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
