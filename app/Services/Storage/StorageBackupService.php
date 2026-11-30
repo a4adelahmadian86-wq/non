@@ -864,9 +864,18 @@ class StorageBackupService
         }
 
         $this->reserveBackupUsage($target, 'class_b');
-        if (! $this->storage->exists($this->storage->volumeDisk($target), $object->object_key)) {
+        $targetDisk = $this->storage->volumeDisk($target);
+        if (! $this->storage->exists($targetDisk, $object->object_key)) {
             $metadata = (array) $object->metadata;
             $metadata['remote_object_missing_at'] = now()->toIso8601String();
+            $object->update(['status' => 'missing', 'metadata' => $metadata]);
+
+            return null;
+        }
+        $this->reserveBackupUsage($target, 'class_b');
+        if ($this->storage->size($targetDisk, $object->object_key) !== (int) $object->encrypted_size_bytes) {
+            $metadata = (array) $object->metadata;
+            $metadata['remote_object_size_mismatch_at'] = now()->toIso8601String();
             $object->update(['status' => 'missing', 'metadata' => $metadata]);
 
             return null;
