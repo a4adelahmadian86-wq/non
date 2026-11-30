@@ -21,6 +21,13 @@ return [
         'max_class_b_ops_per_month' => max(1, (int) env('FARAST_BACKUP_MAX_CLASS_B_OPS', 80000)),
         'max_iran_ops_per_month' => max(1, (int) env('FARAST_BACKUP_IRAN_MAX_OPS', 7000)),
     ],
+    'knowledge' => [
+        // A dedicated key may be set later; APP_KEY is the purpose-separated fallback.
+        'encryption_key' => env('FARAST_KNOWLEDGE_ENCRYPTION_KEY'),
+        'schema_version' => max(1, (int) env('FARAST_KNOWLEDGE_BUNDLE_SCHEMA', 1)),
+        'target_shard_bytes' => max(65536, min(1048576, (int) env('FARAST_KNOWLEDGE_SHARD_BYTES', 262144))),
+        'max_shard_items' => max(10, min(200, (int) env('FARAST_KNOWLEDGE_SHARD_ITEMS', 50))),
+    ],
     'health' => [
         'connect_timeout' => (int) env('FARAST_STORAGE_CONNECT_TIMEOUT', 8),
         'request_timeout' => (int) env('FARAST_STORAGE_REQUEST_TIMEOUT', 300),
