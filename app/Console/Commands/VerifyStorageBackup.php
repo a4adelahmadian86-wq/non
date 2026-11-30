@@ -27,6 +27,7 @@ class VerifyStorageBackup extends Command
         }
 
         try {
+            $backup->reserveExternalBackupRead($run->volume);
             $storage->downloadTo($storage->volumeDisk($run->volume), $run->object_key, $temporary);
             $checksum = hash_file('sha256', $temporary);
             if (! is_string($checksum) || ! hash_equals((string) $run->checksum, $checksum)) {
