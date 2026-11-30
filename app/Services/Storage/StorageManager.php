@@ -249,6 +249,63 @@ class StorageManager
         }
     }
 
+    public function reserveManagedFileTransfer(StorageVolume $volume, StorageManagedFile $file): ?string
+    {
+        return $this->reserveVolumeUpload($volume, (string) $file->file_key, (int) $file->size_bytes);
+    }
+
+    public function verifyManagedUpload(StorageVolume $volume, string $key, string $checksum, int $size): void
+    {
+        $this->verifyWrittenObject($volume, $key, $checksum, $size);
+    }
+
+    public function commitManagedFileTransfer(
+        string $reservationKey,
+        StorageVolume $volume,
+        StorageManagedFile $file,
+        callable $syncReference
+    ): void {
+        DB::transaction(function () use ($reservationKey, $volume, $file, $syncReference): void {
+            $reservation = DB::table('storage_volume_reservations')
+                ->where('reservation_key', $reservationKey)
+                ->lockForUpdate()
+                ->first();
+            if (! $reservation
+                || (int) $reservation->storage_volume_id !== (int) $volume->id
+                || $reservation->status !== 'active'
+                || (string) $reservation->object_key !== (string) $file->file_key) {
+                throw new RuntimeException('رزرو ظرفیت انتقال فایل منقضی یا نامعتبر شده است.');
+            }
+
+            $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
+            $lockedFile = StorageManagedFile::query()->lockForUpdate()->findOrFail($file->id);
+            if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                throw new RuntimeException('وضعیت فایل هنگام ثبت انتقال تغییر کرده است.');
+            }
+
+            $newDisk = $this->volumeDisk($lockedVolume);
+            $metadata = (array) $lockedFile->metadata;
+            $metadata['disk'] = $newDisk;
+            $metadata['transferred_at'] = now()->toIso8601String();
+            $metadata['transfer_error'] = null;
+            $lockedFile->update([
+                'storage_volume_id' => $lockedVolume->id,
+                'status' => 'active',
+                'metadata' => $metadata,
+            ]);
+
+            $syncReference($lockedFile->fresh(), $newDisk);
+            $lockedVolume->increment('used_bytes', (int) $lockedFile->size_bytes);
+            $lockedVolume->increment('object_count');
+            DB::table('storage_volume_reservations')->where('id', $reservation->id)->delete();
+        }, 3);
+    }
+
+    public function rollbackManagedFileTransfer(string $reservationKey, StorageVolume $volume, string $key): void
+    {
+        $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
+    }
+
     public function cleanupDeferredDeletes(int $limit = 100): int
     {
         if (StorageBackupRun::query()->where('source_name', 'snapshot_lock')->where('status', 'running')->where('started_at', '>=', now()->subHours(8))->exists()) return 0;
