@@ -338,7 +338,8 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $method = new ReflectionMethod($service, 'storeCoreBackupObjects');
         $method->setAccessible(true);
         $objectIds = [];
-        $descriptor = $method->invoke($service, $volume, $source, $backupKey, $work, $objectIds);
+        $arguments = [$volume, $source, $backupKey, $work, &$objectIds];
+        $descriptor = $method->invokeArgs($service, $arguments);
 
         $this->assertSame('chunked-v1', $descriptor['format']);
         $this->assertSame($expectedSize, $descriptor['size_bytes']);
