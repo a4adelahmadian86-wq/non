@@ -843,3 +843,49 @@ The app can create/manage buckets, mount buckets, upload/download batches, edit 
 ### 19.9 Work not performed
 
 No bucket has been created. No credentials have been used. No S3 API request, upload, download, listing, deletion or endpoint health probe has been sent. No paid add-on has been enabled. No production or main-branch change has been made by this documentation pass.
+## FARAST connection profile (2026-11-30)
+
+The application already has an S3-compatible storage adapter and an administrator-managed iran_primary drive. This change hardens the connection path specifically for Arvan Standard:
+
+- Only the exact Standard endpoints are accepted for the Iranian primary drive:
+  - Simin: https://s3.ir-thr-at1.arvanstorage.ir, signing region ir-thr-at1.
+  - Shahriar: https://s3.ir-tbz-sh1.arvanstorage.ir, signing region ir-tbz-sh1.
+- Endpoint and signing region must match. Generic central endpoints, EU endpoints, HiOps endpoints, and other providers are rejected for this drive.
+- The internal FARAST capacity ceiling defaults to 4,500,000,000 bytes (4.5 GB decimal), and max single object defaults to 4 GiB. These are conservative application-side caps, not provider-reported usage.
+- S3 virtual-host style is required: use_path_style_endpoint=false.
+- The bucket must remain private. Do not configure public ACLs, public object URLs, CDN, CORS, or static website hosting.
+- The connection preflight uses authenticated bucket-level HEAD only. It does not create, upload, read, list, or delete a probe object. A successful preflight confirms bucket access, not write permission; the first real upload is verified separately.
+- New S3 objects carry a SHA-256 user metadata header. FARAST verifies the uploaded object's Content-Length and metadata with one HEAD request instead of downloading the entire object again. This avoids doubling transfer/egress for every upload. Local-volume verification remains unchanged.
+- The routine health-check interval for this low-volume Iranian drive is 24 hours. Full inventory/listing is not part of connection preflight or routine health checks.
+- Arvan is never accepted as a backup destination. External backup is a separate drive and separate provider.
+
+### Connection form JSON (template only)
+
+Use this only after the chosen Standard endpoint shows active/ready in the Arvan panel and after the bucket has been created as private. Replace the bucket and credential placeholders in the admin form; never commit real keys to Git.
+
+```json
+{
+  "driver": "s3",
+  "provider": "arvan",
+  "name": "FARAST Iran Knowledge",
+  "region": "ir-thr-at1",
+  "endpoint": "https://s3.ir-thr-at1.arvanstorage.ir",
+  "bucket": "farast-knowledge-ir",
+  "capacity_bytes": 4500000000,
+  "max_file_bytes": 4294967296,
+  "health_check_interval_minutes": 1440,
+  "credentials": {
+    "key": "ACCESS_KEY_ID",
+    "secret": "SECRET_ACCESS_KEY",
+    "use_path_style_endpoint": false
+  }
+}
+```
+
+Choose exactly one matching pair: Simin + ir-thr-at1, or Shahriar + ir-tbz-sh1. Do not submit the example while the endpoint is still provisioning. The bucket name is only a suggested name and may already be taken globally.
+
+The access and secret keys are stored in the application's encrypted storage_volumes.credentials field. The connection form is an administrator-only action. Do not send credentials in chat, issue comments, screenshots, or Git commits.
+
+### Not yet performed
+
+No bucket has been created, no Arvan key has been used, no endpoint has been probed, and no production data has been uploaded or migrated. The account's current endpoint readiness must be confirmed in the Arvan panel before the first connection attempt.
