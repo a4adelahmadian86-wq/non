@@ -427,6 +427,50 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $verify->close();
     }
 
+    public function test_remote_backup_read_is_reserved_before_restore_or_verification_download(): void
+    {
+        config([
+            'storage_management.backup.max_class_b_ops_per_month' => 10,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Tigris read budget fixture',
+            'provider' => 'tigris',
+            'driver' => 'local',
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
+        $service->reserveExternalBackupRead($volume, 2);
+
+        $this->assertDatabaseHas('storage_backup_usage_periods', [
+            'storage_volume_id' => $volume->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'class_b_operations' => 2,
+        ]);
+    }
+
+    public function test_remote_backup_read_reservation_rejects_unapproved_destinations(): void
+    {
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Unapproved read fixture',
+            'provider' => 'other',
+            'driver' => 'local',
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
+
+        $this->expectException(RuntimeException::class);
+        $service->reserveExternalBackupRead($volume);
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
