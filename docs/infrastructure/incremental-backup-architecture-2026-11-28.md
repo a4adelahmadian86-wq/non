@@ -41,14 +41,13 @@ Status: draft implementation under PR #767; `FARAST_BACKUP_INCREMENTAL=false`; n
 7. Retain the latest verified weekly snapshot and latest verified manual snapshot (configurable, bounded). After the new manifest is verified, remove old manifests and garbage-collect only blobs that have no remaining run references. Delete remote blobs before deleting their DB rows/counters. Keep verified managed-source blobs for 35 days so an interrupted baseline can reuse already-uploaded content; if a run fails before manifest publication, immediately clean its unreferenced core database/local-files snapshot so repeated retries do not accumulate full core archives.
 8. Restore downloads the selected encrypted manifest and its referenced blobs, authenticates/decrypts each blob into the existing safe staging paths, then reuses the current database restore and remote-object staging flow. Existing ZIP v1/v2 restore remains supported for old backups.
 
-### Important limitation before enabling at larger scale
+### Core snapshot chunking and remaining limitation
 
-The current v3 format is **incremental for managed object blobs, not for the database/local-files core archive**. Each run still creates a complete encrypted core snapshot (database dump plus local private/public files) and uploads it as a new content-addressed blob. That core blob is verified and retained alongside the previous verified run until the new manifest is committed. Therefore:
-- the full compressed core snapshot must fit under the provider's per-object and local capacity limits;
-- old and new core snapshots may temporarily coexist during safe rotation;
-- if the database/core snapshot becomes large, the current 9 GB B2 / 4 GiB Tigris cap may prevent rotation even when the final retained backup would fit.
+Large core snapshots are now split into independently encrypted, content-addressed 8 MiB chunks. The manifest stores the complete ordered chunk inventory, each chunk is authenticated on upload, and restore reassembles the ZIP archive as a stream before verifying its full size and SHA-256. Small core snapshots retain the compact single-object representation. Existing v3 single-object manifests remain restorable.
 
-Do not describe this as fully incremental database backup and do not enable it for a large core snapshot until a separate chunked-core format (or a tested database-native incremental strategy) is implemented. The current PR intentionally keeps the feature disabled by default.
+This removes the single-object size bottleneck and lets unchanged 8 MiB ranges be reused between snapshots. However, chunking is fixed-boundary rather than content-defined: an insertion or size change near the beginning of the archive can shift later boundaries and reduce deduplication. The application still creates a complete compressed core archive locally on each run, so CPU, temporary disk space, and database-dump work are not yet incremental. A future content-defined chunker or database-native incremental strategy could reduce this remaining work.
+
+Before enabling on production, CI must pass the chunked-core round-trip test and a real restore drill must confirm the configured host has enough temporary disk space for the complete core archive plus chunk scratch files. The feature remains disabled by default.
 
 ### Encryption
 
