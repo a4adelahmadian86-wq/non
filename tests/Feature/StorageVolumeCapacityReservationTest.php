@@ -108,7 +108,7 @@ class StorageVolumeCapacityReservationTest extends TestCase
         ]);
 
         $s3 = Mockery::mock(S3CompatibleAdapter::class);
-        $s3->shouldReceive('delete')->once()->with($volume, 'products/uncertain.pdf')
+        $s3->shouldReceive('delete')->once()->with(Mockery::type(StorageVolume::class), 'products/uncertain.pdf')
             ->andThrow(new \RuntimeException('remote delete unavailable'));
         $manager = new StorageManager($s3);
         $reserve = new ReflectionMethod($manager, 'reserveVolumeUpload');
