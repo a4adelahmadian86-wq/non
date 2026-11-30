@@ -6,6 +6,7 @@ use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
+use App\Services\ProductKnowledgeBundleService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -44,10 +45,17 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
         $this->onQueue('default');
     }
 
-    public function handle(ProductDocumentAudioService $audioService, StorageManager $storage): void
+    public function handle(ProductDocumentAudioService $audioService, StorageManager $storage, ProductKnowledgeBundleService $bundles): void
     {
-        $document = StoreProductDocument::query()->with(['chunks', 'file'])->find($this->documentId);
-        if (! $document || $document->chunks->isEmpty()) {
+        $document = StoreProductDocument::query()->with('file')->find($this->documentId);
+        if (! $document) {
+            return;
+        }
+        $bundleChunks = $bundles->readChunks($document, $storage);
+        $documentChunks = is_array($bundleChunks)
+            ? collect($bundleChunks)
+            : $document->chunks()->orderBy('chunk_index')->get();
+        if ($documentChunks->isEmpty()) {
             return;
         }
 
@@ -81,7 +89,7 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
         }
 
         try {
-            $chunks = $document->chunks->map(fn ($chunk) => [
+            $chunks = $documentChunks->map(fn ($chunk) => [
                 'chunk_index' => $chunk->chunk_index,
                 'chunk_type' => $chunk->chunk_type,
                 'locator' => $chunk->locator_json ?? [],
