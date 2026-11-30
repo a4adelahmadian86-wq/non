@@ -467,6 +467,7 @@ class StorageBackupService
                         throw new RuntimeException('تأیید وجود فایل بکاپ در مقصد ناموفق بود.');
                     }
                     $verificationPath = $work.'/verify-'.$run->id;
+                    $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) filesize($archivePath));
                     $this->storage->downloadTo($targetDisk, $objectKey, $verificationPath);
                     $remoteChecksum = hash_file('sha256', $verificationPath);
                     if (! is_string($remoteChecksum) || ! hash_equals($checksum, $remoteChecksum)) {
