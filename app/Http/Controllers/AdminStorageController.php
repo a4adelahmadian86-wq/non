@@ -152,44 +152,25 @@ class AdminStorageController extends Controller
         $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
         $port = parse_url($endpoint, PHP_URL_PORT);
         $endpointPath = (string) parse_url($endpoint, PHP_URL_PATH);
-        $provider = strtolower(trim((string) ($connection['provider'] ?? ($data['drive_key'] === 'foreign_backup' ? 'backblaze' : $host))));
+        $provider = trim((string) ($connection['provider'] ?? ($data['drive_key'] === 'foreign_backup' ? 'tigris' : $host)));
         if ($data['drive_key'] === 'foreign_backup') {
-            if (StorageVolume::query()->where('drive_key', 'foreign_backup')->where('is_active', true)->exists()) {
+            if (StorageVolume::query()->where('drive_key', 'foreign_backup')->where('provider', 'tigris')->exists()) {
                 return back()->withErrors([
-                    'drive_key' => 'برای رعایت سقف مصرف رایگان، فقط یک مقصد بکاپ خارجی می‌تواند فعال باشد؛ مقصد فعلی را ویرایش یا غیرفعال کنید.',
+                    'drive_key' => 'برای جلوگیری از دور زدن سقف ماهانه حساب رایگان، فقط یک Volume دائمی Tigris برای FARAST مجاز است؛ همان Volume را ویرایش یا دوباره فعال کنید و Volume جدید نسازید.',
                 ])->withInput($request->except('connection_json'));
             }
-
             $region = strtolower((string) ($connection['region'] ?? ($credentials['region'] ?? '')));
             $pathStyleValue = $connection['use_path_style_endpoint'] ?? ($credentials['use_path_style_endpoint'] ?? true);
             $pathStyle = filter_var($pathStyleValue, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-            $validCommon = $driver === 's3'
-                && $scheme === 'https'
-                && ($port === null || $port === 443)
-                && in_array($endpointPath, ['', '/'], true);
-
-            if ($provider === 'backblaze') {
-                $validEndpoint = preg_match('/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/', $host, $matches) === 1;
-                if (! $validCommon || ! $validEndpoint || $region === '' || $region !== strtolower($matches[1]) || $pathStyle !== true) {
-                    return back()->withErrors([
-                        'connection_json' => 'برای بکاپ رایگان Backblaze B2 باید endpoint دقیق ناحیه حساب، مانند https://s3.eu-central-003.backblazeb2.com، region مطابق همان endpoint و use_path_style_endpoint برابر true باشد.',
-                    ])->withInput($request->except('connection_json'));
-                }
-                $credentials['region'] = $region;
-                $credentials['use_path_style_endpoint'] = true;
-            } elseif ($provider === 'tigris') {
-                if (! $validCommon || $host !== 't3.storage.dev' || $region !== 'auto' || $pathStyle !== false) {
-                    return back()->withErrors([
-                        'connection_json' => 'برای Tigris Standard باید endpoint برابر https://t3.storage.dev، region برابر auto و use_path_style_endpoint برابر false باشد.',
-                    ])->withInput($request->except('connection_json'));
-                }
-                $credentials['region'] = 'auto';
-                $credentials['use_path_style_endpoint'] = false;
-            } else {
+            if ($driver !== 's3' || $scheme !== 'https' || $host !== 't3.storage.dev'
+                || ($port !== null && $port !== 443) || ! in_array($endpointPath, ['', '/'], true)
+                || $region !== 'auto' || $pathStyle !== false || strtolower($provider) !== 'tigris') {
                 return back()->withErrors([
-                    'connection_json' => 'برای جلوگیری از هزینه ناخواسته، مقصد بکاپ فقط می‌تواند Backblaze B2 یا Tigris Standard باشد.',
+                    'connection_json' => 'برای جلوگیری از هزینه ناخواسته، مقصد بکاپ رایگان فعلاً فقط Tigris Standard است: endpoint برابر https://t3.storage.dev، region برابر auto، provider برابر tigris و use_path_style_endpoint برابر false.',
                 ])->withInput($request->except('connection_json'));
             }
+            $credentials['region'] = 'auto';
+            $credentials['use_path_style_endpoint'] = false;
         }
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
