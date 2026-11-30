@@ -474,6 +474,76 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
+    public function test_backblaze_b2_endpoint_is_approved_only_with_matching_region_and_path_style(): void
+    {
+        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
+        $method = new ReflectionMethod($service, 'isApprovedExternalBackupTarget');
+        $method->setAccessible(true);
+
+        $valid = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Backblaze EU fixture',
+            'provider' => 'backblaze',
+            'driver' => 's3',
+            'region' => 'eu-central-003',
+            'endpoint' => 'https://s3.eu-central-003.backblazeb2.com',
+            'credentials' => ['use_path_style_endpoint' => true],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+        $this->assertTrue($method->invoke($service, $valid));
+
+        $wrongRegion = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Backblaze wrong region fixture',
+            'provider' => 'backblaze',
+            'driver' => 's3',
+            'region' => 'us-west-004',
+            'endpoint' => 'https://s3.eu-central-003.backblazeb2.com',
+            'credentials' => ['use_path_style_endpoint' => true],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 2,
+        ]);
+        $this->assertFalse($method->invoke($service, $wrongRegion));
+    }
+
+    public function test_external_backup_egress_budget_stops_before_free_allowance_is_exceeded(): void
+    {
+        config([
+            'storage_management.backup.max_target_egress_bytes_per_month' => 100,
+            'storage_management.backup.max_class_b_ops_per_month' => 100,
+        ]);
+
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Backblaze egress budget fixture',
+            'provider' => 'backblaze',
+            'driver' => 'local',
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
+        $service->reserveExternalBackupRead($volume, 1, 80);
+
+        try {
+            $service->reserveExternalBackupRead($volume, 1, 21);
+            $this->fail('The second remote download must be blocked before exceeding the monthly egress budget.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('سقف امن دریافت ماهانه', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('storage_backup_usage_periods', [
+            'storage_volume_id' => $volume->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+            'class_b_operations' => 1,
+            'downloaded_bytes' => 80,
+        ]);
+    }
+
     private function temporaryDirectory(): string
     {
         $path = sys_get_temp_dir().'/farast-backup-incremental-'.bin2hex(random_bytes(8));
