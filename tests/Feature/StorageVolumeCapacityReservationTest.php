@@ -6,6 +6,7 @@ use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 use ReflectionMethod;
 use Tests\TestCase;
