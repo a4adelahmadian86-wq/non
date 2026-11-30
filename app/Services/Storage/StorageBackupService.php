@@ -841,13 +841,25 @@ class StorageBackupService
         if (! $object) {
             return null;
         }
-        if ($object->status !== 'verified') {
-            throw new RuntimeException('وضعیت Blob ثبت‌شده برای این محتوا قابل اعتماد نیست؛ بکاپ بدون خواندن مجدد مبدأ متوقف شد.');
+
+        if (in_array($object->status, ['cleanup_pending', 'deletion_pending'], true)) {
+            throw new RuntimeException('پاک‌سازی Blob قبلی هنوز تعیین تکلیف نشده است؛ برای جلوگیری از مصرف بیش از سقف، بکاپ متوقف شد.');
         }
 
-        // Reconcile every retained blob at least monthly, not on every weekly run.
-        // Newly uploaded blobs are fully read back and authenticated before status=verified.
-        if ($object->verified_at && $object->verified_at->greaterThan(now()->subDays(30))) {
+        if ($object->status === 'uploading') {
+            $started = data_get($object->metadata, 'upload_started_at');
+            $startedAt = is_string($started) ? \Illuminate\Support\Carbon::parse($started) : $object->created_at;
+            if ($startedAt && $startedAt->greaterThan(now()->subHours(2))) {
+                throw new RuntimeException('آپلود قبلی همین Blob هنوز تازه و نامشخص است؛ تا پایان مهلت بازیابی، آپلود تکراری انجام نمی‌شود.');
+            }
+        } elseif (! in_array($object->status, ['verified', 'missing', 'uploading'], true)) {
+            throw new RuntimeException('وضعیت Blob ثبت‌شده برای این محتوا قابل اعتماد نیست؛ بکاپ متوقف شد.');
+        }
+
+        // Reconcile retained objects monthly. Missing/stale-upload rows are
+        // checked immediately and may be safely rehydrated from their source,
+        // subject to the explicit Iran read budgets in the caller.
+        if ($object->status === 'verified' && $object->verified_at && $object->verified_at->greaterThan(now()->subDays(30))) {
             return $object;
         }
 
@@ -856,11 +868,19 @@ class StorageBackupService
             $metadata = (array) $object->metadata;
             $metadata['remote_object_missing_at'] = now()->toIso8601String();
             $object->update(['status' => 'missing', 'metadata' => $metadata]);
-            throw new RuntimeException('یک Blob موردنیاز در مقصد بکاپ پیدا نشد؛ برای جلوگیری از خواندن پرهزینه مبدأ ایران، بکاپ متوقف شد و به تعمیر دستی نیاز دارد.');
-        }
-        $object->update(['verified_at' => now()]);
 
-        return $object;
+            return null;
+        }
+
+        $metadata = (array) $object->metadata;
+        $metadata['last_remote_verification_at'] = now()->toIso8601String();
+        $object->update([
+            'status' => 'verified',
+            'verified_at' => now(),
+            'metadata' => $metadata,
+        ]);
+
+        return $object->fresh();
     }
 
     private function preflightIncrementalManagedFiles(): void
@@ -930,8 +950,34 @@ class StorageBackupService
                 ->where('sha256', $checksum)
                 ->where('key_fingerprint', $this->backupKeyFingerprint($backupKey))
                 ->first();
+
             if ($existing) {
-                throw new RuntimeException('برای این محتوا یک Blob قبلی با وضعیت نیازمند بررسی وجود دارد؛ بکاپ تا تعیین تکلیف آن متوقف شد.');
+                if (! in_array($existing->status, ['missing', 'uploading'], true)) {
+                    throw new RuntimeException('برای این محتوا یک Blob قبلی با وضعیت نیازمند بررسی وجود دارد؛ بکاپ تا تعیین تکلیف آن متوقف شد.');
+                }
+                if ((int) $existing->size_bytes !== $size) {
+                    throw new RuntimeException('اندازه محتوای بازیابی‌شده با Blob ثبت‌شده مطابقت ندارد.');
+                }
+                $deltaBytes = (int) $encryptedMeta['encrypted_size_bytes'] - (int) $existing->encrypted_size_bytes;
+                if ($deltaBytes > 0) {
+                    $this->assertBackupTargetCapacity($lockedTarget, $deltaBytes);
+                }
+                $lockedTarget->update([
+                    'used_bytes' => max(0, (int) $lockedTarget->used_bytes + $deltaBytes),
+                ]);
+                $existing->update([
+                    'object_key' => $objectKey,
+                    'encrypted_size_bytes' => $encryptedMeta['encrypted_size_bytes'],
+                    'status' => 'uploading',
+                    'verified_at' => null,
+                    'metadata' => array_merge((array) $existing->metadata, $metadata, [
+                        'cipher' => 'sodium-secretstream-xchacha20poly1305-v1',
+                        'upload_started_at' => now()->toIso8601String(),
+                        'rehydrated_at' => now()->toIso8601String(),
+                    ]),
+                ]);
+
+                return $existing->fresh();
             }
 
             $object = StorageBackupObject::create([
