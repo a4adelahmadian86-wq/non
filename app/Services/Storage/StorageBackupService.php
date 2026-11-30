@@ -816,6 +816,9 @@ class StorageBackupService
                     report($recordException);
                 }
             }
+            if (isset($coreObject) && $coreObject instanceof StorageBackupObject) {
+                $this->cleanupUnreferencedBackupObject($target, $coreObject);
+            }
             $snapshotLock->update([
                 'status' => 'failed',
                 'completed_at' => now(),
@@ -1283,6 +1286,65 @@ class StorageBackupService
                 });
             } catch (\Throwable $exception) {
                 report($exception);
+            }
+        }
+    }
+
+    private function cleanupUnreferencedBackupObject(StorageVolume $target, StorageBackupObject $object): void
+    {
+        try {
+            $reserved = DB::transaction(function () use ($object): bool {
+                $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($object->id);
+                if (! $lockedObject || $lockedObject->runs()->exists()) {
+                    return false;
+                }
+
+                $metadata = (array) $lockedObject->metadata;
+                $metadata['cleanup_pending'] = true;
+                $metadata['cleanup_started_at'] = now()->toIso8601String();
+                $lockedObject->update([
+                    'status' => 'cleanup_pending',
+                    'metadata' => $metadata,
+                ]);
+
+                return true;
+            });
+            if (! $reserved) {
+                return;
+            }
+
+            $this->reserveBackupUsage($target, 'class_a');
+            $this->storage->delete($this->storage->volumeDisk($target), $object->object_key);
+
+            DB::transaction(function () use ($target, $object): void {
+                $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($object->id);
+                if (! $lockedObject || $lockedObject->runs()->exists()) {
+                    return;
+                }
+                $lockedVolume = StorageVolume::query()->lockForUpdate()->find($target->id);
+                if ($lockedVolume) {
+                    $lockedVolume->update([
+                        'used_bytes' => max(0, (int) $lockedVolume->used_bytes - (int) $lockedObject->encrypted_size_bytes),
+                        'object_count' => max(0, (int) $lockedVolume->object_count - 1),
+                    ]);
+                }
+                $lockedObject->delete();
+            });
+        } catch (\Throwable $exception) {
+            report($exception);
+            try {
+                $lockedObject = StorageBackupObject::query()->find($object->id);
+                if ($lockedObject) {
+                    $metadata = (array) $lockedObject->metadata;
+                    $metadata['cleanup_pending'] = true;
+                    $metadata['cleanup_failure_at'] = now()->toIso8601String();
+                    $lockedObject->update([
+                        'status' => 'cleanup_pending',
+                        'metadata' => $metadata,
+                    ]);
+                }
+            } catch (\Throwable $recordException) {
+                report($recordException);
             }
         }
     }
