@@ -14,6 +14,7 @@ return [
         'use_incremental_format' => filter_var(env('FARAST_BACKUP_INCREMENTAL', false), FILTER_VALIDATE_BOOLEAN),
         'allow_legacy_full_external_backups' => filter_var(env('FARAST_BACKUP_ALLOW_LEGACY_FULL_EXTERNAL', false), FILTER_VALIDATE_BOOLEAN),
         'max_iran_source_read_bytes_per_run' => max(1, (int) env('FARAST_BACKUP_IRAN_READ_PER_RUN', 4294967296)),
+        'max_iran_source_read_bytes_per_run' => max(1, (int) env('FARAST_BACKUP_IRAN_READ_PER_RUN', 1073741824)),
         'max_iran_source_read_bytes_per_month' => max(1, (int) env('FARAST_BACKUP_IRAN_READ_PER_MONTH', 5368709120)),
         'orphan_grace_days' => max(14, (int) env('FARAST_BACKUP_ORPHAN_GRACE_DAYS', 35)),
         'max_target_storage_bytes' => max(1, (int) env('FARAST_BACKUP_TARGET_MAX_BYTES', 4294967296)),
