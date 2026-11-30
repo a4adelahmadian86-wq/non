@@ -203,9 +203,7 @@ class ProductKnowledgeService
         $product->loadMissing([
             'category',
             'tags',
-            'files.document.facts',
             'course.sections.lessons.section',
-            'course.sections.lessons.resources.document.facts',
         ]);
 
         $purpose = $product->type === 'course' ? 'lesson_resource' : 'product_download';
@@ -360,8 +358,9 @@ class ProductKnowledgeService
                 $textSummary = '';
             }
 
+            $documentFacts = $this->factsForDocument($document);
             $sourceFacts = [];
-            foreach ($document->facts as $fact) {
+            foreach ($documentFacts as $fact) {
                 if ($factsIncluded >= $factLimit) break;
                 if (! hash_equals((string) $file->sha256, (string) $fact->source_sha256)
                     || $fact->verification_status !== 'evidence_backed'
@@ -393,7 +392,7 @@ class ProductKnowledgeService
                 'title' => mb_substr((string) data_get($finding, 'title', ''), 0, 140),
                 'detail' => mb_substr((string) data_get($finding, 'detail', ''), 0, 300),
             ])->values()->all();
-            $factsTotal = $document->facts->filter(fn ($fact) =>
+            $factsTotal = $documentFacts->filter(fn ($fact) =>
                 hash_equals((string) $file->sha256, (string) $fact->source_sha256)
                 && $fact->verification_status === 'evidence_backed'
             )->count();
@@ -514,6 +513,17 @@ class ProductKnowledgeService
             'grounding_instruction' => 'این داده فقط گزارش دانش پایگاه داده، واقعیت‌های دارای شاهد و متن درس‌های ثبت‌شده است؛ فایل خام، مسیر ذخیره‌سازی و محتوای کامل قطعه‌های استخراج‌شده ارسال نشده است. فقط ادعاهایی را بنویس که از این گزارش پشتیبانی می‌شوند. هر ویژگی نامعلوم را حذف کن و در unknowns بیاور.',
         ];
     }
+
+    private function factsForDocument(StoreProductDocument $document): \Illuminate\Support\Collection
+    {
+        $bundleFacts = app(ProductKnowledgeBundleService::class)->readFacts(
+            $document,
+            app(\App\Services\Storage\StorageManager::class)
+        );
+
+        return is_array($bundleFacts) ? collect($bundleFacts) : $document->facts()->get();
+    }
+
 
 
 }
