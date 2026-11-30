@@ -194,7 +194,7 @@ class AdminStorageController extends Controller
             $provider = 'arvan';
             $connection['region'] = $region;
             $credentials['region'] = $region;
-            $credentials['use_path_style_endpoint'] = false;
+            $credentials['use_path_style_endpoint'] = true;
         }
 
         foreach (['key', 'secret', 'bucket', 'region', 'endpoint', 'use_path_style_endpoint'] as $key) {
