@@ -846,7 +846,7 @@ class StorageBackupService
             throw new RuntimeException('پاک‌سازی Blob قبلی هنوز تعیین تکلیف نشده است؛ برای جلوگیری از مصرف بیش از سقف، بکاپ متوقف شد.');
         }
         if ($object->status === 'missing'
-            && (data_get($object->metadata, 'stale_upload_recovery_at') || data_get($object->metadata, 'remote_object_size_mismatch_at'))) {
+            && (data_get($object->metadata, 'stale_upload_recovery_at') || data_get($object->metadata, 'remote_object_size_mismatch_at') || data_get($object->metadata, 'rehydration_failed_at'))) {
             return null;
         }
 
@@ -959,7 +959,8 @@ class StorageBackupService
         // Reserve capacity and persist an uploading row BEFORE the remote PUT.
         // If the network result is ambiguous, the row and capacity reservation
         // remain visible and block a retry from silently exceeding the free tier.
-        $object = DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata, $backupKey): StorageBackupObject {
+        $hadExistingObject = false;
+        $object = DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata, $backupKey, &$hadExistingObject): StorageBackupObject {
             $lockedTarget = StorageVolume::query()->lockForUpdate()->findOrFail($target->id);
             $this->assertBackupTargetCapacity($lockedTarget, (int) $encryptedMeta['encrypted_size_bytes']);
             $existing = StorageBackupObject::query()
@@ -970,6 +971,7 @@ class StorageBackupService
                 ->first();
 
             if ($existing) {
+                $hadExistingObject = true;
                 if (! in_array($existing->status, ['missing', 'uploading'], true)) {
                     throw new RuntimeException('برای این محتوا یک Blob قبلی با وضعیت نیازمند بررسی وجود دارد؛ بکاپ تا تعیین تکلیف آن متوقف شد.');
                 }
@@ -1063,8 +1065,9 @@ class StorageBackupService
                 return $lockedObject->fresh();
             });
         } catch (\Throwable $uploadException) {
-            $remoteDeleted = ! $uploadAttempted;
-            if ($uploadAttempted) {
+            $preserveExisting = $hadExistingObject && $object->runs()->exists();
+            $remoteDeleted = ! $uploadAttempted || $preserveExisting;
+            if ($uploadAttempted && ! $preserveExisting) {
                 try {
                     // Count a possible cleanup request before issuing it. If the
                     // free-tier budget is exhausted, keep the reservation and fail closed.
@@ -1077,9 +1080,22 @@ class StorageBackupService
             }
 
             try {
-                DB::transaction(function () use ($target, $object, $remoteDeleted, $uploadException): void {
+                DB::transaction(function () use ($target, $object, $remoteDeleted, $preserveExisting, $uploadException): void {
                     $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($object->id);
                     if (! $lockedObject) {
+                        return;
+                    }
+
+                    if ($preserveExisting) {
+                        $metadata = (array) $lockedObject->metadata;
+                        $metadata['rehydration_failed_at'] = now()->toIso8601String();
+                        $metadata['last_upload_error'] = mb_substr($uploadException->getMessage(), 0, 500);
+                        $lockedObject->update([
+                            'status' => 'missing',
+                            'verified_at' => null,
+                            'metadata' => $metadata,
+                        ]);
+
                         return;
                     }
 
