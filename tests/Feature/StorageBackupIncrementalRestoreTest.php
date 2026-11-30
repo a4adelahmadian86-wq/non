@@ -57,6 +57,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
 
         $work = $this->temporaryDirectory();
         $sql = "CREATE TABLE restore_probe (id INTEGER PRIMARY KEY);\nINSERT INTO restore_probe VALUES (7);\n";
+        $filler = random_bytes(8 * 1024 * 1024 + 1024);
         $managed = 'restored FARAST managed object';
         $managedSource = $work.'/managed-source';
         file_put_contents($managedSource, $managed);
@@ -71,6 +72,10 @@ class StorageBackupIncrementalRestoreTest extends TestCase
                 'size_bytes' => strlen($sql),
                 'sha256' => hash('sha256', $sql),
             ],
+            'private/filler.bin' => [
+                'size_bytes' => strlen($filler),
+                'sha256' => hash('sha256', $filler),
+            ],
         ];
         $coreManifest = [
             'format_version' => 2,
@@ -80,7 +85,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
             'storage_policy' => 'farast-storage-core-v1',
             'managed_files_included' => 0,
             'entries' => $databaseEntry,
-            'entry_count' => 1,
+            'entry_count' => 2,
             'inventory_hmac' => hash_hmac(
                 'sha256',
                 json_encode($databaseEntry, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
@@ -96,21 +101,52 @@ class StorageBackupIncrementalRestoreTest extends TestCase
         $zip->setPassword($backupKey);
         $zip->addFromString('database/database.sql', $sql);
         $zip->setEncryptionName('database/database.sql', ZipArchive::EM_AES_256);
+        $zip->addFromString('private/filler.bin', $filler);
+        $zip->setEncryptionName('private/filler.bin', ZipArchive::EM_AES_256);
         $zip->addFromString('manifest.json', json_encode($coreManifest, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
         $zip->setEncryptionName('manifest.json', ZipArchive::EM_AES_256);
         $zip->close();
 
-        $coreEncrypted = $work.'/core.zip.enc';
-        $coreMeta = $cipher->encryptFile($coreZipPath, $coreEncrypted, $backupKey);
-        $coreKey = 'objects/ab/'.str_repeat('b', 64).'.enc';
+        $chunkSize = 8388608;
+        $coreSize = filesize($coreZipPath);
+        $coreSha = hash_file('sha256', $coreZipPath);
+        $coreChunks = [];
+        $coreRemoteFiles = [];
+        $input = fopen($coreZipPath, 'rb');
+        $chunkIndex = 0;
+        while (! feof($input)) {
+            $chunkBytes = fread($input, $chunkSize);
+            if (! is_string($chunkBytes)) {
+                throw new RuntimeException('Could not read core ZIP chunk fixture.');
+            }
+            if ($chunkBytes === '') {
+                break;
+            }
+            $chunkPlain = $work.'/core-chunk-'.$chunkIndex.'.bin';
+            file_put_contents($chunkPlain, $chunkBytes);
+            $chunkEncrypted = $work.'/core-chunk-'.$chunkIndex.'.enc';
+            $chunkMeta = $cipher->encryptFile($chunkPlain, $chunkEncrypted, $backupKey);
+            $chunkKey = 'objects/ab/'.str_pad(dechex($chunkIndex + 1), 64, 'b', STR_PAD_LEFT).'.enc';
+            $coreChunks[] = [
+                'id' => $chunkIndex + 1,
+                'object_key' => $chunkKey,
+                'sha256' => $chunkMeta['sha256'],
+                'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
+                'size_bytes' => $chunkMeta['size_bytes'],
+                'encrypted_size_bytes' => $chunkMeta['encrypted_size_bytes'],
+            ];
+            $coreRemoteFiles[$chunkKey] = $chunkEncrypted;
+            $chunkIndex++;
+        }
+        fclose($input);
+        $this->assertGreaterThan(1, count($coreChunks));
 
         $coreReference = [
-            'id' => 1,
-            'object_key' => $coreKey,
-            'sha256' => $coreMeta['sha256'],
-            'key_fingerprint' => hash_hmac('sha256', 'farast-backup-object-key-id-v1', $backupKey),
-            'size_bytes' => $coreMeta['size_bytes'],
-            'encrypted_size_bytes' => $coreMeta['encrypted_size_bytes'],
+            'format' => 'chunked-v1',
+            'size_bytes' => $coreSize,
+            'sha256' => $coreSha,
+            'chunk_size_bytes' => $chunkSize,
+            'chunks' => $coreChunks,
         ];
         $managedReference = [
             'id' => 2,
@@ -137,7 +173,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
             'storage_policy' => 'farast-storage-core-v1',
             'core' => $coreReference,
             'managed_entries' => $inventory['managed_entries'],
-            'entry_count' => 2,
+            'entry_count' => count($coreChunks) + 1,
             'source_read_bytes' => strlen($managed),
             'inventory_hmac' => hash_hmac(
                 'sha256',
@@ -167,17 +203,18 @@ class StorageBackupIncrementalRestoreTest extends TestCase
 
         $remoteDirectory = $work.'/remote';
         mkdir($remoteDirectory, 0700, true);
-        $coreRemotePath = $remoteDirectory.'/core.enc';
         $managedRemotePath = $remoteDirectory.'/managed.enc';
-        copy($coreEncrypted, $coreRemotePath);
         copy($managedEncrypted, $managedRemotePath);
-        $remote = [
-            $coreKey => $coreRemotePath,
-            $managedKey => $managedRemotePath,
-        ];
+        $remote = [];
+        foreach ($coreRemoteFiles as $key => $sourcePath) {
+            $remotePath = $remoteDirectory.'/'.basename($sourcePath);
+            copy($sourcePath, $remotePath);
+            $remote[$key] = $remotePath;
+        }
+        $remote[$managedKey] = $managedRemotePath;
         $storage = Mockery::mock(StorageManager::class);
         $storage->shouldReceive('volumeDisk')->once()->with($volume)->andReturn('storage_volume:'.$volume->id);
-        $storage->shouldReceive('downloadTo')->twice()->andReturnUsing(
+        $storage->shouldReceive('downloadTo')->times(count($coreChunks) + 1)->andReturnUsing(
             function (string $disk, string $key, string $target) use ($remote): void {
                 if (! isset($remote[$key]) || ! copy($remote[$key], $target)) {
                     throw new RuntimeException('Fixture remote object is missing.');
@@ -191,6 +228,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
 
         $this->assertSame(3, $result['format_version']);
         $this->assertSame($sql, file_get_contents($extracted.'/database/database.sql'));
+        $this->assertSame($filler, file_get_contents($extracted.'/private/filler.bin'));
         $this->assertSame($managed, file_get_contents($extracted.'/managed/3/products/probe.txt'));
 
         // A manifest re-encrypted with a valid cipher but stale inventory HMAC
