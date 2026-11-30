@@ -900,6 +900,8 @@ Arvan is not yet the canonical store for the product knowledge database. The cur
 
 Therefore, simply changing the file-storage drive to Arvan does not move the knowledge database. The source documents and generated PDF/audio artifacts already use the managed-file storage abstraction, but the semantic knowledge rows remain in MySQL.
 
+Object Storage is a blob store, not a query engine: it does not provide SQL joins, WHERE clauses, or full-text search over JSON bundles. Therefore the final architecture must retain a small MySQL catalogue/index (document ID, product ID, source SHA-256, bundle schema/version, object key, checksum, size, review status and timestamps). Do not solve retrieval by downloading every bundle for every question. Use a compact searchable index for discovery and a bounded local cache for frequently accessed verified bundles; fetch only the required product/document/page bundle. Any cache must have a strict size limit and be rebuildable from Arvan.
+
 The safe migration sequence is:
 1. Connect and validate the private Arvan Standard bucket without migrating data.
 2. Confirm a small test upload preserves the custom SHA-256 metadata header and passes HEAD verification; download and compare that one test object during the explicit first integration test if provider metadata behavior is uncertain.
