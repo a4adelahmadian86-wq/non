@@ -79,6 +79,52 @@ class StorageVolumeCapacityReservationTest extends TestCase
         $this->assertDatabaseMissing('storage_volume_reservations', ['reservation_key' => $third]);
     }
 
+    public function test_failed_remote_cleanup_keeps_capacity_reserved(): void
+    {
+        $volume = StorageVolume::forceCreate([
+            'drive_key' => 'iran_primary',
+            'name' => 'Cleanup-pending reservation fixture',
+            'provider' => 's3',
+            'driver' => 's3',
+            'capacity_bytes' => 100,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        DB::table('storage_volume_reservations')->insert([
+            'storage_volume_id' => $volume->id,
+            'reservation_key' => (string) \Illuminate\Support\Str::uuid(),
+            'object_key' => 'products/uncertain.pdf',
+            'bytes' => 80,
+            'objects' => 1,
+            'status' => 'cleanup_pending',
+            'expires_at' => null,
+            'metadata' => json_encode(['purpose' => 'managed_file_upload']),
+            'created_at' => now()->subHour(),
+            'updated_at' => now()->subHour(),
+        ]);
+
+        $s3 = Mockery::mock(S3CompatibleAdapter::class);
+        $s3->shouldReceive('delete')->once()->with($volume, 'products/uncertain.pdf')
+            ->andThrow(new \RuntimeException('remote delete unavailable'));
+        $manager = new StorageManager($s3);
+        $reserve = new ReflectionMethod($manager, 'reserveVolumeUpload');
+        $reserve->setAccessible(true);
+
+        $newReservation = $reserve->invoke($manager, $volume, 'products/new.pdf', 40);
+
+        $this->assertNull($newReservation);
+        $this->assertDatabaseHas('storage_volume_reservations', [
+            'storage_volume_id' => $volume->id,
+            'object_key' => 'products/uncertain.pdf',
+            'status' => 'cleanup_pending',
+            'bytes' => 80,
+        ]);
+    }
+
     public function test_expired_upload_reservation_is_deleted_before_capacity_is_reused(): void
     {
         $volume = StorageVolume::forceCreate([
