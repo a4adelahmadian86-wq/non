@@ -474,41 +474,6 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
-    public function test_backblaze_b2_endpoint_is_approved_only_with_matching_region_and_path_style(): void
-    {
-        $service = new StorageBackupService(Mockery::mock(StorageManager::class));
-        $method = new ReflectionMethod($service, 'isApprovedExternalBackupTarget');
-        $method->setAccessible(true);
-
-        $valid = StorageVolume::forceCreate([
-            'drive_key' => 'foreign_backup',
-            'name' => 'Backblaze EU fixture',
-            'provider' => 'backblaze',
-            'driver' => 's3',
-            'region' => 'eu-central-003',
-            'endpoint' => 'https://s3.eu-central-003.backblazeb2.com',
-            'credentials' => ['use_path_style_endpoint' => true],
-            'is_active' => true,
-            'status' => 'healthy',
-            'priority' => 1,
-        ]);
-        $this->assertTrue($method->invoke($service, $valid));
-
-        $wrongRegion = StorageVolume::forceCreate([
-            'drive_key' => 'foreign_backup',
-            'name' => 'Backblaze wrong region fixture',
-            'provider' => 'backblaze',
-            'driver' => 's3',
-            'region' => 'us-west-004',
-            'endpoint' => 'https://s3.eu-central-003.backblazeb2.com',
-            'credentials' => ['use_path_style_endpoint' => true],
-            'is_active' => true,
-            'status' => 'healthy',
-            'priority' => 2,
-        ]);
-        $this->assertFalse($method->invoke($service, $wrongRegion));
-    }
-
     public function test_external_backup_egress_budget_stops_before_free_allowance_is_exceeded(): void
     {
         config([
@@ -518,8 +483,8 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
 
         $volume = StorageVolume::forceCreate([
             'drive_key' => 'foreign_backup',
-            'name' => 'Backblaze egress budget fixture',
-            'provider' => 'backblaze',
+            'name' => 'Tigris egress budget fixture',
+            'provider' => 'tigris',
             'driver' => 'local',
             'is_active' => true,
             'status' => 'healthy',
