@@ -386,10 +386,6 @@ class RestoreStorageBackup extends Command
                         (int) $usage->source_read_bytes,
                         (int) config('storage_management.backup.max_iran_source_read_bytes_per_month', 5368709120)
                     ),
-                    'downloaded_bytes' => max(
-                        (int) $usage->downloaded_bytes,
-                        (int) config('storage_management.backup.max_target_egress_bytes_per_month', 20000000000)
-                    ),
                     'updated_at' => now(),
                 ]);
         });
