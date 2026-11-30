@@ -70,6 +70,16 @@ Do not describe this as fully incremental database backup and do not enable it f
 - A changed or newly added file is a new blob; unchanged files are not downloaded from Iran again. Deleted files are omitted from the next manifest, and their old blobs are garbage-collected only after all retained snapshots stop referencing them.
 - The current 5 GB Arvan storage allowance does not imply the entire 5 GB can be used for a one-shot baseline: preserve traffic headroom for normal site use and stop at the configured daily/monthly budget.
 
+### User setup required before any live connection
+
+No provider account, bucket, key or API call has been created by this work. When the code PR is merged and the user is ready to configure the services, the exact setup is:
+
+1. **Tigris external backup:** create the free account (no payment card), create one Standard bucket with private access, keep Versioning and Object Lock off, and do not add Lifecycle deletion rules. Create one S3 key restricted to this bucket. The key is entered only in FARAST's existing admin storage screen; never send it in chat or commit it to Git.
+2. **Tigris S3 settings:** endpoint `https://t3.storage.dev`, region `auto`, virtual-host addressing (`use_path_style_endpoint=false`), provider `tigris`. FARAST enforces 4 GiB storage, 8,000 Class A and 80,000 Class B operations per month.
+3. **Arvan Iran-resident primary:** wait until the exact Standard/Simin endpoint `s3.ir-thr-at1.arvanstorage.ir` is shown as active in the account. Then create one Standard/Simin bucket, private bucket and private objects, Versioning off initially, Object Lock off, Multi-zone off, no Lifecycle auto-delete, no CORS and no Replication. The detailed Arvan settings are in `docs/infrastructure/arvan-object-storage-free-tier.md`.
+4. **Do not run a live test until both endpoints are confirmed ready and the code is deployed.** The first test must use one small non-sensitive object, verify private access and remove it; no bulk migration or product data is involved.
+5. **Arianet BaaS is optional and not part of the required setup.** Its Free plan may not include S3 access, has 1 GB Storage / 5 GB monthly egress / 50 MB per file, and pauses after 7 days idle. It is not counted as guaranteed capacity.
+
 ## Implementation sequence and current status
 
 1. **Implemented on PR #767:** schema/models for content-addressed blobs, run references, and monthly usage ledger; no provider calls.
