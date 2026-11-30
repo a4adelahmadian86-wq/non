@@ -485,6 +485,7 @@ Nominal free capacity that is currently eligible without a provider-specific res
 - The legacy weekly backup was a full snapshot: it read every managed object from its source volume, wrote a single encrypted ZIP, uploaded it, then downloaded the complete archive again for checksum and decryption verification. PR #766 blocks this path in production by default; PR #767 keeps it blocked until the v3 format is enabled after CI/restore validation.
 - PR #766 is merged and adds bounded retention with FARAST_BACKUP_KEEP_LATEST (default 1, maximum 10): after a new archive is uploaded and fully verified, older completed archives of the same type/destination are deleted. If remote deletion fails, the old row and usage counters remain intact and cleanup is marked pending. This limits archive accumulation, but requires enough temporary capacity for the old and new archive to coexist.
 - PR #767 now implements the first version of the preferred design on a draft branch: one encrypted core database/local-files snapshot plus content-addressed immutable encrypted managed-object blobs and an authenticated manifest. Only new/changed Iran-primary objects are read, with 1 GiB/run and 5 GiB/month source-read caps. External backup downloads are recorded for audit; Tigris egress is free, so no artificial egress cap is applied. New blob/manifest readbacks and restore/verification downloads reserve request operations before transfer. Each source object is size-checked with HEAD before GET; both requests are counted against a 7,000/month Iran operation budget. Only one active external backup target is allowed, preventing duplicate source reads. Verified orphan blobs are retained for 35 days so interrupted baseline runs can resume without rereading the source. Each new blob and manifest is read back and authenticated; unchanged objects are reused. The feature remains disabled until full CI and restore round-trip tests pass.
+- The direct managed-file upload path and the staged-file transfer worker now use the same transactional reservation ledger (`storage_volume_reservations`). Capacity and file-count limits include in-flight uploads; successful commits convert reservations to used bytes, and failed remote cleanup keeps the reservation charged until a scheduled cleanup confirms deletion. The existing `storage:cleanup-deferred-deletes` task also retries stale reservations every five minutes. This closes the previous race where concurrent uploads could both consume the same apparent free capacity.
 - Blob deduplication is scoped by a keyed fingerprint of the backup encryption key, so a key rotation cannot silently reuse ciphertext encrypted under the previous key. The current restore path uses one active backup key; preserve the exact `FARAST_BACKUP_ENCRYPTION_KEY` and do not rotate it until a separate multi-key restore/keyring design is implemented. Laravel `APP_KEY` must also be preserved because `StorageVolume.credentials` are encrypted at rest by Laravel; neither secret belongs in Git or in the same backup bucket.
 - The v3 format creates a complete database/local-files core archive locally each run, then splits large archives into independently encrypted 8 MiB content-addressed chunks. Unchanged chunks and managed-object blobs are reused; only new/changed Iran-primary managed objects are read. The archive generation itself is still full and fixed chunk boundaries can reduce deduplication when early bytes shift.
 - Retain one latest complete manifest per backup type. Shared blobs remain until no retained manifest references them. Delete old blobs only after all remaining manifest references are checked.
@@ -549,9 +550,9 @@ Tigris' current global S3 endpoint is \`https://t3.storage.dev\`; the SigV4 sign
 
 Sources: https://www.tigrisdata.com/pricing/ ; https://pkg.go.dev/github.com/tigrisdata/storage-go
 
-### 12.9 Tigris fallback backup-volume preset (not yet configured)
+### 12.9 Tigris fallback backup-volume preset (conditional; not yet configured)
 
-When the user has created a Tigris account and private bucket, the intended FARAST volume preset is:
+Only if the account holder is eligible under Tigris Subscription Agreement §22.12 and a dedicated private bucket is created, the intended FARAST volume preset is:
 
 - role/drive_key: \`foreign_backup\`
 - provider: \`tigris\`
@@ -564,11 +565,11 @@ When the user has created a Tigris account and private bucket, the intended FARA
 - local storage ceiling: 4 GiB (below the 5 GB free allowance)
 - only one active Tigris target at a time; the app rejects multiple active Tigris volumes to keep Iran source-read accounting global
 - monthly local operation ceilings: 8,000 Class A and 80,000 Class B (below 10,000 / 100,000 free)
-- monthly Iran-primary source-read ceiling: 5 GiB; per-run ceiling: 4 GiB; count HEAD+GET as two operations per new source object
+- monthly Iran-primary source-read ceiling: 5 GiB; per-run ceiling: 1 GiB; count HEAD+GET as two operations per new source object
 - retain verified orphan objects for 35 days to resume interrupted baseline runs
 - no Infrequent Access or Archive tier; Standard only
 
-This preset is not configured. No Tigris account, bucket, token or network request has been created. Do not enter credentials until PR #767 passes all required checks and restore tests. Google Drive is excluded for FARAST application/database backups unless Google grants express prior written consent under its Drive API terms.
+This preset is not configured. No Tigris account, bucket, token or network request has been created. Tigris is not eligible for a user located in or a national of a U.S.-embargoed country under §22.12; do not bypass this restriction. Do not enter credentials until legal eligibility is independently confirmed and PR #767 passes all required checks and restore tests. Google Drive is excluded for FARAST application/database backups unless Google grants express prior written consent under its Drive API terms.
 
 ### 13.1 Existing code touchpoints audited for the knowledge-bundle migration
 
