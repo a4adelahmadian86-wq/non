@@ -183,7 +183,7 @@ class StorageBackupService
         $targetDisk = $this->storage->volumeDisk($target);
         $coreEncryptedPath = $work.'/core.zip.enc';
         $coreArchivePath = $work.'/core.zip';
-        $this->reserveBackupUsage($target, 'class_b');
+        $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $core['encrypted_size_bytes']);
         $this->storage->downloadTo($targetDisk, $core['object_key'], $coreEncryptedPath);
         if (@filesize($coreEncryptedPath) !== $core['encrypted_size_bytes']) {
             throw new RuntimeException('اندازه Blob اصلی بکاپ افزایشی با Manifest مطابقت ندارد.');
@@ -269,7 +269,7 @@ class StorageBackupService
             }
 
             if (! is_file($cachedPlainPath)) {
-                $this->reserveBackupUsage($target, 'class_b');
+                $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $object['encrypted_size_bytes']);
                 $this->storage->downloadTo($targetDisk, $object['object_key'], $encryptedPath);
                 if (@filesize($encryptedPath) !== $object['encrypted_size_bytes']) {
                     throw new RuntimeException('اندازه یکی از Blobهای مدیریت‌شده با Manifest مطابقت ندارد.');
@@ -729,7 +729,7 @@ class StorageBackupService
             }
             $remoteManifestPath = $work.'/manifest-remote.enc';
             $remoteManifestPlainPath = $work.'/manifest-remote.json';
-            $this->reserveBackupUsage($target, 'class_b');
+            $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $manifestMeta['encrypted_size_bytes']);
             $this->storage->downloadTo($this->storage->volumeDisk($target), $uploadedManifestKey, $remoteManifestPath);
             if (! is_string(hash_file('sha256', $remoteManifestPath))
                 || ! hash_equals($manifestChecksum, (string) hash_file('sha256', $remoteManifestPath))) {
@@ -964,7 +964,7 @@ class StorageBackupService
                 throw new RuntimeException('اندازه Blob بکاپ پس از انتقال با نسخه محلی مطابقت ندارد.');
             }
 
-            $this->reserveBackupUsage($target, 'class_b');
+            $this->reserveBackupUsage($target, 'class_b', 1, 0, (int) $encryptedMeta['encrypted_size_bytes']);
             $this->storage->downloadTo($this->storage->volumeDisk($target), $objectKey, $remoteEncryptedPath);
             $localCipherSha = hash_file('sha256', $encryptedPath);
             $remoteCipherSha = hash_file('sha256', $remoteEncryptedPath);
@@ -1066,28 +1066,30 @@ class StorageBackupService
         }
     }
 
-    public function reserveExternalBackupRead(StorageVolume $volume, int $operationCount = 1): void
+    public function reserveExternalBackupRead(StorageVolume $volume, int $operationCount = 1, int $downloadBytes = 0): void
     {
         if ($volume->drive_key !== 'foreign_backup') {
             // Preserve restore/verification of legacy domestic backup volumes.
             return;
         }
 
-        $this->reserveBackupUsage($volume, 'class_b', max(1, $operationCount));
+        $this->reserveBackupUsage($volume, 'class_b', max(1, $operationCount), 0, max(0, $downloadBytes));
     }
 
     private function reserveBackupUsage(
         StorageVolume $volume,
         string $operationClass,
         int $operationCount = 1,
-        int $sourceReadBytes = 0
+        int $sourceReadBytes = 0,
+        int $targetDownloadBytes = 0
     ): void {
-        if (! in_array($operationClass, ['class_a', 'class_b', 'source_read'], true) || $operationCount < 0 || $sourceReadBytes < 0) {
+        if (! in_array($operationClass, ['class_a', 'class_b', 'source_read'], true)
+            || $operationCount < 0 || $sourceReadBytes < 0 || $targetDownloadBytes < 0) {
             throw new RuntimeException('رزرو مصرف بکاپ نامعتبر است.');
         }
 
         $periodStart = now()->startOfMonth()->toDateString();
-        DB::transaction(function () use ($volume, $operationClass, $operationCount, $sourceReadBytes, $periodStart): void {
+        DB::transaction(function () use ($volume, $operationClass, $operationCount, $sourceReadBytes, $targetDownloadBytes, $periodStart): void {
             DB::table('storage_backup_usage_periods')->insertOrIgnore([
                 'storage_volume_id' => $volume->id,
                 'period_start' => $periodStart,
@@ -1112,6 +1114,7 @@ class StorageBackupService
             $nextA = (int) $usage->class_a_operations + ($operationClass === 'class_a' ? $operationCount : 0);
             $nextB = (int) $usage->class_b_operations + ($operationClass === 'class_b' ? $operationCount : 0);
             $nextSourceBytes = (int) $usage->source_read_bytes + $sourceReadBytes;
+            $nextDownloadedBytes = (int) $usage->downloaded_bytes + $targetDownloadBytes;
             $nextSourceOperations = (int) $usage->source_read_operations + ($operationClass === 'source_read' ? $operationCount : 0);
 
             if ($volume->drive_key === 'foreign_backup') {
@@ -1124,6 +1127,10 @@ class StorageBackupService
                 $maxIranBytes = max(1, (int) config('storage_management.backup.max_iran_source_read_bytes_per_month', 5368709120));
                 if ($nextSourceOperations > $maxIranOps || $nextSourceBytes > $maxIranBytes) {
                     throw new RuntimeException('سقف امن عملیات یا ترافیک خواندن ماهانه از مبدأ ایران تکمیل شده است؛ عملیات متوقف شد.');
+                }
+                $maxTargetEgress = max(1, (int) config('storage_management.backup.max_target_egress_bytes_per_month', 20000000000));
+                if ($nextDownloadedBytes > $maxTargetEgress) {
+                    throw new RuntimeException('سقف امن دریافت ماهانه از فضای بکاپ خارجی تکمیل شده است؛ برای جلوگیری از هزینه، دانلود متوقف شد.');
                 }
             } elseif ($volume->drive_key === 'iran_primary') {
                 $maxOps = max(1, (int) config('storage_management.backup.max_iran_ops_per_month', 7000));
@@ -1143,6 +1150,7 @@ class StorageBackupService
                     'class_b_operations' => $nextB,
                     'source_read_operations' => $nextSourceOperations,
                     'source_read_bytes' => $nextSourceBytes,
+                    'downloaded_bytes' => $nextDownloadedBytes,
                     'updated_at' => now(),
                 ]);
         });
