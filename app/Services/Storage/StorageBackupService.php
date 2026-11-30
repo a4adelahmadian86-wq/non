@@ -948,6 +948,15 @@ class StorageBackupService
         }
     }
 
+    public function reserveExternalBackupRead(StorageVolume $volume, int $operationCount = 1): void
+    {
+        if ($volume->drive_key !== 'foreign_backup' || $volume->provider !== 'tigris') {
+            throw new RuntimeException('ثبت مصرف خواندن فقط برای مقصد خارجی تأییدشده Tigris مجاز است.');
+        }
+
+        $this->reserveBackupUsage($volume, 'class_b', max(1, $operationCount));
+    }
+
     private function reserveBackupUsage(
         StorageVolume $volume,
         string $operationClass,
