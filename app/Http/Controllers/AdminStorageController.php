@@ -221,7 +221,7 @@ class AdminStorageController extends Controller
 
         try {
             $connections->verify($volume, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'اتصال با موفقیت بررسی و ثبت شد؛ موجودی کامل اشیا عمداً در این مرحله خوانده نشد.');
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی و اتصال ثبت شد؛ هیچ فایل آزمایشی یا فهرست کاملی از اشیا خوانده نشد. مجوز نوشتن هنگام اولین آپلود واقعی بررسی می‌شود.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
