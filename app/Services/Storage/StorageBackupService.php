@@ -850,20 +850,60 @@ class StorageBackupService
         }
 
         $encryptedPath = $work.'/blob-'.Str::uuid().'.enc';
+        $remoteEncryptedPath = $work.'/blob-remote-'.Str::uuid().'.enc';
+        $remotePlainPath = $work.'/blob-remote-'.Str::uuid().'.plain';
         $encryptedMeta = app(StorageBackupObjectCipher::class)->encryptFile($sourcePath, $encryptedPath, $backupKey);
         $opaqueId = hash_hmac('sha256', $checksum, $backupKey);
         $objectKey = 'objects/'.substr($opaqueId, 0, 2).'/'.$opaqueId.'.enc';
-        $this->assertBackupTargetCapacity($target, $encryptedMeta['encrypted_size_bytes']);
+
+        // Reserve capacity and persist an uploading row BEFORE the remote PUT.
+        // If the network result is ambiguous, the row and capacity reservation
+        // remain visible and block a retry from silently exceeding the free tier.
+        $object = DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata, $backupKey): StorageBackupObject {
+            $lockedTarget = StorageVolume::query()->lockForUpdate()->findOrFail($target->id);
+            $this->assertBackupTargetCapacity($lockedTarget, (int) $encryptedMeta['encrypted_size_bytes']);
+            $existing = StorageBackupObject::query()
+                ->lockForUpdate()
+                ->where('storage_volume_id', $lockedTarget->id)
+                ->where('sha256', $checksum)
+                ->where('key_fingerprint', $this->backupKeyFingerprint($backupKey))
+                ->first();
+            if ($existing) {
+                throw new RuntimeException('برای این محتوا یک Blob قبلی با وضعیت نیازمند بررسی وجود دارد؛ بکاپ تا تعیین تکلیف آن متوقف شد.');
+            }
+
+            $object = StorageBackupObject::create([
+                'storage_volume_id' => $lockedTarget->id,
+                'sha256' => $checksum,
+                'key_fingerprint' => $this->backupKeyFingerprint($backupKey),
+                'size_bytes' => $size,
+                'object_key' => $objectKey,
+                'encrypted_size_bytes' => $encryptedMeta['encrypted_size_bytes'],
+                'status' => 'uploading',
+                'verified_at' => null,
+                'metadata' => array_merge($metadata, [
+                    'cipher' => 'sodium-secretstream-xchacha20poly1305-v1',
+                    'upload_started_at' => now()->toIso8601String(),
+                ]),
+            ]);
+            $lockedTarget->update([
+                'used_bytes' => (int) $lockedTarget->used_bytes + (int) $encryptedMeta['encrypted_size_bytes'],
+                'object_count' => (int) $lockedTarget->object_count + 1,
+            ]);
+
+            return $object;
+        });
+
         try {
             $this->reserveBackupUsage($target, 'class_a');
             $this->storage->uploadBackup($target, $objectKey, $encryptedPath);
+
             $this->reserveBackupUsage($target, 'class_b');
             $remoteSize = $this->storage->size($this->storage->volumeDisk($target), $objectKey);
             if ($remoteSize !== $encryptedMeta['encrypted_size_bytes']) {
                 throw new RuntimeException('اندازه Blob بکاپ پس از انتقال با نسخه محلی مطابقت ندارد.');
             }
-            $remoteEncryptedPath = $work.'/blob-remote-'.Str::uuid().'.enc';
-            $remotePlainPath = $work.'/blob-remote-'.Str::uuid().'.plain';
+
             $this->reserveBackupUsage($target, 'class_b');
             $this->storage->downloadTo($this->storage->volumeDisk($target), $objectKey, $remoteEncryptedPath);
             $localCipherSha = hash_file('sha256', $encryptedPath);
@@ -878,59 +918,72 @@ class StorageBackupService
                 $encryptedMeta['size_bytes'],
                 $checksum
             );
-            @unlink($remoteEncryptedPath);
-            @unlink($remotePlainPath);
-        } catch (\Throwable $uploadException) {
-            try {
-                $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
-            } catch (\Throwable $cleanupException) {
-                report($cleanupException);
-            }
-            throw $uploadException;
-        }
 
-        try {
-            return DB::transaction(function () use ($target, $checksum, $size, $objectKey, $encryptedMeta, $metadata, $backupKey): StorageBackupObject {
-                $object = StorageBackupObject::query()
-                    ->lockForUpdate()
-                    ->where('storage_volume_id', $target->id)
-                    ->where('sha256', $checksum)
-                    ->where('key_fingerprint', $this->backupKeyFingerprint($backupKey))
-                    ->first();
-                $oldEncryptedSize = $object ? (int) $object->encrypted_size_bytes : 0;
-                $isNew = ! $object;
-                $object ??= new StorageBackupObject();
-                $object->fill([
-                    'storage_volume_id' => $target->id,
-                    'sha256' => $checksum,
-                    'key_fingerprint' => $this->backupKeyFingerprint($backupKey),
-                    'size_bytes' => $size,
-                    'object_key' => $objectKey,
-                    'encrypted_size_bytes' => $encryptedMeta['encrypted_size_bytes'],
+            return DB::transaction(function () use ($object): StorageBackupObject {
+                $lockedObject = StorageBackupObject::query()->lockForUpdate()->findOrFail($object->id);
+                if ($lockedObject->status !== 'uploading') {
+                    throw new RuntimeException('وضعیت رزرو Blob در زمان تأیید آپلود تغییر کرده است.');
+                }
+                $metadata = (array) $lockedObject->metadata;
+                $metadata['upload_verified_at'] = now()->toIso8601String();
+                $lockedObject->update([
                     'status' => 'verified',
                     'verified_at' => now(),
-                    'metadata' => array_merge($metadata, [
-                        'cipher' => 'sodium-secretstream-xchacha20poly1305-v1',
-                    ]),
-                ])->save();
-
-                $lockedTarget = StorageVolume::query()->lockForUpdate()->findOrFail($target->id);
-                $lockedTarget->update([
-                    'used_bytes' => max(0, (int) $lockedTarget->used_bytes - $oldEncryptedSize) + (int) $encryptedMeta['encrypted_size_bytes'],
-                    'object_count' => (int) $lockedTarget->object_count + ($isNew ? 1 : 0),
+                    'metadata' => $metadata,
                 ]);
 
-                return $object;
+                return $lockedObject->fresh();
             });
-        } catch (\Throwable $exception) {
+        } catch (\Throwable $uploadException) {
+            $remoteDeleted = false;
             try {
+                // Count a possible cleanup request before issuing it. If the
+                // free-tier budget is exhausted, keep the reservation and fail closed.
+                $this->reserveBackupUsage($target, 'class_a');
                 $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
+                $remoteDeleted = true;
             } catch (\Throwable $cleanupException) {
                 report($cleanupException);
             }
-            throw $exception;
+
+            try {
+                DB::transaction(function () use ($target, $object, $remoteDeleted, $uploadException): void {
+                    $lockedObject = StorageBackupObject::query()->lockForUpdate()->find($object->id);
+                    if (! $lockedObject) {
+                        return;
+                    }
+
+                    if ($remoteDeleted) {
+                        $lockedTarget = StorageVolume::query()->lockForUpdate()->find($target->id);
+                        if ($lockedTarget) {
+                            $lockedTarget->update([
+                                'used_bytes' => max(0, (int) $lockedTarget->used_bytes - (int) $lockedObject->encrypted_size_bytes),
+                                'object_count' => max(0, (int) $lockedTarget->object_count - 1),
+                            ]);
+                        }
+                        $lockedObject->delete();
+
+                        return;
+                    }
+
+                    $metadata = (array) $lockedObject->metadata;
+                    $metadata['cleanup_pending'] = true;
+                    $metadata['cleanup_failure_at'] = now()->toIso8601String();
+                    $metadata['last_upload_error'] = mb_substr($uploadException->getMessage(), 0, 500);
+                    $lockedObject->update([
+                        'status' => 'cleanup_pending',
+                        'metadata' => $metadata,
+                    ]);
+                });
+            } catch (\Throwable $recordException) {
+                report($recordException);
+            }
+
+            throw $uploadException;
         } finally {
             @unlink($encryptedPath);
+            @unlink($remoteEncryptedPath);
+            @unlink($remotePlainPath);
         }
     }
 
