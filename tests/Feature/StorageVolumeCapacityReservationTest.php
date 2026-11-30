@@ -67,8 +67,8 @@ class StorageVolumeCapacityReservationTest extends TestCase
             StorageManager::CRITICAL,
             'products',
             'product',
-            1,
-            1,
+            null,
+            null,
             'private'
         );
         @unlink($temporary);
