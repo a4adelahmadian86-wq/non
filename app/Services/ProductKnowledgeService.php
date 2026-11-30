@@ -17,7 +17,7 @@ class ProductKnowledgeService
             : StoreProduct::query()->findOrFail($product);
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
-        $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
+        $product->loadMissing(['files.document.artifacts']);
 
         $sources = [];
         $remaining = $maxCharacters;
@@ -39,8 +39,16 @@ class ProductKnowledgeService
                 continue;
             }
 
+            $bundle = app(ProductKnowledgeBundleService::class)->readKnowledge($document, app(\App\Services\Storage\StorageManager::class));
+            $documentChunks = is_array($bundle['chunks'] ?? null)
+                ? collect($bundle['chunks'])
+                : $document->chunks()->orderBy('chunk_index')->get();
+            $documentFacts = is_array($bundle['facts'] ?? null)
+                ? collect($bundle['facts'])
+                : $document->facts()->get();
+
             $chunks = [];
-            foreach ($document->chunks as $chunk) {
+            foreach ($documentChunks as $chunk) {
                 if ($remaining <= 0) break;
                 $locator = (array) ($chunk->locator_json ?? []);
                 if ($sampleOnly) {
@@ -65,7 +73,7 @@ class ProductKnowledgeService
             }
 
             $facts = [];
-            foreach ($document->facts as $fact) {
+            foreach ($documentFacts as $fact) {
                 if (! hash_equals((string) $file->sha256, (string) $fact->source_sha256)
                     || $fact->verification_status !== 'evidence_backed') {
                     continue;
