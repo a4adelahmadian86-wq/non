@@ -453,11 +453,11 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
     }
 
-    public function test_remote_backup_read_reservation_rejects_non_backup_volumes(): void
+    public function test_remote_backup_read_reservation_leaves_domestic_volume_restore_compatible(): void
     {
         $volume = StorageVolume::forceCreate([
-            'drive_key' => 'iran_primary',
-            'name' => 'Non-backup read fixture',
+            'drive_key' => 'iran_backup',
+            'name' => 'Domestic legacy backup fixture',
             'provider' => 'arvan',
             'driver' => 'local',
             'is_active' => true,
@@ -466,9 +466,12 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         ]);
 
         $service = new StorageBackupService(Mockery::mock(StorageManager::class));
-
-        $this->expectException(RuntimeException::class);
         $service->reserveExternalBackupRead($volume);
+
+        $this->assertDatabaseMissing('storage_backup_usage_periods', [
+            'storage_volume_id' => $volume->id,
+            'period_start' => now()->startOfMonth()->toDateString(),
+        ]);
     }
 
     private function temporaryDirectory(): string
