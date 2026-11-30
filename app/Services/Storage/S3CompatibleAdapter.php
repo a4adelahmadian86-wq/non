@@ -23,6 +23,7 @@ class S3CompatibleAdapter
             $this->request($volume, 'PUT', $key, [], $stream, 'UNSIGNED-PAYLOAD', [
                 'Content-Length' => (string) $size,
                 'Content-Type' => mime_content_type($localPath) ?: 'application/octet-stream',
+                'x-amz-meta-farast-sha256' => hash_file('sha256', $localPath),
             ]);
         } finally {
             fclose($stream);
@@ -31,7 +32,9 @@ class S3CompatibleAdapter
 
     private function multipartUpload(StorageVolume $volume, string $key, string $localPath, int $size): void
     {
-        $init = $this->request($volume, 'POST', $key, ['uploads' => '']);
+        $init = $this->request($volume, 'POST', $key, ['uploads' => ''], null, hash('sha256', ''), [
+            'x-amz-meta-farast-sha256' => hash_file('sha256', $localPath),
+        ]);
         $xml = simplexml_load_string((string) $init->getBody(), \SimpleXMLElement::class, LIBXML_NONET);
         $uploadId = $xml ? (string) ($xml->UploadId ?? '') : '';
         if ($uploadId === '') throw new RuntimeException('شناسه آپلود چندبخشی از سرویس‌دهنده دریافت نشد.');
@@ -103,6 +106,33 @@ class S3CompatibleAdapter
             fclose($input);
             fclose($output);
         }
+    }
+
+    /**
+     * Verify an upload using one metadata-only HEAD request. Downloading the
+     * entire object after every upload doubles transfer and can consume the
+     * source provider's free egress allowance.
+     */
+    public function verifyUploadedObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
+    {
+        $response = $this->request($volume, 'HEAD', $key);
+        $actualSize = filter_var($response->getHeaderLine('Content-Length'), FILTER_VALIDATE_INT);
+        $actualChecksum = strtolower(trim($response->getHeaderLine('x-amz-meta-farast-sha256')));
+        if (! is_int($actualSize) || $actualSize !== $expectedSize
+            || ! preg_match('/^[a-f0-9]{64}$/', $actualChecksum)
+            || ! hash_equals(strtolower($expectedChecksum), $actualChecksum)) {
+            throw new RuntimeException('اندازه یا checksum ثبت‌شده برای فایل آپلودشده با فایل مبدأ مطابقت ندارد.');
+        }
+    }
+
+    /**
+     * Low-cost connection check: verify authenticated bucket access without
+     * creating, downloading, or deleting a probe object.
+     */
+    public function probe(StorageVolume $volume): array
+    {
+        $this->request($volume, 'HEAD', '');
+        return ['bucket_access' => true];
     }
 
     public function size(StorageVolume $volume, string $key): int
@@ -212,22 +242,6 @@ class S3CompatibleAdapter
             if (strtolower($truncated) !== 'true' || $token === null || $token === '') break;
         }
         return ['object_count' => $count, 'used_bytes' => $bytes];
-    }
-
-    public function probe(StorageVolume $volume): array
-    {
-        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
-        $payload = 'farast-storage-probe:'.now()->toIso8601String();
-        $this->putContents($volume, $key, $payload);
-        try {
-            $read = $this->getContents($volume, $key);
-            if (! hash_equals($payload, $read)) {
-                throw new RuntimeException('محتوای خوانده‌شده با فایل آزمایشی یکسان نیست.');
-            }
-        } finally {
-            $this->delete($volume, $key);
-        }
-        return ['read' => true, 'write' => true, 'delete' => true];
     }
 
     private function request(
