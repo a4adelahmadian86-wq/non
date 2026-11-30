@@ -1269,6 +1269,7 @@ class StorageBackupService
                     $metadata['cleanup_pending'] = false;
                     $metadata['cleanup_completed_at'] = now()->toIso8601String();
                     $metadata['pruned_object_key'] = $lockedRun->object_key;
+                    $lockedRun->backupObjects()->detach();
                     $lockedRun->update([
                         'status' => 'pruned',
                         'object_key' => null,
