@@ -592,6 +592,9 @@ class StorageBackupService
                         }
 
                         $object = $this->findReusableBackupObject($target, $checksum, $backupKey);
+                        if ($object && (int) $object->size_bytes !== (int) $file->size_bytes) {
+                            throw new RuntimeException('اندازه Blob بازیافت‌شده با فراداده فایل مبدأ مطابقت ندارد؛ بکاپ بدون خواندن دوباره مبدأ متوقف شد: '.$file->id);
+                        }
                         if (! $object) {
                             if ($file->volume->drive_key !== 'iran_primary') {
                                 throw new RuntimeException('خواندن خودکار از فضای دوردست تأییدنشده غیرفعال است؛ برای جلوگیری از هزینه، فقط مبدأ ایران با سقف مصرف مشخص خوانده می‌شود.');
