@@ -894,8 +894,10 @@ class StorageBackupService
             return $object;
         });
 
+        $uploadAttempted = false;
         try {
             $this->reserveBackupUsage($target, 'class_a');
+            $uploadAttempted = true;
             $this->storage->uploadBackup($target, $objectKey, $encryptedPath);
 
             $this->reserveBackupUsage($target, 'class_b');
@@ -935,15 +937,17 @@ class StorageBackupService
                 return $lockedObject->fresh();
             });
         } catch (\Throwable $uploadException) {
-            $remoteDeleted = false;
-            try {
-                // Count a possible cleanup request before issuing it. If the
-                // free-tier budget is exhausted, keep the reservation and fail closed.
-                $this->reserveBackupUsage($target, 'class_a');
-                $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
-                $remoteDeleted = true;
-            } catch (\Throwable $cleanupException) {
-                report($cleanupException);
+            $remoteDeleted = ! $uploadAttempted;
+            if ($uploadAttempted) {
+                try {
+                    // Count a possible cleanup request before issuing it. If the
+                    // free-tier budget is exhausted, keep the reservation and fail closed.
+                    $this->reserveBackupUsage($target, 'class_a');
+                    $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
+                    $remoteDeleted = true;
+                } catch (\Throwable $cleanupException) {
+                    report($cleanupException);
+                }
             }
 
             try {
