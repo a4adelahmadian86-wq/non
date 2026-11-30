@@ -352,7 +352,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
     }
 
 
-    public function test_missing_referenced_blob_fails_closed_without_reading_the_source(): void
+    public function test_missing_referenced_blob_is_marked_for_budgeted_rehydration_without_downloading_in_lookup(): void
     {
         $volume = StorageVolume::forceCreate([
             'drive_key' => 'foreign_backup',
@@ -384,15 +384,7 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
         $method = new ReflectionMethod($service, 'findReusableBackupObject');
         $method->setAccessible(true);
 
-        try {
-            $method->invoke($service, $volume, str_repeat('a', 64), $backupKey);
-            $this->fail('A missing referenced blob must stop the run instead of silently rereading Iran primary.');
-        } catch (\ReflectionException $exception) {
-            throw $exception;
-        } catch (\Throwable $exception) {
-            $this->assertStringContainsString('برای جلوگیری از خواندن پرهزینه مبدأ ایران', $exception->getMessage());
-        }
-
+        $this->assertNull($method->invoke($service, $volume, str_repeat('a', 64), $backupKey));
         $this->assertSame('missing', $object->fresh()->status);
     }
 
@@ -634,7 +626,9 @@ class StorageBackupIncrementalPrimitivesTest extends TestCase
             }
         );
         $storage->shouldReceive('size')->once()->andReturnUsing(
-            fn (string $disk, string $key): int => strlen($remoteObjects[$key] ?? '')
+            function (string $disk, string $key) use (&$remoteObjects): int {
+                return strlen($remoteObjects[$key] ?? '');
+            }
         );
         $storage->shouldReceive('downloadTo')->once()->andReturnUsing(
             function (string $disk, string $key, string $destination) use (&$remoteObjects): void {
