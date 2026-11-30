@@ -216,6 +216,7 @@ class StorageTransferService
             $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
             $source = Storage::disk($sourceDisk);
             if (! $source->exists($file->file_key)) {
+                $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing']),
@@ -225,6 +226,7 @@ class StorageTransferService
 
             $temp = tempnam(sys_get_temp_dir(), 'farast-transfer');
             if (! is_string($temp)) {
+                $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
                 $file->update(['status' => 'transfer_error']);
                 continue;
             }
