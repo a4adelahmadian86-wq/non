@@ -107,7 +107,7 @@ class StorageBackupIncrementalRestoreTest extends TestCase
         $zip->setEncryptionName('manifest.json', ZipArchive::EM_AES_256);
         $zip->close();
 
-        $chunkSize = 8388608;
+        $chunkSize = 4194304;
         $coreSize = filesize($coreZipPath);
         $coreSha = hash_file('sha256', $coreZipPath);
         $coreChunks = [];
