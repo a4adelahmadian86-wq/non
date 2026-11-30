@@ -1051,7 +1051,11 @@ class StorageBackupService
 
     private function assertBackupTargetCapacity(StorageVolume $target, int $additionalBytes): void
     {
-        $configuredLimit = max(1, (int) config('storage_management.backup.max_target_storage_bytes', 4294967296));
+        $provider = strtolower((string) $target->provider);
+        $defaultLimit = $provider === 'backblaze'
+            ? (int) config('storage_management.backup.max_target_storage_bytes_backblaze', 9000000000)
+            : (int) config('storage_management.backup.max_target_storage_bytes', 4294967296);
+        $configuredLimit = max(1, $defaultLimit);
         $providerLimit = $target->capacity_bytes !== null ? (int) $target->capacity_bytes : $configuredLimit;
         $hardLimit = min($configuredLimit, $providerLimit);
         $freshTarget = $target->fresh();
@@ -1200,21 +1204,25 @@ class StorageBackupService
                 ->get());
         }
 
-        // Only the approved no-card Tigris Standard endpoint is eligible by default.
-        // This prevents a misconfigured foreign_backup volume from silently enabling a billable provider.
+        // Only the approved no-card free tiers are eligible by default.
+        // A single active destination prevents duplicate source reads and quota multiplication.
         $approved = $targets
-            ->filter(fn (StorageVolume $volume): bool => (app()->environment('testing') && $volume->driver === 'local') || $this->isApprovedTigrisTarget($volume))
+            ->filter(fn (StorageVolume $volume): bool => (app()->environment('testing') && $volume->driver === 'local') || $this->isApprovedExternalBackupTarget($volume))
             ->values();
 
-        if ($approved->where('provider', 'tigris')->count() > 1) {
-            throw new RuntimeException('برای جلوگیری از چندبرابر شدن خواندن مبدأ ایران و عبور از سهمیه رایگان، فقط یک مقصد Tigris باید فعال باشد.');
+        if ($approved->count() > 1) {
+            throw new RuntimeException('برای جلوگیری از چندبرابر شدن خواندن مبدأ و عبور از سهمیه رایگان، فقط یک مقصد بکاپ خارجی باید فعال باشد.');
         }
 
         return $approved;
     }
 
-    private function isApprovedTigrisTarget(StorageVolume $volume): bool
+    private function isApprovedExternalBackupTarget(StorageVolume $volume): bool
     {
+        if ($volume->driver !== 's3' || $this->isArvanEndpoint($volume)) {
+            return false;
+        }
+
         $endpoint = (string) ($volume->endpoint ?: data_get($volume->credentials, 'endpoint', ''));
         $host = strtolower((string) parse_url($endpoint, PHP_URL_HOST));
         $scheme = strtolower((string) parse_url($endpoint, PHP_URL_SCHEME));
@@ -1222,15 +1230,22 @@ class StorageBackupService
         $endpointPath = (string) parse_url($endpoint, PHP_URL_PATH);
         $region = strtolower((string) ($volume->region ?: data_get($volume->credentials, 'region', '')));
         $pathStyle = (bool) data_get($volume->credentials, 'use_path_style_endpoint', true);
+        $provider = strtolower((string) $volume->provider);
 
-        return $volume->driver === 's3'
-            && $scheme === 'https'
-            && $host === 't3.storage.dev'
-            && ($port === null || $port === 443)
-            && in_array($endpointPath, ['', '/'], true)
-            && $region === 'auto'
-            && ! $pathStyle
-            && ! $this->isArvanEndpoint($volume);
+        if ($scheme !== 'https' || ($port !== null && $port !== 443) || ! in_array($endpointPath, ['', '/'], true)) {
+            return false;
+        }
+
+        if ($provider === 'tigris') {
+            return $host === 't3.storage.dev' && $region === 'auto' && ! $pathStyle;
+        }
+
+        if ($provider === 'backblaze'
+            && preg_match('/^s3\.([a-z0-9-]+)\.backblazeb2\.com$/', $host, $matches)) {
+            return $region === strtolower($matches[1]) && $pathStyle;
+        }
+
+        return false;
     }
 
     private function isArvanEndpoint(StorageVolume $volume): bool
