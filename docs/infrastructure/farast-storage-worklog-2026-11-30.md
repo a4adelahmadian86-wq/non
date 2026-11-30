@@ -77,3 +77,13 @@ The exact JSON template and endpoint-region restrictions are in arvan-object-sto
 ## Next user action
 
 The only external action currently blocking the Arvan connection is in the Arvan panel: wait until the chosen Standard endpoint is active, then create the private bucket using the safe settings above. Do not send the access/secret key in chat. Once the bucket exists, submit its connection through the administrator-only FARAST storage form using the JSON template in the Arvan guide; then the application-side connection can be validated without a full inventory scan.
+
+## Account update — 2026-11-30
+
+- User confirms the private bucket `farast-knowledge-ir` exists.
+- User confirms its bucket region is `ir-thr-at1` (Simin / Iran Central).
+- User-provided bucket URL: `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`.
+- S3 client endpoint/signing pair for Standard/Simin: `https://s3.ir-thr-at1.arvanstorage.ir` / `ir-thr-at1`.
+- Rclone's ArvanCloud provider config specifies `force_path_style: true`; the PR implementation and regression fixture are being aligned to path-style addressing.
+- No S3 credentials have been used and no authenticated bucket check, object transfer, listing, or deletion has yet occurred. Connection remains unverified until the protected admin form performs the authenticated bucket HEAD check.
+- Multi-zone remains OFF; no additional Arvan feature or paid service is enabled.
