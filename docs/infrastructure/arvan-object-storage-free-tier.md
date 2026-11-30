@@ -889,3 +889,24 @@ The access and secret keys are stored in the application's encrypted storage_vol
 ### Not yet performed
 
 No bucket has been created, no Arvan key has been used, no endpoint has been probed, and no production data has been uploaded or migrated. The account's current endpoint readiness must be confirmed in the Arvan panel before the first connection attempt.
+
+
+### Current knowledge-data boundary (audited 2026-11-30)
+
+Arvan is not yet the canonical store for the product knowledge database. The current main branch still writes document chunks, evidence-backed facts, and reader pages to MySQL from ProcessProductDocument. These rows are still read directly by:
+- ProductKnowledgeService (chunks and facts for AI context and content generation).
+- StoreController (reader page retrieval and page/chunk-linked audio display).
+- GenerateProductDocumentAudio (document chunks for speech generation).
+
+Therefore, simply changing the file-storage drive to Arvan does not move the knowledge database. The source documents and generated PDF/audio artifacts already use the managed-file storage abstraction, but the semantic knowledge rows remain in MySQL.
+
+The safe migration sequence is:
+1. Connect and validate the private Arvan Standard bucket without migrating data.
+2. Confirm a small test upload preserves the custom SHA-256 metadata header and passes HEAD verification; download and compare that one test object during the explicit first integration test if provider metadata behavior is uncertain.
+3. Implement an immutable, versioned, compressed and authenticated knowledge bundle per source document, including chunks, facts, pages, source hash, review/completeness metadata and schema version.
+4. Keep the existing MySQL rows as the read source while writing and verifying bundles (dual-write).
+5. Update every identified reader/AI/audio consumer to prefer a verified bundle and retain MySQL fallback.
+6. Run round-trip, stale-source, corruption, missing-object, outage, retry, and rollback tests.
+7. Only after verified usage and a full restore drill, add a separately controlled cleanup job for old MySQL chunk/fact/page rows. Never delete those rows as part of the initial connection or upload.
+
+No step above has migrated or deleted existing knowledge rows. The first Arvan connection only establishes the managed object-storage destination for existing file workflows; the knowledge-bundle migration is a separate, later phase.
