@@ -13,6 +13,11 @@ class ProductSupervisorSnapshotBuilder
 
     public function build(StoreProduct $product, array $settings): array
     {
+        return self::buildMetadataSnapshot($product, $settings);
+    }
+
+    public static function buildMetadataSnapshot(StoreProduct $product, array $settings): array
+    {
         $product->loadMissing(['category', 'tags']);
         $checks = collect((array) ($settings['checks'] ?? []))
             ->filter(fn ($enabled) => (bool) $enabled)
@@ -31,7 +36,7 @@ class ProductSupervisorSnapshotBuilder
                 ->get(['id', 'sha256', 'is_primary', 'is_active', 'scan_status'])
                 ->toArray(),
         ];
-        $mediaFingerprint = $this->fingerprint($mediaParts);
+        $mediaFingerprint = self::fingerprintMetadata($mediaParts);
 
         $publishableLessons = 0;
         $courseFingerprint = null;
@@ -43,7 +48,7 @@ class ProductSupervisorSnapshotBuilder
                     ->with(['resources:id,course_lesson_id,sha256,is_active,scan_status,mime'])
                     ->orderBy('id')
                     ->get(['id', 'section_id', 'title', 'lesson_type', 'content', 'video_url', 'is_published']);
-                $courseFingerprint = $this->fingerprint($courseLessons->map(fn ($lesson) => [
+                $courseFingerprint = self::fingerprintMetadata($courseLessons->map(fn ($lesson) => [
                     'id' => $lesson->id,
                     'section_id' => $lesson->section_id,
                     'title' => $lesson->title,
@@ -100,12 +105,17 @@ class ProductSupervisorSnapshotBuilder
     public function buildReviewSnapshot(StoreProduct $product, array $settings): array
     {
         $snapshot = $this->build($product, $settings);
-        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000);
+        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true);
 
         return $snapshot;
     }
 
     public function fingerprint(array $snapshot): string
+    {
+        return self::fingerprintMetadata($snapshot);
+    }
+
+    public static function fingerprintMetadata(array $snapshot): string
     {
         return hash('sha256', json_encode($snapshot, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }

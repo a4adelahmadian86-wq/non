@@ -9,12 +9,17 @@ use App\Models\StoreCourseSection;
 use App\Models\StoreProduct;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentChunk;
+use App\Http\Controllers\AdminProductSupervisorController;
 use App\Models\StoreProductDocumentFact;
 use App\Models\StoreProductFile;
 use App\Models\User;
 use App\Services\EditorAiAssistService;
 use App\Services\ProductContentGenerationService;
 use App\Services\ProductContentPrivacyFilter;
+use App\Services\ProductKnowledgeService;
+use App\Services\ProductSupervisorSnapshotBuilder;
+use App\Services\ProductSupervisorClient;
+use App\Services\ProductMetadataReviewGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -117,13 +122,32 @@ class ProductContentGenerationTest extends TestCase
             'metadata_json' => [],
         ]);
 
+        $this->approveProductMetadata($product);
+
         return compact('admin', 'category', 'product', 'file', 'document', 'fact');
+    }
+
+    private function approveProductMetadata(StoreProduct $product, array $checks = ['content' => true, 'policy' => true]): void
+    {
+        if ($product->type === 'course') {
+            $checks['course'] = true;
+        }
+
+        $settings = ['enabled' => true, 'checks' => $checks];
+        $snapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), $settings);
+        $settings['last_review'] = [
+            'verdict' => 'approved',
+            'metadata_snapshot_hash' => ProductSupervisorSnapshotBuilder::fingerprintMetadata($snapshot),
+            'reviewed_checks' => array_keys(array_filter($checks)),
+        ];
+        $product->update(['metadata' => ['ai_supervisor' => $settings]]);
     }
 
     public function test_ai_receives_only_redacted_stored_knowledge_report_not_raw_document_chunks(): void
     {
         $data = $this->productWithKnowledge();
         $data['product']->update(['description' => 'توضیح محصول؛ ایمیل مالک owner@example.com']);
+        $this->approveProductMetadata($data['product']);
         $data['file']->update(['original_name' => 'owner@example.com-private.pdf']);
         $structure = (array) $data['document']->structure_json;
         $structure['ai_review']['summary'] .= ' تماس 09121234567';
@@ -265,6 +289,89 @@ class ProductContentGenerationTest extends TestCase
         $readiness = app(ProductContentGenerationService::class)->readiness($data['product']->fresh());
 
         $this->assertSame('available', $readiness['status']);
+    }
+
+    public function test_supervisor_review_persists_metadata_fingerprint_and_required_check_scope(): void
+    {
+        $data = $this->productWithKnowledge();
+        $product = $data['product'];
+        $product->update(['metadata' => [
+            'ai_supervisor' => [
+                'enabled' => true,
+                'checks' => ['content' => true, 'policy' => true],
+            ],
+        ]]);
+
+        $supervisor = \Mockery::mock(ProductSupervisorClient::class);
+        $supervisor->shouldReceive('configured')->once()->andReturn(true);
+        $supervisor->shouldReceive('review')->once()->withArgs(function (array $snapshot): bool {
+            $this->assertArrayHasKey('document_knowledge', $snapshot);
+            $this->assertSame('محصول آزمایشی', $snapshot['title']);
+            return true;
+        })->andReturn([
+            'review_id' => 'review-approved-1',
+            'verdict' => 'approved',
+            'score' => 98,
+            'model' => 'supervisor-test',
+        ]);
+
+        $this->actingAs($data['admin']);
+        app(AdminProductSupervisorController::class)->review(
+            $product->fresh(),
+            $supervisor,
+            app(ProductSupervisorSnapshotBuilder::class)
+        );
+
+        $saved = $product->fresh();
+        $review = (array) data_get($saved->metadata, 'ai_supervisor.last_review', []);
+        $this->assertSame('approved', $review['verdict']);
+        $this->assertSame(['content', 'policy'], $review['reviewed_checks']);
+        $this->assertSame(64, strlen($review['metadata_snapshot_hash']));
+        $this->assertTrue(app(ProductMetadataReviewGate::class)->check($saved)['approved']);
+    }
+
+    public function test_unapproved_product_metadata_is_hidden_from_normal_ai_context_but_visible_to_reviewer(): void
+    {
+        $data = $this->productWithKnowledge();
+        $data['product']->update(['metadata' => []]);
+
+        $knowledge = app(ProductKnowledgeService::class);
+        $normalContext = $knowledge->contextForProduct($data['product']->fresh());
+        $reviewContext = $knowledge->contextForProduct($data['product']->fresh(), 12000, false, true);
+        $generationContext = $knowledge->contentGenerationContext($data['product']->fresh());
+
+        $this->assertNull($normalContext['product_title']);
+        $this->assertNull($normalContext['download_policy']);
+        $this->assertSame('not_approved', $normalContext['product_metadata_status']);
+        $this->assertSame('محصول آزمایشی', $reviewContext['product_title']);
+        $this->assertSame('review_input', $reviewContext['product_metadata_status']);
+        $this->assertSame('partial', $generationContext['knowledge_status']);
+        $this->assertSame([], $generationContext['product_context']);
+        $this->assertContains('product_metadata_not_approved', collect($generationContext['reasons'])->pluck('code')->all());
+    }
+
+    public function test_product_metadata_review_requires_content_and_policy_checks(): void
+    {
+        $data = $this->productWithKnowledge();
+        $this->approveProductMetadata($data['product'], ['content' => true]);
+
+        $context = app(ProductKnowledgeService::class)->contentGenerationContext($data['product']->fresh());
+
+        $this->assertSame('partial', $context['knowledge_status']);
+        $this->assertContains('product_metadata_review_scope_incomplete', collect($context['reasons'])->pluck('code')->all());
+        $this->assertSame([], $context['product_context']);
+    }
+
+    public function test_product_metadata_changes_invalidate_the_reviewer_approval(): void
+    {
+        $data = $this->productWithKnowledge();
+        $data['product']->update(['description' => 'توضیح تغییر یافته پس از بررسی']);
+
+        $context = app(ProductKnowledgeService::class)->contentGenerationContext($data['product']->fresh());
+
+        $this->assertSame('partial', $context['knowledge_status']);
+        $this->assertContains('product_metadata_review_stale', collect($context['reasons'])->pluck('code')->all());
+        $this->assertSame([], $context['product_context']);
     }
 
     public function test_generation_rejects_required_fields_without_field_level_evidence(): void
@@ -486,6 +593,7 @@ class ProductContentGenerationTest extends TestCase
             'is_published' => false,
         ]);
 
+        $this->approveProductMetadata($product);
         $service = app(ProductContentGenerationService::class);
         $readiness = $service->readiness($product);
         $this->assertSame('available', $readiness['status']);

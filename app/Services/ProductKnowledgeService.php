@@ -6,15 +6,20 @@ use App\Models\StoreProduct;
 
 class ProductKnowledgeService
 {
+    public function __construct(private readonly ProductMetadataReviewGate $metadataReviewGate) {}
+
     /**
      * Build a source-grounded context for any AI feature. Never infer facts from missing,
      * stale, or only partially extracted documents.
      */
-    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false): array
+    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false): array
     {
         $product = $product instanceof StoreProduct
-            ? $product
+            ? ($product->fresh() ?? $product)
             : StoreProduct::query()->findOrFail($product);
+
+        $metadataReview = $this->metadataReviewGate->check($product);
+        $includeProductMetadata = $forReview || $metadataReview['approved'];
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
         $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
@@ -177,13 +182,14 @@ class ProductKnowledgeService
 
         return [
             'product_id' => (int) $product->id,
-            'product_title' => (string) $product->title,
+            'product_title' => $includeProductMetadata ? (string) $product->title : null,
             'product_type' => (string) $product->type,
-            'download_policy' => (string) $product->download_policy,
+            'download_policy' => $includeProductMetadata ? (string) $product->download_policy : null,
             'knowledge_status' => $knowledgeStatus,
             'source_count' => count($sources),
             'remaining_character_budget' => $remaining,
             'access_scope' => $sampleOnly ? 'public_sample_only' : 'purchased_full_document',
+            'product_metadata_status' => $includeProductMetadata ? ($forReview ? 'review_input' : 'approved') : 'not_approved',
             'sources' => $sources,
             'grounding_instruction' => 'Use only the supplied product record, evidence-backed facts, and source-located chunks. Every factual claim must be supported by its exact evidence and locator. Do not infer missing pages, features, lessons, specifications, or benefits. If evidence is absent or processing is incomplete, state that it is unknown.',
         ];
@@ -191,7 +197,8 @@ class ProductKnowledgeService
 
     public function contentGenerationContext(StoreProduct|int $product): array
     {
-        $product = $product instanceof StoreProduct ? $product : StoreProduct::query()->findOrFail($product);
+        $product = $product instanceof StoreProduct ? ($product->fresh() ?? $product) : StoreProduct::query()->findOrFail($product);
+        $metadataReview = $this->metadataReviewGate->check($product);
         $product->loadMissing([
             'category',
             'tags',
@@ -208,6 +215,12 @@ class ProductKnowledgeService
             ->values();
 
         $reasons = [];
+        if (! $metadataReview['approved']) {
+            $reasons[] = [
+                'code' => $metadataReview['reason'] ?? 'product_metadata_review_required',
+                'message' => 'اطلاعات توصیفی و سیاست محصول هنوز توسط ناظر هوشمند تأیید نشده یا پس از بررسی تغییر کرده است.',
+            ];
+        }
         $tagIds = $product->tags->pluck('id')->map(fn ($id) => (int) $id)->sort()->values()->all();
         $tagFingerprint = $product->tags->map(fn ($tag) => [
             'id' => (int) $tag->id,
@@ -491,7 +504,7 @@ class ProductKnowledgeService
             'course_lessons' => $courseLessons,
             'course_lesson_count' => count($courseLessons),
             'source_fingerprints' => $fingerprints,
-            'product_context' => [
+            'product_context' => $metadataReview['approved'] ? [
                 'title' => (string) $product->title,
                 'short_description' => (string) $product->short_description,
                 'description' => mb_substr((string) $product->description, 0, 1800),
@@ -502,7 +515,7 @@ class ProductKnowledgeService
                 'course_subtitle' => (string) $product->course?->subtitle,
                 'course_level' => (string) $product->course?->level,
                 'course_language' => (string) $product->course?->language,
-            ],
+            ] : [],
             'grounding_instruction' => 'این داده فقط گزارش دانش پایگاه داده، واقعیت‌های دارای شاهد و متن درس‌های ثبت‌شده است؛ فایل خام، مسیر ذخیره‌سازی و محتوای کامل قطعه‌های استخراج‌شده ارسال نشده است. فقط ادعاهایی را بنویس که از این گزارش پشتیبانی می‌شوند. هر ویژگی نامعلوم را حذف کن و در unknowns بیاور.',
         ];
     }
