@@ -114,8 +114,8 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
             'sort_order' => 1,
         ]);
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
-            'name' => 'Reader audio artifact volume',
+            'drive_key' => 'foreign_primary',
+            'name' => 'Foreign reader audio artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
             'used_bytes' => 0,
