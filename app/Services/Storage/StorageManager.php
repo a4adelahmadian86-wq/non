@@ -159,10 +159,16 @@ class StorageManager
         }
 
         $document = \App\Models\StoreProductDocument::query()
+            ->with('file')
             ->whereKey($documentId)
             ->where('product_id', $productId)
             ->first();
-        if (! $document || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))) {
+        if (! $document
+            || ! $document->file
+            || (int) $document->product_file_id !== (int) $bundle['source_file_id']
+            || (int) $document->file->product_id !== $productId
+            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))
+            || ! hash_equals(strtolower((string) $document->file->sha256), strtolower((string) $bundle['source_sha256']))) {
             throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
         }
 
