@@ -135,13 +135,30 @@ class StorageManager
             throw new \InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
         }
 
-        $decoded = gzdecode($compressedJson);
+        if ($compressedJson === '' || strlen($compressedJson) > 16 * 1024 * 1024) {
+            throw new RuntimeException('اندازه بسته دانش فشرده خارج از محدوده مجاز است.');
+        }
+
+        $decoded = gzdecode($compressedJson, 64 * 1024 * 1024);
         if (! is_string($decoded) || $decoded === '') {
             throw new RuntimeException('بسته دانش فشرده معتبر نیست.');
         }
         $bundle = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
-        if (! is_array($bundle)) {
-            throw new RuntimeException('ساختار JSON بسته دانش معتبر نیست.');
+        if (! is_array($bundle)
+            || (int) ($bundle['schema_version'] ?? 0) < 1
+            || (int) ($bundle['bundle_version'] ?? 0) !== $version
+            || (int) ($bundle['document_id'] ?? 0) !== $documentId
+            || (int) ($bundle['product_id'] ?? 0) !== $productId
+            || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($bundle['source_sha256'] ?? ''))) {
+            throw new RuntimeException('ساختار یا شناسه‌های بسته دانش با سند مبدأ مطابقت ندارند.');
+        }
+
+        $document = \\App\\Models\\StoreProductDocument::query()
+            ->whereKey($documentId)
+            ->where('product_id', $productId)
+            ->first();
+        if (! $document || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))) {
+            throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
         }
 
         return $this->storeContents(
