@@ -28,11 +28,11 @@ class StorageCoreTest extends TestCase
     public function test_product_assets_cannot_be_routed_to_iran_even_when_critical_is_requested(): void
     {
         $cases = [
-            ['store-product-file', \App\\Models\\StoreProductFile::class],
-            ['store-product-artifact', \App\\Models\\StoreProductDocumentArtifact::class],
-            ['store-cover', \App\\Models\\StoreProduct::class],
-            ['store-product-image', \App\\Models\\StoreProductImage::class],
-            ['other-product-preview', \App\\Models\\StoreProductPreview::class],
+            ['store-product-file', \App\Models\StoreProductFile::class],
+            ['store-product-artifact', \App\Models\StoreProductDocumentArtifact::class],
+            ['store-cover', \App\Models\StoreProduct::class],
+            ['store-product-image', \App\Models\StoreProductImage::class],
+            ['other-product-preview', \App\Models\StoreProductPreview::class],
         ];
 
         foreach ($cases as [$sourceModule, $sourceType]) {
