@@ -127,7 +127,7 @@ class ProductContentGenerationTest extends TestCase
         return compact('admin', 'category', 'product', 'file', 'document', 'fact');
     }
 
-    private function approveProductMetadata(StoreProduct $product, array $checks = ['content' => true, 'policy' => true]): void
+    private function approveProductMetadata(StoreProduct $product, array $checks = ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true]): void
     {
         if ($product->type === 'course') {
             $checks['course'] = true;
@@ -298,7 +298,7 @@ class ProductContentGenerationTest extends TestCase
         $product->update(['metadata' => [
             'ai_supervisor' => [
                 'enabled' => true,
-                'checks' => ['content' => true, 'policy' => true],
+                'checks' => ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true],
             ],
         ]]);
 
@@ -325,7 +325,7 @@ class ProductContentGenerationTest extends TestCase
         $saved = $product->fresh();
         $review = (array) data_get($saved->metadata, 'ai_supervisor.last_review', []);
         $this->assertSame('approved', $review['verdict']);
-        $this->assertSame(['content', 'policy'], $review['reviewed_checks']);
+        $this->assertSame(['content', 'pricing', 'seo', 'media', 'policy'], $review['reviewed_checks']);
         $this->assertSame(64, strlen($review['metadata_snapshot_hash']));
         $this->assertTrue(app(ProductMetadataReviewGate::class)->check($saved)['approved']);
     }
@@ -350,10 +350,10 @@ class ProductContentGenerationTest extends TestCase
         $this->assertContains('product_metadata_not_approved', collect($generationContext['reasons'])->pluck('code')->all());
     }
 
-    public function test_product_metadata_review_requires_content_and_policy_checks(): void
+    public function test_product_metadata_review_requires_all_metadata_scopes(): void
     {
         $data = $this->productWithKnowledge();
-        $this->approveProductMetadata($data['product'], ['content' => true]);
+        $this->approveProductMetadata($data['product'], ['content' => true, 'pricing' => true, 'seo' => true, 'policy' => true]);
 
         $context = app(ProductKnowledgeService::class)->contentGenerationContext($data['product']->fresh());
 
