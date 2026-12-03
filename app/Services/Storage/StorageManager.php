@@ -482,7 +482,7 @@ class StorageManager
             && $sourceId !== null && $sourceId > 0
             && $productId !== null && $productId > 0
             && $visibility === 'private'
-            && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\\.json\\.gz$/i', $originalName) === 1
+            && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\.json\.gz$/i', $originalName) === 1
             && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
 
         return self::driveForStoragePolicy($classification, $knowledgeBundle);
