@@ -158,6 +158,15 @@ class AdminStorageController extends Controller
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
 
+        $isArvanEndpoint = str_contains(strtolower($provider), 'arvan')
+            || str_ends_with(strtolower($host), '.arvanstorage.ir')
+            || strtolower($host) === 'arvanstorage.ir';
+        if ($isArvanEndpoint && $data['drive_key'] !== 'iran_primary') {
+            return back()->withErrors([
+                'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
+            ])->withInput($request->except('connection_json'));
+        }
+
         if ($data['drive_key'] === 'iran_primary') {
             $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));
             $allowedArvanRegions = [
