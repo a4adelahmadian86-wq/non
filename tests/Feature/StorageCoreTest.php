@@ -205,7 +205,7 @@ class StorageCoreTest extends TestCase
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('deferred.txt', 'keep-until-snapshot'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
         $lock = StorageBackupRun::create([
@@ -249,7 +249,7 @@ class StorageCoreTest extends TestCase
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('delete.txt', 'delete-me'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -286,8 +286,8 @@ class StorageCoreTest extends TestCase
         app()->forgetInstance(StorageManager::class);
 
         $stored = app(StorageManager::class)->storeUploadedFile(
-            UploadedFile::fake()->createWithContent('critical-failover.txt', 'keep-in-iran'),
-            StorageManager::CRITICAL,
+            UploadedFile::fake()->createWithContent('failover.txt', 'keep-in-foreign'),
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -343,7 +343,7 @@ class StorageCoreTest extends TestCase
         ]);
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('restore.txt', 'restore-content'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'restore-test'
         );
         $stagingPath = 'restore-recovery/'.$stored['managed_file_id'].'/restore.txt';
