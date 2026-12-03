@@ -26,7 +26,7 @@
 - Code-bearing PR head: `8f110b6d292f18b7aec312f00d008e14f43bd99f`.
 - Three workflows succeeded on that exact PR head: FARAST CI #8138, FARAST Phase 4 Agent #7319, and FARAST Phase 3 Commerce Tests #4755.
 - The configured voice-model-smoke job was skipped.
-- These results apply to the code-bearing PR head, not the later docs-only commits or merge commit. No workflow runs/status checks were reported for merge SHA `32c865f6a82b4af8614e2ae4db73da47a2d52703` or current main HEAD `7121803102c79c3bd50204f5125ddab709be245e`.
+- The original three PR-head results applied to the code-bearing PR head. Subsequent push workflows were later verified on current main SHA `21e1114cbc49107ea7dd0c26418241ce0a710adf`; see the dated current-main verification below.
 - The merged code is present on main. A Git merge is not a Production deployment.
 
 
