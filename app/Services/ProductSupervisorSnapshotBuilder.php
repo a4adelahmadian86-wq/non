@@ -37,8 +37,18 @@ class ProductSupervisorSnapshotBuilder
                 ->toArray(),
         ];
         $mediaFingerprint = self::fingerprintMetadata($mediaParts);
-        $productMediaAnalysis = (new ProductContentPrivacyFilter())->sanitize(
+        $assetReviews = (new ProductContentPrivacyFilter())->sanitize(
             (array) data_get($product->metadata, 'ai_supervisor.asset_reviews', [])
+        );
+        $productMediaAnalysis = array_filter(
+            $assetReviews,
+            static fn ($review, $key) => $key === 'cover' || str_starts_with((string) $key, 'image_'),
+            ARRAY_FILTER_USE_BOTH
+        );
+        $productFileSecurityReviews = array_filter(
+            $assetReviews,
+            static fn ($review, $key) => str_starts_with((string) $key, 'file_'),
+            ARRAY_FILTER_USE_BOTH
         );
 
         $publishableLessons = 0;
@@ -92,6 +102,7 @@ class ProductSupervisorSnapshotBuilder
             'has_cover' => filled($product->cover_path),
             'media_fingerprint' => $mediaFingerprint,
             'product_media_analysis' => $productMediaAnalysis,
+            'product_file_security_reviews' => $productFileSecurityReviews,
             'course_fingerprint' => $courseFingerprint,
             'active_image_count' => $product->images()->where('is_active', true)->count(),
             'has_clean_primary_file' => $product->files()
