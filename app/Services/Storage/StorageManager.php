@@ -64,8 +64,17 @@ class StorageManager
             }
         }
 
-        // Safe local staging keeps the upload available while a target volume is unavailable.
-        // Critical content is never routed to a foreign volume; non-critical content waits for foreign replication.
+        if ($drive === 'local_private') {
+            if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
+                throw new RuntimeException('ذخیره فایل محرمانه در فضای خصوصی محلی ناموفق بود.');
+            }
+
+            return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active', [
+                'local_only' => true,
+            ]);
+        }
+
+        // Safe local staging keeps the upload available while its selected remote volume is unavailable.
         if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
             throw new RuntimeException('ذخیره موقت فایل در فضای امن محلی ناموفق بود.');
         }
@@ -544,14 +553,24 @@ class StorageManager
             && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\.json\.gz$/i', $originalName) === 1
             && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
 
-        return self::driveForStoragePolicy($classification, $knowledgeBundle);
+        $productAsset = $productId !== null
+            || str_contains(strtolower($sourceModule), 'product')
+            || in_array(strtolower($sourceModule), ['products', 'store-cover'], true)
+            || $visibility === 'public';
+
+        return self::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset);
     }
 
-    public static function driveForStoragePolicy(string $classification, bool $validatedKnowledgeBundle): string
+    public static function driveForStoragePolicy(string $classification, bool $validatedKnowledgeBundle, bool $productAsset = false): string
     {
-        return $classification === self::CRITICAL && $validatedKnowledgeBundle
-            ? 'iran_primary'
-            : 'foreign_primary';
+        if ($classification === self::CRITICAL && $validatedKnowledgeBundle) {
+            return 'iran_primary';
+        }
+        if ($productAsset || $classification === self::NON_CRITICAL) {
+            return 'foreign_primary';
+        }
+
+        return 'local_private';
     }
 
     private function register(
