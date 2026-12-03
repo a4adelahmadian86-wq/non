@@ -20,6 +20,10 @@ class StorageClassificationTest extends TestCase
         return [
             'critical' => [StorageManager::CRITICAL, 'iran_primary'],
             'editor attachment' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'product download' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'course lesson resource' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'product cover and image' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'generated reader, sample and audio artifacts' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
             'unknown classifications default to non critical' => ['unknown', 'foreign_primary'],
         ];
     }
