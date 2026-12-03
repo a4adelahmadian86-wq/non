@@ -37,6 +37,9 @@ class ProductSupervisorSnapshotBuilder
                 ->toArray(),
         ];
         $mediaFingerprint = self::fingerprintMetadata($mediaParts);
+        $productMediaAnalysis = (new ProductContentPrivacyFilter())->sanitize(
+            (array) data_get($product->metadata, 'ai_supervisor.asset_reviews', [])
+        );
 
         $publishableLessons = 0;
         $courseFingerprint = null;
@@ -88,6 +91,7 @@ class ProductSupervisorSnapshotBuilder
             'tags' => $product->tags->pluck('name')->take(30)->values()->all(),
             'has_cover' => filled($product->cover_path),
             'media_fingerprint' => $mediaFingerprint,
+            'product_media_analysis' => $productMediaAnalysis,
             'course_fingerprint' => $courseFingerprint,
             'active_image_count' => $product->images()->where('is_active', true)->count(),
             'has_clean_primary_file' => $product->files()
