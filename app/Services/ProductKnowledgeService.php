@@ -12,7 +12,7 @@ class ProductKnowledgeService
      * Build a source-grounded context for any AI feature. Never infer facts from missing,
      * stale, or only partially extracted documents.
      */
-    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false): array
+    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false, bool $forBundle = false): array
     {
         $product = $product instanceof StoreProduct
             ? ($product->fresh() ?? $product)
@@ -21,7 +21,7 @@ class ProductKnowledgeService
         $metadataReview = $this->metadataReviewGate->check($product);
         $includeProductMetadata = $forReview || $metadataReview['approved'];
 
-        $maxCharacters = max(1000, min(120000, $maxCharacters));
+        $maxCharacters = max(1000, min($forBundle ? 67108864 : 120000, $maxCharacters));
         $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
 
         $sources = [];
@@ -61,7 +61,10 @@ class ProductKnowledgeService
                 $text = mb_substr((string) $chunk->content_text, 0, $remaining);
                 if ($text === '') continue;
                 $chunks[] = [
+                    'id' => (int) $chunk->id,
+                    'chunk_index' => (int) $chunk->chunk_index,
                     'chunk_type' => $chunk->chunk_type,
+                    'section_title' => (string) ($chunk->section_title ?? ''),
                     'locator' => $locator,
                     'content' => $text,
                     'content_sha256' => $chunk->content_sha256,
@@ -86,10 +89,12 @@ class ProductKnowledgeService
                     }
                 }
                 $factPayload = [
+                    'id' => (int) $fact->id,
                     'type' => (string) $fact->fact_type,
                     'key' => (string) $fact->fact_key,
                     'value' => (string) $fact->fact_value,
                     'evidence' => (string) $fact->evidence_text,
+                    'confidence' => $fact->confidence !== null ? (float) $fact->confidence : null,
                     'locator' => $factLocator,
                     'verification_status' => 'evidence_backed',
                 ];
@@ -97,7 +102,7 @@ class ProductKnowledgeService
                 if ($cost > $remaining) break;
                 $facts[] = $factPayload;
                 $remaining -= $cost;
-                if (count($facts) >= 60) break;
+                if (! $forBundle && count($facts) >= 60) break;
             }
 
             $review = (array) data_get($document->structure_json, 'ai_review', []);
@@ -144,6 +149,7 @@ class ProductKnowledgeService
 
             $sources[] = [
                 'source_file_id' => (int) $file->id,
+                'document_id' => (int) $document->id,
                 'source_sha256' => (string) $document->source_sha256,
                 'original_name' => (string) $file->original_name,
                 'source_type' => (string) ($document->detected_type ?: $file->mime),
@@ -157,6 +163,9 @@ class ProductKnowledgeService
                 'character_count' => $document->character_count,
                 'summary' => $sampleOnly ? null : data_get($review, 'summary'),
                 'findings' => $sampleOnly ? [] : data_get($review, 'findings', []),
+                'media_reports' => $forBundle && ! $sampleOnly ? (array) data_get($review, 'media_reports', []) : [],
+                'inspection' => $forBundle && ! $sampleOnly ? (array) data_get($document->structure_json, 'inspection', []) : [],
+                'completeness' => $forBundle && ! $sampleOnly ? (array) data_get($document->structure_json, 'completeness', []) : [],
                 'facts' => $facts,
                 'fact_count' => count($facts),
                 'chunks' => $chunks,
