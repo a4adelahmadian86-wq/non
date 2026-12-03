@@ -366,6 +366,59 @@ class StorageCoreTest extends TestCase
     }
 
 
+    public function test_legacy_local_product_images_remain_visible_but_remote_iranian_product_objects_are_blocked(): void
+    {
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=');
+        $localKey = 'legacy-products/local-staged.png';
+        Storage::disk('private')->put($localKey, $png);
+        $local = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $localKey,
+            'file_key_hash' => hash('sha256', $localKey),
+            'original_name' => 'local-staged.png',
+            'mime' => 'image/png',
+            'size_bytes' => strlen($png),
+            'checksum' => hash('sha256', $png),
+            'classification' => 'critical',
+            'source_module' => 'store-product-image',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => 12,
+            'visibility' => 'public',
+            'status' => 'pending_transfer',
+            'metadata' => ['disk' => 'private', 'staging_disk' => 'private', 'target_drive' => 'iran_primary', 'reference_pending' => false],
+        ]);
+
+        $this->get('/storage/managed/'.$local->id)->assertOk()->assertContent($png);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'AI knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $remote = StorageManagedFile::create([
+            'storage_volume_id' => $volume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'legacy-products/remote-image.png',
+            'file_key_hash' => hash('sha256', 'legacy-products/remote-image.png'),
+            'original_name' => 'remote-image.png',
+            'mime' => 'image/png',
+            'size_bytes' => strlen($png),
+            'checksum' => hash('sha256', $png),
+            'classification' => 'critical',
+            'source_module' => 'store-product-image',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => 12,
+            'visibility' => 'public',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$volume->id],
+        ]);
+
+        $this->get('/storage/managed/'.$remote->id)->assertNotFound();
+    }
+
     public function test_rebinding_a_restored_remote_file_cleans_old_object_after_successful_transfer(): void
     {
         $volume = StorageVolume::create([
