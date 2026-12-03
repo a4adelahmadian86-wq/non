@@ -91,7 +91,7 @@ class RetryOfflineProductDocumentsTest extends TestCase
         ]);
 
         StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Offline retry source volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -108,7 +108,7 @@ class RetryOfflineProductDocumentsTest extends TestCase
             $sourceBytes,
             'offline-source.txt',
             'text/plain',
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'store-product-file',
             StoreProductFile::class,
             null,
