@@ -176,6 +176,38 @@ class StorageCoreTest extends TestCase
         $this->assertSame('foreign-preferred', app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
+    public function test_private_critical_uploads_stay_on_local_private_storage(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'AI knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $stored = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('private-record.txt', 'private-content'),
+            StorageManager::CRITICAL,
+            'private-record'
+        );
+
+        $this->assertNull($stored['volume_id']);
+        $this->assertSame('private', $stored['disk']);
+        $this->assertSame('active', $stored['status']);
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'local_private',
+            'status' => 'active',
+        ]);
+        $this->assertSame('private-content', app(StorageManager::class)->get($stored['disk'], $stored['path']));
+        $this->assertSame(0, StorageVolume::where('drive_key', 'iran_primary')->value('object_count'));
+        $this->assertSame(0, StorageVolume::where('drive_key', 'foreign_primary')->value('object_count'));
+    }
+
     public function test_uploads_are_staged_locally_when_no_remote_target_is_healthy(): void
     {
         $stored = app(StorageManager::class)->storeUploadedFile(
@@ -423,6 +455,60 @@ class StorageCoreTest extends TestCase
         $volume->refresh();
         $this->assertSame(strlen($contents), $volume->used_bytes);
         $this->assertSame(1, $volume->object_count);
+    }
+
+    public function test_legacy_pending_product_files_are_retargeted_away_from_iran_before_transfer(): void
+    {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'AI knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $key = 'legacy-products/product-source.pdf';
+        $contents = 'legacy-product-file';
+        Storage::disk('private')->put($key, $contents);
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'product-source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => strlen($contents),
+            'checksum' => hash('sha256', $contents),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => 99,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'iran_primary',
+                'reference_pending' => false,
+            ],
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $iran->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('foreign_primary', $managed->drive_key);
+        $this->assertSame($foreign->id, $managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertSame('foreign_primary', data_get($managed->metadata, 'target_drive'));
+        $this->assertSame(0, $iran->object_count);
+        $this->assertSame(1, $foreign->object_count);
+        $this->assertSame($contents, app(StorageManager::class)->get('storage_volume:'.$foreign->id, $key));
     }
 
     public function test_storage_volume_paths_reject_parent_directory_segments(): void
