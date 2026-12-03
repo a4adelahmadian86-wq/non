@@ -167,6 +167,8 @@ class StorageManager
             || ! $document->file
             || (int) $document->product_file_id !== (int) $bundle['source_file_id']
             || (int) $document->file->product_id !== $productId
+            || ! (bool) $document->file->is_active
+            || $document->file->scan_status !== 'clean'
             || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))
             || ! hash_equals(strtolower((string) $document->file->sha256), strtolower((string) $bundle['source_sha256']))) {
             throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
