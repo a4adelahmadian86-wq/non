@@ -167,7 +167,7 @@ class AdminCourseController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::CRITICAL
+                StorageManager::NON_CRITICAL
             );
             $documentId = null;
             $resourceRecord = null;
