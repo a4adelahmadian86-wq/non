@@ -30,7 +30,7 @@ class StorageManager
         if (! in_array($classification, [self::CRITICAL, self::NON_CRITICAL], true)) {
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
-        $drive = $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary';
+        $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $productId);
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
         $volumes = $this->selectVolumes($drive, (int) $file->getSize());
@@ -43,7 +43,7 @@ class StorageManager
                 $this->writeToVolume($volume, $key, $file->getRealPath());
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
                 try {
-                    return $this->register($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
+                    return $this->register($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
                 } catch (\Throwable $exception) {
                     if ($volume->driver === 's3') $this->s3->delete($volume, $key);
                     else @unlink($this->localVolumePath($volume, $key));
@@ -70,7 +70,7 @@ class StorageManager
         if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
             throw new RuntimeException('ذخیره موقت فایل در فضای امن محلی ناموفق بود.');
         }
-        return $this->register(null, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
+        return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
             'staging_disk' => 'private',
             'target_drive' => $drive,
         ]);
@@ -415,12 +415,28 @@ class StorageManager
         }
     }
 
+    private function resolveDrive(string $classification, string $sourceModule, ?string $sourceType, ?int $productId): string
+    {
+        // Product source files and every product-derived artifact are never sent
+        // to the Iranian knowledge bucket, even when marked critical.
+        $productAsset = $productId !== null
+            || in_array($sourceModule, ['products', 'store-cover', 'store-product-image', 'store-product-artifact', 'store-product-file'], true)
+            || str_starts_with($sourceModule, 'store-product');
+
+        if ($productAsset) {
+            return 'foreign_primary';
+        }
+
+        return $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary';
+    }
+
     private function register(
         ?StorageVolume $volume,
         string $key,
         UploadedFile $file,
         string $checksum,
         string $classification,
+        string $drive,
         string $sourceModule,
         ?string $sourceType,
         ?int $sourceId,
@@ -429,11 +445,11 @@ class StorageManager
         string $status,
         array $metadata = []
     ): array {
-        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
+        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
             $disk = $volume ? $this->volumeDisk($volume) : 'private';
             $record = StorageManagedFile::create([
                 'storage_volume_id' => $volume?->id,
-                'drive_key' => $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary',
+                'drive_key' => $drive,
                 'file_key' => $key,
                 'file_key_hash' => hash('sha256', $key),
                 'original_name' => $file->getClientOriginalName(),
