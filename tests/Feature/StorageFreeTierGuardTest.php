@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Console\Commands\CheckStorageVolumes;
 use App\Http\Controllers\AdminStorageController;
 use App\Models\StorageVolume;
+use App\Models\StorageManagedFile;
 use App\Services\StorageConnectionService;
 use App\Services\Storage\S3CompatibleAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -80,6 +81,66 @@ class StorageFreeTierGuardTest extends TestCase
         }
 
         $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
+    public function test_arvan_connection_is_blocked_while_active_product_objects_remain_on_iran_drive(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Existing Arvan volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-thr-at1',
+            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'key', 'secret' => 'secret'],
+            'capacity_bytes' => 10485760,
+            'used_bytes' => 100,
+            'object_count' => 1,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+        StorageManagedFile::create([
+            'storage_volume_id' => $volume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'store-product-file/legacy.pdf',
+            'file_key_hash' => hash('sha256', 'store-product-file/legacy.pdf'),
+            'original_name' => 'legacy.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 100,
+            'checksum' => hash('sha256', 'legacy-product-file'),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => 55,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$volume->id],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'credentials' => [
+                    'key' => 'new-key',
+                    'secret' => 'new-secret',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 1);
     }
 
     public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
