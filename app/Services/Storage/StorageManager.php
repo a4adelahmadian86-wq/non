@@ -30,14 +30,13 @@ class StorageManager
         if (! in_array($classification, [self::CRITICAL, self::NON_CRITICAL], true)) {
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
-        $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $productId);
+        $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $file->getClientOriginalName(), $file->getMimeType());
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
         $volumes = $this->selectVolumes($drive, (int) $file->getSize());
 
-        // Fail over only within the policy-selected drive. A critical file can
-        // never spill into a foreign region, and a non-critical file cannot
-        // consume the Iranian primary pool.
+        // Fail over only within the policy-selected data domain. Product assets
+        // are always outside the Iranian knowledge bucket.
         foreach ($volumes as $volume) {
             try {
                 $this->writeToVolume($volume, $key, $file->getRealPath());
@@ -123,6 +122,39 @@ class StorageManager
         } finally {
             @unlink($temporaryPath);
         }
+    }
+
+    /**
+     * Store only a validated, compressed JSON knowledge bundle for a processed
+     * product document. Original product files and generated product assets
+     * must continue through the ordinary product-storage path.
+     */
+    public function storeKnowledgeBundle(string $compressedJson, int $documentId, int $productId, int $version): array
+    {
+        if ($documentId < 1 || $productId < 1 || $version < 1) {
+            throw new \\InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
+        }
+
+        $decoded = gzdecode($compressedJson);
+        if (! is_string($decoded) || $decoded === '') {
+            throw new RuntimeException('بسته دانش فشرده معتبر نیست.');
+        }
+        json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array(json_decode($decoded, true))) {
+            throw new RuntimeException('ساختار JSON بسته دانش معتبر نیست.');
+        }
+
+        return $this->storeContents(
+            $compressedJson,
+            "document-{$documentId}-v{$version}.json.gz",
+            'application/gzip',
+            self::CRITICAL,
+            'ai-knowledge-bundle',
+            \\App\\Models\\StoreProductDocument::class,
+            $documentId,
+            $productId,
+            'private'
+        );
     }
 
     public function adoptExistingPrivate(
@@ -415,19 +447,35 @@ class StorageManager
         }
     }
 
-    private function resolveDrive(string $classification, string $sourceModule, ?string $sourceType, ?int $productId): string
-    {
-        // Product source files and every product-derived artifact are never sent
-        // to the Iranian knowledge bucket, even when marked critical.
-        $productAsset = $productId !== null
-            || in_array($sourceModule, ['products', 'store-cover', 'store-product-image', 'store-product-artifact', 'store-product-file'], true)
-            || str_starts_with($sourceModule, 'store-product');
+    private function resolveDrive(
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        string $originalName,
+        string $mime
+    ): string {
+        // Only a private, versioned, compressed JSON bundle tied to an existing
+        // product document may use the Iranian AI-knowledge bucket.
+        $knowledgeBundle = $classification === self::CRITICAL
+            && $sourceModule === 'ai-knowledge-bundle'
+            && $sourceType === \\App\\Models\\StoreProductDocument::class
+            && $sourceId !== null && $sourceId > 0
+            && $productId !== null && $productId > 0
+            && $visibility === 'private'
+            && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\\.json\\.gz$/i', $originalName) === 1
+            && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
 
-        if ($productAsset) {
-            return 'foreign_primary';
+        if ($knowledgeBundle) {
+            return 'iran_primary';
         }
 
-        return $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary';
+        // Product source files and every product-derived artifact are never sent
+        // to the Iranian knowledge bucket, even when marked critical. All other
+        // generic managed uploads also stay outside that bucket by default.
+        return 'foreign_primary';
     }
 
     private function register(
