@@ -17,7 +17,7 @@ use Throwable;
 class AdminStorageController extends Controller
 {
     private const DRIVES = [
-        'iran_primary' => ['title' => 'فضای ذخیره‌سازی ایران', 'region' => 'ایران', 'kind' => 'operational'],
+        'iran_primary' => ['title' => 'مخزن پایگاه دانش هوش مصنوعی (آروان)', 'region' => 'ایران', 'kind' => 'knowledge'],
         'iran_backup' => ['title' => 'بکاپ ایران', 'region' => 'ایران', 'kind' => 'backup'],
         'foreign_primary' => ['title' => 'فضای ذخیره‌سازی خارج', 'region' => 'خارج از ایران', 'kind' => 'operational'],
         'foreign_backup' => ['title' => 'بکاپ خارج', 'region' => 'خارج از ایران', 'kind' => 'backup'],
