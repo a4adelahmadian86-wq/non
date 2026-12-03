@@ -132,15 +132,15 @@ class StorageManager
     public function storeKnowledgeBundle(string $compressedJson, int $documentId, int $productId, int $version): array
     {
         if ($documentId < 1 || $productId < 1 || $version < 1) {
-            throw new \\InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
+            throw new \InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
         }
 
         $decoded = gzdecode($compressedJson);
         if (! is_string($decoded) || $decoded === '') {
             throw new RuntimeException('بسته دانش فشرده معتبر نیست.');
         }
-        json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
-        if (! is_array(json_decode($decoded, true))) {
+        $bundle = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($bundle)) {
             throw new RuntimeException('ساختار JSON بسته دانش معتبر نیست.');
         }
 
@@ -150,7 +150,7 @@ class StorageManager
             'application/gzip',
             self::CRITICAL,
             'ai-knowledge-bundle',
-            \\App\\Models\\StoreProductDocument::class,
+            \App\Models\StoreProductDocument::class,
             $documentId,
             $productId,
             'private'
@@ -461,7 +461,7 @@ class StorageManager
         // product document may use the Iranian AI-knowledge bucket.
         $knowledgeBundle = $classification === self::CRITICAL
             && $sourceModule === 'ai-knowledge-bundle'
-            && $sourceType === \\App\\Models\\StoreProductDocument::class
+            && $sourceType === \App\Models\StoreProductDocument::class
             && $sourceId !== null && $sourceId > 0
             && $productId !== null && $productId > 0
             && $visibility === 'private'
