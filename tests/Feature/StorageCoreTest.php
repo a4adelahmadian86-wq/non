@@ -6,6 +6,9 @@ use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
 use App\Models\StoreProductFile;
+use App\Models\StoreCategory;
+use App\Models\StoreProduct;
+use App\Models\StoreProductDocument;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
 use App\Services\Storage\StorageTransferService;
@@ -39,15 +42,55 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
 
+        $category = StoreCategory::create([
+            'name' => 'دسته دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-tests',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-product',
+            'sku' => 'KNOWLEDGE-BUNDLE-STORAGE',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+        $sourceHash = hash('sha256', 'source-product-file-not-uploaded');
+        $productFile = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'knowledge-test/source.pdf',
+            'original_name' => 'source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 32,
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+        ]);
+
         $bundle = gzencode(json_encode([
             'schema_version' => 1,
-            'document_id' => 45,
-            'product_id' => 12,
+            'bundle_version' => 1,
+            'document_id' => $document->id,
+            'product_id' => $product->id,
+            'source_sha256' => $sourceHash,
             'chunks' => [['content' => 'approved derived knowledge']],
             'facts' => [],
         ], JSON_THROW_ON_ERROR));
 
-        $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, 45, 12, 1);
+        $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
 
         $this->assertSame($iran->id, $stored['volume_id']);
         $this->assertNotSame($foreign->id, $stored['volume_id']);
@@ -55,7 +98,7 @@ class StorageCoreTest extends TestCase
             'id' => $stored['managed_file_id'],
             'drive_key' => 'iran_primary',
             'source_module' => 'ai-knowledge-bundle',
-            'product_id' => 12,
+            'product_id' => $product->id,
             'visibility' => 'private',
         ]);
         $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
