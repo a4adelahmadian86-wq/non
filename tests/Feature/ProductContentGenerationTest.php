@@ -302,7 +302,7 @@ class ProductContentGenerationTest extends TestCase
             ],
         ]]);
 
-        $supervisor = Mockery::mock(ProductSupervisorClient::class);
+        $supervisor = \Mockery::mock(ProductSupervisorClient::class);
         $supervisor->shouldReceive('configured')->once()->andReturn(true);
         $supervisor->shouldReceive('review')->once()->withArgs(function (array $snapshot): bool {
             $this->assertArrayHasKey('document_knowledge', $snapshot);
