@@ -626,7 +626,7 @@ class AdminStoreController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::CRITICAL
+                StorageManager::NON_CRITICAL
             );
         } catch (Throwable $exception) {
             $disk->delete($finalPath);
@@ -1109,7 +1109,7 @@ class AdminStoreController extends Controller
 
             $managed = $storage->storeUploadedFile(
                 $upload,
-                StorageManager::CRITICAL,
+                StorageManager::NON_CRITICAL,
                 'store-cover',
                 StoreProduct::class,
                 (int) $product->id,
@@ -1163,7 +1163,7 @@ class AdminStoreController extends Controller
         }
 
         Storage::disk('private')->delete($temporaryPath);
-        return back()->with('status', 'کاور محصول در فضای ذخیره‌سازی مرکزی ایران ثبت شد.');
+        return back()->with('status', 'کاور محصول در فضای ذخیره‌سازی امن مرکزی ثبت شد.');
     }
 
     public function uploadImage(Request $request, StoreProduct $product, UploadSecurityService $security, StorageManager $storage)
@@ -1185,7 +1185,7 @@ class AdminStoreController extends Controller
 
             $managed = $storage->storeUploadedFile(
                 $upload,
-                StorageManager::CRITICAL,
+                StorageManager::NON_CRITICAL,
                 'store-product-image',
                 StoreProductImage::class,
                 null,
@@ -1227,7 +1227,7 @@ class AdminStoreController extends Controller
         }
 
         Storage::disk('private')->delete($temporaryPath);
-        return back()->with('status', 'تصویر گالری در فضای ذخیره‌سازی مرکزی ایران ثبت شد.');
+        return back()->with('status', 'تصویر گالری در فضای ذخیره‌سازی امن مرکزی ثبت شد.');
     }
 
     public function deleteImage(StoreProduct $product, StoreProductImage $image, StorageManager $storage)

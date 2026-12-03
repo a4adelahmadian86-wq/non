@@ -17,10 +17,30 @@ use Throwable;
 class AdminStorageController extends Controller
 {
     private const DRIVES = [
-        'iran_primary' => ['title' => 'فضای ذخیره‌سازی ایران', 'region' => 'ایران', 'kind' => 'operational'],
-        'iran_backup' => ['title' => 'بکاپ ایران', 'region' => 'ایران', 'kind' => 'backup'],
-        'foreign_primary' => ['title' => 'فضای ذخیره‌سازی خارج', 'region' => 'خارج از ایران', 'kind' => 'operational'],
-        'foreign_backup' => ['title' => 'بکاپ خارج', 'region' => 'خارج از ایران', 'kind' => 'backup'],
+        'iran_primary' => [
+            'title' => 'مخزن پایگاه دانش هوش مصنوعی',
+            'region' => 'ایران',
+            'kind' => 'operational',
+            'purpose' => 'فقط بسته‌های دانش مشتق‌شده و پالایش‌شده؛ فایل اصلی محصول، تصویر، کاور، پیش‌نمایش و صوت محصول در این درایو ممنوع است.',
+        ],
+        'iran_backup' => [
+            'title' => 'بکاپ ایران',
+            'region' => 'ایران',
+            'kind' => 'backup',
+            'purpose' => 'مقصد مستقل نسخه‌های پشتیبان.',
+        ],
+        'foreign_primary' => [
+            'title' => 'فضای ذخیره‌سازی عملیاتی خارج',
+            'region' => 'خارج از ایران',
+            'kind' => 'operational',
+            'purpose' => 'فضای غیرایرانی برای فایل‌های عملیاتی و فایل‌های محصولات.',
+        ],
+        'foreign_backup' => [
+            'title' => 'بکاپ خارج',
+            'region' => 'خارج از ایران',
+            'kind' => 'backup',
+            'purpose' => 'مقصد نسخه‌های پشتیبان رمزنگاری‌شده.',
+        ],
     ];
 
     public function index()
@@ -34,7 +54,7 @@ class AdminStorageController extends Controller
             $files = $inventory->get($key);
             return [
                 'key' => $key, 'title' => $definition['title'], 'region' => $definition['region'],
-                'kind' => $definition['kind'], 'volumes' => $items,
+                'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
                 'capacity' => $items->isNotEmpty() && $items->every(fn ($v) => $v->capacity_bytes !== null) ? $items->sum('capacity_bytes') : null,
                 'used' => (int) $items->sum('used_bytes'),
                 'files' => (int) $items->sum('object_count') + (int) ($files->pending_count ?? 0),
