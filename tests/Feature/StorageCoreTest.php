@@ -133,7 +133,7 @@ class StorageCoreTest extends TestCase
     public function test_managed_deletes_are_deferred_until_backup_snapshot_finishes(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -177,7 +177,7 @@ class StorageCoreTest extends TestCase
     public function test_deleting_a_managed_file_releases_volume_usage_and_object_count(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -202,14 +202,14 @@ class StorageCoreTest extends TestCase
     public function test_upload_fails_over_to_the_next_healthy_volume_in_the_same_drive(): void
     {
         $failed = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
+            'drive_key' => 'foreign_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
             'endpoint' => 'https://storage.invalid.example', 'bucket' => 'bucket',
             'credentials' => ['key' => 'key', 'secret' => 'secret'],
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
-        $iran = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran fallback', 'driver' => 'local',
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Iran fallback', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 2,
         ]);
@@ -226,7 +226,7 @@ class StorageCoreTest extends TestCase
             'test'
         );
 
-        $this->assertSame($iran->id, $stored['volume_id']);
+        $this->assertSame($foreign->id, $stored['volume_id']);
         $this->assertNotSame($failed->id, $stored['volume_id']);
         $this->assertSame('error', $failed->fresh()->status);
         $this->assertSame('keep-in-iran', app(StorageManager::class)->get($stored['disk'], $stored['path']));
@@ -266,7 +266,7 @@ class StorageCoreTest extends TestCase
     public function test_rebinding_a_restored_remote_file_cleans_old_object_after_successful_transfer(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran restore source', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran restore source', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -462,7 +462,7 @@ class StorageCoreTest extends TestCase
     public function test_generated_contents_are_registered_in_the_managed_storage_inventory(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Generated artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
