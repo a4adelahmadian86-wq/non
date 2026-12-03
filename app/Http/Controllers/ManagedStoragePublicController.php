@@ -11,7 +11,9 @@ class ManagedStoragePublicController extends Controller
     public function show(StorageManagedFile $file, StorageManager $storage): Response
     {
         abort_unless($file->visibility === 'public', 404);
-        $isProductAsset = $file->product_id !== null || str_contains(strtolower((string) $file->source_module), 'product');
+        $isProductAsset = $file->product_id !== null
+            || str_contains(strtolower((string) $file->source_module), 'product')
+            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true);
         $legacyLocalProduct = $isProductAsset
             && $file->drive_key === 'iran_primary'
             && $file->storage_volume_id === null
