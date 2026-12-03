@@ -172,6 +172,52 @@ class StorageManager
             throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
         }
 
+        $structure = (array) ($document->structure_json ?? []);
+        $reviewState = (array) data_get($structure, 'ai_review', []);
+        $completeness = (array) data_get($structure, 'completeness', []);
+        $inspection = (array) data_get($structure, 'inspection', []);
+        $providers = (array) ($reviewState['provider_status'] ?? []);
+        $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
+        $expectedBatches = (int) ($completeness['analysis_batch_count'] ?? $reviewState['analysis_batch_count'] ?? 0);
+        $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $reviewState['successful_analysis_batches'] ?? 0);
+        $textReviewComplete = $expectedBatches > 0
+            && $successfulBatches >= $expectedBatches
+            && in_array('completed', [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null], true)
+            && (bool) ($completeness['analysis_batches_complete'] ?? false);
+        $visionReviewCompleted = in_array('completed', [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null], true);
+        $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
+        $inventoryKnown = array_key_exists('visual_inventory_complete', $inspection);
+        $visualInventoryComplete = $inventoryKnown
+            ? (bool) $inspection['visual_inventory_complete']
+            : (! in_array($detectedType, $imageCapableTypes, true)
+                && ! ($detectedType === 'audio' && ! array_key_exists('transcription_truncated', $inspection)));
+        if ($detectedType === 'image' && $visionReviewCompleted) {
+            $visualInventoryComplete = true;
+        }
+        $visualReviewRequired = (int) ($inspection['embedded_image_count'] ?? 0) > 0 || $detectedType === 'image';
+        $visualReviewComplete = ! $visualReviewRequired
+            || ($visionReviewCompleted && $visualInventoryComplete && ! (bool) ($inspection['visual_review_truncated'] ?? false));
+        $visualOnlyReviewComplete = $expectedBatches === 0
+            && $visualReviewRequired
+            && $visualReviewComplete
+            && (int) ($inspection['extracted_characters'] ?? 0) === 0;
+        $semanticReviewComplete = $visualInventoryComplete
+            && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
+        $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+        $transcriptionComplete = $detectedType !== 'audio'
+            || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+        $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
+            && ! (bool) ($inspection['extraction_truncated'] ?? false)
+            && $transcriptionComplete;
+
+        if ($document->processing_status !== 'completed'
+            || ! $extractionComplete
+            || ! $semanticReviewComplete
+            || ($bundle['review']['semantic_review_complete'] ?? false) !== true
+            || ($bundle['review']['extraction_complete'] ?? false) !== true) {
+            throw new RuntimeException('تحلیل یا بازبینی هوش مصنوعی برای ذخیره بسته دانش کامل و تأیید نشده است.');
+        }
+
         return $this->storeContents(
             $compressedJson,
             "document-{$documentId}-v{$version}.json.gz",
