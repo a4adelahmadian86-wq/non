@@ -65,8 +65,8 @@ class StorageCoreTest extends TestCase
             'version' => 1,
             'disk' => 'private',
             'path' => 'knowledge-test/source.pdf',
-            'original_name' => 'source.pdf',
-            'mime' => 'application/pdf',
+            'original_name' => 'source.txt',
+            'mime' => 'text/plain',
             'size_bytes' => strlen('source-product-file-not-uploaded'),
             'sha256' => $sourceHash,
             'is_primary' => true,
@@ -78,6 +78,25 @@ class StorageCoreTest extends TestCase
             'product_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
             'processing_status' => 'completed',
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 30,
+                    'extraction_truncated' => false,
+                ],
+            ],
         ]);
 
         $bundle = gzencode(json_encode([
@@ -87,7 +106,7 @@ class StorageCoreTest extends TestCase
             'product_id' => $product->id,
             'source_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
-            'review' => ['semantic_review_complete' => true],
+            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
             'chunks' => [['content' => 'approved derived knowledge']],
             'facts' => [],
             'pages' => [],
