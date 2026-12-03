@@ -609,7 +609,7 @@ class StorageManager
                 'product_id' => $productId,
                 'visibility' => $visibility,
                 'status' => $status,
-                'metadata' => array_merge($metadata, ['disk' => $disk, 'original_extension' => $file->getClientOriginalExtension(), 'reference_pending' => true]),
+                'metadata' => array_merge($metadata, ['disk' => $disk, 'original_extension' => $file->getClientOriginalExtension(), 'reference_pending' => (bool) ($metadata['reference_pending'] ?? ($sourceType !== null))]),
             ]);
 
             if ($volume) {
