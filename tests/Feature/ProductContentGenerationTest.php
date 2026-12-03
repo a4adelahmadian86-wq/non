@@ -9,6 +9,7 @@ use App\Models\StoreCourseSection;
 use App\Models\StoreProduct;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentChunk;
+use App\Http\Controllers\AdminProductSupervisorController;
 use App\Models\StoreProductDocumentFact;
 use App\Models\StoreProductFile;
 use App\Models\User;
@@ -17,6 +18,8 @@ use App\Services\ProductContentGenerationService;
 use App\Services\ProductContentPrivacyFilter;
 use App\Services\ProductKnowledgeService;
 use App\Services\ProductSupervisorSnapshotBuilder;
+use App\Services\ProductSupervisorClient;
+use App\Services\ProductMetadataReviewGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
@@ -286,6 +289,45 @@ class ProductContentGenerationTest extends TestCase
         $readiness = app(ProductContentGenerationService::class)->readiness($data['product']->fresh());
 
         $this->assertSame('available', $readiness['status']);
+    }
+
+    public function test_supervisor_review_persists_metadata_fingerprint_and_required_check_scope(): void
+    {
+        $data = $this->productWithKnowledge();
+        $product = $data['product'];
+        $product->update(['metadata' => [
+            'ai_supervisor' => [
+                'enabled' => true,
+                'checks' => ['content' => true, 'policy' => true],
+            ],
+        ]]);
+
+        $supervisor = Mockery::mock(ProductSupervisorClient::class);
+        $supervisor->shouldReceive('configured')->once()->andReturn(true);
+        $supervisor->shouldReceive('review')->once()->withArgs(function (array $snapshot): bool {
+            $this->assertArrayHasKey('document_knowledge', $snapshot);
+            $this->assertSame('محصول آزمایشی', $snapshot['title']);
+            return true;
+        })->andReturn([
+            'review_id' => 'review-approved-1',
+            'verdict' => 'approved',
+            'score' => 98,
+            'model' => 'supervisor-test',
+        ]);
+
+        $this->actingAs($data['admin']);
+        app(AdminProductSupervisorController::class)->review(
+            $product->fresh(),
+            $supervisor,
+            app(ProductSupervisorSnapshotBuilder::class)
+        );
+
+        $saved = $product->fresh();
+        $review = (array) data_get($saved->metadata, 'ai_supervisor.last_review', []);
+        $this->assertSame('approved', $review['verdict']);
+        $this->assertSame(['content', 'policy'], $review['reviewed_checks']);
+        $this->assertSame(64, strlen($review['metadata_snapshot_hash']));
+        $this->assertTrue(app(ProductMetadataReviewGate::class)->check($saved)['approved']);
     }
 
     public function test_unapproved_product_metadata_is_hidden_from_normal_ai_context_but_visible_to_reviewer(): void
