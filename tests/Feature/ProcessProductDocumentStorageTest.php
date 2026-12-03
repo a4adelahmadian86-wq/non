@@ -56,8 +56,8 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
-            'name' => 'Document artifact volume',
+            'drive_key' => 'foreign_primary',
+            'name' => 'Foreign document artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
             'used_bytes' => 0,
@@ -256,8 +256,8 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         StorageVolume::create([
-            'drive_key' => 'iran_primary',
-            'name' => 'Concurrent document volume',
+            'drive_key' => 'foreign_primary',
+            'name' => 'Foreign concurrent document volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
             'used_bytes' => 0,
