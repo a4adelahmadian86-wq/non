@@ -23,7 +23,7 @@ class ProductMetadataReviewGate
             (array) ($review['reviewed_checks'] ?? []),
             static fn ($check) => is_string($check) && $check !== ''
         )));
-        $requiredChecks = ['content', 'policy'];
+        $requiredChecks = ['content', 'pricing', 'seo', 'media', 'policy'];
         if ($product->type === 'course') {
             $requiredChecks[] = 'course';
         }
