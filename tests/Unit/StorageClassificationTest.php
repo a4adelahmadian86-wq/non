@@ -9,7 +9,7 @@ use PHPUnit\Framework\TestCase;
 class StorageClassificationTest extends TestCase
 {
     #[DataProvider('classificationCases')]
-    public function test_only_explicit_critical_files_are_routed_to_iran(string $classification, string $expected): void
+    public function test_only_validated_knowledge_bundles_are_routed_to_iran(string $classification, string $expected): void
     {
         $knowledgeBundle = $classification === StorageManager::CRITICAL && $expected === 'iran_primary';
         $drive = StorageManager::driveForStoragePolicy($classification, $knowledgeBundle);
