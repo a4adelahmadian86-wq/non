@@ -91,8 +91,8 @@ class StorageProductArtifactReferenceTest extends TestCase
             'sort_order' => 1,
         ]);
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
-            'name' => 'Storage artifact reference volume',
+            'drive_key' => 'foreign_primary',
+            'name' => 'Foreign product artifact reference volume',
             'driver' => 'local',
             'used_bytes' => 0,
             'object_count' => 0,
@@ -102,7 +102,7 @@ class StorageProductArtifactReferenceTest extends TestCase
         ]);
         $managed = StorageManagedFile::create([
             'storage_volume_id' => $volume->id,
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'file_key' => 'legacy/shared-audio.wav',
             'file_key_hash' => hash('sha256', 'legacy/shared-audio.wav'),
             'original_name' => 'new-audio.wav',
