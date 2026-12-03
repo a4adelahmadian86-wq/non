@@ -34,6 +34,7 @@ class StorageTransferService
 
         $productAsset = $file->product_id !== null
             || str_contains(strtolower((string) $file->source_module), 'product')
+            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
             || $file->visibility === 'public';
 
         return StorageManager::driveForStoragePolicy((string) $file->classification, $knowledgeBundle, $productAsset);
