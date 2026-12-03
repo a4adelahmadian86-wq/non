@@ -326,7 +326,7 @@ class StorageCoreTest extends TestCase
         $this->assertSame($foreign->id, $stored['volume_id']);
         $this->assertNotSame($failed->id, $stored['volume_id']);
         $this->assertSame('error', $failed->fresh()->status);
-        $this->assertSame('keep-in-iran', app(StorageManager::class)->get($stored['disk'], $stored['path']));
+        $this->assertSame('keep-in-foreign', app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
     public function test_public_managed_assets_are_served_without_exposing_private_files(): void
