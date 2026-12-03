@@ -198,6 +198,7 @@ class ProductKnowledgeService
     public function contentGenerationContext(StoreProduct|int $product): array
     {
         $product = $product instanceof StoreProduct ? $product : StoreProduct::query()->findOrFail($product);
+        $metadataReview = $this->metadataReviewGate->check($product);
         $product->loadMissing([
             'category',
             'tags',
