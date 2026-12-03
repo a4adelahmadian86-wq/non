@@ -31,14 +31,20 @@ class AdminProductSupervisorController extends Controller
             return back()->withErrors(['ai_supervisor' => 'حداقل یک حوزه بررسی را فعال کنید.']);
         }
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
+        $metadataSnapshot = $snapshot;
+        unset($metadataSnapshot['document_knowledge']);
+        $metadataSnapshotHash = ProductSupervisorSnapshotBuilder::fingerprintMetadata($metadataSnapshot);
+        $reviewedChecks = array_values((array) ($snapshot['checks'] ?? []));
 
         try {
             $review = $supervisor->review($snapshot);
-            DB::transaction(function () use ($product, $review, $snapshotHash) {
+            DB::transaction(function () use ($product, $review, $snapshotHash, $metadataSnapshotHash, $reviewedChecks) {
                 $locked = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
                 $metadata = $locked->metadata ?? [];
                 $supervisorMeta = data_get($metadata, 'ai_supervisor', []);
                 $review['snapshot_hash'] = $snapshotHash;
+                $review['metadata_snapshot_hash'] = $metadataSnapshotHash;
+                $review['reviewed_checks'] = $reviewedChecks;
                 $supervisorMeta['last_review'] = $review;
                 $supervisorMeta['last_reviewed_at'] = now()->toISOString();
                 $metadata['ai_supervisor'] = $supervisorMeta;
