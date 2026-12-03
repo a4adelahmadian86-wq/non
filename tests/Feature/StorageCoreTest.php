@@ -290,6 +290,52 @@ class StorageCoreTest extends TestCase
         $this->assertTrue(app(StorageManager::class)->exists($managed->metadata['disk'], $managed->file_key));
     }
 
+    public function test_legacy_staged_product_asset_targeted_to_iran_is_redirected_to_foreign_volume(): void
+    {
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product asset target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $key = 'legacy-product-staging/product-file.pdf';
+        $contents = 'product binary stays outside the Arvan knowledge bucket';
+        Storage::disk('private')->put($key, $contents);
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'product-file.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => strlen($contents),
+            'checksum' => hash('sha256', $contents),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'source_type' => \\App\\Models\\StoreProductFile::class,
+            'product_id' => 42,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'iran_primary',
+                'reference_pending' => false,
+            ],
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('foreign_primary', $managed->drive_key);
+        $this->assertSame('non_critical', $managed->classification);
+        $this->assertSame('foreign_primary', data_get($managed->metadata, 'target_drive'));
+        $this->assertSame($foreign->id, $managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertSame($contents, app(StorageManager::class)->get($managed->metadata['disk'], $managed->file_key));
+        $this->assertSame(strlen($contents), $foreign->used_bytes);
+    }
+
     public function test_staged_transfer_is_claimed_once_and_updates_inventory_once(): void
     {
         $volume = StorageVolume::create([
