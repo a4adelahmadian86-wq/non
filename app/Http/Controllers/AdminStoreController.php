@@ -1163,7 +1163,7 @@ class AdminStoreController extends Controller
         }
 
         Storage::disk('private')->delete($temporaryPath);
-        return back()->with('status', 'کاور محصول در فضای ذخیره‌سازی مرکزی ایران ثبت شد.');
+        return back()->with('status', 'کاور محصول در فضای ذخیره‌سازی امن مرکزی ثبت شد.');
     }
 
     public function uploadImage(Request $request, StoreProduct $product, UploadSecurityService $security, StorageManager $storage)
@@ -1227,7 +1227,7 @@ class AdminStoreController extends Controller
         }
 
         Storage::disk('private')->delete($temporaryPath);
-        return back()->with('status', 'تصویر گالری در فضای ذخیره‌سازی مرکزی ایران ثبت شد.');
+        return back()->with('status', 'تصویر گالری در فضای ذخیره‌سازی امن مرکزی ثبت شد.');
     }
 
     public function deleteImage(StoreProduct $product, StoreProductImage $image, StorageManager $storage)
