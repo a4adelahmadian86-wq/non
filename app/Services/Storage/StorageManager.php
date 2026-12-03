@@ -33,7 +33,7 @@ class StorageManager
         $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $file->getClientOriginalName(), $file->getClientMimeType());
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
-        $volumes = $this->selectVolumes($drive, (int) $file->getSize());
+        $volumes = $drive === 'local_private' ? collect() : $this->selectVolumes($drive, (int) $file->getSize());
 
         // Fail over only within the policy-selected data domain. Product assets
         // are always outside the Iranian knowledge bucket.
