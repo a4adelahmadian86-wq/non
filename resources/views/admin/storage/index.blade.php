@@ -17,7 +17,7 @@
         @foreach($drives as $drive)
             @php($percent = $drive['capacity'] > 0 ? min(100, round($drive['used'] / $drive['capacity'] * 100)) : 0)
             <article class="storage-drive">
-                <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : 'ذخیره‌سازی عملیاتی' }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
+                <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : ($drive['kind'] === 'knowledge' ? 'پایگاه دانش هوش مصنوعی' : 'ذخیره‌سازی عملیاتی') }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
                 <div class="storage-metrics">
                     <div class="storage-metric"><small>ظرفیت کل</small><b>{{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize($drive['capacity']) : 'نامشخص' }}</b></div>
                     <div class="storage-metric"><small>مصرف‌شده</small><b>{{ \Illuminate\Support\Number::fileSize($drive['used']) }}</b></div>
@@ -33,7 +33,7 @@
                             <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                         </a>
                     @empty
-                        <div class="storage-muted">هنوز هاستی به این درایو اضافه نشده است.</div>
+                        <div class="storage-muted">هنوز فضای ذخیره‌سازی به این درایو متصل نشده است.</div>
                     @endforelse
                 </div>
             </article>
@@ -47,7 +47,7 @@
             @csrf
             <label>درایو مقصد<select name="drive_key" required>@foreach($drives as $drive)<option value="{{ $drive['key'] }}">{{ $drive['title'] }}</option>@endforeach</select></label>
             <label class="wide">اطلاعات اتصال API / سرویس‌دهنده<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='{"driver":"s3","region":"region-name","endpoint":"https://s3.example.com","bucket":"my-bucket","capacity_bytes":4500000000,"health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}'></textarea></label>
-            <div class="wide storage-muted">ظرفیت و سقف فایل را می‌توانید به‌صورت دستی و محافظه‌کارانه تعیین کنید؛ این مقادیر سقف داخلی FARAST هستند، نه اطلاعاتی که از API سرویس‌دهنده خوانده شده باشد. بررسی اولیه، بررسی دستی و بررسی زمان‌بندی‌شده اتصال فقط یک درخواست احراز هویت‌شده HEAD به باکت می‌فرستند؛ فایل آزمایشی نمی‌سازند و فهرست اشیا را نمی‌خوانند. برای درایو اصلی ایران، بررسی خودکار حداکثر روزی یک‌بار انجام می‌شود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
+            <div class="wide storage-muted">ظرفیت و سقف فایل را می‌توانید به‌صورت دستی و محافظه‌کارانه تعیین کنید؛ این مقادیر سقف داخلی FARAST هستند، نه اطلاعاتی که از API سرویس‌دهنده خوانده شده باشد. بررسی اولیه، بررسی دستی و بررسی زمان‌بندی‌شده اتصال فقط یک درخواست احراز هویت‌شده HEAD به باکت می‌فرستند؛ فایل آزمایشی نمی‌سازند و فهرست اشیا را نمی‌خوانند. برای مخزن پایگاه دانش ایران، بررسی خودکار حداکثر روزی یک‌بار انجام می‌شود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
             <div class="wide"><button class="storage-btn" type="submit"><i class="fa-solid fa-plug"></i> بررسی اتصال و افزودن هاست</button></div>
         </form>
     </section>
