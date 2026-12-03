@@ -32,8 +32,7 @@ class StorageTransferService
             && $knowledgeNameMatches
             && (int) $nameParts[1] === (int) $file->source_id
             && $file->product_id !== null
-            && $file->visibility === 'private'
-            && in_array(strtolower((string) $file->mime), ['application/gzip', 'application/x-gzip'], true);
+            && $file->visibility === 'private';
 
         $productAsset = $file->product_id !== null
             || str_contains(strtolower((string) $file->source_module), 'product')
