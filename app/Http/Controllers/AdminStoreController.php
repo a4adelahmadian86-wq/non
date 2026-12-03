@@ -626,7 +626,7 @@ class AdminStoreController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::CRITICAL
+                StorageManager::NON_CRITICAL
             );
         } catch (Throwable $exception) {
             $disk->delete($finalPath);
@@ -1109,7 +1109,7 @@ class AdminStoreController extends Controller
 
             $managed = $storage->storeUploadedFile(
                 $upload,
-                StorageManager::CRITICAL,
+                StorageManager::NON_CRITICAL,
                 'store-cover',
                 StoreProduct::class,
                 (int) $product->id,
@@ -1185,7 +1185,7 @@ class AdminStoreController extends Controller
 
             $managed = $storage->storeUploadedFile(
                 $upload,
-                StorageManager::CRITICAL,
+                StorageManager::NON_CRITICAL,
                 'store-product-image',
                 StoreProductImage::class,
                 null,
