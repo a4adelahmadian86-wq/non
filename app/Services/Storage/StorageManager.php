@@ -30,7 +30,7 @@ class StorageManager
         if (! in_array($classification, [self::CRITICAL, self::NON_CRITICAL], true)) {
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
-        $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $file->getClientOriginalName(), $file->getMimeType());
+        $drive = $this->resolveDrive($classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $file->getClientOriginalName(), $file->getClientMimeType());
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
         $volumes = $this->selectVolumes($drive, (int) $file->getSize());
