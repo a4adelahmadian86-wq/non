@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StorageBackupRun;
 use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
+use App\Models\StorageManagedFile;
 use App\Jobs\RunStorageBackupJob;
 use App\Services\StorageConnectionService;
 use App\Services\Storage\StorageManager;
@@ -165,6 +166,25 @@ class AdminStorageController extends Controller
             return back()->withErrors([
                 'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
             ])->withInput($request->except('connection_json'));
+        }
+
+        if ($data['drive_key'] === 'iran_primary') {
+            $legacyProductObjects = StorageManagedFile::query()
+                ->where('drive_key', 'iran_primary')
+                ->whereNotNull('storage_volume_id')
+                ->where('status', '!=', 'deleted')
+                ->where(function ($query): void {
+                    $query->whereNotNull('product_id')
+                        ->orWhere('source_module', 'like', '%product%')
+                        ->orWhereIn('source_module', ['products', 'store-cover']);
+                })
+                ->count();
+
+            if ($legacyProductObjects > 0) {
+                return back()->withErrors([
+                    'connection_json' => 'تا زمانی که فایل‌های محصولِ قدیمی از درایو ایران خارج و بررسی نشده‌اند، اتصال آروان برای پایگاه دانش مجاز نیست.',
+                ])->withInput($request->except('connection_json'));
+            }
         }
 
         if ($data['drive_key'] === 'iran_primary') {
