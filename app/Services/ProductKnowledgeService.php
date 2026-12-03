@@ -190,6 +190,9 @@ class ProductKnowledgeService
             'remaining_character_budget' => $remaining,
             'access_scope' => $sampleOnly ? 'public_sample_only' : 'purchased_full_document',
             'product_metadata_status' => $includeProductMetadata ? ($forReview ? 'review_input' : 'approved') : 'not_approved',
+            'product_media_analysis' => $includeProductMetadata && ! $forReview
+                ? (new ProductContentPrivacyFilter())->sanitize((array) data_get($product->metadata, 'ai_supervisor.asset_reviews', []))
+                : [],
             'sources' => $sources,
             'grounding_instruction' => 'Use only the supplied product record, evidence-backed facts, and source-located chunks. Every factual claim must be supported by its exact evidence and locator. Do not infer missing pages, features, lessons, specifications, or benefits. If evidence is absent or processing is incomplete, state that it is unknown.',
         ];
