@@ -49,6 +49,38 @@ class StorageCoreTest extends TestCase
         $this->assertSame('iran-only', app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
+    public function test_critical_product_assets_never_use_the_iranian_knowledge_volume(): void
+    {
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $stored = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('paid-product.pdf', 'product-source-file'),
+            StorageManager::CRITICAL,
+            'store-product-file',
+            \\App\\Models\\StoreProductFile::class,
+            12,
+            12
+        );
+
+        $this->assertSame($foreign->id, $stored['volume_id']);
+        $this->assertNotSame($iran->id, $stored['volume_id']);
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'foreign_primary',
+            'product_id' => 12,
+        ]);
+        $this->assertSame('product-source-file', app(StorageManager::class)->get($stored['disk'], $stored['path']));
+    }
+
     public function test_non_critical_uploads_use_foreign_volume(): void
     {
         $foreign = StorageVolume::create([
