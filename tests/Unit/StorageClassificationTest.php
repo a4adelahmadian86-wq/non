@@ -11,16 +11,18 @@ class StorageClassificationTest extends TestCase
     #[DataProvider('classificationCases')]
     public function test_only_explicit_critical_files_are_routed_to_iran(string $classification, string $expected): void
     {
-        $drive = $classification === StorageManager::CRITICAL ? 'iran_primary' : 'foreign_primary';
+        $knowledgeBundle = $classification === StorageManager::CRITICAL && $expected === 'iran_primary';
+        $drive = StorageManager::driveForStoragePolicy($classification, $knowledgeBundle);
         $this->assertSame($expected, $drive);
     }
 
     public static function classificationCases(): array
     {
         return [
-            'critical' => [StorageManager::CRITICAL, 'iran_primary'],
+            'ordinary critical product file' => [StorageManager::CRITICAL, 'foreign_primary'],
+            'validated knowledge bundle' => [StorageManager::CRITICAL, 'iran_primary'],
             'editor attachment' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
-            'unknown classifications default to non critical' => ['unknown', 'foreign_primary'],
+            'unknown classifications default outside the knowledge bucket' => ['unknown', 'foreign_primary'],
         ];
     }
 }
