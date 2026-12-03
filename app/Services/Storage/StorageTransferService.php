@@ -21,6 +21,24 @@ class StorageTransferService
 {
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
+
+    private function targetDriveFor(StorageManagedFile $file): string
+    {
+        $knowledgeBundle = $file->classification === 'critical'
+            && $file->source_module === 'ai-knowledge-bundle'
+            && $file->source_type === \App\Models\StoreProductDocument::class
+            && $file->product_id !== null
+            && $file->visibility === 'private'
+            && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\.json\.gz$/i', (string) $file->original_name) === 1
+            && in_array(strtolower((string) $file->mime), ['application/gzip', 'application/x-gzip'], true);
+
+        $productAsset = $file->product_id !== null
+            || str_contains(strtolower((string) $file->source_module), 'product')
+            || $file->visibility === 'public';
+
+        return StorageManager::driveForStoragePolicy((string) $file->classification, $knowledgeBundle, $productAsset);
+    }
+
     public function syncSourceReference(StorageManagedFile $file, string $disk): void
     {
         if (! $file->source_id || ! $file->source_type) return;
@@ -123,11 +141,13 @@ class StorageTransferService
             }
             $metadata['disk'] = 'private';
             $metadata['staging_disk'] = 'private';
-            $metadata['target_drive'] = $file->drive_key;
+            $targetDrive = $this->targetDriveFor($file);
+            $metadata['target_drive'] = $targetDrive;
             $metadata['reference_pending'] = false;
             $metadata['restored_at'] = now()->toIso8601String();
             $file->update([
                 'storage_volume_id' => null,
+                'drive_key' => $targetDrive,
                 'file_key' => $stagingPath,
                 'status' => 'pending_transfer',
                 'metadata' => $metadata,
@@ -180,7 +200,28 @@ class StorageTransferService
 
         $moved = 0;
         foreach ($files as $file) {
-            $targetDrive = (string) data_get($file->metadata, 'target_drive', $file->drive_key);
+            $targetDrive = $this->targetDriveFor($file);
+            $metadata = (array) $file->metadata;
+            $metadata['target_drive'] = $targetDrive;
+            if ($targetDrive !== $file->drive_key || data_get($file->metadata, 'target_drive') !== $targetDrive) {
+                $file->update(['drive_key' => $targetDrive, 'metadata' => $metadata]);
+                $file = $file->fresh();
+            }
+
+            if ($targetDrive === 'local_private') {
+                $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
+                if (! Storage::disk($sourceDisk)->exists($file->file_key)) {
+                    $file->update(['status' => 'transfer_error', 'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing'])]);
+                    continue;
+                }
+                $metadata = (array) $file->metadata;
+                $metadata['disk'] = $sourceDisk;
+                $metadata['local_only'] = true;
+                $file->update(['status' => 'active', 'metadata' => $metadata]);
+                $this->syncSourceReference($file->fresh(), $sourceDisk);
+                continue;
+            }
+
             $target = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
