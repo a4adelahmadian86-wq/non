@@ -184,7 +184,7 @@ class StorageTransferService
             $productAssetTypes = [
                 StoreProductFile::class,
                 StoreProductDocumentArtifact::class,
-                \\App\\Models\\StoreProductImage::class,
+                \App\Models\StoreProductImage::class,
                 StoreProductPreview::class,
             ];
             $productAssetModules = [
