@@ -174,7 +174,10 @@ class AdminStorageController extends Controller
                 ->where(function ($query): void {
                     $query->where(function ($productRows): void {
                         $productRows->whereNotNull('product_id')
-                            ->where('source_module', '!=', 'ai-knowledge-bundle');
+                            ->where(function ($module): void {
+                                $module->whereNull('source_module')
+                                    ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                            });
                     })
                         ->orWhere('source_module', 'like', '%product%')
                         ->orWhereIn('source_module', ['products', 'store-cover']);
