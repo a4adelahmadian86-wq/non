@@ -1,5 +1,13 @@
 # FARAST storage and knowledge-base worklog — 2026-11-30
 
+## Authoritative data-boundary correction — 2026-12-03
+
+- User clarification is authoritative: Arvan is **not** FARAST hosting and must not store product files.
+- The private Arvan bucket is reserved exclusively for versioned, derived AI-knowledge bundles (approved chunks/facts/pages/summaries and their integrity metadata). Original product uploads, paid/downloadable files, product images/covers, reader/sample PDFs and generated product audio remain outside Arvan.
+- Direct code audit found the previous generic policy sent every `StorageManager::CRITICAL` upload to `iran_primary`; product source uploads, product covers/images and generated reader/sample/audio artifacts use that path. This was an architectural bug, even though no authenticated Arvan request or upload had been performed.
+- The corrective branch changes the storage policy so product-scoped files and product-derived artifacts always select `foreign_primary`, regardless of their `critical` classification, and adds a regression test. The generic `iran_primary` path is not the knowledge writer; a dedicated allowlisted knowledge-bundle writer must be implemented before any Arvan upload.
+- Existing MySQL knowledge rows remain untouched. No product file or knowledge row has been migrated. No Production deployment or live S3 request has occurred.
+
 ## Current repository state
 
 - Repository: `a4adelahmadian86-wq/non`
@@ -18,7 +26,7 @@
 | #761 | Merged | Internal storage quota guards and lower-cost health-check scheduling. These are application controls, not provider billing meters. |
 | #762 | Merged | Arvan Object Storage documentation and safe configuration guidance. |
 | #766 | Merged | Reject Arvan as a backup destination, preflight backup targets, avoid reading iran_primary for full snapshots by default, and bound old-backup retention. |
-| #769 | Merged | Arvan primary-storage endpoint validation, path-style addressing, reduced-cost HEAD-only health checks, bounded application quotas, and HEAD metadata upload verification. |
+| #769 | Merged | Arvan endpoint validation and lower-cost HEAD-only health checks for the reserved Iranian knowledge volume; no authenticated provider request or product-file upload was performed. |
 | #770 | Merged | Documentation correction recording the actual #769 merge and CI evidence. |
 
 ### PR #769 CI evidence
@@ -82,14 +90,14 @@
 
 ## Knowledge database boundary
 
-Arvan Object Storage is a blob store, not a MySQL database or query engine. The current app already routes product source files and generated artifacts through the managed storage abstraction, but semantic knowledge remains in MySQL:
+Arvan Object Storage is a blob store, not a MySQL database or query engine. Product source files and generated product artifacts are a separate storage domain and must never use Arvan. Semantic knowledge remains in MySQL:
 
 - document chunks,
 - evidence-backed facts,
 - reader pages,
 - processing and review metadata.
 
-Known direct consumers include ProductKnowledgeService, StoreController's reader/page path, and GenerateProductDocumentAudio. Moving the file-storage drive to Arvan does not move these knowledge rows.
+Known direct consumers include ProductKnowledgeService, StoreController's reader/page path, and GenerateProductDocumentAudio. Moving a generic product-file storage drive to Arvan would not move these knowledge rows and is explicitly prohibited. Only a dedicated knowledge-bundle writer may use the Arvan volume.
 
 The later migration must use immutable, versioned per-document knowledge bundles containing source SHA-256, schema version, review/completeness metadata, chunks, facts, and pages. Retain a compact searchable MySQL catalogue/index. Safe order: dual-write, verify, switch every consumer with MySQL fallback, complete restore/corruption/outage/retry/rollback tests, and only then consider separately controlled deletion of old rows. No semantic knowledge rows have been migrated or deleted.
 
@@ -102,7 +110,7 @@ The later migration must use immutable, versioned per-document knowledge bundles
 - Its intended content is limited to reviewer-approved, published product metadata, public sample pages and anonymized/reviewer-approved public experiences. Purchased/full document content and private user profiles, behavior observations and private memories are explicitly excluded.
 - The Laravel `ProductKnowledgeService` still loads product chunks/facts through existing Eloquent document relations. No active Laravel-to-gateway connection was verified in this audit. The Worker README's tests use a mocked AI Search binding; they do not prove a real Cloudflare account, live index, credentials, or deployment.
 - Workflow `.github/workflows/cloudflare-knowledge-gateway.yml` has tests and dry-run validation on relevant changes. Deployment is manual and requires GitHub repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, then two Worker secret variables. No such secret values were accessed or checked, and no deployment/setup request was made.
-- Decision: keep MySQL as the source of truth, Arvan private Object Storage as the planned durable Iranian blob store, and treat Cloudflare AI Search only as an optional rebuildable public retrieval index after its actual account quota, privacy, connectivity and Laravel fallback behavior are verified. Never place private profiles or purchased full content in this index.
+- Decision: keep MySQL for operational records, the compact knowledge catalogue/search fallback and private user knowledge; reserve Arvan private Object Storage exclusively for versioned derived AI-knowledge bundles. Product source files and product assets must never be stored in Arvan. Treat Cloudflare AI Search only as an optional rebuildable public retrieval index after its actual account quota, privacy, connectivity and Laravel fallback behavior are verified. Never place private profiles or purchased full content in this index.
 
 ## Explicitly not done
 
