@@ -54,7 +54,7 @@ class AdminStorageController extends Controller
             $files = $inventory->get($key);
             return [
                 'key' => $key, 'title' => $definition['title'], 'region' => $definition['region'],
-                'kind' => $definition['kind'], 'volumes' => $items,
+                'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
                 'capacity' => $items->isNotEmpty() && $items->every(fn ($v) => $v->capacity_bytes !== null) ? $items->sum('capacity_bytes') : null,
                 'used' => (int) $items->sum('used_bytes'),
                 'files' => (int) $items->sum('object_count') + (int) ($files->pending_count ?? 0),
