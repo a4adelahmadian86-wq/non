@@ -153,7 +153,7 @@ class StorageManager
             throw new RuntimeException('ساختار یا شناسه‌های بسته دانش با سند مبدأ مطابقت ندارند.');
         }
 
-        $document = \\App\\Models\\StoreProductDocument::query()
+        $document = \App\Models\StoreProductDocument::query()
             ->whereKey($documentId)
             ->where('product_id', $productId)
             ->first();
