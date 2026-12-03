@@ -288,6 +288,12 @@ class StorageCoreTest extends TestCase
             'public'
         );
 
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'foreign_primary',
+            'visibility' => 'public',
+        ]);
+
         $this->get('/storage/managed/'.$stored['managed_file_id'])
             ->assertOk()
             ->assertHeader('Content-Type', 'image/png')
