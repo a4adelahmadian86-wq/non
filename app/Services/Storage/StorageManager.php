@@ -468,14 +468,14 @@ class StorageManager
             && preg_match('/^document-[1-9][0-9]*-v[1-9][0-9]*\\.json\\.gz$/i', $originalName) === 1
             && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
 
-        if ($knowledgeBundle) {
-            return 'iran_primary';
-        }
+        return self::driveForStoragePolicy($classification, $knowledgeBundle);
+    }
 
-        // Product source files and every product-derived artifact are never sent
-        // to the Iranian knowledge bucket, even when marked critical. All other
-        // generic managed uploads also stay outside that bucket by default.
-        return 'foreign_primary';
+    public static function driveForStoragePolicy(string $classification, bool $validatedKnowledgeBundle): string
+    {
+        return $classification === self::CRITICAL && $validatedKnowledgeBundle
+            ? 'iran_primary'
+            : 'foreign_primary';
     }
 
     private function register(
