@@ -149,6 +149,11 @@ class StorageManager
             || (int) ($bundle['bundle_version'] ?? 0) !== $version
             || (int) ($bundle['document_id'] ?? 0) !== $documentId
             || (int) ($bundle['product_id'] ?? 0) !== $productId
+            || (int) ($bundle['source_file_id'] ?? 0) < 1
+            || ! is_array($bundle['chunks'] ?? null)
+            || ! is_array($bundle['facts'] ?? null)
+            || ! is_array($bundle['pages'] ?? null)
+            || ! is_array($bundle['review'] ?? null)
             || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($bundle['source_sha256'] ?? ''))) {
             throw new RuntimeException('ساختار یا شناسه‌های بسته دانش با سند مبدأ مطابقت ندارند.');
         }
