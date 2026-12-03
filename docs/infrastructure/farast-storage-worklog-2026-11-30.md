@@ -4,10 +4,11 @@
 
 - Repository: `a4adelahmadian86-wq/non`
 - Authoritative branch: `main`
-- Main HEAD verified immediately before this documentation-only follow-up: `7121803102c79c3bd50204f5125ddab709be245e`.
+- Current main HEAD verified on 2026-12-03: `21e1114cbc49107ea7dd0c26418241ce0a710adf`.
 - PR #769 merged by squash as `32c865f6a82b4af8614e2ae4db73da47a2d52703`.
 - PR #770 merged by squash as `329d68801188d398daaf46ebdd19b075797a0c5d`.
 - PR #771 merged by squash as `7121803102c79c3bd50204f5125ddab709be245e` (documentation-only deployment-gate correction).
+- PR #772 merged by squash as `21e1114cbc49107ea7dd0c26418241ce0a710adf` (documentation-only baseline/worklog correction).
 - This worklog is documentation only. No Production deployment, live DB write, environment mutation, service restart, or authenticated Arvan request has been performed.
 
 ## Merged storage work
@@ -27,6 +28,15 @@
 - The configured voice-model-smoke job was skipped.
 - These results apply to the code-bearing PR head, not the later docs-only commits or merge commit. No workflow runs/status checks were reported for merge SHA `32c865f6a82b4af8614e2ae4db73da47a2d52703` or current main HEAD `7121803102c79c3bd50204f5125ddab709be245e`.
 - The merged code is present on main. A Git merge is not a Production deployment.
+
+
+
+### Current-main CI verification — 2026-12-03
+
+- Current main SHA: `21e1114cbc49107ea7dd0c26418241ce0a710adf`.
+- GitHub Actions push runs for this exact SHA: FARAST CI #46468440225, FARAST Phase 4 Agent #46468440190, and FARAST Phase 3 Commerce Tests #46468440135; all completed successfully.
+- FARAST CI jobs on this SHA: `audit-mysql-integrity`, `document-audio-smoke`, `product-supervisor-contract-tests`, `laravel`, `voice-service-contract-tests`, `admin-product-e2e`, and `reader-browser-regression` all succeeded. `voice-model-smoke` was skipped by workflow conditions.
+- Therefore the three primary workflows are now confirmed on the current main SHA. This does not constitute a Production deployment or live-host health check.
 
 ## Separate draft PR #767 — incremental encrypted backups
 
@@ -82,6 +92,17 @@ Arvan Object Storage is a blob store, not a MySQL database or query engine. The 
 Known direct consumers include ProductKnowledgeService, StoreController's reader/page path, and GenerateProductDocumentAudio. Moving the file-storage drive to Arvan does not move these knowledge rows.
 
 The later migration must use immutable, versioned per-document knowledge bundles containing source SHA-256, schema version, review/completeness metadata, chunks, facts, and pages. Retain a compact searchable MySQL catalogue/index. Safe order: dual-write, verify, switch every consumer with MySQL fallback, complete restore/corruption/outage/retry/rollback tests, and only then consider separately controlled deletion of old rows. No semantic knowledge rows have been migrated or deleted.
+
+
+
+## Cloudflare Knowledge Gateway audit — 2026-12-03
+
+- Existing implementation found at `services/cloudflare-knowledge-gateway`; do not create a duplicate gateway.
+- The Worker uses Cloudflare AI Search built-in storage, multilingual `@cf/baai/bge-m3` embeddings and hybrid vector/keyword search. Its README documents a free allowance of 10 GB-month storage, 5 million ingestion tokens/month, 1,000 semantic queries/month and 1,000 full-text queries/month. This is not sufficient as the sole long-term store for the user's tens-of-GB target and is subject to provider availability.
+- Its intended content is limited to reviewer-approved, published product metadata, public sample pages and anonymized/reviewer-approved public experiences. Purchased/full document content and private user profiles, behavior observations and private memories are explicitly excluded.
+- The Laravel `ProductKnowledgeService` still loads product chunks/facts through existing Eloquent document relations. No active Laravel-to-gateway connection was verified in this audit. The Worker README's tests use a mocked AI Search binding; they do not prove a real Cloudflare account, live index, credentials, or deployment.
+- Workflow `.github/workflows/cloudflare-knowledge-gateway.yml` has tests and dry-run validation on relevant changes. Deployment is manual and requires GitHub repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, then two Worker secret variables. No such secret values were accessed or checked, and no deployment/setup request was made.
+- Decision: keep MySQL as the source of truth, Arvan private Object Storage as the planned durable Iranian blob store, and treat Cloudflare AI Search only as an optional rebuildable public retrieval index after its actual account quota, privacy, connectivity and Laravel fallback behavior are verified. Never place private profiles or purchased full content in this index.
 
 ## Explicitly not done
 
