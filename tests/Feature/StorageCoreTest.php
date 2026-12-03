@@ -311,7 +311,7 @@ class StorageCoreTest extends TestCase
             'checksum' => hash('sha256', $contents),
             'classification' => 'critical',
             'source_module' => 'store-product-file',
-            'source_type' => \\App\\Models\\StoreProductFile::class,
+            'source_type' => \App\Models\StoreProductFile::class,
             'product_id' => 42,
             'visibility' => 'private',
             'status' => 'pending_transfer',
