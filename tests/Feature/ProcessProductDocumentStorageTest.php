@@ -56,7 +56,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Document artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -73,7 +73,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             $sourceBytes,
             'source.docx',
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'store-product-file',
             StoreProductFile::class,
             null,
@@ -256,7 +256,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Concurrent document volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -273,7 +273,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             $sourceBytes,
             'source.docx',
             'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'store-product-file',
             StoreProductFile::class,
             null,
@@ -347,7 +347,7 @@ class ProcessProductDocumentStorageTest extends TestCase
                     $readerPdfBytes,
                     'reader-v1.pdf',
                     'application/pdf',
-                    StorageManager::CRITICAL,
+                    StorageManager::NON_CRITICAL,
                     'store-product-artifact',
                     StoreProductDocumentArtifact::class,
                     null,
