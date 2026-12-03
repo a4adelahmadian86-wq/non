@@ -64,7 +64,7 @@ class ProductKnowledgeService
                     'id' => (int) $chunk->id,
                     'chunk_index' => (int) $chunk->chunk_index,
                     'chunk_type' => $chunk->chunk_type,
-                    'section_title' => (string) ($chunk->section_title ?? ''),
+                    'section_title' => (string) data_get($chunk->metadata_json, 'section_title', ''),
                     'locator' => $locator,
                     'content' => $text,
                     'content_sha256' => $chunk->content_sha256,
@@ -94,7 +94,6 @@ class ProductKnowledgeService
                     'key' => (string) $fact->fact_key,
                     'value' => (string) $fact->fact_value,
                     'evidence' => (string) $fact->evidence_text,
-                    'confidence' => $fact->confidence !== null ? (float) $fact->confidence : null,
                     'locator' => $factLocator,
                     'verification_status' => 'evidence_backed',
                 ];
