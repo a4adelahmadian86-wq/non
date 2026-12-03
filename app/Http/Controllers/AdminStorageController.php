@@ -171,10 +171,12 @@ class AdminStorageController extends Controller
         if ($data['drive_key'] === 'iran_primary') {
             $legacyProductObjects = StorageManagedFile::query()
                 ->where('drive_key', 'iran_primary')
-                ->whereNotNull('storage_volume_id')
                 ->where('status', '!=', 'deleted')
                 ->where(function ($query): void {
-                    $query->whereNotNull('product_id')
+                    $query->where(function ($productRows): void {
+                        $productRows->whereNotNull('product_id')
+                            ->where('source_module', '!=', 'ai-knowledge-bundle');
+                    })
                         ->orWhere('source_module', 'like', '%product%')
                         ->orWhereIn('source_module', ['products', 'store-cover']);
                 })
