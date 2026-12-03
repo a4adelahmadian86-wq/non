@@ -78,7 +78,7 @@ class StorageCoreTest extends TestCase
             UploadedFile::fake()->createWithContent('paid-product.pdf', 'product-source-file'),
             StorageManager::CRITICAL,
             'store-product-file',
-            \\App\\Models\\StoreProductFile::class,
+            StoreProductFile::class,
             12,
             12
         );
@@ -209,7 +209,7 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Iran fallback', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign fallback', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 2,
         ]);
@@ -266,7 +266,7 @@ class StorageCoreTest extends TestCase
     public function test_rebinding_a_restored_remote_file_cleans_old_object_after_successful_transfer(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Iran restore source', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign restore source', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
