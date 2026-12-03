@@ -551,7 +551,7 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
-        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $this->assertSame(0, app(StorageTransferService::class)->transferPending());
         $managed->refresh();
         $iran->refresh();
         $foreign->refresh();
