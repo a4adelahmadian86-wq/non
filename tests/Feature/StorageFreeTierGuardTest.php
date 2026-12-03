@@ -54,6 +54,34 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
+    public function test_arvan_can_only_be_registered_on_the_ai_knowledge_drive(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach (['foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => $drive,
+                'connection_json' => json_encode([
+                    'driver' => 's3',
+                    'provider' => 'arvan',
+                    'region' => 'ir-thr-at1',
+                    'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                    'bucket' => 'farast-knowledge-ir',
+                    'credentials' => [
+                        'key' => 'test-access-key',
+                        'secret' => 'test-secret-key',
+                        'use_path_style_endpoint' => true,
+                    ],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
     public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
     {
         $volume = StorageVolume::create([
