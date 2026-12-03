@@ -15,7 +15,7 @@ class ProductKnowledgeService
     public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false): array
     {
         $product = $product instanceof StoreProduct
-            ? $product
+            ? ($product->fresh() ?? $product)
             : StoreProduct::query()->findOrFail($product);
 
         $metadataReview = $this->metadataReviewGate->check($product);
@@ -197,7 +197,7 @@ class ProductKnowledgeService
 
     public function contentGenerationContext(StoreProduct|int $product): array
     {
-        $product = $product instanceof StoreProduct ? $product : StoreProduct::query()->findOrFail($product);
+        $product = $product instanceof StoreProduct ? ($product->fresh() ?? $product) : StoreProduct::query()->findOrFail($product);
         $metadataReview = $this->metadataReviewGate->check($product);
         $product->loadMissing([
             'category',
