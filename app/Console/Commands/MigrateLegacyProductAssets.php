@@ -15,7 +15,7 @@ use RuntimeException;
 class MigrateLegacyProductAssets extends Command
 {
     protected $signature = 'storage:migrate-legacy-product-assets {--limit=100}';
-    protected $description = 'Move legacy public product covers and gallery images into the central Iranian storage drive';
+    protected $description = 'Move legacy public product covers and gallery images into managed product storage outside the Iranian AI knowledge bucket';
 
     public function handle(StorageManager $storage): int
     {
