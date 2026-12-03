@@ -19,6 +19,7 @@ class StorageDrivePolicyTest extends TestCase
         return [
             'private critical data stays local' => ['critical', false, false, 'local_private'],
             'product critical files use foreign drive' => ['critical', false, true, 'foreign_primary'],
+            'public critical assets use foreign drive' => ['critical', false, true, 'foreign_primary'],
             'validated AI knowledge bundle uses Iran' => ['critical', true, false, 'iran_primary'],
             'non-critical upload uses foreign drive' => ['non_critical', false, false, 'foreign_primary'],
         ];
