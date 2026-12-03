@@ -229,7 +229,7 @@ class StorageManager
             throw new RuntimeException('تحلیل یا بازبینی هوش مصنوعی برای ذخیره بسته دانش کامل و تأیید نشده است.');
         }
 
-        return $this->storeContents(
+        $stored = $this->storeContents(
             $compressedJson,
             "document-{$documentId}-v{$version}.json.gz",
             'application/gzip',
@@ -240,6 +240,9 @@ class StorageManager
             $productId,
             'private'
         );
+        $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
+
+        return $stored;
     }
 
     public function adoptExistingPrivate(
