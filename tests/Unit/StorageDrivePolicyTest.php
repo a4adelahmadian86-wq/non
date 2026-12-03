@@ -8,17 +8,17 @@ use PHPUnit\Framework\TestCase;
 class StorageDrivePolicyTest extends TestCase
 {
     #[DataProvider('drivePolicy')]
-    public function test_classification_is_never_routed_across_regions(string $classification, string $expectedDrive): void
+    public function test_only_validated_knowledge_bundles_use_the_iranian_drive(string $classification, bool $knowledgeBundle, string $expectedDrive): void
     {
-        $drive = $classification === 'critical' ? 'iran_primary' : 'foreign_primary';
-        $this->assertSame($expectedDrive, $drive);
+        $this->assertSame($expectedDrive, StorageManager::driveForStoragePolicy($classification, $knowledgeBundle));
     }
 
     public static function drivePolicy(): array
     {
         return [
-            'critical files stay in Iran' => ['critical', 'iran_primary'],
-            'editor and support files go abroad' => ['non_critical', 'foreign_primary'],
+            'ordinary critical upload stays outside the knowledge bucket' => ['critical', false, 'foreign_primary'],
+            'validated AI knowledge bundle uses Iran' => ['critical', true, 'iran_primary'],
+            'non-critical upload cannot use Iran' => ['non_critical', true, 'foreign_primary'],
         ];
     }
 }
