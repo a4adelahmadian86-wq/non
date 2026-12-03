@@ -100,7 +100,7 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
                 $bytes,
                 'audio-v3.wav',
                 'audio/wav',
-                StorageManager::CRITICAL,
+                StorageManager::NON_CRITICAL,
                 'store-product-artifact',
                 StoreProductDocumentArtifact::class,
                 null,
