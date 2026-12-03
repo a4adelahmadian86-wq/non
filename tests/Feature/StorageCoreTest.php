@@ -26,28 +26,39 @@ class StorageCoreTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_critical_uploads_only_use_iran_primary_volume(): void
+    public function test_only_validated_knowledge_bundles_use_iran_primary_volume(): void
     {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran AI knowledge', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
         $foreign = StorageVolume::create([
             'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
-        $iran = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
-            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
-            'status' => 'healthy', 'is_active' => true, 'priority' => 100,
-        ]);
 
-        $stored = app(StorageManager::class)->storeUploadedFile(
-            UploadedFile::fake()->createWithContent('critical.txt', 'iran-only'),
-            StorageManager::CRITICAL,
-            'test'
-        );
+        $bundle = gzencode(json_encode([
+            'schema_version' => 1,
+            'document_id' => 45,
+            'product_id' => 12,
+            'chunks' => [['content' => 'approved derived knowledge']],
+            'facts' => [],
+        ], JSON_THROW_ON_ERROR));
+
+        $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, 45, 12, 1);
 
         $this->assertSame($iran->id, $stored['volume_id']);
         $this->assertNotSame($foreign->id, $stored['volume_id']);
-        $this->assertSame('iran-only', app(StorageManager::class)->get($stored['disk'], $stored['path']));
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'iran_primary',
+            'source_module' => 'ai-knowledge-bundle',
+            'product_id' => 12,
+            'visibility' => 'private',
+        ]);
+        $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
     public function test_critical_product_assets_never_use_the_iranian_knowledge_volume(): void
