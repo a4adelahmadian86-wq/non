@@ -67,7 +67,7 @@ class StorageCoreTest extends TestCase
             'path' => 'knowledge-test/source.pdf',
             'original_name' => 'source.pdf',
             'mime' => 'application/pdf',
-            'size_bytes' => 32,
+            'size_bytes' => strlen('source-product-file-not-uploaded'),
             'sha256' => $sourceHash,
             'is_primary' => true,
             'is_active' => true,
@@ -85,9 +85,12 @@ class StorageCoreTest extends TestCase
             'bundle_version' => 1,
             'document_id' => $document->id,
             'product_id' => $product->id,
+            'source_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
+            'review' => ['semantic_review_complete' => true],
             'chunks' => [['content' => 'approved derived knowledge']],
             'facts' => [],
+            'pages' => [],
         ], JSON_THROW_ON_ERROR));
 
         $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
