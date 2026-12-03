@@ -181,6 +181,35 @@ class StorageTransferService
         $moved = 0;
         foreach ($files as $file) {
             $targetDrive = (string) data_get($file->metadata, 'target_drive', $file->drive_key);
+            $productAssetTypes = [
+                StoreProductFile::class,
+                StoreProductDocumentArtifact::class,
+                \\App\\Models\\StoreProductImage::class,
+                StoreProductPreview::class,
+            ];
+            $productAssetModules = [
+                'store-product-file',
+                'store-product-artifact',
+                'store-cover',
+                'store-product-image',
+            ];
+            $isProductAsset = in_array($file->source_type, $productAssetTypes, true)
+                || in_array($file->source_module, $productAssetModules, true);
+
+            // Correct legacy staged product assets before selecting a destination.
+            // Product binaries must never be newly transferred into iran_primary.
+            if ($isProductAsset && $targetDrive === 'iran_primary') {
+                $metadata = (array) $file->metadata;
+                $metadata['target_drive'] = 'foreign_primary';
+                $metadata['product_asset_route_corrected_at'] = now()->toIso8601String();
+                $file->update([
+                    'drive_key' => 'foreign_primary',
+                    'classification' => 'non_critical',
+                    'metadata' => $metadata,
+                ]);
+                $targetDrive = 'foreign_primary';
+            }
+
             $target = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
