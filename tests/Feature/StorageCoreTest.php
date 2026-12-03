@@ -511,6 +511,60 @@ class StorageCoreTest extends TestCase
         $this->assertSame($contents, app(StorageManager::class)->get('storage_volume:'.$foreign->id, $key));
     }
 
+    public function test_legacy_pending_private_critical_files_are_kept_local(): void
+    {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'AI knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $key = 'legacy-private/private-record.txt';
+        $contents = 'private-critical-content';
+        Storage::disk('private')->put($key, $contents);
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'private-record.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'checksum' => hash('sha256', $contents),
+            'classification' => 'critical',
+            'source_module' => 'private-record',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => null,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'iran_primary',
+                'reference_pending' => false,
+            ],
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $iran->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('local_private', $managed->drive_key);
+        $this->assertNull($managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertTrue((bool) data_get($managed->metadata, 'local_only'));
+        $this->assertSame($contents, app(StorageManager::class)->get('private', $key));
+        $this->assertSame(0, $iran->object_count);
+        $this->assertSame(0, $foreign->object_count);
+    }
+
     public function test_storage_volume_paths_reject_parent_directory_segments(): void
     {
         $volume = StorageVolume::create([
