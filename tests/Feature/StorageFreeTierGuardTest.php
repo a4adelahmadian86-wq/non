@@ -16,6 +16,18 @@ class StorageFreeTierGuardTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_iran_primary_drive_is_described_as_ai_knowledge_only(): void
+    {
+        $view = app(AdminStorageController::class)->index();
+        $drives = $view->getData()['drives'];
+        $iran = $drives->firstWhere('key', 'iran_primary');
+
+        $this->assertNotNull($iran);
+        $this->assertSame('مخزن پایگاه دانش هوش مصنوعی', $iran['title']);
+        $this->assertStringContainsString('فایل اصلی محصول', $iran['purpose']);
+        $this->assertStringContainsString('فایل‌های محصولات', $drives->firstWhere('key', 'foreign_primary')['purpose']);
+    }
+
     public function test_admin_can_set_manual_storage_cap_and_health_interval_without_initial_inventory(): void
     {
         $connections = Mockery::mock(StorageConnectionService::class);
