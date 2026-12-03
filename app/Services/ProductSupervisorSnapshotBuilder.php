@@ -105,7 +105,7 @@ class ProductSupervisorSnapshotBuilder
     public function buildReviewSnapshot(StoreProduct $product, array $settings): array
     {
         $snapshot = $this->build($product, $settings);
-        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000);
+        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true);
 
         return $snapshot;
     }
