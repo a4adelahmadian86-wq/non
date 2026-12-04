@@ -108,7 +108,7 @@ class StorageCoreTest extends TestCase
             'source_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
             'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
-            'chunks' => [['content' => 'approved derived knowledge']],
+            'chunks' => [['content' => 'approved derived knowledge', 'content_sha256' => hash('sha256', 'approved derived knowledge'), 'locator' => []]],
             'facts' => [],
             'pages' => [],
         ], JSON_THROW_ON_ERROR));
