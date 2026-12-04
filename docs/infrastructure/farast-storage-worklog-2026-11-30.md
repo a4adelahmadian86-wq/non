@@ -104,6 +104,20 @@ The later migration must use immutable, versioned per-document knowledge bundles
 - Workflow `.github/workflows/cloudflare-knowledge-gateway.yml` has tests and dry-run validation on relevant changes. Deployment is manual and requires GitHub repository secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, then two Worker secret variables. No such secret values were accessed or checked, and no deployment/setup request was made.
 - Decision: keep MySQL as the source of truth, Arvan private Object Storage as the planned durable Iranian blob store, and treat Cloudflare AI Search only as an optional rebuildable public retrieval index after its actual account quota, privacy, connectivity and Laravel fallback behavior are verified. Never place private profiles or purchased full content in this index.
 
+## Reviewed knowledge-bundle publication — 2026-12-04
+
+A follow-up implementation branch now adds an incremental publication path for derived product-document knowledge:
+
+- `ProcessProductDocument` enqueues `PublishProductKnowledgeBundle` only after a document reaches completed processing and has chunks.
+- The publisher independently verifies active/clean source file state, source SHA-256, complete extraction, semantic review completion, and document processing status before writing.
+- The bundle is gzip-compressed, versioned JSON containing extracted chunks, evidence-backed facts, reader-page text/locators, and review metadata. Product metadata is included only when the current `ProductMetadataReviewGate` approves its persisted snapshot. Product binaries and product artifacts are not bundled.
+- The dedicated `StorageManager::storeKnowledgeBundle` validates document/product/file identity, source checksum, processing/review completeness, bundle IDs/version, MIME/name policy and size bounds before selecting the Iran knowledge drive.
+- The transfer worker recognizes only the dedicated knowledge-bundle source identity and filename as eligible for `iran_primary`; product assets remain foreign. It synchronizes the document's bundle reference after transfer.
+- The document retains a compact bundle pointer in `structure_json`; the MySQL chunks/facts/pages remain untouched and current consumers still read them from MySQL. This is dual-write preparation, not a read-path migration.
+- Admin registration now rejects Arvan on operational/backup drives and blocks a new Iran knowledge connection while active legacy product objects remain assigned to `iran_primary`.
+
+The code is being validated on a branch against local test volumes. No Arvan credentials, authenticated S3 request, production release, real object upload, real restore, or semantic-row deletion has occurred. Do not connect the production Arvan bucket until this branch passes CI, the live legacy-object inventory is verified, and the controlled host release is completed.
+
 ## Explicitly not done
 
 - No Production deployment or host configuration change.
