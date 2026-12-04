@@ -101,7 +101,7 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
-        $bundle = gzencode(json_encode([
+        $bundlePayload = [
             'schema_version' => 1,
             'bundle_version' => 1,
             'document_id' => $document->id,
@@ -112,7 +112,11 @@ class StorageCoreTest extends TestCase
             'chunks' => [['content' => 'approved derived knowledge', 'content_sha256' => hash('sha256', 'approved derived knowledge'), 'locator' => []]],
             'facts' => [],
             'pages' => [],
-        ], JSON_THROW_ON_ERROR));
+        ];
+        $fingerprintPayload = $bundlePayload;
+        unset($fingerprintPayload['bundle_version']);
+        $bundlePayload['content_sha256'] = hash('sha256', json_encode($fingerprintPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $bundle = gzencode(json_encode($bundlePayload, JSON_THROW_ON_ERROR));
 
         $spoofed = app(StorageManager::class)->storeContents(
             $bundle,
@@ -585,7 +589,7 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
-        $bundle = gzencode(json_encode([
+        $bundlePayload = [
             'schema_version' => 1,
             'bundle_version' => 1,
             'document_id' => $document->id,
@@ -600,7 +604,11 @@ class StorageCoreTest extends TestCase
             'chunks' => [],
             'facts' => [],
             'pages' => [],
-        ], JSON_THROW_ON_ERROR), 6);
+        ];
+        $fingerprintPayload = $bundlePayload;
+        unset($fingerprintPayload['bundle_version']);
+        $bundlePayload['content_sha256'] = hash('sha256', json_encode($fingerprintPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $bundle = gzencode(json_encode($bundlePayload, JSON_THROW_ON_ERROR), 6);
         $this->assertIsString($bundle);
 
         $stored = app(StorageManager::class)->storeKnowledgeBundle(

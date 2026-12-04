@@ -473,7 +473,7 @@ class StorageTransferService
 
                 $newDisk = 'storage_volume:'.$target->id;
                 $transferCommitted = DB::transaction(function () use ($file, $target, $newDisk): bool {
-                    // Stable lock order: managed object -> document -> original product file.
+                    // Stable lock order: managed object -> original product file -> document.
                     $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
                     if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
                         return false;
