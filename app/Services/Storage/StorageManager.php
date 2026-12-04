@@ -31,26 +31,6 @@ class StorageManager
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
 
-        // Product binaries must never enter the Iranian knowledge-storage drive.
-        // Only a dedicated, sanitized knowledge-bundle writer may target iran_primary.
-        $productAssetModules = [
-            'store-product-file',
-            'store-product-artifact',
-            'store-cover',
-            'store-product-image',
-        ];
-        $productAssetTypes = [
-            \App\Models\StoreProductFile::class,
-            \App\Models\StoreProductDocumentArtifact::class,
-            \App\Models\StoreProductImage::class,
-            \App\Models\StoreProductPreview::class,
-        ];
-        if ($classification === self::CRITICAL
-            && (in_array($sourceModule, $productAssetModules, true)
-                || in_array($sourceType, $productAssetTypes, true))) {
-            throw new \InvalidArgumentException('فایل‌های محصول مجاز به ذخیره‌سازی در مخزن دانش ایران نیستند.');
-        }
-
         $drive = $this->resolveDrive(
             $classification,
             $sourceModule,
