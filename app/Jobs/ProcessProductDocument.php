@@ -577,9 +577,7 @@ class ProcessProductDocument implements ShouldQueue
         }
 
         $processedDocument = $document->fresh();
-        if ($processedDocument
-            && $processedDocument->processing_status === 'completed'
-            && $processedDocument->chunks()->exists()) {
+        if ($processedDocument && $processedDocument->processing_status === 'completed') {
             PublishProductKnowledgeBundle::dispatch($processedDocument->id);
         }
 
