@@ -68,11 +68,11 @@ class StorageManager
             && ($productId !== null
                 || str_contains(strtolower($sourceModule), 'product')
                 || in_array($sourceType, [
-                    \\App\\Models\\StoreProduct::class,
-                    \\App\\Models\\StoreProductFile::class,
-                    \\App\\Models\\StoreProductDocumentArtifact::class,
-                    \\App\\Models\\StoreProductImage::class,
-                    \\App\\Models\\StoreProductPreview::class,
+                    \App\Models\StoreProduct::class,
+                    \App\Models\StoreProductFile::class,
+                    \App\Models\StoreProductDocumentArtifact::class,
+                    \App\Models\StoreProductImage::class,
+                    \App\Models\StoreProductPreview::class,
                 ], true)
                 || $visibility === 'public')) {
             $classification = self::NON_CRITICAL;
