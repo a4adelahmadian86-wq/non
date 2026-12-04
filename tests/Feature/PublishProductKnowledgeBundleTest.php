@@ -1,20 +1,20 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Jobs\\PublishProductKnowledgeBundle;
-use App\\Models\\StorageManagedFile;
-use App\\Models\\StorageVolume;
-use App\\Models\\StoreCategory;
-use App\\Models\\StoreProduct;
-use App\\Models\\StoreProductDocument;
-use App\\Models\\StoreProductDocumentChunk;
-use App\\Models\\StoreProductFile;
-use App\\Services\\ProductMetadataReviewGate;
-use App\\Services\\Storage\\StorageManager;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\File;
-use Tests\\TestCase;
+use App\Jobs\PublishProductKnowledgeBundle;
+use App\Models\StorageManagedFile;
+use App\Models\StorageVolume;
+use App\Models\StoreCategory;
+use App\Models\StoreProduct;
+use App\Models\StoreProductDocument;
+use App\Models\StoreProductDocumentChunk;
+use App\Models\StoreProductFile;
+use App\Services\ProductMetadataReviewGate;
+use App\Services\Storage\StorageManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\File;
+use Tests\TestCase;
 
 class PublishProductKnowledgeBundleTest extends TestCase
 {
