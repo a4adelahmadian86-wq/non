@@ -167,6 +167,9 @@ class StorageTransferService
             $file->update([
                 'storage_volume_id' => null,
                 'drive_key' => $targetDrive,
+                'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
+                    ? StorageManager::NON_CRITICAL
+                    : $file->classification,
                 'file_key' => $stagingPath,
                 'status' => 'pending_transfer',
                 'metadata' => $metadata,
@@ -223,7 +226,13 @@ class StorageTransferService
             $metadata = (array) $file->metadata;
             $metadata['target_drive'] = $targetDrive;
             if ($targetDrive !== $file->drive_key || data_get($file->metadata, 'target_drive') !== $targetDrive) {
-                $file->update(['drive_key' => $targetDrive, 'metadata' => $metadata]);
+                $file->update([
+                    'drive_key' => $targetDrive,
+                    'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
+                        ? StorageManager::NON_CRITICAL
+                        : $file->classification,
+                    'metadata' => $metadata,
+                ]);
                 $file = $file->fresh();
             }
 
