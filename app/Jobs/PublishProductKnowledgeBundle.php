@@ -143,7 +143,6 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             'locator' => (array) ($chunk->locator_json ?? []),
             'content' => (string) $chunk->content_text,
             'content_sha256' => (string) $chunk->content_sha256,
-            'metadata' => (array) ($chunk->metadata_json ?? []),
         ])->values()->all();
 
         $facts = $document->facts
@@ -156,6 +155,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 'evidence' => (string) $fact->evidence_text,
                 'locator' => (array) ($fact->locator_json ?? []),
                 'verification_status' => 'evidence_backed',
+                'source_sha256' => strtolower((string) $fact->source_sha256),
             ])->values()->all();
 
         $pages = $document->pages->map(fn ($page) => [
