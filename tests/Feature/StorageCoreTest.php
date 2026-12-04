@@ -126,8 +126,19 @@ class StorageCoreTest extends TestCase
         $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
-    public function test_product_assets_cannot_be_routed_to_iran_even_when_critical_is_requested(): void
+    public function test_product_assets_are_routed_to_foreign_even_when_critical_is_requested(): void
     {
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
         $cases = [
             ['store-product-file', \App\Models\StoreProductFile::class],
             ['store-product-artifact', \App\Models\StoreProductDocumentArtifact::class],
@@ -137,22 +148,24 @@ class StorageCoreTest extends TestCase
         ];
 
         foreach ($cases as [$sourceModule, $sourceType]) {
-            try {
-                app(StorageManager::class)->storeUploadedFile(
-                    UploadedFile::fake()->createWithContent('product-asset.bin', 'must-not-enter-iran'),
-                    StorageManager::CRITICAL,
-                    $sourceModule,
-                    $sourceType,
-                    null,
-                    42
-                );
-                $this->fail("Product asset {$sourceModule} was accepted by the Iranian storage route.");
-            } catch (\InvalidArgumentException $exception) {
-                $this->assertStringContainsString('فایل‌های محصول', $exception->getMessage());
-            }
+            $stored = app(StorageManager::class)->storeUploadedFile(
+                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-foreign'),
+                StorageManager::CRITICAL,
+                $sourceModule,
+                $sourceType,
+                null,
+                42
+            );
+
+            $this->assertSame($foreign->id, $stored['volume_id']);
+            $this->assertDatabaseHas('storage_managed_files', [
+                'id' => $stored['managed_file_id'],
+                'drive_key' => 'foreign_primary',
+                'product_id' => 42,
+            ]);
         }
 
-        $this->assertDatabaseCount('storage_managed_files', 0);
+        $this->assertSame(0, $iran->fresh()->object_count);
     }
 
     public function test_private_critical_uploads_stay_on_local_private_storage(): void
