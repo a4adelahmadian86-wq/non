@@ -13,40 +13,207 @@ const setStatus=(text,type='info')=>{const a=$('#statusText'),b=$('#saveState');
 const toast=(text,type='info')=>{let x=$('#farastEditorMessage');if(!x){x=document.createElement('div');x.id='farastEditorMessage';document.body.appendChild(x)}x.textContent=text;x.dataset.type=type;clearTimeout(x._timer);x._timer=setTimeout(()=>x.remove(),2800)};
 const escapeHtml=s=>String(s??'').replace(/[&<>"']/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 const getEditors=()=>$$('.farast-editor');
+// Canonical coordinates are section/block plus an optional list item or table cell. Offsets are UTF-16 code units (matching JS strings and DOM offsets); ranges retain anchor/focus direction while start/end are ordered. DOM Range objects are transient adapter values and are never stored in canonical selection state.
+const editorOffsetUnit='utf16';
+const locateDocumentBlock=(blockId,model=state.model)=>{
+  const sections=model?.sections||[];
+  for(let sectionIndex=0;sectionIndex<sections.length;sectionIndex++){
+    const section=sections[sectionIndex],blocks=section.blocks||[];
+    const blockIndex=blocks.findIndex(block=>block.id===blockId);
+    if(blockIndex>=0)return{section,sectionIndex,block:blocks[blockIndex],blockIndex};
+  }
+  return null;
+};
+const normalizeDocumentPosition=(value,model=state.model)=>{
+  if(!value||typeof value!=='object'||(value.offsetUnit&&value.offsetUnit!==editorOffsetUnit))return null;
+  const located=locateDocumentBlock(value.blockId,model);
+  if(!located||(value.sectionId&&value.sectionId!==located.section.id))return null;
+  const {section,block}=located;
+  if(value.itemId&&value.cellId)return null;
+  let item=null,cell=null;
+  if(value.itemId){
+    if(block.type!=='list')return null;
+    item=(block.items||[]).find(entry=>entry.id===value.itemId)||null;
+    if(!item)return null;
+  }
+  if(value.cellId){
+    if(block.type!=='table')return null;
+    cell=(block.rows||[]).flatMap(row=>row.cells||[]).find(entry=>entry.id===value.cellId)||null;
+    if(!cell)return null;
+  }
+  const runs=cell?.runs||item?.runs||block.runs||[];
+  const rawOffset=Number(value.offset??0);
+  if(!Number.isFinite(rawOffset))return null;
+  const offset=Math.min(Math.max(0,Math.trunc(rawOffset)),runsText(runs).length);
+  return{
+    sectionId:section.id,
+    blockId:block.id,
+    ...(item?{itemId:item.id}:{}),
+    ...(cell?{cellId:cell.id}:{}),
+    offset,
+    affinity:value.affinity==='upstream'?'upstream':'downstream',
+    offsetUnit:editorOffsetUnit
+  };
+};
+const compareDocumentPositions=(left,right,model=state.model)=>{
+  const a=normalizeDocumentPosition(left,model),b=normalizeDocumentPosition(right,model);
+  if(!a||!b)return null;
+  const la=locateDocumentBlock(a.blockId,model),lb=locateDocumentBlock(b.blockId,model);
+  if(la.sectionIndex!==lb.sectionIndex)return la.sectionIndex<lb.sectionIndex?-1:1;
+  if(la.blockIndex!==lb.blockIndex)return la.blockIndex<lb.blockIndex?-1:1;
+  if(a.itemId||b.itemId){
+    if(!a.itemId)return -1;
+    if(!b.itemId)return 1;
+    const items=la.block.items||[],ai=items.findIndex(item=>item.id===a.itemId),bi=items.findIndex(item=>item.id===b.itemId);
+    if(ai!==bi)return ai<bi?-1:1;
+  }
+  if(a.cellId||b.cellId){
+    if(!a.cellId)return -1;
+    if(!b.cellId)return 1;
+    const cells=(la.block.rows||[]).flatMap(row=>row.cells||[]),ai=cells.findIndex(cell=>cell.id===a.cellId),bi=cells.findIndex(cell=>cell.id===b.cellId);
+    if(ai!==bi)return ai<bi?-1:1;
+  }
+  return a.offset===b.offset?0:(a.offset<b.offset?-1:1);
+};
+const normalizeDocumentRange=(value,model=state.model)=>{
+  if(!value||typeof value!=='object')return null;
+  const backward=value.direction==='backward';
+  const anchor=normalizeDocumentPosition(value.anchor||(backward?value.end:value.start),model);
+  const focus=normalizeDocumentPosition(value.focus||(backward?value.start:(value.end||value.start)),model);
+  if(!anchor||!focus)return null;
+  const comparison=compareDocumentPositions(anchor,focus,model);
+  if(comparison===null)return null;
+  const direction=comparison<=0?'forward':'backward';
+  return{
+    anchor,
+    focus,
+    start:comparison<=0?anchor:focus,
+    end:comparison<=0?focus:anchor,
+    direction,
+    collapsed:comparison===0,
+    offsetUnit:editorOffsetUnit
+  };
+};
 const getSelectionInfo=()=>{
-  const s=getSelection(); if(!s||!s.rangeCount)return null;
-  const r=s.getRangeAt(0);
+  const selection=getSelection();
+  if(!selection||!selection.rangeCount)return null;
   const blockModelId=node=>node?.dataset?.layoutSourceId||node?.closest?.('[data-layout-source-id]')?.dataset?.layoutSourceId||node?.dataset?.blockId;
   const point=(node,offset)=>{
     let el=node?.nodeType===1?node:node?.parentElement;
     let block=el?.closest?.('[data-block-id]');
     if(!block){
       const editor=el?.closest?.('.farast-editor');
-      const blocks=editor?[...editor.querySelectorAll('[data-block-id]')]:[];
-      if(!blocks.length)return null;
-      const rootTextNodes=[...(editor.childNodes||[])].filter(n=>n.nodeType===3);
-      if(rootTextNodes.length&&(node===editor||node?.parentElement===editor)){
-        let rootOffset=0;
-        if(node===editor){for(let i=0;i<Math.min(offset,editor.childNodes.length);i++)rootOffset+=(editor.childNodes[i]?.textContent||'').length}
-        else {for(const child of editor.childNodes){if(child===node)break;rootOffset+=(child.textContent||'').length}rootOffset+=Math.max(0,offset)}
-        return {blockId:blockModelId(blocks[0]),offset:rootOffset};
+      if(!editor)return null;
+      const modelBlocks=state.model?.sections?.flatMap(section=>section.blocks||[])||[];
+      let topLevel=el;
+      while(topLevel?.parentElement&&topLevel.parentElement!==editor)topLevel=topLevel.parentElement;
+      if(topLevel?.parentElement===editor){
+        let globalIndex=0;
+        for(const current of getEditors()){
+          const children=[...current.children].filter(child=>child.nodeType===1);
+          if(current===editor){
+            const localIndex=children.indexOf(topLevel);
+            if(localIndex>=0)globalIndex+=localIndex;
+            break;
+          }
+          globalIndex+=children.length;
+        }
+        const fallbackBlock=modelBlocks[globalIndex]||(modelBlocks.length===1?modelBlocks[0]:null);
+        if(fallbackBlock?.id){
+          topLevel.dataset.blockId=String(fallbackBlock.id);
+          block=topLevel;
+        }
       }
-      block=offset<=0?blocks[0]:blocks[blocks.length-1];
-      const walker=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
-      let n,last=null; while(n=walker.nextNode())last=n;
-      const length=block.textContent?.length||0;
-      return {blockId:blockModelId(block),offset:offset<=0?0:length};
+      if(!block){
+        const blocks=[...editor.querySelectorAll('[data-block-id]')];
+        if(!blocks.length)return null;
+        const rootTextNodes=[...(editor.childNodes||[])].filter(n=>n.nodeType===3);
+        if(rootTextNodes.length&&(node===editor||node?.parentElement===editor)){
+          let rootOffset=0;
+          if(node===editor){for(let i=0;i<Math.min(offset,editor.childNodes.length);i++)rootOffset+=(editor.childNodes[i]?.textContent||'').length}
+          else{for(const child of editor.childNodes){if(child===node)break;rootOffset+=(child.textContent||'').length}rootOffset+=Math.max(0,offset)}
+          return{blockId:blockModelId(blocks[0]),offset:rootOffset,offsetUnit:editorOffsetUnit};
+        }
+        block=offset<=0?blocks[0]:blocks[blocks.length-1];
+        return{blockId:blockModelId(block),offset:offset<=0?0:(block.textContent?.length||0),offsetUnit:editorOffsetUnit};
+      }
     }
-    const owner=el?.closest?.('[data-cell-id]')||el?.closest?.('[data-item-id]')||block;const rr=document.createRange(); rr.selectNodeContents(owner);
-    try{rr.setEnd(node,offset)}catch{return{blockId:blockModelId(block),offset:0}}
-    const itemEl=el?.closest?.('[data-item-id]'),cellEl=el?.closest?.('[data-cell-id]');return{blockId:blockModelId(block),offset:rr.toString().length,itemId:itemEl?.dataset.itemId||undefined,cellId:cellEl?.dataset.cellId||undefined};
+    const owner=el?.closest?.('[data-cell-id]')||el?.closest?.('[data-item-id]')||block;
+    const range=document.createRange();
+    range.selectNodeContents(owner);
+    try{range.setEnd(node,offset)}catch{return{blockId:blockModelId(block),offset:0,offsetUnit:editorOffsetUnit}}
+    const itemEl=el?.closest?.('[data-item-id]'),cellEl=el?.closest?.('[data-cell-id]');
+    return{
+      blockId:blockModelId(block),
+      offset:range.toString().length,
+      itemId:itemEl?.dataset.itemId||undefined,
+      cellId:cellEl?.dataset.cellId||undefined,
+      offsetUnit:editorOffsetUnit
+    };
   };
-  const start=point(r.startContainer,r.startOffset),end=point(r.endContainer,r.endOffset);
-  if(!start||!end)return null;
-  return{start,end,blockId:start.blockId,startOffset:start.offset,endOffset:end.offset,collapsed:r.collapsed,text:s.toString(),range:r.cloneRange()};
+  const anchor=point(selection.anchorNode,selection.anchorOffset);
+  const focus=point(selection.focusNode,selection.focusOffset);
+  const range=normalizeDocumentRange({anchor,focus});
+  if(!range)return null;
+  return{
+    ...range,
+    ...(range.start.itemId&&range.start.itemId===range.end.itemId?{itemId:range.start.itemId}:{}),
+    ...(range.start.cellId&&range.start.cellId===range.end.cellId?{cellId:range.start.cellId}:{}),
+    blockId:range.start.blockId,
+    startOffset:range.start.offset,
+    endOffset:range.end.offset,
+    text:selection.toString()
+  };
 };
-const restoreSelection=info=>{if(!info)return;const start=info.start||{blockId:info.blockId,offset:info.startOffset||0},end=info.end||{blockId:info.blockId,offset:info.endOffset??info.startOffset??0};const resolve=p=>{const block=document.querySelector('[data-layout-source-id="'+CSS.escape(p.blockId)+'"],[data-block-id="'+CSS.escape(p.blockId)+'"]');if(!block)return null;const owner=p.cellId?block.querySelector('[data-cell-id="'+CSS.escape(p.cellId)+'"]'):p.itemId?block.querySelector('[data-item-id="'+CSS.escape(p.itemId)+'"]'):block;const walker=document.createTreeWalker(owner,NodeFilter.SHOW_TEXT);let n,total=0;while(n=walker.nextNode()){const len=n.nodeValue?.length||0;if(p.offset<=total+len)return{node:n,offset:Math.max(0,p.offset-total)};total+=len}return{node:owner,offset:owner.childNodes.length}};const s=resolve(start),e=resolve(end);if(!s||!e)return;const r=document.createRange();try{r.setStart(s.node,s.offset);r.setEnd(e.node,e.offset);const sel=getSelection();sel.removeAllRanges();sel.addRange(r)}catch{}};
-const currentRange=()=>{const i=getSelectionInfo();return i?.range||null};
+const restoreSelection=info=>{
+  if(!info)return false;
+  const legacyStart=info.start||{blockId:info.blockId,offset:info.startOffset||0};
+  const legacyEnd=info.end||{blockId:info.blockId,offset:info.endOffset??info.startOffset??0};
+  const range=normalizeDocumentRange({
+    anchor:info.anchor||(info.direction==='backward'?legacyEnd:legacyStart),
+    focus:info.focus||(info.direction==='backward'?legacyStart:legacyEnd),
+    direction:info.direction
+  });
+  if(!range)return false;
+  const resolve=position=>{
+    const block=document.querySelector('[data-layout-source-id="'+CSS.escape(position.blockId)+'"],[data-block-id="'+CSS.escape(position.blockId)+'"]');
+    if(!block)return null;
+    const owner=position.cellId?block.querySelector('[data-cell-id="'+CSS.escape(position.cellId)+'"]'):position.itemId?block.querySelector('[data-item-id="'+CSS.escape(position.itemId)+'"]'):block;
+    if(!owner)return null;
+    const walker=document.createTreeWalker(owner,NodeFilter.SHOW_TEXT);
+    let node,total=0,last=null;
+    while(node=walker.nextNode()){
+      last=node;
+      const length=node.nodeValue?.length||0;
+      if(position.offset<=total+length)return{node,offset:Math.max(0,position.offset-total)};
+      total+=length;
+    }
+    return last?{node:last,offset:last.nodeValue?.length||0}:{node:owner,offset:owner.childNodes.length};
+  };
+  const anchor=resolve(range.anchor),focus=resolve(range.focus);
+  if(!anchor||!focus)return false;
+  const selection=getSelection();
+  if(!selection)return false;
+  try{
+    selection.removeAllRanges();
+    if(typeof selection.setBaseAndExtent==='function'){
+      selection.setBaseAndExtent(anchor.node,anchor.offset,focus.node,focus.offset);
+    }else{
+      const start=resolve(range.start),end=resolve(range.end);
+      if(!start||!end)return false;
+      const domRange=document.createRange();
+      domRange.setStart(start.node,start.offset);
+      domRange.setEnd(end.node,end.offset);
+      selection.addRange(domRange);
+      if(range.direction==='backward'&&typeof selection.extend==='function'){
+        selection.collapse(focus.node,focus.offset);
+        selection.extend(anchor.node,anchor.offset);
+      }
+    }
+    return true;
+  }catch{return false}
+};
+const currentRange=()=>{const selection=getSelection();return selection?.rangeCount?selection.getRangeAt(0):null};
 const blockFromNode=node=>{let x=node?.nodeType===1?node:node?.parentElement;return x?.closest?.('[data-block-id]')||null};
 const cloneModel=model=>model?JSON.parse(JSON.stringify(model)):null;
 const sameModel=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
@@ -104,7 +271,47 @@ const undo=()=>{if(state.historyIndex<0)return;const e=state.history[state.histo
 const redo=()=>{if(state.historyIndex>=state.history.length-1)return;const e=state.history[state.historyIndex+1];transaction('انجام دوباره',()=>replaceCurrentModel(e.after),{command:'Redo',input:{targetTransactionId:e.transaction?.id||null},recordHistory:false,provenance:{historyAction:'redo'}});state.historyIndex+=1;toast('تغییر دوباره اعمال شد')};
 const splitRuns=(runs,at)=>{const out=[];let pos=0;for(const run of runs||[]){const t=run.text||'',next=pos+t.length;if(at>pos&&at<next){out.push({...run,id:uid(),text:t.slice(0,at-pos)},{...run,id:uid(),text:t.slice(at-pos)})}else out.push({...run});pos=next}return out};
 const formatRuns=(runs,start,end,patch)=>{let out=splitRuns(splitRuns(runs,start),end),pos=0;out=out.map(run=>{const len=(run.text||'').length,hit=pos<end&&pos+len>start,next=hit?{...run,id:run.id||uid(),...patch}:run;pos+=len;return next}).filter(r=>r.text!=='');return out.length?out:[{id:uid(),text:''}]};
-const selectionRange=()=>{const raw=getSelectionInfo(),stored=state.lastSelection||state.selection;let i=raw?.start?raw:(stored?.start?stored:null);const blocks=state.model?.sections?.flatMap(s=>s.blocks||[])||[];if(i?.start?.blockId&&!blocks.some(b=>b.id===i.start.blockId))i=null;if(!i){const active=document.activeElement?.closest?.('.farast-editor');if(!active)return null;const ids=(active.dataset.blockIds||'').split(',').filter(Boolean);const target=ids.map(id=>blocks.find(b=>b.id===id)).filter(Boolean).pop()||blocks[blocks.length-1];if(!target?.id)return null;const offset=runsText(target.runs||[]).length;i={start:{blockId:target.id,offset},end:{blockId:target.id,offset},direction:'forward',affinity:'downstream',text:''}}const start={...(i.start||{})},end={...(i.end||start)};if(start.blockId===end.blockId&&Number(end.offset)<Number(start.offset)){const tmp={...start};Object.assign(start,end);Object.assign(end,tmp)}const normalized={...i,start:{...start,offset:Math.max(0,Number(start.offset||0))},end:{...end,offset:Math.max(0,Number(end.offset||0))},direction:start.blockId===end.blockId&&Number(start.offset)<=Number(end.offset)?'forward':'forward',affinity:i.affinity||'downstream'};state.selection=normalized;return normalized};
+const selectionRange=()=>{
+  const raw=getSelectionInfo(),stored=state.lastSelection||state.selection;
+  let candidate=raw?.anchor?raw:(stored?.anchor||stored?.start?stored:null);
+  const normalizeCandidate=source=>{
+    if(!source)return null;
+    const backward=source.direction==='backward';
+    return normalizeDocumentRange({
+      anchor:source.anchor||(backward?source.end:source.start),
+      focus:source.focus||(backward?source.start:(source.end||source.start)),
+      direction:source.direction
+    });
+  };
+  let normalized=normalizeCandidate(candidate);
+  if(!normalized){
+    const active=document.activeElement?.closest?.('.farast-editor');
+    if(!active)return null;
+    const blocks=state.model?.sections?.flatMap(section=>section.blocks||[])||[];
+    const ids=(active.dataset.blockIds||'').split(',').filter(Boolean);
+    const target=ids.map(id=>blocks.find(block=>block.id===id)).filter(Boolean).pop()||blocks[blocks.length-1];
+    if(!target?.id)return null;
+    const section=(state.model?.sections||[]).find(entry=>(entry.blocks||[]).some(block=>block.id===target.id));
+    const position={sectionId:section?.id,blockId:target.id,offset:runsText(target.runs||[]).length,offsetUnit:editorOffsetUnit};
+    candidate={anchor:position,focus:position,text:''};
+    normalized=normalizeCandidate(candidate);
+  }
+  if(!normalized)return null;
+  const result={
+    ...candidate,
+    ...normalized,
+    blockId:normalized.start.blockId,
+    startOffset:normalized.start.offset,
+    endOffset:normalized.end.offset,
+    text:candidate?.text||''
+  };
+  if(normalized.start.itemId&&normalized.start.itemId===normalized.end.itemId)result.itemId=normalized.start.itemId;
+  else delete result.itemId;
+  if(normalized.start.cellId&&normalized.start.cellId===normalized.end.cellId)result.cellId=normalized.start.cellId;
+  else delete result.cellId;
+  state.selection=result;
+  return result;
+};
 const mutateSelectedRuns=(label,patch,explicitRange=null)=>{const sel=explicitRange||selectionRange();if(!sel)return toast('ابتدا متن موردنظر را انتخاب کنید.','error');transaction(label,model=>{const blocks=model.sections[0].blocks||[];const apply=(runs,start,end)=>{if(end>start)return formatRuns(runs,start,end,patch);return runs};if(sel.cellId){const b=blocks.find(x=>x.id===sel.start.blockId),cell=b?.rows?.flatMap(r=>r.cells||[]).find(x=>x.id===sel.cellId);if(cell)cell.runs=apply(cell.runs||[],sel.start.offset,sel.end.offset);return}if(sel.itemId){const b=blocks.find(x=>x.id===sel.start.blockId),item=b?.items?.find(x=>x.id===sel.itemId);if(item)item.runs=apply(item.runs||[],sel.start.offset,sel.end.offset);return}let si=blocks.findIndex(b=>b.id===sel.start.blockId),ei=blocks.findIndex(b=>b.id===sel.end.blockId);if(si<0&&ei<0&&sel.text){si=0;ei=blocks.length-1}else{if(si<0)si=0;if(ei<0)ei=blocks.length-1}for(let bi=si;bi<=ei;bi++){const b=blocks[bi];if(!b.runs)continue;const start=bi===si?Math.max(0,Number(sel.start.offset||0)):0,end=bi===ei?Math.min(runsText(b.runs).length,Number(sel.end.offset||0)):runsText(b.runs).length;b.runs=apply(b.runs,start,end)}},{command:'FormatText',input:{patch,range:{start:sel.start,end:sel.end}}})};
 const runStyleAt=(runs,offset)=>{let pos=0,last=runs?.[0]||{id:uid(),text:''};for(const run of runs||[]){const len=(run.text||'').length;if(offset<=pos+len)return run;pos+=len;last=run}return last};
 const sliceRuns=(runs,start,end)=>{const out=[];let pos=0;for(const run of runs||[]){const t=run.text||'',next=pos+t.length,a=Math.max(start-pos,0),b=Math.min(end-pos,t.length);if(b>a)out.push({...run,id:uid(),text:t.slice(a,b)});pos=next;if(pos>=end)break}return out};
@@ -217,11 +424,11 @@ const loadState=async()=>{if(!state.documentId)return;const j=await api('/editor
 const createDocument=async()=>{const projectId=app.dataset.projectId?Number(app.dataset.projectId):null;const j=await api('/editor/documents',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({title:$('#docTitle').value||'سند جدید',project_id:projectId||undefined})});state.documentId=Number(j.document_id);window.__farastDocId=state.documentId;state.revision=Number(j.revision||1);if(j.page_settings){state.pageSettings={...state.pageSettings,...j.page_settings,fontFamily:j.page_settings.font_family||state.pageSettings.fontFamily,fontSize:Number(j.page_settings.font_size||state.pageSettings.fontSize)}}try{const url=new URL(window.location.href);url.searchParams.delete('project');url.searchParams.set('document',String(state.documentId));window.history.replaceState({},'',url.toString())}catch{}return j};
 const saveNow=async(source='manual')=>{clearTimeout(state.saveTimer);if(state.saving){state.saveQueued=true;return state.saveCompletion||Promise.resolve()}captureModel();state.saving=true;setStatus('در حال ذخیره…');const run=async()=>{try{if(!state.documentId)await createDocument();const j=await api('/editor/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({document_id:state.documentId,title:$('#docTitle').value||'سند جدید',content:htmlSnapshot(),document_model:state.model,revision:state.revision,source,page_settings:{paper:state.pageSettings.paper,orientation:state.pageSettings.orientation,margin_top:Number(state.model?.settings?.margin_top??25),margin_right:Number(state.model?.settings?.margin_right??25),margin_bottom:Number(state.model?.settings?.margin_bottom??25),margin_left:Number(state.model?.settings?.margin_left??25),header_distance:Number(state.model?.settings?.header_distance??12),footer_distance:Number(state.model?.settings?.footer_distance??12),direction:state.pageSettings.direction,font_family:state.pageSettings.fontFamily,font_size:state.pageSettings.fontSize,header:state.pageSettings.header,footer:state.pageSettings.footer,pageColor:state.model?.settings?.pageColor||'',border:state.model?.settings?.border!==false}})});if(j.conflict){setStatus('تعارض نسخه','error');localStorage.setItem('farast.editor.recovery',JSON.stringify({documentId:state.documentId,title:$('#docTitle').value,revision:state.revision,model:state.model,savedAt:new Date().toISOString(),reason:'server-conflict'}));toast('سند در دستگاه دیگری تغییر کرده است؛ نسخه محلی برای بازیابی نگه‌داری شد.','error');return j}state.revision=Number(j.revision||state.revision);state.dirty=false;localStorage.removeItem('farast.editor.recovery');setStatus('ذخیره شد','ok');return j}catch(e){setStatus(navigator.onLine?'ذخیره ناموفق':'آفلاین · در انتظار اتصال','error');localStorage.setItem('farast.editor.recovery',JSON.stringify({documentId:state.documentId,title:$('#docTitle').value,revision:state.revision,model:state.model,savedAt:new Date().toISOString()}));throw e}};const completion=(async()=>{try{return await run()}finally{state.saving=false;if(state.saveQueued){state.saveQueued=false;try{return await saveNow('autosave')}catch(error){throw error}}}})();state.saveCompletion=completion;try{return await completion}finally{if(state.saveCompletion===completion)state.saveCompletion=null}};
 const scheduleSave=()=>{clearTimeout(state.saveTimer);setStatus(navigator.onLine?'در حال تغییر…':'آفلاین · تغییرات روی دستگاه نگه‌داری می‌شود');state.saveTimer=setTimeout(()=>saveNow('autosave').catch(()=>{}),1000)};
-const runAI=async operation=>{const i=getSelectionInfo();let text=i?.text||'';const scope=$('#aiScope').value;const selectionSnapshot=i?{start:i.start,end:i.end,blockId:i.blockId,text:i.text}:null;if(scope==='document')text=state.model.sections[0].blocks.map(b=>b.type==='table'?(b.rows||[]).flatMap(r=>r.cells||[]).map(x=>runsText(x.runs)).join(' '):b.type==='list'?(b.items||[]).map(x=>runsText(x.runs)).join(' '):runsText(b.runs)).join('\n');else if(!text)return toast('ابتدا متن را انتخاب کنید.','error');const preview=$('#aiPreview');$('#aiStatus').textContent='در حال پردازش…';try{const j=await api('/editor/ai/assist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,text,processing_mode:'automatic',document_id:state.documentId,before_cursor:'',after_cursor:'',tone:operation==='selection.tone'?'formal':undefined})});const result=j.text||j.result?.text||j.suggestions?.[0]?.text;if(!result)throw new Error('پاسخ AI بدون نتیجه قابل ویرایش بود.');preview.hidden=false;preview.innerHTML='<div>'+escapeHtml(result)+'</div><div class="preview-actions"><button class="accept" type="button" id="aiAccept">پذیرش</button><button type="button" id="aiReject">رد</button></div>';$('#aiStatus').textContent='پیشنهاد آماده است.';$('#aiAccept').onclick=()=>{if(!selectionSnapshot){$('#aiStatus').textContent='برای پذیرش این پیشنهاد، ابتدا یک محدوده متن انتخاب کنید.';return}state.selection=selectionSnapshot;if(replaceSelectionText('تغییر AI',result)){preview.hidden=true;$('#aiStatus').textContent='تغییر AI پذیرفته شد.'}};$('#aiReject').onclick=()=>{preview.hidden=true;$('#aiStatus').textContent='پیشنهاد رد شد.'}}catch(e){$('#aiStatus').textContent=e.message||'پردازش AI ناموفق بود.'}};
+const runAI=async operation=>{const i=getSelectionInfo();let text=i?.text||'';const scope=$('#aiScope').value;const selectionSnapshot=i?{...i}:null;if(scope==='document')text=state.model.sections[0].blocks.map(b=>b.type==='table'?(b.rows||[]).flatMap(r=>r.cells||[]).map(x=>runsText(x.runs)).join(' '):b.type==='list'?(b.items||[]).map(x=>runsText(x.runs)).join(' '):runsText(b.runs)).join('\n');else if(!text)return toast('ابتدا متن را انتخاب کنید.','error');const preview=$('#aiPreview');$('#aiStatus').textContent='در حال پردازش…';try{const j=await api('/editor/ai/assist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({operation,text,processing_mode:'automatic',document_id:state.documentId,before_cursor:'',after_cursor:'',tone:operation==='selection.tone'?'formal':undefined})});const result=j.text||j.result?.text||j.suggestions?.[0]?.text;if(!result)throw new Error('پاسخ AI بدون نتیجه قابل ویرایش بود.');preview.hidden=false;preview.innerHTML='<div>'+escapeHtml(result)+'</div><div class="preview-actions"><button class="accept" type="button" id="aiAccept">پذیرش</button><button type="button" id="aiReject">رد</button></div>';$('#aiStatus').textContent='پیشنهاد آماده است.';$('#aiAccept').onclick=()=>{if(!selectionSnapshot){$('#aiStatus').textContent='برای پذیرش این پیشنهاد، ابتدا یک محدوده متن انتخاب کنید.';return}state.selection=selectionSnapshot;if(replaceSelectionText('تغییر AI',result)){preview.hidden=true;$('#aiStatus').textContent='تغییر AI پذیرفته شد.'}};$('#aiReject').onclick=()=>{preview.hidden=true;$('#aiStatus').textContent='پیشنهاد رد شد.'}}catch(e){$('#aiStatus').textContent=e.message||'پردازش AI ناموفق بود.'}};
 const uploadFile=async file=>{if(file.type.startsWith('image/'))return insertImageFile(file);setStatus('در حال بارگذاری فایل…');const fd=new FormData();fd.append('source',file);try{const j=await api('/editor/upload',{method:'POST',body:fd});if(!app.dataset.authenticated||app.dataset.authenticated!=='1'){location.href='/login?continue='+encodeURIComponent('/editor');return}const q=await api('/editor/preflight/estimate');if(q.mode==='deposit'&&q.deposit_rials>0){const a=await api('/editor/preflight/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accept:true})});if(a.checkout_url)return location.href=a.checkout_url}else if(q.mode==='confirm'){if(!confirm('برآورد اولیه '+nf(q.pages)+' صفحه و مبلغ '+nf(q.payable_estimate_rials)+' ریال است. ادامه می‌دهید؟')){await api('/editor/preflight/decline',{method:'POST'});return}await api('/editor/preflight/accept',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({accept:true})})}const a=await api('/editor/analyze',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:j.path,mime:j.mime,source_name:j.name,project_id:app.dataset.projectId?Number(app.dataset.projectId):undefined})});state.documentId=Number(a.document_id);window.__farastDocId=state.documentId;state.revision=0;const box=document.createElement('div');box.innerHTML=a.html||'<p><br></p>';const blocks=[...box.children].map(makeBlock);state.model={schema:3,type:'document',direction:'rtl',settings:{...state.pageSettings},sections:[{id:'section-1',blocks}],comments:[],review:[]};renderPages(blocks);$('#docTitle').value=j.name?.replace(/\.[^.]+$/,'')||'سند جدید';await saveNow('editor');setStatus('OCR تکمیل شد','ok')}catch(e){setStatus(e.message,'error');toast(e.message,'error')}};
 registerCommands();
 const init=async()=>{app.dataset.editorReady='0';normalizeModel();renderRibbon('home');$$('.farast-menu>button').forEach(btn=>btn.addEventListener('click',e=>{e.stopPropagation();const menu=btn.parentElement;$$('.farast-menu').forEach(m=>{if(m!==menu)m.classList.remove('is-open')});const open=menu.classList.toggle('is-open');btn.setAttribute('aria-expanded',open?'true':'false')}));$$('.farast-menu-panel [data-menu-command]').forEach(btn=>{btn.addEventListener('mousedown',e=>e.preventDefault());btn.addEventListener('click',()=>{const action=btn.dataset.menuCommand;$$('.farast-menu').forEach(m=>m.classList.remove('is-open'));if(action==='saveNow')return saveNow('manual');if(action==='exportDocx')return exportDoc('docx');if(action==='exportPdf')return exportDoc('pdf');if(action==='navigation')return togglePanel('navigationPane');if(action==='aiPanel')return togglePanel('aiSidebar');if(action==='zoomIn')return setZoom(state.zoom+.1);if(action==='zoomOut')return setZoom(state.zoom-.1);if(action==='fullscreen')return document.documentElement.requestFullscreen?.();if(action==='versions')return openVersions();return command(action)});});document.addEventListener('click',()=>$$('.farast-menu').forEach(m=>m.classList.remove('is-open')));renderRibbon('home');$$('.farast-tab').forEach(b=>b.onclick=()=>{$$('.farast-tab').forEach(x=>{x.classList.remove('active');x.setAttribute('aria-selected','false');x.setAttribute('tabindex','-1')});b.classList.add('active');b.setAttribute('aria-selected','true');b.setAttribute('tabindex','0');renderRibbon(b.dataset.tab)});$$('[data-close-panel]').forEach(b=>b.onclick=()=>{const panel=b.parentElement.parentElement;panel.classList.remove('open');panel.classList.add('hidden')});$('#mobileNav').onclick=()=>togglePanel('navigationPane');$('#saveNow').onclick=()=>saveNow('manual');$('#source').onchange=()=>$('#source').files[0]&&uploadFile($('#source').files[0]);$('#findNext').onclick=()=>search(true);$('#replaceAll').onclick=replaceAll;$('#replaceOne').onclick=()=>{const q=$('#findInput').value;if(getSelectionInfo()?.text===q)replaceSelectionText('جایگزینی',$('#replaceInput').value);else search(true)};$('#commentSave').onclick=saveComment;$$('[data-dialog-close]').forEach(b=>b.onclick=()=>b.closest('.farast-dialog').hidden=true);$('#exportDocx').onclick=()=>exportDoc('docx');$('#exportPdf').onclick=()=>exportDoc('pdf');$('#docTitle').oninput=scheduleSave;window.addEventListener('online',()=>{state.online=true;toast('اتصال برقرار شد');if(state.dirty)saveNow('recovery').catch(()=>{})});window.addEventListener('offline',()=>{state.online=false;setStatus('آفلاین · تغییرات محلی','error')});
- document.addEventListener('selectionchange',()=>{const i=getSelectionInfo(),active=document.activeElement,editorFocused=active?.closest?.('.farast-editor');if(i?.start?.blockId){state.selection={...i,range:undefined};if(editorFocused&&i.text)state.lastSelection={...i,range:undefined};else if(editorFocused&&!i.text)state.lastSelection=null}updateToolbarState()});
+ document.addEventListener('selectionchange',()=>{const i=getSelectionInfo(),active=document.activeElement,editorFocused=active?.closest?.('.farast-editor');if(i?.start?.blockId){state.selection={...i};if(editorFocused&&i.text)state.lastSelection={...i};else if(editorFocused&&!i.text)state.lastSelection=null}updateToolbarState()});
 document.addEventListener('keydown',e=>{const inEditor=e.target.closest?.('.farast-editor'),inRibbon=e.target.closest?.('.farast-ribbon');if(!inEditor&&!inRibbon)return;if(e.key==='Tab'&&window.FarastEditor?.state?.selection?.start?.cellId){e.preventDefault();moveTableCell(e.shiftKey?'prev':'next');return;}const mod=e.ctrlKey||e.metaKey,k=e.key.toLowerCase();if(mod&&k==='z'){e.preventDefault();e.shiftKey?command('redo'):command('undo')}else if(mod&&k==='y'){e.preventDefault();command('redo')}else if(mod&&e.shiftKey&&k==='z'){e.preventDefault();command('redo')}else if(mod&&k==='s'){e.preventDefault();saveNow('manual')}else if(mod&&k==='f'){e.preventDefault();command('find')}else if(mod&&k==='h'){e.preventDefault();command('find')}else if(mod&&k==='b'){e.preventDefault();command('bold')}else if(mod&&k==='i'){e.preventDefault();command('italic')}else if(mod&&k==='u'){e.preventDefault();command('underline')}else if(mod&&k==='k'){e.preventDefault();command('link')}else if(mod&&k==='a'){e.preventDefault();command('selectAll')}else if(mod&&k==='c'){e.preventDefault();command('copy')}else if(mod&&k==='x'){e.preventDefault();const s=selectionRange();if(s?.text)navigator.clipboard?.writeText(s.text).then(()=>command('deleteRange',{backward:true}))}else if(mod&&k==='v'){e.preventDefault();navigator.clipboard?.readText().then(t=>command('insertText',t||''))}});
 const handleBeforeInput=e=>{if(state.rendering||state.composing)return;const editor=e.target.closest?.('.farast-editor');if(!editor)return;const type=e.inputType||'';if(type==='insertCompositionText'||type==='insertFromComposition')return;if(type==='insertText'||type==='insertReplacementText'){const before=cloneModel(state.model);command('InsertText',e.data||'');if(!sameModel(before,state.model))e.preventDefault()}else if(type==='insertParagraph'){e.preventDefault();command('SplitParagraph')}else if(type==='insertLineBreak'){e.preventDefault();command('InsertText','\n')}else if(type==='deleteContentBackward'){e.preventDefault();command('DeleteRange',{backward:true})}else if(type==='deleteContentForward'){e.preventDefault();command('DeleteRange',{backward:false})}else if(type==='historyUndo'){e.preventDefault();command('undo')}else if(type==='historyRedo'){e.preventDefault();command('redo')}};
 $('#pagesViewport').addEventListener('beforeinput',handleBeforeInput);
@@ -261,8 +468,29 @@ $('#pagesViewport').addEventListener('compositionend',e=>{const editor=e.target.
  if(!state.documentId){await createDocument();const hasLocalText=state.model?.sections?.some(s=>(s.blocks||[]).some(b=>runsText(b.runs||[]).trim().length>0));if(hasLocalText){captureModel();state.dirty=false;await saveNow('initial-local-edit')}else{await loadState()}}else if(!state.lastCommittedModel){await loadState()}state.lastCommittedModel=cloneModel(state.model);updateStats();try{if(state.documentId){const url=new URL(window.location.href);url.searchParams.delete('project');url.searchParams.set('document',String(state.documentId));window.history.replaceState({},'',url.toString())}}catch{}app.dataset.editorReady='1';
 };
 const exportDoc=async format=>{try{await saveNow('manual');const form=document.createElement('form');form.method='POST';form.action='/editor/export/'+format;form.innerHTML='<input type="hidden" name="_token" value="'+escapeHtml(csrf)+'"><input type="hidden" name="document_id" value="'+state.documentId+'">';document.body.appendChild(form);form.submit()}catch(e){toast(e.message,'error')}};
-const selectAllSelection=()=>{const sections=state.model?.sections||[];const blocks=sections.flatMap(s=>s.blocks||[]);const textBlocks=blocks.filter(b=>runsText(b.runs||[]).length>0);if(!textBlocks.length)return null;const first=textBlocks[0],last=textBlocks[textBlocks.length-1];state.selection={start:{blockId:first.id,offset:0},end:{blockId:last.id,offset:runsText(last.runs||[]).length},direction:'forward',affinity:'downstream',text:textBlocks.map(b=>runsText(b.runs||[])).join('\n')};state.lastSelection={...state.selection};restoreSelection(state.selection);return state.selection;};
-window.FarastEditor={state,execute:command,commands:commandRegistry,undo,redo,transaction,getSelection:getSelectionInfo,selectAll:selectAllSelection,restoreSelection,saveNow,reload:loadState,applyRemoteModel,recordRemoteTransaction,markSaved:r=>{state.revision=r;state.dirty=false},getPageSettings:()=>({...state.pageSettings}),getTransactions:()=>state.transactions.slice(),flushLayout};
+const selectAllSelection=()=>{
+  const sections=state.model?.sections||[];
+  const blocks=sections.flatMap(section=>(section.blocks||[]).map(block=>({section,block})));
+  const textBlocks=blocks.filter(entry=>runsText(entry.block.runs||[]).length>0);
+  if(!textBlocks.length)return null;
+  const first=textBlocks[0],last=textBlocks[textBlocks.length-1];
+  const anchor={sectionId:first.section.id,blockId:first.block.id,offset:0,offsetUnit:editorOffsetUnit};
+  const focus={sectionId:last.section.id,blockId:last.block.id,offset:runsText(last.block.runs||[]).length,offsetUnit:editorOffsetUnit};
+  const normalized=normalizeDocumentRange({anchor,focus});
+  if(!normalized)return null;
+  const selection={
+    ...normalized,
+    blockId:normalized.start.blockId,
+    startOffset:normalized.start.offset,
+    endOffset:normalized.end.offset,
+    text:textBlocks.map(entry=>runsText(entry.block.runs||[])).join('\n')
+  };
+  state.selection=selection;
+  state.lastSelection={...selection};
+  restoreSelection(selection);
+  return selection;
+};
+window.FarastEditor={state,execute:command,commands:commandRegistry,undo,redo,transaction,getSelection:getSelectionInfo,selectAll:selectAllSelection,restoreSelection,normalizePosition:normalizeDocumentPosition,normalizeRange:normalizeDocumentRange,comparePositions:compareDocumentPositions,offsetUnit:editorOffsetUnit,saveNow,reload:loadState,applyRemoteModel,recordRemoteTransaction,markSaved:r=>{state.revision=r;state.dirty=false},getPageSettings:()=>({...state.pageSettings}),getTransactions:()=>state.transactions.slice(),flushLayout};
 init().catch(e=>{setStatus(e.message||'راه‌اندازی ویرایشگر ناموفق بود','error');toast(e.message||'راه‌اندازی ناموفق بود','error')});
 });
 })();
