@@ -347,14 +347,31 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         }
 
         if (! $pointerUpdated) {
-            // Keep the staged bundle unreferenced and ineligible for transfer; never point the changed source at stale knowledge.
-            $stale = StorageManagedFile::find((int) $stored['managed_file_id']);
-            if ($stale) {
+            // A newer publisher may have reused this exact managed object and activated
+            // it before this stale worker reached finalization. Lock in the same order
+            // as transfer/pointer activation and never invalidate an object that the
+            // current document pointer already references.
+            DB::transaction(function () use ($stored, $document): void {
+                $stale = StorageManagedFile::query()
+                    ->lockForUpdate()
+                    ->find((int) $stored['managed_file_id']);
+                if (! $stale) {
+                    return;
+                }
+
+                $currentDocument = StoreProductDocument::query()
+                    ->lockForUpdate()
+                    ->find($document->id);
+                $currentPointer = (array) data_get($currentDocument?->structure_json, 'knowledge_bundle', []);
+                if ((int) ($currentPointer['managed_file_id'] ?? 0) === (int) $stale->id) {
+                    return;
+                }
+
                 $metadata = (array) $stale->metadata;
                 $metadata['reference_pending'] = true;
                 $metadata['transfer_error'] = 'source_changed_during_knowledge_publication';
                 $stale->update(['status' => 'transfer_error', 'metadata' => $metadata]);
-            }
+            });
 
             // Release only our own reservation; never disturb a newer publisher's claim.
             $this->releasePublicationClaim($document->id, $claimToken);
