@@ -106,7 +106,7 @@ class StorageManager
         ?int $productId = null,
         string $visibility = 'private'
     ): array {
-        $originalName = basename(str_replace('\\', '/', trim($originalName)));
+        $originalName = basename(str_replace('\', '/', trim($originalName)));
         if ($originalName === '' || $originalName === '.' || $originalName === '..') {
             throw new RuntimeException('نام فایل برای ذخیره‌سازی معتبر نیست.');
         }
@@ -247,7 +247,14 @@ class StorageManager
                         });
                 })
                     ->orWhere('source_module', 'like', '%product%')
-                    ->orWhereIn('source_module', ['products', 'store-cover']);
+                    ->orWhereIn('source_module', ['products', 'store-cover'])
+                    ->orWhereIn('source_type', [
+                        \App\Models\StoreProduct::class,
+                        \App\Models\StoreProductFile::class,
+                        \App\Models\StoreProductDocumentArtifact::class,
+                        \App\Models\StoreProductImage::class,
+                        \App\Models\StoreProductPreview::class,
+                    ]);
             })
             ->exists();
 
@@ -527,13 +534,20 @@ class StorageManager
             && $sourceId !== null && $sourceId > 0
             && $productId !== null && $productId > 0
             && $visibility === 'private'
-            && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\\.json\\.gz$/i', $originalName, $nameParts) === 1
+            && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', $originalName, $nameParts) === 1
             && (int) $nameParts[1] === $sourceId
             && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
 
         $productAsset = $productId !== null
             || str_contains(strtolower($sourceModule), 'product')
             || in_array(strtolower($sourceModule), ['products', 'store-cover'], true)
+            || in_array($sourceType, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductFile::class,
+                \App\Models\StoreProductDocumentArtifact::class,
+                \App\Models\StoreProductImage::class,
+                \App\Models\StoreProductPreview::class,
+            ], true)
             || $visibility === 'public';
 
         return self::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset);
