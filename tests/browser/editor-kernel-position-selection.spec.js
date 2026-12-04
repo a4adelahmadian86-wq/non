@@ -98,8 +98,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     };
     const start = locate(sampleStart);
     const end = locate(sampleStart + sample.length);
-    nativeSelection.collapse(end.node, end.offset);
-    nativeSelection.extend(start.node, start.offset);
+    nativeSelection.setBaseAndExtent(end.node, end.offset, start.node, start.offset);
     const canonical = window.FarastEditor.getSelection();
     const describeNode = value => {
       const element = value?.nodeType === 1 ? value : value?.parentElement;
@@ -125,6 +124,11 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
       endOffset: sampleStart + sample.length,
       debug: {
         nativeText: nativeSelection.toString(),
+        nativeAnchorOffset: nativeSelection.anchorOffset,
+        nativeFocusOffset: nativeSelection.focusOffset,
+        canonicalDirection: canonical?.direction,
+        canonicalAnchor: canonical?.anchor,
+        canonicalFocus: canonical?.focus,
         groupText,
         groupBlockId: group.blockId,
         groupItemId: group.itemId,
@@ -151,6 +155,8 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   if (!selection) throw new Error('Canonical selection adapter returned null: ' + JSON.stringify(selectionProbe.debug));
 
   expect(selection).toBeTruthy();
+  expect(selectionProbe.debug.nativeAnchorOffset).toBe(selectionProbe.endOffset);
+  expect(selectionProbe.debug.nativeFocusOffset).toBe(selectionProbe.startOffset);
   expect(selection.direction, JSON.stringify(selectionProbe.debug)).toBe('backward');
   expect(selection.offsetUnit).toBe('utf16');
   expect(selection.anchor.offset).toBeGreaterThan(selection.focus.offset);
@@ -218,8 +224,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     const start = locate(context.startOffset);
     const end = locate(context.endOffset);
     const nativeSelection = getSelection();
-    nativeSelection.collapse(start.node, start.offset);
-    nativeSelection.extend(end.node, end.offset);
+    nativeSelection.setBaseAndExtent(start.node, start.offset, end.node, end.offset);
     const forward = window.FarastEditor.getSelection();
     nativeSelection.collapse(start.node, start.offset);
     const collapsed = window.FarastEditor.getSelection();
@@ -323,8 +328,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     const listSelection = selectText(item);
     const tableSelection = selectText(cell);
     const nativeSelection = getSelection();
-    nativeSelection.collapse(crossSecond.firstChild, crossSecond.firstChild.nodeValue.length);
-    nativeSelection.extend(crossFirst.firstChild, 0);
+    nativeSelection.setBaseAndExtent(crossSecond.firstChild, crossSecond.firstChild.nodeValue.length, crossFirst.firstChild, 0);
     const crossBlockSelection = window.FarastEditor.getSelection();
     const result = {
       list: {
