@@ -12,13 +12,14 @@ use App\Models\StoreProductDocumentChunk;
 use App\Models\StoreProductFile;
 use App\Services\ProductMetadataReviewGate;
 use App\Services\Storage\StorageManager;
-use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class PublishProductKnowledgeBundleTest extends TestCase
 {
-    use RefreshDatabase;
+    use DatabaseMigrations;
 
     protected function tearDown(): void
     {
@@ -29,7 +30,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_completed_and_reviewed_product_document_is_published_as_private_knowledge_bundle(): void
+    public function test_ProcessProductDocumentStorageTest_completed_and_reviewed_document_is_published_once_across_mysql_connections(): void
     {
         $iran = StorageVolume::create([
             'drive_key' => 'iran_primary',
@@ -121,9 +122,28 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $storage = \Mockery::mock($realStorage)->makePartial();
         $storage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
             function (string $compressed, int $documentId, int $productId, int $version) use ($job, $storage, $metadataReviewGate, $realStorage): array {
-                // Simulate a second worker reaching the storage boundary while the first
-                // worker is publishing. The active per-document reservation must stop it.
-                $job->handle($storage, $metadataReviewGate);
+                // Simulate a second worker reaching the storage boundary after the first
+                // worker committed its reservation. In the MySQL audit job, switch the
+                // second worker to a genuinely independent PDO connection so the test
+                // verifies that the reservation is visible across database connections.
+                if (DB::connection()->getDriverName() === 'mysql') {
+                    $originalDefault = DB::getDefaultConnection();
+                    $concurrentConnection = 'mysql_concurrent';
+                    config([
+                        'database.connections.'.$concurrentConnection => config('database.connections.'.$originalDefault),
+                    ]);
+                    DB::purge($concurrentConnection);
+                    DB::setDefaultConnection($concurrentConnection);
+                    try {
+                        $job->handle($storage, $metadataReviewGate);
+                    } finally {
+                        DB::setDefaultConnection($originalDefault);
+                        DB::purge($concurrentConnection);
+                    }
+                } else {
+                    // SQLite remains the fast default for the broad feature suite.
+                    $job->handle($storage, $metadataReviewGate);
+                }
 
                 return $realStorage->storeKnowledgeBundle($compressed, $documentId, $productId, $version);
             }
