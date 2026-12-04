@@ -629,6 +629,24 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
 
+        $staleStructure = (array) $document->structure_json;
+        $stalePointer = (array) data_get($staleStructure, 'knowledge_bundle', []);
+        $stalePointer['managed_file_id'] = (int) $managed->id + 1000;
+        $staleStructure['knowledge_bundle'] = $stalePointer;
+        $document->update(['structure_json' => $staleStructure]);
+
+        $this->assertSame(0, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $this->assertSame('transfer_error', $managed->status);
+        $this->assertNull($managed->storage_volume_id);
+        $this->assertTrue(Storage::disk('private')->exists($managed->file_key));
+
+        $restoredStructure = (array) $document->fresh()->structure_json;
+        $restoredPointer = (array) data_get($restoredStructure, 'knowledge_bundle', []);
+        $restoredPointer['managed_file_id'] = (int) $managed->id;
+        $restoredStructure['knowledge_bundle'] = $restoredPointer;
+        $document->update(['structure_json' => $restoredStructure]);
+
         $this->assertSame(1, app(StorageTransferService::class)->transferPending());
         $managed->refresh();
         $iran->refresh();
