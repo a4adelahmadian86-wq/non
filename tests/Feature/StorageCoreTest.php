@@ -12,6 +12,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreCategory;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
+use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -899,6 +900,160 @@ class StorageCoreTest extends TestCase
             'checksum' => hash('sha256', $contents),
             'source_module' => 'store-product-preview',
         ]);
+    }
+
+
+    public function test_knowledge_bundle_source_change_during_remote_upload_keeps_staging_and_does_not_sync_stale_pointer(): void
+    {
+        $category = StoreCategory::create([
+            'name' => 'Transfer race test',
+            'slug' => 'transfer-race-test',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'Transfer race product',
+            'slug' => 'transfer-race-product',
+            'sku' => 'TRANSFER-RACE-TEST',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+
+        $sourceBytes = 'original product source';
+        $sourceHash = hash('sha256', $sourceBytes);
+        $sourceFile = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'transfer-race/source.pdf',
+            'original_name' => 'source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => strlen($sourceBytes),
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $sourceFile->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+            'detected_type' => 'pdf',
+            'structure_json' => [],
+        ]);
+
+        $bundleBytes = gzencode('{"derived":"knowledge only"}');
+        $this->assertIsString($bundleBytes);
+        $bundleKey = 'ai-knowledge-bundle/document-'.$document->id.'-v1.json.gz';
+        Storage::disk('private')->put($bundleKey, $bundleBytes);
+        $bundleChecksum = hash('sha256', $bundleBytes);
+
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $bundleKey,
+            'file_key_hash' => hash('sha256', $bundleKey),
+            'original_name' => 'document-'.$document->id.'-v1.json.gz',
+            'mime' => 'application/gzip',
+            'size_bytes' => strlen($bundleBytes),
+            'checksum' => $bundleChecksum,
+            'classification' => 'critical',
+            'source_module' => 'ai-knowledge-bundle',
+            'source_type' => StoreProductDocument::class,
+            'source_id' => $document->id,
+            'product_id' => $product->id,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'iran_primary',
+                'reference_pending' => false,
+                'knowledge_bundle_version' => 1,
+                'knowledge_bundle_source_sha256' => $sourceHash,
+            ],
+        ]);
+
+        $structure = (array) $document->structure_json;
+        $structure['knowledge_bundle'] = [
+            'version' => 1,
+            'managed_file_id' => $managed->id,
+            'disk' => 'private',
+            'path' => $bundleKey,
+            'checksum' => $bundleChecksum,
+            'source_sha256' => $sourceHash,
+        ];
+        $document->update(['structure_json' => $structure]);
+
+        $target = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'S3 race-test target',
+            'driver' => 's3',
+            'bucket' => 'test-bucket',
+            'endpoint' => 'https://s3.example.invalid',
+            'region' => 'test-region',
+            'credentials' => [],
+            'capacity_bytes' => 10485760,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        $adapter = new class extends S3CompatibleAdapter {
+            public array $objects = [];
+            public $afterPut = null;
+
+            public function putFile(StorageVolume $volume, string $key, string $localPath): void
+            {
+                $this->objects[$key] = file_get_contents($localPath);
+                if (is_callable($this->afterPut)) {
+                    ($this->afterPut)();
+                }
+            }
+
+            public function downloadTo(StorageVolume $volume, string $key, string $target): void
+            {
+                file_put_contents($target, $this->objects[$key]);
+            }
+
+            public function delete(StorageVolume $volume, string $key): void
+            {
+                unset($this->objects[$key]);
+            }
+        };
+
+        $newSourceHash = hash('sha256', 'changed source during upload');
+        $adapter->afterPut = function () use ($sourceFile, $document, $newSourceHash): void {
+            $sourceFile->update(['sha256' => $newSourceHash]);
+            $document->update(['source_sha256' => $newSourceHash]);
+        };
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        $this->assertSame(0, app(StorageTransferService::class)->transferPending());
+
+        $managed->refresh();
+        $target->refresh();
+        $document->refresh();
+        $pointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+
+        $this->assertSame('transfer_error', $managed->status);
+        $this->assertNull($managed->storage_volume_id);
+        $this->assertSame('knowledge_bundle_source_or_pointer_changed_during_transfer', data_get($managed->metadata, 'transfer_error'));
+        $this->assertTrue(Storage::disk('private')->exists($bundleKey));
+        $this->assertSame([], $adapter->objects);
+        $this->assertSame($managed->id, (int) $pointer['managed_file_id']);
+        $this->assertSame($sourceHash, $pointer['source_sha256']);
+        $this->assertSame('healthy', $target->status);
+        $this->assertSame(0, $target->object_count);
+        $this->assertSame(0, $target->used_bytes);
     }
 
 }
