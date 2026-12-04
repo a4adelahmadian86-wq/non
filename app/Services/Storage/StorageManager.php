@@ -41,6 +41,19 @@ class StorageManager
             $file->getClientOriginalName(),
             $file->getClientMimeType()
         );
+        if ($drive === 'foreign_primary' && $classification === self::CRITICAL
+            && ($productId !== null
+                || str_contains(strtolower($sourceModule), 'product')
+                || in_array($sourceType, [
+                    \\App\\Models\\StoreProduct::class,
+                    \\App\\Models\\StoreProductFile::class,
+                    \\App\\Models\\StoreProductDocumentArtifact::class,
+                    \\App\\Models\\StoreProductImage::class,
+                    \\App\\Models\\StoreProductPreview::class,
+                ], true)
+                || $visibility === 'public')) {
+            $classification = self::NON_CRITICAL;
+        }
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
         $volumes = $drive === 'local_private' ? collect() : $this->selectVolumes($drive, (int) $file->getSize());
