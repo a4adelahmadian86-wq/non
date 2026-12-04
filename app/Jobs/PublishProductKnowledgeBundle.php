@@ -142,12 +142,13 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             'chunk_type' => (string) $chunk->chunk_type,
             'locator' => (array) ($chunk->locator_json ?? []),
             'content' => (string) $chunk->content_text,
-            'content_sha256' => (string) $chunk->content_sha256,
+            'content_sha256' => hash('sha256', (string) $chunk->content_text),
         ])->values()->all();
 
         $facts = $document->facts
             ->filter(fn ($fact) => $fact->verification_status === 'evidence_backed'
-                && hash_equals(strtolower((string) $file->sha256), strtolower((string) $fact->source_sha256)))
+                && hash_equals(strtolower((string) $file->sha256), strtolower((string) $fact->source_sha256))
+                && trim((string) $fact->evidence_text) !== '')
             ->map(fn ($fact) => [
                 'type' => (string) $fact->fact_type,
                 'key' => (string) $fact->fact_key,
@@ -164,7 +165,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             'locator_key' => $page->locator_key,
             'locator' => (array) ($page->locator_json ?? []),
             'content' => (string) $page->content_text,
-            'content_sha256' => (string) $page->content_sha256,
+            'content_sha256' => hash('sha256', (string) $page->content_text),
             'has_extracted_text' => (bool) $page->has_extracted_text,
         ])->values()->all();
 
