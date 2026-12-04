@@ -146,6 +146,113 @@ class StorageManager
         }
     }
 
+    public function storeKnowledgeBundle(string $compressedJson, int $documentId, int $productId, int $version): array
+    {
+        if ($documentId < 1 || $productId < 1 || $version < 1) {
+            throw new \InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
+        }
+
+        if ($compressedJson === '' || strlen($compressedJson) > 16 * 1024 * 1024) {
+            throw new RuntimeException('اندازه بسته دانش فشرده خارج از محدوده مجاز است.');
+        }
+
+        $decoded = gzdecode($compressedJson, 64 * 1024 * 1024);
+        if (! is_string($decoded) || $decoded === '') {
+            throw new RuntimeException('بسته دانش فشرده معتبر نیست.');
+        }
+        $bundle = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($bundle)
+            || (int) ($bundle['schema_version'] ?? 0) < 1
+            || (int) ($bundle['bundle_version'] ?? 0) !== $version
+            || (int) ($bundle['document_id'] ?? 0) !== $documentId
+            || (int) ($bundle['product_id'] ?? 0) !== $productId
+            || (int) ($bundle['source_file_id'] ?? 0) < 1
+            || ! is_array($bundle['chunks'] ?? null)
+            || ! is_array($bundle['facts'] ?? null)
+            || ! is_array($bundle['pages'] ?? null)
+            || ! is_array($bundle['review'] ?? null)
+            || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($bundle['source_sha256'] ?? ''))) {
+            throw new RuntimeException('ساختار یا شناسه‌های بسته دانش با سند مبدأ مطابقت ندارند.');
+        }
+
+        $document = \App\Models\StoreProductDocument::query()
+            ->with('file')
+            ->whereKey($documentId)
+            ->where('product_id', $productId)
+            ->first();
+        if (! $document
+            || ! $document->file
+            || (int) $document->product_file_id !== (int) $bundle['source_file_id']
+            || (int) $document->file->product_id !== $productId
+            || ! (bool) $document->file->is_active
+            || $document->file->scan_status !== 'clean'
+            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))
+            || ! hash_equals(strtolower((string) $document->file->sha256), strtolower((string) $bundle['source_sha256']))) {
+            throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
+        }
+
+        $structure = (array) ($document->structure_json ?? []);
+        $reviewState = (array) data_get($structure, 'ai_review', []);
+        $completeness = (array) data_get($structure, 'completeness', []);
+        $inspection = (array) data_get($structure, 'inspection', []);
+        $providers = (array) ($reviewState['provider_status'] ?? []);
+        $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
+        $expectedBatches = (int) ($completeness['analysis_batch_count'] ?? $reviewState['analysis_batch_count'] ?? 0);
+        $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $reviewState['successful_analysis_batches'] ?? 0);
+        $textReviewComplete = $expectedBatches > 0
+            && $successfulBatches >= $expectedBatches
+            && in_array('completed', [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null], true)
+            && (bool) ($completeness['analysis_batches_complete'] ?? false);
+        $visionReviewCompleted = in_array('completed', [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null], true);
+        $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
+        $inventoryKnown = array_key_exists('visual_inventory_complete', $inspection);
+        $visualInventoryComplete = $inventoryKnown
+            ? (bool) $inspection['visual_inventory_complete']
+            : (! in_array($detectedType, $imageCapableTypes, true)
+                && ! ($detectedType === 'audio' && ! array_key_exists('transcription_truncated', $inspection)));
+        if ($detectedType === 'image' && $visionReviewCompleted) {
+            $visualInventoryComplete = true;
+        }
+        $visualReviewRequired = (int) ($inspection['embedded_image_count'] ?? 0) > 0 || $detectedType === 'image';
+        $visualReviewComplete = ! $visualReviewRequired
+            || ($visionReviewCompleted && $visualInventoryComplete && ! (bool) ($inspection['visual_review_truncated'] ?? false));
+        $visualOnlyReviewComplete = $expectedBatches === 0
+            && $visualReviewRequired
+            && $visualReviewComplete
+            && (int) ($inspection['extracted_characters'] ?? 0) === 0;
+        $semanticReviewComplete = $visualInventoryComplete
+            && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
+        $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+        $transcriptionComplete = $detectedType !== 'audio'
+            || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+        $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
+            && ! (bool) ($inspection['extraction_truncated'] ?? false)
+            && $transcriptionComplete;
+
+        if ($document->processing_status !== 'completed'
+            || ! $extractionComplete
+            || ! $semanticReviewComplete
+            || ($bundle['review']['semantic_review_complete'] ?? false) !== true
+            || ($bundle['review']['extraction_complete'] ?? false) !== true) {
+            throw new RuntimeException('تحلیل یا بازبینی هوش مصنوعی برای ذخیره بسته دانش کامل و تأیید نشده است.');
+        }
+
+        $stored = $this->storeContents(
+            $compressedJson,
+            "document-{$documentId}-v{$version}.json.gz",
+            'application/gzip',
+            self::CRITICAL,
+            'ai-knowledge-bundle',
+            \App\Models\StoreProductDocument::class,
+            $documentId,
+            $productId,
+            'private'
+        );
+        $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
+
+        return $stored;
+    }
+
     public function adoptExistingPrivate(
         string $path,
         string $originalName,
