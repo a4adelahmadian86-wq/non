@@ -181,7 +181,17 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
       type: 'table',
       rows: [{ cells: [{ id: 'position-cell', runs: [{ text: 'متن جدول' }] }] }],
     };
-    section.blocks = [...originalBlocks, listModel, tableModel];
+    const firstCrossModel = {
+      id: 'position-cross-first',
+      type: 'paragraph',
+      runs: [{ text: 'ابتدا' }],
+    };
+    const secondCrossModel = {
+      id: 'position-cross-second',
+      type: 'paragraph',
+      runs: [{ text: 'انتها' }],
+    };
+    section.blocks = [...originalBlocks, listModel, tableModel, firstCrossModel, secondCrossModel];
 
     const holder = document.createElement('div');
     holder.style.cssText = 'position:absolute;left:-10000px;top:0;';
@@ -202,7 +212,13 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     row.appendChild(cell);
     tbody.appendChild(row);
     table.appendChild(tbody);
-    holder.append(list, table);
+    const crossFirst = document.createElement('p');
+    crossFirst.dataset.blockId = 'position-cross-first';
+    crossFirst.textContent = 'ابتدا';
+    const crossSecond = document.createElement('p');
+    crossSecond.dataset.blockId = 'position-cross-second';
+    crossSecond.textContent = 'انتها';
+    holder.append(list, table, crossFirst, crossSecond);
     editorElement.appendChild(holder);
 
     const selectText = element => {
@@ -214,6 +230,10 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     };
     const listSelection = selectText(item);
     const tableSelection = selectText(cell);
+    const nativeSelection = getSelection();
+    nativeSelection.collapse(crossSecond.firstChild, crossSecond.firstChild.nodeValue.length);
+    nativeSelection.extend(crossFirst.firstChild, 0);
+    const crossBlockSelection = window.FarastEditor.getSelection();
     const result = {
       list: {
         itemId: listSelection?.itemId,
@@ -224,6 +244,13 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
         cellId: tableSelection?.cellId,
         nestedCellId: tableSelection?.start?.cellId,
         text: tableSelection?.text,
+      },
+      crossBlock: {
+        direction: crossBlockSelection?.direction,
+        anchorBlockId: crossBlockSelection?.anchor?.blockId,
+        focusBlockId: crossBlockSelection?.focus?.blockId,
+        startBlockId: crossBlockSelection?.start?.blockId,
+        endBlockId: crossBlockSelection?.end?.blockId,
       },
     };
 
@@ -238,6 +265,11 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(nestedDom.table.cellId).toBe('position-cell');
   expect(nestedDom.table.nestedCellId).toBe('position-cell');
   expect(nestedDom.table.text).toBe('متن جدول');
+  expect(nestedDom.crossBlock.direction).toBe('backward');
+  expect(nestedDom.crossBlock.anchorBlockId).toBe('position-cross-second');
+  expect(nestedDom.crossBlock.focusBlockId).toBe('position-cross-first');
+  expect(nestedDom.crossBlock.startBlockId).toBe('position-cross-first');
+  expect(nestedDom.crossBlock.endBlockId).toBe('position-cross-second');
 
 
   const fixture = await page.evaluate(() => {
@@ -306,6 +338,31 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
       anchor: { blockId: 'table-block', cellId: 'cell-2', offset: 2 },
       focus: { blockId: 'rtl-paragraph', offset: 0 },
     }, model);
+    const upstream = api.normalizePosition({
+      blockId: 'rtl-paragraph',
+      offset: 1,
+      affinity: 'upstream',
+    }, model);
+    const missingBlock = api.normalizePosition({ blockId: 'missing-block', offset: 1 }, model);
+    const mismatchedSection = api.normalizePosition({
+      sectionId: 'missing-section',
+      blockId: 'rtl-paragraph',
+      offset: 1,
+    }, model);
+    const missingListItem = api.normalizePosition({
+      blockId: 'list-block',
+      itemId: 'missing-item',
+      offset: 1,
+    }, model);
+    const missingTableCell = api.normalizePosition({
+      blockId: 'table-block',
+      cellId: 'missing-cell',
+      offset: 1,
+    }, model);
+    const invalidRange = api.normalizeRange({
+      anchor: { blockId: 'missing-block', offset: 0 },
+      focus: { blockId: 'rtl-paragraph', offset: 0 },
+    }, model);
 
     return {
       phraseLength: phrase.length,
@@ -319,13 +376,26 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
       listOrder,
       cellOrder,
       crossBlockBackward,
+      upstream,
+      missingBlock,
+      mismatchedSection,
+      missingListItem,
+      missingTableCell,
+      invalidRange,
     };
   });
 
   expect(fixture.start.offset).toBe(0);
   expect(fixture.end.offset).toBe(fixture.phraseLength);
-  expect(fixture.surrogateInterior.offset).toBeGreaterThan(0);
+  expect(fixture.surrogateInterior.offset).toBe( 'می\u200cروم e\u0301 😀'.indexOf('😀') + 1 );
+  expect(fixture.surrogateInterior.offsetUnit).toBe('utf16');
   expect(fixture.unsupportedUnit).toBeNull();
+  expect(fixture.upstream.affinity).toBe('upstream');
+  expect(fixture.missingBlock).toBeNull();
+  expect(fixture.mismatchedSection).toBeNull();
+  expect(fixture.missingListItem).toBeNull();
+  expect(fixture.missingTableCell).toBeNull();
+  expect(fixture.invalidRange).toBeNull();
   expect(fixture.ltr.sectionId).toBe('section-rtl');
   expect(fixture.listItem.itemId).toBe('list-item-2');
   expect(fixture.listItem.offset).toBe(4);

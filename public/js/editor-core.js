@@ -141,7 +141,7 @@ const getSelectionInfo=()=>{
     const owner=el?.closest?.('[data-cell-id]')||el?.closest?.('[data-item-id]')||block;
     const range=document.createRange();
     range.selectNodeContents(owner);
-    try{range.setEnd(node,offset)}catch{return{blockId:blockModelId(block),offset:0,offsetUnit:editorOffsetUnit}}
+    try{range.setEnd(node,offset)}catch{return null}
     const itemEl=el?.closest?.('[data-item-id]'),cellEl=el?.closest?.('[data-cell-id]');
     return{
       blockId:blockModelId(block),
