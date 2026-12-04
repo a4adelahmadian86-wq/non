@@ -621,6 +621,7 @@ class StorageCoreTest extends TestCase
         $metadata = (array) $managed->metadata;
         $metadata['knowledge_bundle_version'] = 1;
         $metadata['knowledge_bundle_source_sha256'] = $sourceHash;
+        $metadata['knowledge_bundle_content_sha256'] = $bundlePayload['content_sha256'];
         $managed->update(['metadata' => $metadata]);
 
         $structure = (array) $document->structure_json;
@@ -629,6 +630,9 @@ class StorageCoreTest extends TestCase
         $bundlePointer['managed_file_id'] = (int) $managed->id;
         $bundlePointer['checksum'] = (string) $managed->checksum;
         $bundlePointer['source_sha256'] = $sourceHash;
+        $bundlePointer['content_sha256'] = $bundlePayload['content_sha256'];
+        $bundlePointer['path'] = (string) $managed->file_key;
+        $bundlePointer['disk'] = (string) data_get($managed->metadata, 'disk', 'private');
         $structure['knowledge_bundle'] = $bundlePointer;
         $document->update(['structure_json' => $structure]);
 
