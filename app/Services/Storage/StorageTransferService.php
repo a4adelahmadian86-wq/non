@@ -524,7 +524,7 @@ class StorageTransferService
                             }
                         }
                         $cleanupSucceeded = true;
-                    } catch (\\Throwable $cleanupException) {
+                    } catch (\Throwable $cleanupException) {
                         report($cleanupException);
                         $target->update([
                             'status' => 'error',
