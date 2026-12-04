@@ -138,7 +138,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         // A retry hours later must reuse the same immutable bundle despite the
         // document's updated_at changing when its pointer was written.
-        \\Illuminate\\Support\\Carbon::setTestNow(now()->addHours(6));
+        \Illuminate\Support\Carbon::setTestNow(now()->addHours(6));
         $job->handle(app(StorageManager::class), app(ProductMetadataReviewGate::class));
 
         $document->refresh();
