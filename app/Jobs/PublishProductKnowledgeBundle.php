@@ -110,7 +110,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         if ($existingManaged
             && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
             && $existingStoredAt !== false
-            && $existingStoredAt >= $documentUpdatedAt
+            && abs($existingStoredAt - $documentUpdatedAt) <= 5
             && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
             && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
             return;
