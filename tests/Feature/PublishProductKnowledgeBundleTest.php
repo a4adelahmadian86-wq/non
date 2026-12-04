@@ -186,10 +186,113 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($firstVersion, (int) $retryPointer['version']);
         $this->assertSame($firstFingerprint, (string) $retryPointer['content_sha256']);
 
+        // Reproduce a publisher that resumes after its reservation expires while a
+        // newer publisher reuses the same immutable managed object and activates it.
+        $raceProduct = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'Stale publisher race product',
+            'slug' => 'stale-publisher-race-product',
+            'sku' => 'STALE-PUBLISHER-RACE-TEST',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+        $raceSourceHash = hash('sha256', 'source-product-file-for-stale-publisher-race');
+        $raceFile = StoreProductFile::create([
+            'product_id' => $raceProduct->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'stale-publisher-race/source.txt',
+            'original_name' => 'source.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => 42,
+            'sha256' => $raceSourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $raceDocument = StoreProductDocument::create([
+            'product_id' => $raceProduct->id,
+            'product_file_id' => $raceFile->id,
+            'source_sha256' => $raceSourceHash,
+            'processing_status' => 'completed',
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'summary' => 'Reviewed race summary',
+                    'findings' => ['A verified race finding'],
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 42,
+                    'extraction_truncated' => false,
+                ],
+            ],
+        ]);
+        $raceChunkText = 'Reviewed knowledge for stale publisher race.';
+        StoreProductDocumentChunk::create([
+            'document_id' => $raceDocument->id,
+            'chunk_index' => 0,
+            'chunk_type' => 'text',
+            'locator_json' => ['page' => 1],
+            'content_text' => $raceChunkText,
+            'content_sha256' => hash('sha256', $raceChunkText),
+            'metadata_json' => [],
+        ]);
+
+        $raceJob = new PublishProductKnowledgeBundle((int) $raceDocument->id);
+        $raceStorage = \\Mockery::mock($realStorage)->makePartial();
+        $raceStorage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
+            function (string $compressed, int $documentId, int $productId, int $version) use ($realStorage, $raceJob, $metadataReviewGate, $raceDocument): array {
+                $stored = $realStorage->storeKnowledgeBundle($compressed, $documentId, $productId, $version);
+
+                $fresh = $raceDocument->fresh();
+                $structure = (array) $fresh->structure_json;
+                $claim = (array) data_get($structure, 'knowledge_bundle_publication_claim', []);
+                $claim['claimed_at'] = now()->subMinutes(11)->toIso8601String();
+                $structure['knowledge_bundle_publication_claim'] = $claim;
+                $fresh->update(['structure_json' => $structure]);
+
+                // The second publisher takes over the expired claim, reuses the
+                // already-written bundle, and commits the document pointer.
+                $raceJob->handle($realStorage, $metadataReviewGate);
+
+                return $stored;
+            }
+        );
+        $raceJob->handle($raceStorage, $metadataReviewGate);
+
+        $raceDocument->refresh();
+        $racePointer = (array) data_get($raceDocument->structure_json, 'knowledge_bundle', []);
+        $raceManaged = StorageManagedFile::findOrFail((int) $racePointer['managed_file_id']);
+        $this->assertSame(1, StorageManagedFile::query()
+            ->where('source_module', 'ai-knowledge-bundle')
+            ->where('source_id', $raceDocument->id)
+            ->count());
+        $this->assertSame('active', $raceManaged->status);
+        $this->assertFalse((bool) data_get($raceManaged->metadata, 'reference_pending', false));
+        $this->assertSame($raceManaged->id, (int) $racePointer['managed_file_id']);
+
         // The MySQL branch committed the test transaction to expose the claim to
         // another connection; explicitly remove every fixture before test teardown.
         StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->delete();
+        StoreProductDocumentChunk::query()->where('document_id', $raceDocument->id)->delete();
         StoreProductDocumentChunk::query()->where('document_id', $document->id)->delete();
+        $raceDocument->delete();
+        $raceFile->delete();
+        $raceProduct->delete();
         $document->delete();
         $file->delete();
         $product->delete();
