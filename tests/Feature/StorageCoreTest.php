@@ -259,14 +259,14 @@ class StorageCoreTest extends TestCase
     public function test_managed_deletes_are_deferred_until_backup_snapshot_finishes(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('deferred.txt', 'keep-until-snapshot'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
         $lock = StorageBackupRun::create([
@@ -335,7 +335,7 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $iran = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran fallback', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran fallback', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 2,
         ]);
