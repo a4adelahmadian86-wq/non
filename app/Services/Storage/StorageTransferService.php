@@ -79,12 +79,25 @@ class StorageTransferService
         }
 
         $metadata = (array) $file->metadata;
+        $bundlePointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
 
         return (int) ($metadata['knowledge_bundle_version'] ?? 0) === (int) $nameParts[2]
             && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
             && hash_equals(
                 strtolower((string) $document->source_sha256),
                 strtolower((string) $metadata['knowledge_bundle_source_sha256'])
+            )
+            && (int) ($bundlePointer['managed_file_id'] ?? 0) === (int) $file->id
+            && (int) ($bundlePointer['version'] ?? 0) === (int) $nameParts[2]
+            && is_string($bundlePointer['source_sha256'] ?? null)
+            && hash_equals(
+                strtolower((string) $document->source_sha256),
+                strtolower((string) $bundlePointer['source_sha256'])
+            )
+            && is_string($bundlePointer['checksum'] ?? null)
+            && hash_equals(
+                strtolower((string) $file->checksum),
+                strtolower((string) $bundlePointer['checksum'])
             );
     }
 

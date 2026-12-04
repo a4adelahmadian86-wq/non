@@ -614,6 +614,15 @@ class StorageCoreTest extends TestCase
         $metadata['knowledge_bundle_source_sha256'] = $sourceHash;
         $managed->update(['metadata' => $metadata]);
 
+        $structure = (array) $document->structure_json;
+        $bundlePointer = (array) data_get($structure, 'knowledge_bundle', []);
+        $bundlePointer['version'] = 1;
+        $bundlePointer['managed_file_id'] = (int) $managed->id;
+        $bundlePointer['checksum'] = (string) $managed->checksum;
+        $bundlePointer['source_sha256'] = $sourceHash;
+        $structure['knowledge_bundle'] = $bundlePointer;
+        $document->update(['structure_json' => $structure]);
+
         $iran = StorageVolume::create([
             'drive_key' => 'iran_primary', 'name' => 'Iran knowledge target', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
