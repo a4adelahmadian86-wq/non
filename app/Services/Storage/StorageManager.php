@@ -523,7 +523,7 @@ class StorageManager
     ): string {
         $knowledgeBundle = $classification === self::CRITICAL
             && $sourceModule === 'ai-knowledge-bundle'
-            && $sourceType === \\App\\Models\\StoreProductDocument::class
+            && $sourceType === \App\Models\StoreProductDocument::class
             && $sourceId !== null && $sourceId > 0
             && $productId !== null && $productId > 0
             && $visibility === 'private'
