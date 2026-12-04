@@ -213,29 +213,32 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             ];
         } else {
             $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
-            $managed = StorageManagedFile::findOrFail((int) $stored['managed_file_id']);
+        }
+
+        DB::transaction(function () use ($document, $stored, $version, $compressedChecksum): void {
+            // Lock the managed object before the document, matching transfer-service lock order.
+            $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
+            $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
+            if (! $managed || ! $locked
+                || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))) {
+                return;
+            }
+
             $metadata = (array) $managed->metadata;
             $metadata['knowledge_bundle_version'] = $version;
             $metadata['knowledge_bundle_source_sha256'] = strtolower((string) $document->source_sha256);
             $managed->update(['metadata' => $metadata]);
-        }
-
-        DB::transaction(function () use ($document, $stored, $version, $compressedChecksum): void {
-            $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
-            if (! $locked || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))) {
-                return;
-            }
 
             $current = (array) ($locked->structure_json ?? []);
             $current['knowledge_bundle'] = [
                 'version' => $version,
-                'managed_file_id' => (int) $stored['managed_file_id'],
-                'disk' => (string) $stored['disk'],
-                'path' => (string) $stored['path'],
-                'checksum' => $compressedChecksum,
+                'managed_file_id' => (int) $managed->id,
+                'disk' => (string) data_get($managed->metadata, 'disk', 'private'),
+                'path' => (string) $managed->file_key,
+                'checksum' => (string) $managed->checksum,
                 'source_sha256' => strtolower((string) $document->source_sha256),
-                'size_bytes' => (int) $stored['size_bytes'],
-                'storage_status' => (string) $stored['status'],
+                'size_bytes' => (int) $managed->size_bytes,
+                'storage_status' => (string) $managed->status,
                 'stored_at' => now()->toIso8601String(),
             ];
             $locked->update(['structure_json' => $current]);
