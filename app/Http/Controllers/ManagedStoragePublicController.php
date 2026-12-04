@@ -19,15 +19,14 @@ class ManagedStoragePublicController extends Controller
                 \App\Models\StoreProduct::class,
                 \App\Models\StoreProductImage::class,
             ], true);
-        $foreignProductAsset = $isProductAsset
-            && $file->classification === 'non_critical'
+        $foreignPublicAsset = $file->classification === 'non_critical'
             && $file->drive_key === 'foreign_primary';
         $legacyLocalProduct = $isProductAsset
             && $file->drive_key === 'iran_primary'
             && $file->storage_volume_id === null
             && in_array($file->status, ['pending_transfer', 'transfer_error'], true)
             && data_get($file->metadata, 'disk') === 'private';
-        abort_unless($foreignProductAsset || $legacyLocalProduct, 404);
+        abort_unless($foreignPublicAsset || $legacyLocalProduct, 404);
         abort_unless(in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true), 404);
         abort_unless(in_array(strtolower((string) $file->mime), ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 
