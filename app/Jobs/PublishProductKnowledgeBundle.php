@@ -258,10 +258,15 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             'content_sha256' => $contentFingerprint,
         ]);
 
-        $json = json_encode($bundle, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-        $compressed = gzencode($json, 6);
-        if (! is_string($compressed)) {
-            throw new RuntimeException('فشرده‌سازی بسته دانش ناموفق بود.');
+        try {
+            $json = json_encode($bundle, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+            $compressed = gzencode($json, 6);
+            if (! is_string($compressed)) {
+                throw new RuntimeException('فشرده‌سازی بسته دانش ناموفق بود.');
+            }
+        } catch (Throwable $exception) {
+            $this->releasePublicationClaim($document->id, $claimToken);
+            throw $exception;
         }
         $compressedChecksum = hash('sha256', $compressed);
         $originalName = "document-{$document->id}-v{$version}.json.gz";
