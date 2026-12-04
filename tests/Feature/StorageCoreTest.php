@@ -177,7 +177,7 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
 
-        $bytes = "\x89PNG\r\n\x1a\n".str_repeat('product-image-data', 8);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8WQAAAAASUVORK5CYII=', true);
         $stored = app(StorageManager::class)->storeContents(
             $bytes,
             'product-42-cover.png',
