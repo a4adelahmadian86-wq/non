@@ -15,7 +15,7 @@ use RuntimeException;
 class MigrateLegacyProductAssets extends Command
 {
     protected $signature = 'storage:migrate-legacy-product-assets {--limit=100}';
-    protected $description = 'Move legacy public product covers and gallery images into the central Iranian storage drive';
+    protected $description = 'Move legacy public product covers and gallery images into managed product storage outside the Iranian AI knowledge drive';
 
     public function handle(StorageManager $storage): int
     {
@@ -72,7 +72,7 @@ class MigrateLegacyProductAssets extends Command
         if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) throw new RuntimeException('نوع تصویر کاور قدیمی پشتیبانی نمی‌شود.');
 
         $upload = new UploadedFile($absolute, 'product-'.$product->id.'-cover.'.pathinfo($relative, PATHINFO_EXTENSION), $mime, UPLOAD_ERR_OK, true);
-        $managed = $storage->storeUploadedFile($upload, StorageManager::CRITICAL, 'store-cover', StoreProduct::class, (int) $product->id, (int) $product->id, 'public');
+        $managed = $storage->storeUploadedFile($upload, StorageManager::NON_CRITICAL, 'store-cover', StoreProduct::class, (int) $product->id, (int) $product->id, 'public');
         $newPath = 'storage/managed/'.$managed['managed_file_id'];
 
         try {
@@ -102,7 +102,7 @@ class MigrateLegacyProductAssets extends Command
         if (! in_array($mime, ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true)) throw new RuntimeException('نوع تصویر قدیمی پشتیبانی نمی‌شود.');
 
         $upload = new UploadedFile($absolute, 'product-'.$image->product_id.'-image-'.$image->id.'.'.pathinfo($relative, PATHINFO_EXTENSION), $mime, UPLOAD_ERR_OK, true);
-        $managed = $storage->storeUploadedFile($upload, StorageManager::CRITICAL, 'store-product-image', StoreProductImage::class, (int) $image->id, (int) $image->product_id, 'public');
+        $managed = $storage->storeUploadedFile($upload, StorageManager::NON_CRITICAL, 'store-product-image', StoreProductImage::class, (int) $image->id, (int) $image->product_id, 'public');
         $newPath = 'storage/managed/'.$managed['managed_file_id'];
 
         try {
