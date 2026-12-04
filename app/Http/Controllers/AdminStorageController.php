@@ -20,7 +20,7 @@ class AdminStorageController extends Controller
         'iran_primary' => [
             'title' => 'مخزن پایگاه دانش هوش مصنوعی',
             'region' => 'ایران',
-            'kind' => 'operational',
+            'kind' => 'knowledge',
             'purpose' => 'فقط بسته‌های دانش مشتق‌شده و پالایش‌شده؛ فایل اصلی محصول، تصویر، کاور، پیش‌نمایش و صوت محصول در این درایو ممنوع است.',
         ],
         'iran_backup' => [
