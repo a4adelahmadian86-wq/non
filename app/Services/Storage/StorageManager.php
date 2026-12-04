@@ -27,6 +27,28 @@ class StorageManager
         ?int $productId = null,
         string $visibility = 'private'
     ): array {
+        return $this->storeUploadedFileInternal(
+            $file,
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            false
+        );
+    }
+
+    private function storeUploadedFileInternal(
+        UploadedFile $file,
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        bool $validatedKnowledgeBundle
+    ): array {
         if (! in_array($classification, [self::CRITICAL, self::NON_CRITICAL], true)) {
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
@@ -39,7 +61,8 @@ class StorageManager
             $productId,
             $visibility,
             $file->getClientOriginalName(),
-            $file->getClientMimeType()
+            $file->getClientMimeType(),
+            $validatedKnowledgeBundle
         );
         if ($drive === 'foreign_primary' && $classification === self::CRITICAL
             && ($productId !== null
@@ -119,6 +142,32 @@ class StorageManager
         ?int $productId = null,
         string $visibility = 'private'
     ): array {
+        return $this->storeContentsInternal(
+            $contents,
+            $originalName,
+            $mime,
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            false
+        );
+    }
+
+    private function storeContentsInternal(
+        string $contents,
+        string $originalName,
+        string $mime,
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        bool $validatedKnowledgeBundle
+    ): array {
         $originalName = basename(str_replace(chr(92), '/', trim($originalName)));
         if ($originalName === '' || $originalName === '.' || $originalName === '..') {
             throw new RuntimeException('نام فایل برای ذخیره‌سازی معتبر نیست.');
@@ -143,14 +192,15 @@ class StorageManager
                 true
             );
 
-            return $this->storeUploadedFile(
+            return $this->storeUploadedFileInternal(
                 $upload,
                 $classification,
                 $sourceModule,
                 $sourceType,
                 $sourceId,
                 $productId,
-                $visibility
+                $visibility,
+                $validatedKnowledgeBundle
             );
         } finally {
             @unlink($temporaryPath);
@@ -275,7 +325,7 @@ class StorageManager
             throw new RuntimeException('تا زمان خروج فایل‌های محصول قدیمی از درایو ایران، انتشار بسته دانش روی آن مجاز نیست.');
         }
 
-        $stored = $this->storeContents(
+        $stored = $this->storeContentsInternal(
             $compressedJson,
             "document-{$documentId}-v{$version}.json.gz",
             'application/gzip',
@@ -284,7 +334,8 @@ class StorageManager
             \App\Models\StoreProductDocument::class,
             $documentId,
             $productId,
-            'private'
+            'private',
+            true
         );
         $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
 
@@ -539,9 +590,11 @@ class StorageManager
         ?int $productId,
         string $visibility,
         string $originalName,
-        string $mime
+        string $mime,
+        bool $validatedKnowledgeBundle
     ): string {
-        $knowledgeBundle = $classification === self::CRITICAL
+        $knowledgeBundle = $validatedKnowledgeBundle
+            && $classification === self::CRITICAL
             && $sourceModule === 'ai-knowledge-bundle'
             && $sourceType === \App\Models\StoreProductDocument::class
             && $sourceId !== null && $sourceId > 0
