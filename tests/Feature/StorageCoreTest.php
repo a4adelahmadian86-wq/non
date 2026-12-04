@@ -113,6 +113,21 @@ class StorageCoreTest extends TestCase
             'pages' => [],
         ], JSON_THROW_ON_ERROR));
 
+        $spoofed = app(StorageManager::class)->storeContents(
+            $bundle,
+            'document-'.$document->id.'-v1.json.gz',
+            'application/gzip',
+            StorageManager::CRITICAL,
+            'ai-knowledge-bundle',
+            \App\Models\StoreProductDocument::class,
+            (int) $document->id,
+            (int) $product->id,
+            'private'
+        );
+        $this->assertSame($foreign->id, $spoofed['volume_id']);
+        $this->assertSame('foreign_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
+        app(StorageManager::class)->delete($spoofed['disk'], $spoofed['path']);
+
         $legacyProductAsset = StorageManagedFile::create([
             'storage_volume_id' => $iran->id,
             'drive_key' => 'iran_primary',
