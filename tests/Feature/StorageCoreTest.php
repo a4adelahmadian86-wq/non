@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
+use App\Models\StoreProductFile;
+use App\Models\StoreProductDocument;
+use App\Models\StoreProduct;
+use App\Models\StoreCategory;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
 use App\Services\Storage\StorageTransferService;
@@ -23,6 +27,103 @@ class StorageCoreTest extends TestCase
     {
         foreach (StorageVolume::query()->pluck('id') as $id) File::deleteDirectory(storage_path('app/storage-volumes/'.$id));
         parent::tearDown();
+    }
+
+    public function test_only_validated_knowledge_bundle_uses_iran_primary_volume(): void
+    {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran AI knowledge', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $category = StoreCategory::create([
+            'name' => 'دسته دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-tests',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-product',
+            'sku' => 'KNOWLEDGE-BUNDLE-STORAGE',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+        $sourceHash = hash('sha256', 'source-product-file-not-uploaded');
+        $productFile = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'knowledge-test/source.pdf',
+            'original_name' => 'source.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen('source-product-file-not-uploaded'),
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 30,
+                    'extraction_truncated' => false,
+                ],
+            ],
+        ]);
+
+        $bundle = gzencode(json_encode([
+            'schema_version' => 1,
+            'bundle_version' => 1,
+            'document_id' => $document->id,
+            'product_id' => $product->id,
+            'source_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
+            'chunks' => [['content' => 'approved derived knowledge']],
+            'facts' => [],
+            'pages' => [],
+        ], JSON_THROW_ON_ERROR));
+
+        $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
+
+        $this->assertSame($iran->id, $stored['volume_id']);
+        $this->assertNotSame($foreign->id, $stored['volume_id']);
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'iran_primary',
+            'source_module' => 'ai-knowledge-bundle',
+            'product_id' => $product->id,
+            'visibility' => 'private',
+        ]);
+        $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
     public function test_product_assets_cannot_be_routed_to_iran_even_when_critical_is_requested(): void
