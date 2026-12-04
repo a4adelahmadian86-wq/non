@@ -434,6 +434,58 @@ class StorageCoreTest extends TestCase
         $this->assertSame(strlen($contents), $foreign->used_bytes);
     }
 
+    public function test_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
+    {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $key = 'ai-knowledge-bundle/document-91-v1.json.gz';
+        $contents = gzencode('{"schema_version":1,"derived":"approved knowledge"}');
+        Storage::disk('private')->put($key, $contents);
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'foreign_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'document-91-v1.json.gz',
+            'mime' => 'application/gzip',
+            'size_bytes' => strlen($contents),
+            'checksum' => hash('sha256', $contents),
+            'classification' => 'critical',
+            'source_module' => 'ai-knowledge-bundle',
+            'source_type' => StoreProductDocument::class,
+            'source_id' => 91,
+            'product_id' => 42,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'foreign_primary',
+                'reference_pending' => false,
+            ],
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $iran->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('iran_primary', $managed->drive_key);
+        $this->assertSame($iran->id, $managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertSame(0, $foreign->object_count);
+        $this->assertSame($contents, app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key));
+    }
+
     public function test_staged_transfer_is_claimed_once_and_updates_inventory_once(): void
     {
         $volume = StorageVolume::create([
