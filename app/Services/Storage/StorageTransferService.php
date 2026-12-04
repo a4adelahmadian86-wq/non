@@ -472,11 +472,11 @@ class StorageTransferService
                 }
 
                 $newDisk = 'storage_volume:'.$target->id;
-                $transferCommitted = DB::transaction(function () use ($file, $target, $newDisk): bool {
+                $transferResult = DB::transaction(function () use ($file, $target, $newDisk): string {
                     // Stable lock order: managed object -> original product file -> document.
                     $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
                     if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                        return false;
+                        return 'claim_changed';
                     }
 
                     if ($this->isKnowledgeBundleCandidate($lockedFile)) {
@@ -490,7 +490,7 @@ class StorageTransferService
                             ->first();
 
                         if (! $lockedDocument || ! $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile)) {
-                            return false;
+                            return 'knowledge_stale';
                         }
                     }
 
@@ -507,10 +507,10 @@ class StorageTransferService
                     $target->increment('used_bytes', (int) $lockedFile->size_bytes);
                     $target->increment('object_count');
 
-                    return true;
+                    return 'committed';
                 });
 
-                if (! $transferCommitted) {
+                if ($transferResult === 'knowledge_stale') {
                     // The source or versioned pointer changed while the remote write was in flight.
                     // Never activate the stale object or rewrite the document's newer pointer.
                     $cleanupSucceeded = false;
@@ -542,6 +542,11 @@ class StorageTransferService
                         $metadata['stale_destination_cleanup_succeeded'] = $cleanupSucceeded;
                         $freshFile->update(['status' => 'transfer_error', 'metadata' => $metadata]);
                     }
+                    continue;
+                }
+
+                if ($transferResult !== 'committed') {
+                    // Another worker or state transition already owns this record; do not delete its destination object.
                     continue;
                 }
 
