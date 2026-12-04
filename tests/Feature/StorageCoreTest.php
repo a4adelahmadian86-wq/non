@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\ManagedStoragePublicController;
 use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
@@ -166,6 +167,35 @@ class StorageCoreTest extends TestCase
         }
 
         $this->assertSame(0, $iran->fresh()->object_count);
+    }
+
+    public function test_public_product_assets_are_served_from_foreign_managed_storage(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign public product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $bytes = "\x89PNG\r\n\x1a\n".str_repeat('product-image-data', 8);
+        $stored = app(StorageManager::class)->storeContents(
+            $bytes,
+            'product-42-cover.png',
+            'image/png',
+            StorageManager::NON_CRITICAL,
+            'store-cover',
+            \App\Models\StoreProduct::class,
+            42,
+            42,
+            'public'
+        );
+
+        $file = StorageManagedFile::findOrFail($stored['managed_file_id']);
+        $response = app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($bytes, $response->getContent());
+        $this->assertSame('foreign_primary', $file->drive_key);
     }
 
     public function test_private_critical_uploads_stay_on_local_private_storage(): void
