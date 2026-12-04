@@ -208,7 +208,44 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             return;
         }
 
-        $version = max(1, (int) data_get($structure, 'knowledge_bundle.version', 0) + 1);
+        $claimToken = bin2hex(random_bytes(16));
+        $version = DB::transaction(function () use ($document, $file, $contentFingerprint, $productMetadataChecksum, $claimToken): ?int {
+            $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
+            if (! $locked
+                || (int) $locked->product_file_id !== (int) $file->id
+                || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
+                || $locked->processing_status !== 'completed') {
+                return null;
+            }
+
+            $current = (array) ($locked->structure_json ?? []);
+            $currentBundle = (array) data_get($current, 'knowledge_bundle', []);
+            if (hash_equals(strtolower((string) ($currentBundle['content_sha256'] ?? '')), $contentFingerprint)
+                && hash_equals(strtolower((string) ($currentBundle['product_metadata_sha256'] ?? '')), $productMetadataChecksum)) {
+                return null;
+            }
+
+            $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
+            $claimedAt = strtotime((string) ($activeClaim['claimed_at'] ?? ''));
+            if ($claimedAt !== false && $claimedAt > now()->subMinutes(10)->timestamp) {
+                return null;
+            }
+
+            $current['knowledge_bundle_publication_claim'] = [
+                'token' => $claimToken,
+                'content_sha256' => $contentFingerprint,
+                'product_metadata_sha256' => $productMetadataChecksum,
+                'claimed_at' => now()->toIso8601String(),
+            ];
+            $locked->update(['structure_json' => $current]);
+
+            return max(1, (int) ($currentBundle['version'] ?? 0) + 1);
+        });
+
+        // A concurrent publisher already owns this document, or has published this exact snapshot.
+        if ($version === null) {
+            return;
+        }
         $bundle = array_merge($bundleContent, [
             'bundle_version' => $version,
             'content_sha256' => $contentFingerprint,
@@ -222,74 +259,104 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         $compressedChecksum = hash('sha256', $compressed);
         $originalName = "document-{$document->id}-v{$version}.json.gz";
 
-        $existing = StorageManagedFile::query()
-            ->where('source_module', 'ai-knowledge-bundle')
-            ->where('source_type', StoreProductDocument::class)
-            ->where('source_id', $document->id)
-            ->where('original_name', $originalName)
-            ->where('checksum', $compressedChecksum)
-            ->whereIn('status', ['active', 'pending_transfer', 'transfer_error'])
-            ->first();
+        try {
+            $existing = StorageManagedFile::query()
+                ->where('source_module', 'ai-knowledge-bundle')
+                ->where('source_type', StoreProductDocument::class)
+                ->where('source_id', $document->id)
+                ->where('original_name', $originalName)
+                ->where('checksum', $compressedChecksum)
+                ->whereIn('status', ['active', 'pending_transfer', 'transfer_error'])
+                ->first();
 
-        if ($existing) {
-            $stored = [
-                'managed_file_id' => (int) $existing->id,
-                'disk' => (string) data_get($existing->metadata, 'disk', 'private'),
-                'path' => (string) $existing->file_key,
-                'volume_id' => $existing->storage_volume_id,
-                'size_bytes' => (int) $existing->size_bytes,
-                'mime' => (string) $existing->mime,
-                'sha256' => (string) $existing->checksum,
-                'status' => (string) $existing->status,
-            ];
-        } else {
-            $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
-        }
-
-        $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $productMetadataChecksum, $contentFingerprint): bool {
-            // Match transfer-service lock order and re-check the original source before publishing its pointer.
-            $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
-            $sourceFile = \App\Models\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
-            $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
-
-            if (! $managed || ! $locked || ! $sourceFile
-                || (int) $locked->product_file_id !== (int) $file->id
-                || (int) $sourceFile->id !== (int) $file->id
-                || (int) $sourceFile->product_id !== (int) $locked->product_id
-                || ! (bool) $sourceFile->is_active
-                || $sourceFile->scan_status !== 'clean'
-                || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
-                || ! hash_equals(strtolower((string) $sourceFile->sha256), strtolower((string) $document->source_sha256))
-                || $locked->processing_status !== 'completed') {
-                return false;
+            if ($existing) {
+                $stored = [
+                    'managed_file_id' => (int) $existing->id,
+                    'disk' => (string) data_get($existing->metadata, 'disk', 'private'),
+                    'path' => (string) $existing->file_key,
+                    'volume_id' => $existing->storage_volume_id,
+                    'size_bytes' => (int) $existing->size_bytes,
+                    'mime' => (string) $existing->mime,
+                    'sha256' => (string) $existing->checksum,
+                    'status' => (string) $existing->status,
+                ];
+            } else {
+                $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
             }
 
-            $metadata = (array) $managed->metadata;
-            $metadata['knowledge_bundle_version'] = $version;
-            $metadata['knowledge_bundle_source_sha256'] = strtolower((string) $document->source_sha256);
-            $metadata['knowledge_bundle_content_sha256'] = $contentFingerprint;
-            $managed->update(['metadata' => $metadata]);
+            $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
+                // Match transfer-service lock order and re-check the original source before publishing its pointer.
+                $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
+                $sourceFile = \\App\\Models\\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
+                $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
 
-            $current = (array) ($locked->structure_json ?? []);
-            $current['knowledge_bundle'] = [
-                'version' => $version,
-                'managed_file_id' => (int) $managed->id,
-                'disk' => (string) data_get($managed->metadata, 'disk', 'private'),
-                'path' => (string) $managed->file_key,
-                'checksum' => (string) $managed->checksum,
-                'source_sha256' => strtolower((string) $document->source_sha256),
-                'product_metadata_sha256' => $productMetadataChecksum,
-                'content_sha256' => $contentFingerprint,
-                'size_bytes' => (int) $managed->size_bytes,
-                'storage_status' => (string) $managed->status,
-                'stored_at' => now()->toIso8601String(),
-            ];
-            $locked->update(['structure_json' => $current]);
+                $current = (array) ($locked?->structure_json ?? []);
+                $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
+                if (! $managed || ! $locked || ! $sourceFile
+                    || ! hash_equals((string) ($activeClaim['token'] ?? ''), $claimToken)
+                    || (int) $locked->product_file_id !== (int) $file->id
+                    || (int) $sourceFile->id !== (int) $file->id
+                    || (int) $sourceFile->product_id !== (int) $locked->product_id
+                    || ! (bool) $sourceFile->is_active
+                    || $sourceFile->scan_status !== 'clean'
+                    || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
+                    || ! hash_equals(strtolower((string) $sourceFile->sha256), strtolower((string) $document->source_sha256))
+                    || $locked->processing_status !== 'completed') {
+                    return false;
+                }
 
-            return true;
+                $metadata = (array) $managed->metadata;
+                $metadata['knowledge_bundle_version'] = $version;
+                $metadata['knowledge_bundle_source_sha256'] = strtolower((string) $document->source_sha256);
+                $metadata['knowledge_bundle_content_sha256'] = $contentFingerprint;
+                $managed->update(['metadata' => $metadata]);
+
+                unset($current['knowledge_bundle_publication_claim']);
+                $current['knowledge_bundle'] = [
+                    'version' => $version,
+                    'managed_file_id' => (int) $managed->id,
+                    'disk' => (string) data_get($managed->metadata, 'disk', 'private'),
+                    'path' => (string) $managed->file_key,
+                    'checksum' => (string) $managed->checksum,
+                    'source_sha256' => strtolower((string) $document->source_sha256),
+                    'product_metadata_sha256' => $productMetadataChecksum,
+                    'content_sha256' => $contentFingerprint,
+                    'size_bytes' => (int) $managed->size_bytes,
+                    'storage_status' => (string) $managed->status,
+                    'stored_at' => now()->toIso8601String(),
+                ];
+                $locked->update(['structure_json' => $current]);
+
+                return true;
+            });
+        } catch (Throwable $exception) {
+            $this-
+
+    private function releasePublicationClaim(int $documentId, string $claimToken): void
+    {
+        DB::transaction(function () use ($documentId, $claimToken): void {
+            $locked = StoreProductDocument::query()->lockForUpdate()->find($documentId);
+            if (! $locked) {
+                return;
+            }
+
+            $structure = (array) ($locked->structure_json ?? []);
+            $claim = (array) ($structure['knowledge_bundle_publication_claim'] ?? []);
+            if (! hash_equals((string) ($claim['token'] ?? ''), $claimToken)) {
+                return;
+            }
+
+            unset($structure['knowledge_bundle_publication_claim']);
+            $locked->update(['structure_json' => $structure]);
         });
+    }>releasePublicationClaim($document->id, $claimToken);
+            throw $exception;
+        }
 
         if (! $pointerUpdated) {
+            // Release only our own reservation; never disturb a newer publisher's claim.
+            $this->releasePublicationClaim($document->id, $claimToken);
+
             // Keep the staged bundle unreferenced and ineligible for transfer; never point the changed source at stale knowledge.
             $stale = StorageManagedFile::find((int) $stored['managed_file_id']);
             if ($stale) {
