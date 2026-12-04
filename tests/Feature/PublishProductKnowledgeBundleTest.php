@@ -116,7 +116,19 @@ class PublishProductKnowledgeBundleTest extends TestCase
         ]);
 
         $job = new PublishProductKnowledgeBundle((int) $document->id);
-        $job->handle(app(StorageManager::class), app(ProductMetadataReviewGate::class));
+        $metadataReviewGate = app(ProductMetadataReviewGate::class);
+        $realStorage = app(StorageManager::class);
+        $storage = \\Mockery::mock($realStorage)->makePartial();
+        $storage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
+            function (string $compressed, int $documentId, int $productId, int $version) use ($job, $storage, $metadataReviewGate, $realStorage): array {
+                // Simulate a second worker reaching the storage boundary while the first
+                // worker is publishing. The active per-document reservation must stop it.
+                $job->handle($storage, $metadataReviewGate);
+
+                return $realStorage->storeKnowledgeBundle($compressed, $documentId, $productId, $version);
+            }
+        );
+        $job->handle($storage, $metadataReviewGate);
 
         $document->refresh();
         $bundleReference = (array) data_get($document->structure_json, 'knowledge_bundle', []);
