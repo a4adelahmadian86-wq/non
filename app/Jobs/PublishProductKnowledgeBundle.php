@@ -92,10 +92,16 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             && ! (bool) ($inspection['extraction_truncated'] ?? false)
             && $transcriptionComplete;
 
+        $hasDerivedKnowledge = $document->chunks->isNotEmpty()
+            || $document->facts->isNotEmpty()
+            || $document->pages->isNotEmpty()
+            || filled(data_get($reviewState, 'summary'))
+            || (array) data_get($reviewState, 'findings', []) !== [];
+
         if ($document->processing_status !== 'completed'
             || ! $extractionComplete
             || ! $semanticReviewComplete
-            || $document->chunks->isEmpty()) {
+            || ! $hasDerivedKnowledge) {
             return;
         }
 
