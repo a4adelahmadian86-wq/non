@@ -187,6 +187,7 @@ class StorageCoreTest extends TestCase
                 'id' => $stored['managed_file_id'],
                 'drive_key' => 'foreign_primary',
                 'product_id' => 42,
+                'classification' => 'non_critical',
             ]);
         }
 
