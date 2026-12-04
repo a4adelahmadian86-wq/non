@@ -253,7 +253,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         ]);
 
         $raceJob = new PublishProductKnowledgeBundle((int) $raceDocument->id);
-        $raceStorage = \\Mockery::mock($realStorage)->makePartial();
+        $raceStorage = \Mockery::mock($realStorage)->makePartial();
         $raceStorage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
             function (string $compressed, int $documentId, int $productId, int $version) use ($realStorage, $raceJob, $metadataReviewGate, $raceDocument): array {
                 $stored = $realStorage->storeKnowledgeBundle($compressed, $documentId, $productId, $version);
