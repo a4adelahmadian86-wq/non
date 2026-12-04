@@ -235,6 +235,26 @@ class StorageManager
             throw new RuntimeException('تحلیل یا بازبینی هوش مصنوعی برای ذخیره بسته دانش کامل و تأیید نشده است.');
         }
 
+        $legacyProductObjects = StorageManagedFile::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('status', '!=', 'deleted')
+            ->where(function ($query): void {
+                $query->where(function ($productRows): void {
+                    $productRows->whereNotNull('product_id')
+                        ->where(function ($module): void {
+                            $module->whereNull('source_module')
+                                ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                        });
+                })
+                    ->orWhere('source_module', 'like', '%product%')
+                    ->orWhereIn('source_module', ['products', 'store-cover']);
+            })
+            ->exists();
+
+        if ($legacyProductObjects) {
+            throw new RuntimeException('تا زمان خروج فایل‌های محصول قدیمی از درایو ایران، انتشار بسته دانش روی آن مجاز نیست.');
+        }
+
         $stored = $this->storeContents(
             $compressedJson,
             "document-{$documentId}-v{$version}.json.gz",
