@@ -209,7 +209,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         }
 
         $claimToken = bin2hex(random_bytes(16));
-        $version = DB::transaction(function () use ($document, $file, $contentFingerprint, $productMetadataChecksum, $claimToken): ?int {
+        $version = DB::transaction(function () use ($document, $file, $storage, $contentFingerprint, $productMetadataChecksum, $claimToken): ?int {
             $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
             if (! $locked
                 || (int) $locked->product_file_id !== (int) $file->id
@@ -222,7 +222,14 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             $currentBundle = (array) data_get($current, 'knowledge_bundle', []);
             if (hash_equals(strtolower((string) ($currentBundle['content_sha256'] ?? '')), $contentFingerprint)
                 && hash_equals(strtolower((string) ($currentBundle['product_metadata_sha256'] ?? '')), $productMetadataChecksum)) {
-                return null;
+                $currentManaged = ! empty($currentBundle['managed_file_id'])
+                    ? StorageManagedFile::find((int) $currentBundle['managed_file_id'])
+                    : null;
+                if ($currentManaged
+                    && in_array($currentManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
+                    && $storage->exists((string) data_get($currentManaged->metadata, 'disk', 'private'), (string) $currentManaged->file_key)) {
+                    return null;
+                }
             }
 
             $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
