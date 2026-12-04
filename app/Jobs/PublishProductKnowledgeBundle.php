@@ -1,17 +1,17 @@
 <?php
 
-namespace App\\Jobs;
+namespace App\Jobs;
 
-use App\\Models\\StorageManagedFile;
-use App\\Models\\StoreProductDocument;
-use App\\Services\\ProductMetadataReviewGate;
-use App\\Services\\Storage\\StorageManager;
-use Illuminate\\Bus\\Queueable;
-use Illuminate\\Contracts\\Queue\\ShouldQueue;
-use Illuminate\\Foundation\\Bus\\Dispatchable;
-use Illuminate\\Queue\\InteractsWithQueue;
-use Illuminate\\Queue\\SerializesModels;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\StorageManagedFile;
+use App\Models\StoreProductDocument;
+use App\Services\ProductMetadataReviewGate;
+use App\Services\Storage\StorageManager;
+use Illuminate\Bus\Queueable;
+use Illuminate\Contracts\Queue\ShouldQueue;
+use Illuminate\Foundation\Bus\Dispatchable;
+use Illuminate\Queue\InteractsWithQueue;
+use Illuminate\Queue\SerializesModels;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 use Throwable;
 
@@ -28,7 +28,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         $this->onQueue('documents');
     }
 
-    public function retryUntil(): \\DateTimeInterface
+    public function retryUntil(): \DateTimeInterface
     {
         return now()->addDays(3);
     }
