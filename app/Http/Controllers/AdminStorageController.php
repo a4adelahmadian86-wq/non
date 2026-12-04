@@ -200,7 +200,14 @@ class AdminStorageController extends Controller
                             });
                     })
                         ->orWhere('source_module', 'like', '%product%')
-                        ->orWhereIn('source_module', ['products', 'store-cover']);
+                        ->orWhereIn('source_module', ['products', 'store-cover'])
+                        ->orWhereIn('source_type', [
+                            \App\Models\StoreProduct::class,
+                            \App\Models\StoreProductFile::class,
+                            \App\Models\StoreProductDocumentArtifact::class,
+                            \App\Models\StoreProductImage::class,
+                            \App\Models\StoreProductPreview::class,
+                        ]);
                 })
                 ->count();
 
