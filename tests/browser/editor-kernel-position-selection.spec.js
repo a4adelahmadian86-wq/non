@@ -40,14 +40,14 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   await expect(page).toHaveURL(/\/editor(?:\?.*)?$/);
   await expect(page.locator('#farastWord')).toHaveAttribute('data-editor-ready', '1', { timeout: 10_000 });
 
-  const editor = page.locator('.farast-editor').first();
+  const editor = page.locator('#pagesViewport .farast-editor').first();
   await editor.click();
   const sample = 'می\u200cروم e\u0301 😀';
   await page.keyboard.insertText(sample);
   await expect(editor).toContainText(sample);
 
   const selectionProbe = await page.evaluate(sample => {
-    const editorElement = document.querySelector('.farast-editor');
+    const editorElement = document.querySelector('#pagesViewport .farast-editor');
     const walker = document.createTreeWalker(editorElement, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let node;
@@ -183,7 +183,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(restored.anchorOffset).toBe(selection.end.offset);
   expect(restored.focusOffset).toBe(selection.start.offset);
   const directionCases = await page.evaluate(context => {
-    const editorElement = document.querySelector('.farast-editor');
+    const editorElement = document.querySelector('#pagesViewport .farast-editor');
     const candidates = [...editorElement.querySelectorAll('[data-block-id]')];
     const block = candidates.find(candidate => {
       const candidateId = candidate.dataset.layoutSourceId
@@ -265,7 +265,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(directionCases.collapsed.text).toBe('');
 
   const nestedDom = await page.evaluate(() => {
-    const editorElement = document.querySelector('.farast-editor');
+    const editorElement = document.querySelector('#pagesViewport .farast-editor');
     const section = window.FarastEditor.state.model.sections[0];
     const originalBlocks = section.blocks;
     const listModel = {
