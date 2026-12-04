@@ -2,6 +2,7 @@
 
 namespace Tests\Unit;
 
+use App\Services\Storage\StorageManager;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
