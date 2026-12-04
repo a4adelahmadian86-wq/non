@@ -1,0 +1,227 @@
+<?php
+
+namespace App\\Jobs;
+
+use App\\Models\\StorageManagedFile;
+use App\\Models\\StoreProductDocument;
+use App\\Services\\ProductMetadataReviewGate;
+use App\\Services\\Storage\\StorageManager;
+use Illuminate\\Bus\\Queueable;
+use Illuminate\\Contracts\\Queue\\ShouldQueue;
+use Illuminate\\Foundation\\Bus\\Dispatchable;
+use Illuminate\\Queue\\InteractsWithQueue;
+use Illuminate\\Queue\\SerializesModels;
+use Illuminate\\Support\\Facades\\DB;
+use RuntimeException;
+use Throwable;
+
+class PublishProductKnowledgeBundle implements ShouldQueue
+{
+    use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
+
+    public int $tries = 8;
+    public int $timeout = 300;
+    public array $backoff = [60, 300, 900, 1800, 3600];
+
+    public function __construct(public readonly int $documentId)
+    {
+        $this->onQueue('documents');
+    }
+
+    public function retryUntil(): \\DateTimeInterface
+    {
+        return now()->addDays(3);
+    }
+
+    public function handle(StorageManager $storage, ProductMetadataReviewGate $metadataReviewGate): void
+    {
+        $document = StoreProductDocument::query()
+            ->with(['file', 'product.category', 'product.tags', 'chunks', 'facts', 'pages'])
+            ->find($this->documentId);
+
+        if (! $document || ! $document->file || ! $document->product) {
+            return;
+        }
+
+        $file = $document->file;
+        if (! $file->is_active || $file->scan_status !== 'clean'
+            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $file->sha256))) {
+            return;
+        }
+
+        $structure = (array) ($document->structure_json ?? []);
+        $reviewState = (array) data_get($structure, 'ai_review', []);
+        $completeness = (array) data_get($structure, 'completeness', []);
+        $inspection = (array) data_get($structure, 'inspection', []);
+        $providers = (array) ($reviewState['provider_status'] ?? []);
+        $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
+        $expectedBatches = (int) ($completeness['analysis_batch_count'] ?? $reviewState['analysis_batch_count'] ?? 0);
+        $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $reviewState['successful_analysis_batches'] ?? 0);
+
+        $textReviewComplete = $expectedBatches > 0
+            && $successfulBatches >= $expectedBatches
+            && in_array('completed', [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null], true)
+            && (bool) ($completeness['analysis_batches_complete'] ?? false);
+
+        $visionReviewCompleted = in_array('completed', [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null], true);
+        $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
+        $inventoryKnown = array_key_exists('visual_inventory_complete', $inspection);
+        $visualInventoryComplete = $inventoryKnown
+            ? (bool) $inspection['visual_inventory_complete']
+            : (! in_array($detectedType, $imageCapableTypes, true)
+                && ! ($detectedType === 'audio' && ! array_key_exists('transcription_truncated', $inspection)));
+
+        if ($detectedType === 'image' && $visionReviewCompleted) {
+            $visualInventoryComplete = true;
+        }
+
+        $visualReviewRequired = (int) ($inspection['embedded_image_count'] ?? 0) > 0 || $detectedType === 'image';
+        $visualReviewComplete = ! $visualReviewRequired
+            || ($visionReviewCompleted && $visualInventoryComplete && ! (bool) ($inspection['visual_review_truncated'] ?? false));
+        $visualOnlyReviewComplete = $expectedBatches === 0
+            && $visualReviewRequired
+            && $visualReviewComplete
+            && (int) ($inspection['extracted_characters'] ?? 0) === 0;
+        $semanticReviewComplete = $visualInventoryComplete
+            && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
+
+        $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+        $transcriptionComplete = $detectedType !== 'audio'
+            || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+        $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
+            && ! (bool) ($inspection['extraction_truncated'] ?? false)
+            && $transcriptionComplete;
+
+        if ($document->processing_status !== 'completed'
+            || ! $extractionComplete
+            || ! $semanticReviewComplete
+            || $document->chunks->isEmpty()) {
+            return;
+        }
+
+        $version = max(1, (int) data_get($structure, 'knowledge_bundle.version', 0) + 1);
+        $metadataApproval = $metadataReviewGate->check($document->product);
+        $approvedProductMetadata = null;
+        if ($metadataApproval['approved']) {
+            $approvedProductMetadata = [
+                'title' => (string) $document->product->title,
+                'type' => (string) $document->product->type,
+                'short_description' => (string) ($document->product->short_description ?? ''),
+                'description' => (string) ($document->product->description ?? ''),
+                'category' => (string) ($document->product->category?->name ?? ''),
+                'tags' => $document->product->tags->pluck('name')->map(fn ($name) => (string) $name)->values()->all(),
+                'approval_status' => 'approved',
+            ];
+        }
+
+        $chunks = $document->chunks->map(fn ($chunk) => [
+            'chunk_index' => (int) $chunk->chunk_index,
+            'chunk_type' => (string) $chunk->chunk_type,
+            'locator' => (array) ($chunk->locator_json ?? []),
+            'content' => (string) $chunk->content_text,
+            'content_sha256' => (string) $chunk->content_sha256,
+            'metadata' => (array) ($chunk->metadata_json ?? []),
+        ])->values()->all();
+
+        $facts = $document->facts
+            ->filter(fn ($fact) => $fact->verification_status === 'evidence_backed'
+                && hash_equals(strtolower((string) $file->sha256), strtolower((string) $fact->source_sha256)))
+            ->map(fn ($fact) => [
+                'type' => (string) $fact->fact_type,
+                'key' => (string) $fact->fact_key,
+                'value' => (string) $fact->fact_value,
+                'evidence' => (string) $fact->evidence_text,
+                'locator' => (array) ($fact->locator_json ?? []),
+                'verification_status' => 'evidence_backed',
+            ])->values()->all();
+
+        $pages = $document->pages->map(fn ($page) => [
+            'page_number' => (int) $page->page_number,
+            'page_kind' => (string) $page->page_kind,
+            'locator_key' => $page->locator_key,
+            'locator' => (array) ($page->locator_json ?? []),
+            'content' => (string) $page->content_text,
+            'content_sha256' => (string) $page->content_sha256,
+            'has_extracted_text' => (bool) $page->has_extracted_text,
+        ])->values()->all();
+
+        $bundle = [
+            'schema_version' => 1,
+            'bundle_version' => $version,
+            'document_id' => (int) $document->id,
+            'product_id' => (int) $document->product_id,
+            'source_file_id' => (int) $document->product_file_id,
+            'source_sha256' => strtolower((string) $document->source_sha256),
+            'created_at' => now()->toIso8601String(),
+            'review' => [
+                'semantic_review_complete' => true,
+                'extraction_complete' => true,
+                'reviewed_provider_status' => $providers,
+            ],
+            'product_metadata' => $approvedProductMetadata,
+            'summary' => data_get($reviewState, 'summary'),
+            'findings' => (array) data_get($reviewState, 'findings', []),
+            'chunks' => $chunks,
+            'facts' => $facts,
+            'pages' => $pages,
+        ];
+
+        $json = json_encode($bundle, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
+        $compressed = gzencode($json, 6);
+        if (! is_string($compressed)) {
+            throw new RuntimeException('فشرده‌سازی بسته دانش ناموفق بود.');
+        }
+        $compressedChecksum = hash('sha256', $compressed);
+        $originalName = "document-{$document->id}-v{$version}.json.gz";
+
+        $existing = StorageManagedFile::query()
+            ->where('source_module', 'ai-knowledge-bundle')
+            ->where('source_type', StoreProductDocument::class)
+            ->where('source_id', $document->id)
+            ->where('original_name', $originalName)
+            ->where('checksum', $compressedChecksum)
+            ->whereIn('status', ['active', 'pending_transfer', 'transfer_error'])
+            ->first();
+
+        if ($existing) {
+            $stored = [
+                'managed_file_id' => (int) $existing->id,
+                'disk' => (string) data_get($existing->metadata, 'disk', 'private'),
+                'path' => (string) $existing->file_key,
+                'volume_id' => $existing->storage_volume_id,
+                'size_bytes' => (int) $existing->size_bytes,
+                'mime' => (string) $existing->mime,
+                'sha256' => (string) $existing->checksum,
+                'status' => (string) $existing->status,
+            ];
+        } else {
+            $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
+            $managed = StorageManagedFile::findOrFail((int) $stored['managed_file_id']);
+            $metadata = (array) $managed->metadata;
+            $metadata['knowledge_bundle_version'] = $version;
+            $metadata['knowledge_bundle_source_sha256'] = strtolower((string) $document->source_sha256);
+            $managed->update(['metadata' => $metadata]);
+        }
+
+        DB::transaction(function () use ($document, $stored, $version, $compressedChecksum): void {
+            $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
+            if (! $locked || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))) {
+                return;
+            }
+
+            $current = (array) ($locked->structure_json ?? []);
+            $current['knowledge_bundle'] = [
+                'version' => $version,
+                'managed_file_id' => (int) $stored['managed_file_id'],
+                'disk' => (string) $stored['disk'],
+                'path' => (string) $stored['path'],
+                'checksum' => $compressedChecksum,
+                'source_sha256' => strtolower((string) $document->source_sha256),
+                'size_bytes' => (int) $stored['size_bytes'],
+                'storage_status' => (string) $stored['status'],
+                'stored_at' => now()->toIso8601String(),
+            ];
+            $locked->update(['structure_json' => $current]);
+        });
+    }
+}
