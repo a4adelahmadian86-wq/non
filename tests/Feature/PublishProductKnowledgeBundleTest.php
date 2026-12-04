@@ -122,7 +122,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         $this->assertSame($iran->id, StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->storage_volume_id);
         $this->assertSame('iran_primary', StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->drive_key);
-        $this->assertSame('private', $bundleReference['disk'] === 'private' ? 'private' : 'remote');
+        $this->assertSame('storage_volume:'.$iran->id, $bundleReference['disk']);
         $this->assertSame($sourceHash, $bundleReference['source_sha256']);
         $this->assertSame('active', $bundleReference['storage_status']);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
