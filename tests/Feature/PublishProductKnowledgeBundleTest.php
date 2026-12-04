@@ -118,7 +118,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $job = new PublishProductKnowledgeBundle((int) $document->id);
         $metadataReviewGate = app(ProductMetadataReviewGate::class);
         $realStorage = app(StorageManager::class);
-        $storage = \\Mockery::mock($realStorage)->makePartial();
+        $storage = \Mockery::mock($realStorage)->makePartial();
         $storage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
             function (string $compressed, int $documentId, int $productId, int $version) use ($job, $storage, $metadataReviewGate, $realStorage): array {
                 // Simulate a second worker reaching the storage boundary while the first
