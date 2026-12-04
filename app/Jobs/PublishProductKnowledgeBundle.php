@@ -294,7 +294,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
                 // Match transfer-service lock order and re-check the original source before publishing its pointer.
                 $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
-                $sourceFile = \\App\\Models\\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
+                $sourceFile = \App\Models\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
                 $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
 
                 $current = (array) ($locked?->structure_json ?? []);
@@ -337,7 +337,24 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 return true;
             });
         } catch (Throwable $exception) {
-            $this-
+            $this->releasePublicationClaim($document->id, $claimToken);
+            throw $exception;
+        }
+
+        if (! $pointerUpdated) {
+            // Keep the staged bundle unreferenced and ineligible for transfer; never point the changed source at stale knowledge.
+            $stale = StorageManagedFile::find((int) $stored['managed_file_id']);
+            if ($stale) {
+                $metadata = (array) $stale->metadata;
+                $metadata['reference_pending'] = true;
+                $metadata['transfer_error'] = 'source_changed_during_knowledge_publication';
+                $stale->update(['status' => 'transfer_error', 'metadata' => $metadata]);
+            }
+
+            // Release only our own reservation; never disturb a newer publisher's claim.
+            $this->releasePublicationClaim($document->id, $claimToken);
+        }
+    }
 
     private function releasePublicationClaim(int $documentId, string $claimToken): void
     {
@@ -356,22 +373,5 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             unset($structure['knowledge_bundle_publication_claim']);
             $locked->update(['structure_json' => $structure]);
         });
-    }>releasePublicationClaim($document->id, $claimToken);
-            throw $exception;
-        }
-
-        if (! $pointerUpdated) {
-            // Release only our own reservation; never disturb a newer publisher's claim.
-            $this->releasePublicationClaim($document->id, $claimToken);
-
-            // Keep the staged bundle unreferenced and ineligible for transfer; never point the changed source at stale knowledge.
-            $stale = StorageManagedFile::find((int) $stored['managed_file_id']);
-            if ($stale) {
-                $metadata = (array) $stale->metadata;
-                $metadata['reference_pending'] = true;
-                $metadata['transfer_error'] = 'source_changed_during_knowledge_publication';
-                $stale->update(['status' => 'transfer_error', 'metadata' => $metadata]);
-            }
-        }
     }
 }
