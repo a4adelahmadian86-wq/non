@@ -17,7 +17,7 @@
         @foreach($drives as $drive)
             @php($percent = $drive['capacity'] > 0 ? min(100, round($drive['used'] / $drive['capacity'] * 100)) : 0)
             <article class="storage-drive">
-                <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : 'ذخیره‌سازی عملیاتی' }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
+                <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : ($drive['kind'] === 'knowledge' ? 'پایگاه دانش هوش مصنوعی' : 'ذخیره‌سازی عملیاتی') }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
                 <div class="storage-muted">{{ $drive['purpose'] }}</div>
                 <div class="storage-metrics">
                     <div class="storage-metric"><small>ظرفیت کل</small><b>{{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize($drive['capacity']) : 'نامشخص' }}</b></div>

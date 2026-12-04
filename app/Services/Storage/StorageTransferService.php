@@ -10,6 +10,7 @@ use App\Models\UserFile;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Models\StoreProductDocumentArtifact;
+use App\Models\StoreProductDocument;
 use App\Models\ConversationMessage;
 use App\Models\TicketMessage;
 use Illuminate\Support\Carbon;
@@ -21,6 +22,35 @@ class StorageTransferService
 {
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
+    private function targetDriveFor(StorageManagedFile $file): string
+    {
+        $knowledgeNameMatches = preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', (string) $file->original_name, $nameParts) === 1;
+        $knowledgeBundle = $file->classification === 'critical'
+            && $file->source_module === 'ai-knowledge-bundle'
+            && $file->source_type === StoreProductDocument::class
+            && $file->source_id !== null
+            && $knowledgeNameMatches
+            && (int) $nameParts[1] === (int) $file->source_id
+            && $file->product_id !== null
+            && $file->visibility === 'private';
+
+        $productAsset = ! $knowledgeBundle && (
+            $file->product_id !== null
+            || str_contains(strtolower((string) $file->source_module), 'product')
+            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
+            || in_array((string) $file->source_type, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductFile::class,
+                StoreProductDocumentArtifact::class,
+                \App\Models\StoreProductImage::class,
+                StoreProductPreview::class,
+            ], true)
+            || $file->visibility === 'public'
+        );
+
+        return StorageManager::driveForStoragePolicy((string) $file->classification, $knowledgeBundle, $productAsset);
+    }
+
     public function syncSourceReference(StorageManagedFile $file, string $disk): void
     {
         if (! $file->source_id || ! $file->source_type) return;
@@ -28,6 +58,7 @@ class StorageTransferService
             UserFile::class => UserFile::find($file->source_id),
             StoreProductFile::class => StoreProductFile::find($file->source_id),
             StoreProductDocumentArtifact::class => StoreProductDocumentArtifact::with('document')->whereKey($file->source_id)->lockForUpdate()->first(),
+            StoreProductDocument::class => StoreProductDocument::query()->whereKey($file->source_id)->lockForUpdate()->first(),
             ConversationMessage::class => ConversationMessage::find($file->source_id),
             TicketMessage::class => TicketMessage::find($file->source_id),
             FarastStorageObject::class => FarastStorageObject::find($file->source_id),
@@ -49,6 +80,19 @@ class StorageTransferService
         }
         if ($reference instanceof StoreProductFile) {
             $reference->update(['disk' => $disk, 'path' => $file->file_key]);
+            return;
+        }
+
+        if ($reference instanceof StoreProductDocument) {
+            $structure = (array) ($reference->structure_json ?? []);
+            $bundle = (array) data_get($structure, 'knowledge_bundle', []);
+            $bundle['managed_file_id'] = (int) $file->id;
+            $bundle['disk'] = $disk;
+            $bundle['path'] = (string) $file->file_key;
+            $bundle['storage_status'] = str_starts_with($disk, 'storage_volume:') ? 'active' : (string) $file->status;
+            $bundle['checksum'] = (string) $file->checksum;
+            $structure['knowledge_bundle'] = $bundle;
+            $reference->update(['structure_json' => $structure]);
             return;
         }
 
@@ -123,11 +167,16 @@ class StorageTransferService
             }
             $metadata['disk'] = 'private';
             $metadata['staging_disk'] = 'private';
-            $metadata['target_drive'] = $file->drive_key;
+            $targetDrive = $this->targetDriveFor($file);
+            $metadata['target_drive'] = $targetDrive;
             $metadata['reference_pending'] = false;
             $metadata['restored_at'] = now()->toIso8601String();
             $file->update([
                 'storage_volume_id' => null,
+                'drive_key' => $targetDrive,
+                'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
+                    ? StorageManager::NON_CRITICAL
+                    : $file->classification,
                 'file_key' => $stagingPath,
                 'status' => 'pending_transfer',
                 'metadata' => $metadata,
@@ -180,34 +229,32 @@ class StorageTransferService
 
         $moved = 0;
         foreach ($files as $file) {
-            $targetDrive = (string) data_get($file->metadata, 'target_drive', $file->drive_key);
-            $productAssetTypes = [
-                StoreProductFile::class,
-                StoreProductDocumentArtifact::class,
-                \App\Models\StoreProductImage::class,
-                StoreProductPreview::class,
-            ];
-            $productAssetModules = [
-                'store-product-file',
-                'store-product-artifact',
-                'store-cover',
-                'store-product-image',
-            ];
-            $isProductAsset = in_array($file->source_type, $productAssetTypes, true)
-                || in_array($file->source_module, $productAssetModules, true);
-
-            // Correct legacy staged product assets before selecting a destination.
-            // Product binaries must never be newly transferred into iran_primary.
-            if ($isProductAsset && $targetDrive === 'iran_primary') {
-                $metadata = (array) $file->metadata;
-                $metadata['target_drive'] = 'foreign_primary';
-                $metadata['product_asset_route_corrected_at'] = now()->toIso8601String();
+            $targetDrive = $this->targetDriveFor($file);
+            $metadata = (array) $file->metadata;
+            $metadata['target_drive'] = $targetDrive;
+            if ($targetDrive !== $file->drive_key || data_get($file->metadata, 'target_drive') !== $targetDrive) {
                 $file->update([
-                    'drive_key' => 'foreign_primary',
-                    'classification' => 'non_critical',
+                    'drive_key' => $targetDrive,
+                    'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
+                        ? StorageManager::NON_CRITICAL
+                        : $file->classification,
                     'metadata' => $metadata,
                 ]);
-                $targetDrive = 'foreign_primary';
+                $file = $file->fresh();
+            }
+
+            if ($targetDrive === 'local_private') {
+                $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
+                if (! Storage::disk($sourceDisk)->exists($file->file_key)) {
+                    $file->update(['status' => 'transfer_error', 'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing'])]);
+                    continue;
+                }
+                $metadata = (array) $file->metadata;
+                $metadata['disk'] = $sourceDisk;
+                $metadata['local_only'] = true;
+                $file->update(['status' => 'active', 'metadata' => $metadata]);
+                $this->syncSourceReference($file->fresh(), $sourceDisk);
+                continue;
             }
 
             $target = StorageVolume::query()

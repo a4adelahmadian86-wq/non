@@ -20,7 +20,7 @@ class AdminStorageController extends Controller
         'iran_primary' => [
             'title' => 'مخزن پایگاه دانش هوش مصنوعی',
             'region' => 'ایران',
-            'kind' => 'operational',
+            'kind' => 'knowledge',
             'purpose' => 'فقط بسته‌های دانش مشتق‌شده و پالایش‌شده؛ فایل اصلی محصول، تصویر، کاور، پیش‌نمایش و صوت محصول در این درایو ممنوع است.',
         ],
         'iran_backup' => [
@@ -177,6 +177,46 @@ class AdminStorageController extends Controller
         $provider = trim((string) ($connection['provider'] ?? $host));
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
+
+        $isArvanEndpoint = str_contains(strtolower($provider), 'arvan')
+            || str_ends_with(strtolower($host), '.arvanstorage.ir')
+            || strtolower($host) === 'arvanstorage.ir';
+        if ($isArvanEndpoint && $data['drive_key'] !== 'iran_primary') {
+            return back()->withErrors([
+                'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
+            ])->withInput($request->except('connection_json'));
+        }
+
+        if ($data['drive_key'] === 'iran_primary') {
+            $legacyProductObjects = StorageManagedFile::query()
+                ->where('drive_key', 'iran_primary')
+                ->where('status', '!=', 'deleted')
+                ->where(function ($query): void {
+                    $query->where(function ($productRows): void {
+                        $productRows->whereNotNull('product_id')
+                            ->where(function ($module): void {
+                                $module->whereNull('source_module')
+                                    ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                            });
+                    })
+                        ->orWhere('source_module', 'like', '%product%')
+                        ->orWhereIn('source_module', ['products', 'store-cover'])
+                        ->orWhereIn('source_type', [
+                            \App\Models\StoreProduct::class,
+                            \App\Models\StoreProductFile::class,
+                            \App\Models\StoreProductDocumentArtifact::class,
+                            \App\Models\StoreProductImage::class,
+                            \App\Models\StoreProductPreview::class,
+                        ]);
+                })
+                ->count();
+
+            if ($legacyProductObjects > 0) {
+                return back()->withErrors([
+                    'connection_json' => 'تا زمانی که فایل‌های محصول قدیمی از درایو ایران خارج و بررسی نشده‌اند، اتصال آروان برای پایگاه دانش مجاز نیست.',
+                ])->withInput($request->except('connection_json'));
+            }
+        }
 
         if ($data['drive_key'] === 'iran_primary') {
             $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));

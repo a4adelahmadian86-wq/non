@@ -27,34 +27,59 @@ class StorageManager
         ?int $productId = null,
         string $visibility = 'private'
     ): array {
+        return $this->storeUploadedFileInternal(
+            $file,
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            false
+        );
+    }
+
+    private function storeUploadedFileInternal(
+        UploadedFile $file,
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        bool $validatedKnowledgeBundle
+    ): array {
         if (! in_array($classification, [self::CRITICAL, self::NON_CRITICAL], true)) {
             throw new \InvalidArgumentException('طبقه‌بندی فایل برای تعیین محل نگهداری معتبر نیست.');
         }
 
-        // Product binaries must never enter the Iranian knowledge-storage drive.
-        // Only a dedicated, sanitized knowledge-bundle writer may target iran_primary.
-        $productAssetModules = [
-            'store-product-file',
-            'store-product-artifact',
-            'store-cover',
-            'store-product-image',
-        ];
-        $productAssetTypes = [
-            \App\Models\StoreProductFile::class,
-            \App\Models\StoreProductDocumentArtifact::class,
-            \App\Models\StoreProductImage::class,
-            \App\Models\StoreProductPreview::class,
-        ];
-        if ($classification === self::CRITICAL
-            && (in_array($sourceModule, $productAssetModules, true)
-                || in_array($sourceType, $productAssetTypes, true))) {
-            throw new \InvalidArgumentException('فایل‌های محصول مجاز به ذخیره‌سازی در مخزن دانش ایران نیستند.');
+        $drive = $this->resolveDrive(
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            $file->getClientOriginalName(),
+            $file->getClientMimeType(),
+            $validatedKnowledgeBundle
+        );
+        if ($drive === 'foreign_primary' && $classification === self::CRITICAL
+            && ($productId !== null
+                || str_contains(strtolower($sourceModule), 'product')
+                || in_array($sourceType, [
+                    \App\Models\StoreProduct::class,
+                    \App\Models\StoreProductFile::class,
+                    \App\Models\StoreProductDocumentArtifact::class,
+                    \App\Models\StoreProductImage::class,
+                    \App\Models\StoreProductPreview::class,
+                ], true)
+                || $visibility === 'public')) {
+            $classification = self::NON_CRITICAL;
         }
-
-        $drive = $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary';
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
-        $volumes = $this->selectVolumes($drive, (int) $file->getSize());
+        $volumes = $drive === 'local_private' ? collect() : $this->selectVolumes($drive, (int) $file->getSize());
 
         // Fail over only within the policy-selected drive. A critical file can
         // never spill into a foreign region, and a non-critical file cannot
@@ -64,7 +89,7 @@ class StorageManager
                 $this->writeToVolume($volume, $key, $file->getRealPath());
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
                 try {
-                    return $this->register($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
+                    return $this->register($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
                 } catch (\Throwable $exception) {
                     if ($volume->driver === 's3') $this->s3->delete($volume, $key);
                     else @unlink($this->localVolumePath($volume, $key));
@@ -86,12 +111,21 @@ class StorageManager
             }
         }
 
-        // Safe local staging keeps the upload available while a target volume is unavailable.
-        // Critical content is never routed to a foreign volume; non-critical content waits for foreign replication.
+        if ($drive === 'local_private') {
+            if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
+                throw new RuntimeException('ذخیره فایل محرمانه در فضای خصوصی محلی ناموفق بود.');
+            }
+
+            return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active', [
+                'local_only' => true,
+            ]);
+        }
+
+        // Keep the upload locally until its policy-selected remote drive is available.
         if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
             throw new RuntimeException('ذخیره موقت فایل در فضای امن محلی ناموفق بود.');
         }
-        return $this->register(null, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
+        return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
             'staging_disk' => 'private',
             'target_drive' => $drive,
         ]);
@@ -108,7 +142,33 @@ class StorageManager
         ?int $productId = null,
         string $visibility = 'private'
     ): array {
-        $originalName = basename(str_replace('\\', '/', trim($originalName)));
+        return $this->storeContentsInternal(
+            $contents,
+            $originalName,
+            $mime,
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            false
+        );
+    }
+
+    private function storeContentsInternal(
+        string $contents,
+        string $originalName,
+        string $mime,
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        bool $validatedKnowledgeBundle
+    ): array {
+        $originalName = basename(str_replace(chr(92), '/', trim($originalName)));
         if ($originalName === '' || $originalName === '.' || $originalName === '..') {
             throw new RuntimeException('نام فایل برای ذخیره‌سازی معتبر نیست.');
         }
@@ -132,18 +192,223 @@ class StorageManager
                 true
             );
 
-            return $this->storeUploadedFile(
+            return $this->storeUploadedFileInternal(
                 $upload,
                 $classification,
                 $sourceModule,
                 $sourceType,
                 $sourceId,
                 $productId,
-                $visibility
+                $visibility,
+                $validatedKnowledgeBundle
             );
         } finally {
             @unlink($temporaryPath);
         }
+    }
+
+    public function storeKnowledgeBundle(string $compressedJson, int $documentId, int $productId, int $version): array
+    {
+        if ($documentId < 1 || $productId < 1 || $version < 1) {
+            throw new \InvalidArgumentException('شناسه و نسخه بسته دانش معتبر نیست.');
+        }
+
+        if ($compressedJson === '' || strlen($compressedJson) > 16 * 1024 * 1024) {
+            throw new RuntimeException('اندازه بسته دانش فشرده خارج از محدوده مجاز است.');
+        }
+
+        $decoded = gzdecode($compressedJson, 64 * 1024 * 1024);
+        if (! is_string($decoded) || $decoded === '') {
+            throw new RuntimeException('بسته دانش فشرده معتبر نیست.');
+        }
+        $bundle = json_decode($decoded, true, 512, JSON_THROW_ON_ERROR);
+        if (! is_array($bundle)
+            || (int) ($bundle['schema_version'] ?? 0) < 1
+            || (int) ($bundle['bundle_version'] ?? 0) !== $version
+            || (int) ($bundle['document_id'] ?? 0) !== $documentId
+            || (int) ($bundle['product_id'] ?? 0) !== $productId
+            || (int) ($bundle['source_file_id'] ?? 0) < 1
+            || ! is_array($bundle['chunks'] ?? null)
+            || ! is_array($bundle['facts'] ?? null)
+            || ! is_array($bundle['pages'] ?? null)
+            || ! is_array($bundle['review'] ?? null)
+            || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($bundle['source_sha256'] ?? ''))) {
+            throw new RuntimeException('ساختار یا شناسه‌های بسته دانش با سند مبدأ مطابقت ندارند.');
+        }
+
+        $document = \App\Models\StoreProductDocument::query()
+            ->with(['file', 'product.category', 'product.tags'])
+            ->whereKey($documentId)
+            ->where('product_id', $productId)
+            ->first();
+        if (! $document
+            || ! $document->file
+            || (int) $document->product_file_id !== (int) $bundle['source_file_id']
+            || (int) $document->file->product_id !== $productId
+            || ! (bool) $document->file->is_active
+            || $document->file->scan_status !== 'clean'
+            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))
+            || ! hash_equals(strtolower((string) $document->file->sha256), strtolower((string) $bundle['source_sha256']))) {
+            throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
+        }
+
+        $allowedBundleKeys = [
+            'schema_version', 'bundle_version', 'document_id', 'product_id', 'source_file_id',
+            'source_sha256', 'created_at', 'review', 'product_metadata', 'document_analysis',
+            'summary', 'findings', 'chunks', 'facts', 'pages',
+        ];
+        if (array_diff(array_keys($bundle), $allowedBundleKeys) !== []) {
+            throw new RuntimeException('بسته دانش شامل فیلدهای غیرمجاز یا محتوای فایل خام است.');
+        }
+
+        $allowedChunkKeys = ['chunk_index', 'chunk_type', 'locator', 'content', 'content_sha256'];
+        foreach ($bundle['chunks'] as $chunk) {
+            if (! is_array($chunk)
+                || array_diff(array_keys($chunk), $allowedChunkKeys) !== []
+                || ! is_string($chunk['content'] ?? null)
+                || ! is_array($chunk['locator'] ?? null)
+                || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($chunk['content_sha256'] ?? ''))
+                || ! hash_equals(strtolower((string) $chunk['content_sha256']), hash('sha256', (string) $chunk['content']))) {
+                throw new RuntimeException('ساختار یا checksum یکی از قطعه‌های دانش معتبر نیست.');
+            }
+        }
+
+        $allowedFactKeys = ['type', 'key', 'value', 'evidence', 'locator', 'verification_status', 'source_sha256'];
+        foreach ($bundle['facts'] as $fact) {
+            if (! is_array($fact)
+                || array_diff(array_keys($fact), $allowedFactKeys) !== []
+                || ($fact['verification_status'] ?? null) !== 'evidence_backed'
+                || ! is_string($fact['evidence'] ?? null)
+                || trim((string) $fact['evidence']) === ''
+                || ! is_array($fact['locator'] ?? null)
+                || ! hash_equals(strtolower((string) $bundle['source_sha256']), strtolower((string) ($fact['source_sha256'] ?? '')))) {
+                throw new RuntimeException('فقط fact دارای evidence و checksum منطبق مجاز به ذخیره است.');
+            }
+        }
+
+        $allowedPageKeys = ['page_number', 'page_kind', 'locator_key', 'locator', 'content', 'content_sha256', 'has_extracted_text'];
+        foreach ($bundle['pages'] as $page) {
+            if (! is_array($page)
+                || array_diff(array_keys($page), $allowedPageKeys) !== []
+                || ! is_string($page['content'] ?? null)
+                || ! is_array($page['locator'] ?? null)) {
+                throw new RuntimeException('ساختار صفحه استخراج‌شده در بسته دانش معتبر نیست.');
+            }
+            if ((string) ($page['content'] ?? '') !== ''
+                && ! hash_equals(strtolower((string) ($page['content_sha256'] ?? '')), hash('sha256', (string) $page['content']))) {
+                throw new RuntimeException('checksum متن صفحه استخراج‌شده با محتوا مطابقت ندارد.');
+            }
+        }
+
+        if (array_key_exists('product_metadata', $bundle) && $bundle['product_metadata'] !== null) {
+            $metadata = $bundle['product_metadata'];
+            $allowedMetadataKeys = ['title', 'type', 'short_description', 'description', 'category', 'tags', 'approval_status'];
+            if (! is_array($metadata) || array_diff(array_keys($metadata), $allowedMetadataKeys) !== []) {
+                throw new RuntimeException('ساختار اطلاعات محصول در بسته دانش مجاز نیست.');
+            }
+            $approval = app(\App\Services\ProductMetadataReviewGate::class)->check($document->product);
+            $expectedMetadata = [
+                'title' => (string) $document->product->title,
+                'type' => (string) $document->product->type,
+                'short_description' => (string) ($document->product->short_description ?? ''),
+                'description' => (string) ($document->product->description ?? ''),
+                'category' => (string) ($document->product->category?->name ?? ''),
+                'tags' => $document->product->tags->pluck('name')->map(fn ($name) => (string) $name)->values()->all(),
+                'approval_status' => 'approved',
+            ];
+            if (! ($approval['approved'] ?? false) || $metadata !== $expectedMetadata) {
+                throw new RuntimeException('اطلاعات محصول پیش از تأیید نسخه جاری قابل ذخیره در بسته دانش نیست.');
+            }
+        }
+
+        $structure = (array) ($document->structure_json ?? []);
+        $reviewState = (array) data_get($structure, 'ai_review', []);
+        $completeness = (array) data_get($structure, 'completeness', []);
+        $inspection = (array) data_get($structure, 'inspection', []);
+        $providers = (array) ($reviewState['provider_status'] ?? []);
+        $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
+        $expectedBatches = (int) ($completeness['analysis_batch_count'] ?? $reviewState['analysis_batch_count'] ?? 0);
+        $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $reviewState['successful_analysis_batches'] ?? 0);
+        $textReviewComplete = $expectedBatches > 0
+            && $successfulBatches >= $expectedBatches
+            && in_array('completed', [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null], true)
+            && (bool) ($completeness['analysis_batches_complete'] ?? false);
+        $visionReviewCompleted = in_array('completed', [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null], true);
+        $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
+        $inventoryKnown = array_key_exists('visual_inventory_complete', $inspection);
+        $visualInventoryComplete = $inventoryKnown
+            ? (bool) $inspection['visual_inventory_complete']
+            : (! in_array($detectedType, $imageCapableTypes, true)
+                && ! ($detectedType === 'audio' && ! array_key_exists('transcription_truncated', $inspection)));
+        if ($detectedType === 'image' && $visionReviewCompleted) {
+            $visualInventoryComplete = true;
+        }
+        $visualReviewRequired = (int) ($inspection['embedded_image_count'] ?? 0) > 0 || $detectedType === 'image';
+        $visualReviewComplete = ! $visualReviewRequired
+            || ($visionReviewCompleted && $visualInventoryComplete && ! (bool) ($inspection['visual_review_truncated'] ?? false));
+        $visualOnlyReviewComplete = $expectedBatches === 0
+            && $visualReviewRequired
+            && $visualReviewComplete
+            && (int) ($inspection['extracted_characters'] ?? 0) === 0;
+        $semanticReviewComplete = $visualInventoryComplete
+            && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
+        $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+        $transcriptionComplete = $detectedType !== 'audio'
+            || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+        $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
+            && ! (bool) ($inspection['extraction_truncated'] ?? false)
+            && $transcriptionComplete;
+
+        if ($document->processing_status !== 'completed'
+            || ! $extractionComplete
+            || ! $semanticReviewComplete
+            || ($bundle['review']['semantic_review_complete'] ?? false) !== true
+            || ($bundle['review']['extraction_complete'] ?? false) !== true) {
+            throw new RuntimeException('تحلیل یا بازبینی هوش مصنوعی برای ذخیره بسته دانش کامل و تأیید نشده است.');
+        }
+
+        $legacyProductObjects = StorageManagedFile::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('status', '!=', 'deleted')
+            ->where(function ($query): void {
+                $query->where(function ($productRows): void {
+                    $productRows->whereNotNull('product_id')
+                        ->where(function ($module): void {
+                            $module->whereNull('source_module')
+                                ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                        });
+                })
+                    ->orWhere('source_module', 'like', '%product%')
+                    ->orWhereIn('source_module', ['products', 'store-cover'])
+                    ->orWhereIn('source_type', [
+                        \App\Models\StoreProduct::class,
+                        \App\Models\StoreProductFile::class,
+                        \App\Models\StoreProductDocumentArtifact::class,
+                        \App\Models\StoreProductImage::class,
+                        \App\Models\StoreProductPreview::class,
+                    ]);
+            })
+            ->exists();
+
+        if ($legacyProductObjects) {
+            throw new RuntimeException('تا زمان خروج فایل‌های محصول قدیمی از درایو ایران، انتشار بسته دانش روی آن مجاز نیست.');
+        }
+
+        $stored = $this->storeContentsInternal(
+            $compressedJson,
+            "document-{$documentId}-v{$version}.json.gz",
+            'application/gzip',
+            self::CRITICAL,
+            'ai-knowledge-bundle',
+            \App\Models\StoreProductDocument::class,
+            $documentId,
+            $productId,
+            'private',
+            true
+        );
+        $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
+
+        return $stored;
     }
 
     public function adoptExistingPrivate(
@@ -374,6 +639,55 @@ class StorageManager
         return 'storage_volume:'.$volume->id;
     }
 
+    public static function driveForStoragePolicy(string $classification, bool $validatedKnowledgeBundle, bool $productAsset = false): string
+    {
+        if ($classification === self::CRITICAL && $validatedKnowledgeBundle) {
+            return 'iran_primary';
+        }
+        if ($productAsset || $classification === self::NON_CRITICAL) {
+            return 'foreign_primary';
+        }
+
+        return 'local_private';
+    }
+
+    private function resolveDrive(
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        string $originalName,
+        string $mime,
+        bool $validatedKnowledgeBundle
+    ): string {
+        $knowledgeBundle = $validatedKnowledgeBundle
+            && $classification === self::CRITICAL
+            && $sourceModule === 'ai-knowledge-bundle'
+            && $sourceType === \App\Models\StoreProductDocument::class
+            && $sourceId !== null && $sourceId > 0
+            && $productId !== null && $productId > 0
+            && $visibility === 'private'
+            && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', $originalName, $nameParts) === 1
+            && (int) $nameParts[1] === $sourceId
+            && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
+
+        $productAsset = $productId !== null
+            || str_contains(strtolower($sourceModule), 'product')
+            || in_array(strtolower($sourceModule), ['products', 'store-cover'], true)
+            || in_array($sourceType, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductFile::class,
+                \App\Models\StoreProductDocumentArtifact::class,
+                \App\Models\StoreProductImage::class,
+                \App\Models\StoreProductPreview::class,
+            ], true)
+            || $visibility === 'public';
+
+        return self::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset);
+    }
+
     private function selectVolumes(string $drive, int $bytes)
     {
         return StorageVolume::query()
@@ -442,6 +756,7 @@ class StorageManager
         UploadedFile $file,
         string $checksum,
         string $classification,
+        string $drive,
         string $sourceModule,
         ?string $sourceType,
         ?int $sourceId,
@@ -450,11 +765,11 @@ class StorageManager
         string $status,
         array $metadata = []
     ): array {
-        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
+        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
             $disk = $volume ? $this->volumeDisk($volume) : 'private';
             $record = StorageManagedFile::create([
                 'storage_volume_id' => $volume?->id,
-                'drive_key' => $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary',
+                'drive_key' => $drive,
                 'file_key' => $key,
                 'file_key_hash' => hash('sha256', $key),
                 'original_name' => $file->getClientOriginalName(),

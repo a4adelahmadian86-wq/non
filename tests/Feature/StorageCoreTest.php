@@ -2,9 +2,14 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\ManagedStoragePublicController;
 use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
+use App\Models\StoreProductFile;
+use App\Models\StoreProductDocument;
+use App\Models\StoreProduct;
+use App\Models\StoreCategory;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
 use App\Services\Storage\StorageTransferService;
@@ -25,8 +30,155 @@ class StorageCoreTest extends TestCase
         parent::tearDown();
     }
 
-    public function test_product_assets_cannot_be_routed_to_iran_even_when_critical_is_requested(): void
+    public function test_only_validated_knowledge_bundle_uses_iran_primary_volume(): void
     {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran AI knowledge', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $category = StoreCategory::create([
+            'name' => 'دسته دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-tests',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول دانش آزمون',
+            'slug' => 'knowledge-bundle-storage-product',
+            'sku' => 'KNOWLEDGE-BUNDLE-STORAGE',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+        $sourceHash = hash('sha256', 'source-product-file-not-uploaded');
+        $productFile = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'knowledge-test/source.pdf',
+            'original_name' => 'source.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen('source-product-file-not-uploaded'),
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 30,
+                    'extraction_truncated' => false,
+                ],
+            ],
+        ]);
+
+        $bundle = gzencode(json_encode([
+            'schema_version' => 1,
+            'bundle_version' => 1,
+            'document_id' => $document->id,
+            'product_id' => $product->id,
+            'source_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
+            'chunks' => [['content' => 'approved derived knowledge', 'content_sha256' => hash('sha256', 'approved derived knowledge'), 'locator' => []]],
+            'facts' => [],
+            'pages' => [],
+        ], JSON_THROW_ON_ERROR));
+
+        $spoofed = app(StorageManager::class)->storeContents(
+            $bundle,
+            'document-'.$document->id.'-v1.json.gz',
+            'application/gzip',
+            StorageManager::CRITICAL,
+            'ai-knowledge-bundle',
+            \App\Models\StoreProductDocument::class,
+            (int) $document->id,
+            (int) $product->id,
+            'private'
+        );
+        $this->assertSame($foreign->id, $spoofed['volume_id']);
+        $this->assertSame('foreign_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
+        app(StorageManager::class)->delete($spoofed['disk'], $spoofed['path']);
+
+        $legacyProductAsset = StorageManagedFile::create([
+            'storage_volume_id' => $iran->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'store-product-file/legacy-product.pdf',
+            'file_key_hash' => hash('sha256', 'store-product-file/legacy-product.pdf'),
+            'original_name' => 'legacy-product.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 100,
+            'checksum' => hash('sha256', 'legacy-product'),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'product_id' => 77,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$iran->id],
+        ]);
+        try {
+            app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
+            $this->fail('Knowledge bundle must not be written while a legacy product object remains on Iran.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('فایل‌های محصول قدیمی', $exception->getMessage());
+        }
+        $legacyProductAsset->update(['status' => 'deleted']);
+
+        $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
+
+        $this->assertSame($iran->id, $stored['volume_id']);
+        $this->assertNotSame($foreign->id, $stored['volume_id']);
+        $this->assertDatabaseHas('storage_managed_files', [
+            'id' => $stored['managed_file_id'],
+            'drive_key' => 'iran_primary',
+            'source_module' => 'ai-knowledge-bundle',
+            'product_id' => $product->id,
+            'visibility' => 'private',
+        ]);
+        $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
+    }
+
+    public function test_product_assets_are_routed_to_foreign_even_when_critical_is_requested(): void
+    {
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge only', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
         $cases = [
             ['store-product-file', \App\Models\StoreProductFile::class],
             ['store-product-artifact', \App\Models\StoreProductDocumentArtifact::class],
@@ -36,46 +188,75 @@ class StorageCoreTest extends TestCase
         ];
 
         foreach ($cases as [$sourceModule, $sourceType]) {
-            try {
-                app(StorageManager::class)->storeUploadedFile(
-                    UploadedFile::fake()->createWithContent('product-asset.bin', 'must-not-enter-iran'),
-                    StorageManager::CRITICAL,
-                    $sourceModule,
-                    $sourceType,
-                    null,
-                    42
-                );
-                $this->fail("Product asset {$sourceModule} was accepted by the Iranian storage route.");
-            } catch (\InvalidArgumentException $exception) {
-                $this->assertStringContainsString('فایل‌های محصول', $exception->getMessage());
-            }
+            $stored = app(StorageManager::class)->storeUploadedFile(
+                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-foreign'),
+                StorageManager::CRITICAL,
+                $sourceModule,
+                $sourceType,
+                null,
+                42
+            );
+
+            $this->assertSame($foreign->id, $stored['volume_id']);
+            $this->assertDatabaseHas('storage_managed_files', [
+                'id' => $stored['managed_file_id'],
+                'drive_key' => 'foreign_primary',
+                'product_id' => 42,
+                'classification' => 'non_critical',
+            ]);
         }
 
-        $this->assertDatabaseCount('storage_managed_files', 0);
+        $this->assertSame(0, $iran->fresh()->object_count);
     }
 
-    public function test_critical_uploads_only_use_iran_primary_volume(): void
+    public function test_public_product_assets_are_served_from_foreign_managed_storage(): void
     {
-        $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
+        StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign public product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
-        $iran = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=', true);
+        $stored = app(StorageManager::class)->storeContents(
+            $bytes,
+            'product-42-cover.png',
+            'image/png',
+            StorageManager::NON_CRITICAL,
+            'store-cover',
+            \App\Models\StoreProduct::class,
+            42,
+            42,
+            'public'
+        );
+
+        $file = StorageManagedFile::findOrFail($stored['managed_file_id']);
+        $response = app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($bytes, $response->getContent());
+        $this->assertSame('foreign_primary', $file->drive_key);
+    }
+
+    public function test_private_critical_uploads_stay_on_local_private_storage(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
-            'status' => 'healthy', 'is_active' => true, 'priority' => 100,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
 
         $stored = app(StorageManager::class)->storeUploadedFile(
-            UploadedFile::fake()->createWithContent('critical.txt', 'iran-only'),
+            UploadedFile::fake()->createWithContent('critical.txt', 'private-only'),
             StorageManager::CRITICAL,
-            'test'
+            'sensitive-private-module'
         );
 
-        $this->assertSame($iran->id, $stored['volume_id']);
-        $this->assertNotSame($foreign->id, $stored['volume_id']);
-        $this->assertSame('iran-only', app(StorageManager::class)->get($stored['disk'], $stored['path']));
+        $this->assertNull($stored['volume_id']);
+        $this->assertSame('private', $stored['disk']);
+        $this->assertSame('active', $stored['status']);
+        $this->assertSame('local_private', StorageManagedFile::findOrFail($stored['managed_file_id'])->drive_key);
+        $this->assertSame('private-only', app(StorageManager::class)->get($stored['disk'], $stored['path']));
     }
 
     public function test_non_critical_uploads_use_foreign_volume(): void
@@ -118,14 +299,14 @@ class StorageCoreTest extends TestCase
     public function test_managed_deletes_are_deferred_until_backup_snapshot_finishes(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('deferred.txt', 'keep-until-snapshot'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
         $lock = StorageBackupRun::create([
@@ -162,14 +343,14 @@ class StorageCoreTest extends TestCase
     public function test_deleting_a_managed_file_releases_volume_usage_and_object_count(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('delete.txt', 'delete-me'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -187,14 +368,14 @@ class StorageCoreTest extends TestCase
     public function test_upload_fails_over_to_the_next_healthy_volume_in_the_same_drive(): void
     {
         $failed = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
+            'drive_key' => 'foreign_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
             'endpoint' => 'https://storage.invalid.example', 'bucket' => 'bucket',
             'credentials' => ['key' => 'key', 'secret' => 'secret'],
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $iran = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran fallback', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran fallback', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 2,
         ]);
@@ -207,7 +388,7 @@ class StorageCoreTest extends TestCase
 
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('critical-failover.txt', 'keep-in-iran'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -222,7 +403,7 @@ class StorageCoreTest extends TestCase
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=');
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('public.png', $png),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test-public-asset',
             null,
             null,
@@ -251,13 +432,13 @@ class StorageCoreTest extends TestCase
     public function test_rebinding_a_restored_remote_file_cleans_old_object_after_successful_transfer(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran restore source', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran restore source', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('restore.txt', 'restore-content'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'restore-test'
         );
         $stagingPath = 'restore-recovery/'.$stored['managed_file_id'].'/restore.txt';
@@ -334,6 +515,58 @@ class StorageCoreTest extends TestCase
         $this->assertSame('active', $managed->status);
         $this->assertSame($contents, app(StorageManager::class)->get($managed->metadata['disk'], $managed->file_key));
         $this->assertSame(strlen($contents), $foreign->used_bytes);
+    }
+
+    public function test_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
+    {
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $key = 'ai-knowledge-bundle/document-91-v1.json.gz';
+        $contents = gzencode('{"schema_version":1,"derived":"approved knowledge"}');
+        Storage::disk('private')->put($key, $contents);
+        $managed = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'foreign_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'document-91-v1.json.gz',
+            'mime' => 'application/gzip',
+            'size_bytes' => strlen($contents),
+            'checksum' => hash('sha256', $contents),
+            'classification' => 'critical',
+            'source_module' => 'ai-knowledge-bundle',
+            'source_type' => StoreProductDocument::class,
+            'source_id' => 91,
+            'product_id' => 42,
+            'visibility' => 'private',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'disk' => 'private',
+                'staging_disk' => 'private',
+                'target_drive' => 'foreign_primary',
+                'reference_pending' => false,
+            ],
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $iran->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('iran_primary', $managed->drive_key);
+        $this->assertSame($iran->id, $managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertSame(0, $foreign->object_count);
+        $this->assertSame($contents, app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key));
     }
 
     public function test_staged_transfer_is_claimed_once_and_updates_inventory_once(): void
@@ -493,7 +726,7 @@ class StorageCoreTest extends TestCase
     public function test_generated_contents_are_registered_in_the_managed_storage_inventory(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Generated artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -509,7 +742,7 @@ class StorageCoreTest extends TestCase
             $contents,
             'generated-preview.pdf',
             'application/pdf',
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'store-product-preview'
         );
 
