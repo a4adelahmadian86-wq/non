@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
+use App\Models\StoreProductDocument;
 use App\Models\StoreProductImage;
 use App\Models\StorageManagedFile;
 use App\Services\Storage\StorageManager;
@@ -72,6 +74,15 @@ class AdminProductSupervisorController extends Controller
             ]);
 
             return back()->withErrors(['ai_supervisor' => 'بررسی ناظر انجام نشد؛ اتصال سرویس و تنظیمات آن را بررسی و دوباره تلاش کنید.']);
+        }
+
+        if (($review['verdict'] ?? null) === 'approved') {
+            StoreProductDocument::query()
+                ->where('product_id', $product->id)
+                ->where('processing_status', 'completed')
+                ->orderBy('id')
+                ->pluck('id')
+                ->each(fn ($documentId) => PublishProductKnowledgeBundle::dispatch((int) $documentId));
         }
 
         return back()->with('status', 'بررسی ناظر هوشمند تکمیل شد؛ نتیجه برای بازبینی مدیر ذخیره شد.');
