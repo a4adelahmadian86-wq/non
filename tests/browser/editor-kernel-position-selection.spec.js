@@ -56,34 +56,48 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     }
     if (!nodes.length) throw new Error('No text node was created by Editor input.');
 
+    const nativeSelection = getSelection();
     const groups = new Map();
     for (const textNode of nodes) {
-      let topLevel = textNode.parentElement;
-      while (topLevel && topLevel !== editorElement && topLevel.parentElement !== editorElement) {
-        topLevel = topLevel.parentElement;
-      }
-      const owner = topLevel || editorElement;
-      const group = groups.get(owner) || [];
-      group.push(textNode);
-      groups.set(owner, group);
+      nativeSelection.collapse(textNode, 0);
+      const current = window.FarastEditor.getSelection();
+      const position = current?.anchor;
+      if (!position?.blockId) continue;
+      const key = JSON.stringify([position.blockId, position.itemId || '', position.cellId || '']);
+      const group = groups.get(key) || {
+        blockId: position.blockId,
+        itemId: position.itemId,
+        cellId: position.cellId,
+        nodes: [],
+      };
+      group.nodes.push(textNode);
+      groups.set(key, group);
     }
-    const group = [...groups.values()].find(entries => entries.map(entry => entry.nodeValue || '').join('').includes(sample));
-    if (!group) throw new Error('Sample text is not contained in one editor block: ' + JSON.stringify(nodes.map(entry => entry.nodeValue)));
-    const groupText = group.map(entry => entry.nodeValue || '').join('');
+    const group = [...groups.values()].find(entry => entry.nodes.map(entry => entry.nodeValue || '').join('').includes(sample));
+    if (!group) {
+      throw new Error('Sample text is not contained in one canonical model location: ' + JSON.stringify(
+        [...groups.values()].map(entry => ({
+          blockId: entry.blockId,
+          itemId: entry.itemId,
+          cellId: entry.cellId,
+          text: entry.nodes.map(textNode => textNode.nodeValue || '').join(''),
+        }))
+      ));
+    }
+    const groupText = group.nodes.map(entry => entry.nodeValue || '').join('');
     const sampleStart = groupText.indexOf(sample);
     const locate = offset => {
       let remaining = offset;
-      for (const textNode of group) {
+      for (const textNode of group.nodes) {
         const length = textNode.nodeValue?.length || 0;
         if (remaining <= length) return { node: textNode, offset: remaining };
         remaining -= length;
       }
-      const last = group[group.length - 1];
+      const last = group.nodes[group.nodes.length - 1];
       return { node: last, offset: last.nodeValue?.length || 0 };
     };
     const start = locate(sampleStart);
     const end = locate(sampleStart + sample.length);
-    const nativeSelection = getSelection();
     nativeSelection.collapse(end.node, end.offset);
     nativeSelection.extend(start.node, start.offset);
     const canonical = window.FarastEditor.getSelection();
@@ -104,9 +118,17 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
     };
     return {
       canonical,
+      blockId: group.blockId,
+      itemId: group.itemId,
+      cellId: group.cellId,
+      startOffset: sampleStart,
+      endOffset: sampleStart + sample.length,
       debug: {
         nativeText: nativeSelection.toString(),
         groupText,
+        groupBlockId: group.blockId,
+        groupItemId: group.itemId,
+        groupCellId: group.cellId,
         startOffset: sampleStart,
         endOffset: sampleStart + sample.length,
         anchor: describeNode(nativeSelection.anchorNode),
@@ -129,7 +151,7 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   if (!selection) throw new Error('Canonical selection adapter returned null: ' + JSON.stringify(selectionProbe.debug));
 
   expect(selection).toBeTruthy();
-  expect(selection.direction).toBe('backward');
+  expect(selection.direction, JSON.stringify(selectionProbe.debug)).toBe('backward');
   expect(selection.offsetUnit).toBe('utf16');
   expect(selection.anchor.offset).toBeGreaterThan(selection.focus.offset);
   expect(selection.end.offset - selection.start.offset).toBe(sample.length);
@@ -154,48 +176,51 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
   expect(restored.text).toBe(sample);
   expect(restored.anchorOffset).toBe(selection.end.offset);
   expect(restored.focusOffset).toBe(selection.start.offset);
-  const directionCases = await page.evaluate(sample => {
+  const directionCases = await page.evaluate(context => {
     const editorElement = document.querySelector('.farast-editor');
-    const walker = document.createTreeWalker(editorElement, NodeFilter.SHOW_TEXT);
+    const candidates = [...editorElement.querySelectorAll('[data-block-id]')];
+    const block = candidates.find(candidate => {
+      const candidateId = candidate.dataset.layoutSourceId
+        || candidate.closest('[data-layout-source-id]')?.dataset.layoutSourceId
+        || candidate.dataset.blockId;
+      if (candidateId !== context.blockId) return false;
+      const owner = context.cellId
+        ? candidate.querySelector('[data-cell-id="' + CSS.escape(context.cellId) + '"]')
+        : context.itemId
+          ? candidate.querySelector('[data-item-id="' + CSS.escape(context.itemId) + '"]')
+          : candidate;
+      return owner?.textContent?.includes(context.sample);
+    });
+    if (!block) throw new Error('Could not resolve canonical selection block: ' + context.blockId);
+    const owner = context.cellId
+      ? block.querySelector('[data-cell-id="' + CSS.escape(context.cellId) + '"]')
+      : context.itemId
+        ? block.querySelector('[data-item-id="' + CSS.escape(context.itemId) + '"]')
+        : block;
+    if (!owner) throw new Error('Could not resolve canonical nested selection owner.');
+    const walker = document.createTreeWalker(owner, NodeFilter.SHOW_TEXT);
     const nodes = [];
     let node;
     while ((node = walker.nextNode())) {
       if (node.nodeValue?.length) nodes.push(node);
     }
-    if (!nodes.length) throw new Error('No text nodes available for direction checks.');
-
-    const groups = new Map();
-    for (const textNode of nodes) {
-      let topLevel = textNode.parentElement;
-      while (topLevel && topLevel !== editorElement && topLevel.parentElement !== editorElement) {
-        topLevel = topLevel.parentElement;
-      }
-      const owner = topLevel || editorElement;
-      const group = groups.get(owner) || [];
-      group.push(textNode);
-      groups.set(owner, group);
-    }
-    const group = [...groups.values()].find(entries => entries.map(entry => entry.nodeValue || '').join('').includes(sample));
-    if (!group) throw new Error('Sample text is not contained in one editor block.');
-    const groupText = group.map(entry => entry.nodeValue || '').join('');
-    const sampleStart = groupText.indexOf(sample);
+    if (!nodes.length) throw new Error('Canonical selection owner has no text nodes.');
     const locate = offset => {
       let remaining = offset;
-      for (const textNode of group) {
+      for (const textNode of nodes) {
         const length = textNode.nodeValue?.length || 0;
         if (remaining <= length) return { node: textNode, offset: remaining };
         remaining -= length;
       }
-      const last = group[group.length - 1];
+      const last = nodes[nodes.length - 1];
       return { node: last, offset: last.nodeValue?.length || 0 };
     };
-    const start = locate(sampleStart);
-    const end = locate(sampleStart + sample.length);
+    const start = locate(context.startOffset);
+    const end = locate(context.endOffset);
     const nativeSelection = getSelection();
     nativeSelection.collapse(start.node, start.offset);
     nativeSelection.extend(end.node, end.offset);
     const forward = window.FarastEditor.getSelection();
-
     nativeSelection.collapse(start.node, start.offset);
     const collapsed = window.FarastEditor.getSelection();
     return {
@@ -215,7 +240,14 @@ test('Editor keeps canonical model positions, UTF-16 offsets and backward select
         text: collapsed?.text,
       },
     };
-  }, sample);
+  }, {
+    blockId: selectionProbe.blockId,
+    itemId: selectionProbe.itemId,
+    cellId: selectionProbe.cellId,
+    startOffset: selectionProbe.startOffset,
+    endOffset: selectionProbe.endOffset,
+    sample,
+  });
   expect(directionCases.forward.direction).toBe('forward');
   expect(directionCases.forward.anchor).toBe(directionCases.forward.startOffset);
   expect(directionCases.forward.focus).toBe(directionCases.forward.endOffset);
