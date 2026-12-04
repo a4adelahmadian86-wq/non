@@ -25,6 +25,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         foreach (StorageVolume::query()->pluck('id') as $id) {
             File::deleteDirectory(storage_path('app/storage-volumes/'.$id));
         }
+        \Illuminate\Support\Carbon::setTestNow();
         parent::tearDown();
     }
 

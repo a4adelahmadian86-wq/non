@@ -249,10 +249,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $productMetadataChecksum, $contentFingerprint): bool {
             // Match transfer-service lock order and re-check the original source before publishing its pointer.
             $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
+            $sourceFile = \App\Models\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
             $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
-            $sourceFile = $locked
-                ? \\App\\Models\\StoreProductFile::query()->whereKey((int) $locked->product_file_id)->lockForUpdate()->first()
-                : null;
 
             if (! $managed || ! $locked || ! $sourceFile
                 || (int) $locked->product_file_id !== (int) $file->id

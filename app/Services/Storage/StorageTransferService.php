@@ -480,13 +480,14 @@ class StorageTransferService
                     }
 
                     if ($this->isKnowledgeBundleCandidate($lockedFile)) {
+                        $documentSnapshot = StoreProductDocument::query()->find((int) $lockedFile->source_id);
+                        $sourceFile = $documentSnapshot
+                            ? StoreProductFile::query()->whereKey((int) $documentSnapshot->product_file_id)->lockForUpdate()->first()
+                            : null;
                         $lockedDocument = StoreProductDocument::query()
                             ->whereKey((int) $lockedFile->source_id)
                             ->lockForUpdate()
                             ->first();
-                        $sourceFile = $lockedDocument
-                            ? StoreProductFile::query()->whereKey((int) $lockedDocument->product_file_id)->lockForUpdate()->first()
-                            : null;
 
                         if (! $lockedDocument || ! $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile)) {
                             return false;
