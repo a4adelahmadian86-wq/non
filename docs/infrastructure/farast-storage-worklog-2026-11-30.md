@@ -139,3 +139,27 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - Feature regression coverage now exercises a genuine versioned knowledge bundle staged locally and then transferred to Iran, plus an unvalidated candidate that must remain staged. The existing critical legacy product-asset redirect test remains in place.
 - Exact PR head at this documentation update: \`5731436c34791e67640073cdc169e2cd1fa9f2b5\`. The Laravel feature test workflow and several contract/E2E checks have succeeded; the full Laravel browser job was still running when this note was written. Do not treat the whole CI suite as green until every required check is complete.
 - No live Arvan credentials, authenticated S3 request, object upload/download/list/delete, production migration, data deletion, production read-path switch, deployment or merge has been performed.
+
+
+## MySQL reservation and stale-publisher safeguards — 2026-12-04
+
+- Cumulative review PR: https://github.com/a4adelahmadian86-wq/non/pull/782
+- Work Item: https://github.com/a4adelahmadian86-wq/farast-control-plane/issues/152
+- Follow-up branch: `work/GH-152-RUN-ARVAN-KB-MYSQL-2CONN-20261204-01`.
+- `PublishProductKnowledgeBundleTest` now exercises the committed per-document reservation through a separately named, independent MySQL PDO connection. The test is included in the existing MySQL 8.4 audit workflow by its test-name filter; no workflow file or migration was added.
+- A second regression expires the first publisher's claim, lets a newer publisher reuse and activate the already-staged immutable bundle, and then resumes the stale publisher. The stale cleanup now checks the current document pointer under compatible row locks and does not invalidate a managed object already referenced by the winning pointer.
+- Verified on code commit `2bded2965ebe8313174fbfe077e00713dcdd0a0e`:
+  - MySQL 8.4 audit: 95 passed, 557 assertions; `PublishProductKnowledgeBundleTest` passed.
+  - Phase 3 Commerce: 1,036 passed, 5 skipped, 5,884 assertions.
+  - Phase 4 Agent, Product Supervisor, Admin Product E2E, Voice Service and Document Audio checks passed.
+  - The full FARAST CI's `reader-browser-regression` job was still running when this code-head result was recorded; overall CI must not be called green until it completes on the current PR head.
+  - Explicit skips on that head included `voice-model-smoke`, `regression`, and Product AI content checks. Skipped checks are not passes.
+- The MySQL test verifies cross-connection reservation visibility and stale-claim interleaving; it is not a parallel multi-process stress test.
+- The PR remains a Draft review handoff. No merge, production deployment, production migration, MySQL read-path switch, live Arvan authentication, S3 request, object upload/download/list/delete, or data deletion has occurred.
+
+### Immutable architecture boundary
+
+- Arvan is not the FARAST website host, Laravel host, model-processing host, SQL database, or vector-search engine.
+- Arvan is reserved only for private, validated, derived AI knowledge bundles. Original product files, PDFs, course assets, images, covers, previews, generated audio, downloads and attachments remain outside Arvan.
+- Private user files, profile/memory records and behavioral inferences remain outside product knowledge bundles.
+- MySQL remains the operational source of truth and current read path. No migration or consumer cutover is part of this PR.
