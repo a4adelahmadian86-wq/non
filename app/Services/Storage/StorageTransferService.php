@@ -24,7 +24,7 @@ class StorageTransferService
 
     private function targetDriveFor(StorageManagedFile $file): string
     {
-        $knowledgeNameMatches = preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\\.json\\.gz$/i', (string) $file->original_name, $nameParts) === 1;
+        $knowledgeNameMatches = preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', (string) $file->original_name, $nameParts) === 1;
         $knowledgeBundle = $file->classification === 'critical'
             && $file->source_module === 'ai-knowledge-bundle'
             && $file->source_type === StoreProductDocument::class
@@ -38,6 +38,13 @@ class StorageTransferService
             $file->product_id !== null
             || str_contains(strtolower((string) $file->source_module), 'product')
             || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
+            || in_array((string) $file->source_type, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductFile::class,
+                StoreProductDocumentArtifact::class,
+                \App\Models\StoreProductImage::class,
+                StoreProductPreview::class,
+            ], true)
             || $file->visibility === 'public'
         );
 
