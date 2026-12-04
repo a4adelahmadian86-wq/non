@@ -113,6 +113,30 @@ class StorageCoreTest extends TestCase
             'pages' => [],
         ], JSON_THROW_ON_ERROR));
 
+        $legacyProductAsset = StorageManagedFile::create([
+            'storage_volume_id' => $iran->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'store-product-file/legacy-product.pdf',
+            'file_key_hash' => hash('sha256', 'store-product-file/legacy-product.pdf'),
+            'original_name' => 'legacy-product.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 100,
+            'checksum' => hash('sha256', 'legacy-product'),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'product_id' => 77,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$iran->id],
+        ]);
+        try {
+            app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
+            $this->fail('Knowledge bundle must not be written while a legacy product object remains on Iran.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('فایل‌های محصول قدیمی', $exception->getMessage());
+        }
+        $legacyProductAsset->update(['status' => 'deleted']);
+
         $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
 
         $this->assertSame($iran->id, $stored['volume_id']);
