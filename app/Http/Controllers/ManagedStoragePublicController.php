@@ -11,7 +11,18 @@ class ManagedStoragePublicController extends Controller
     public function show(StorageManagedFile $file, StorageManager $storage): Response
     {
         abort_unless($file->visibility === 'public', 404);
-        abort_unless($file->classification === 'critical' && $file->drive_key === 'iran_primary', 404);
+
+        $isProductAsset = $file->product_id !== null
+            || str_contains(strtolower((string) $file->source_module), 'product')
+            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
+            || in_array((string) $file->source_type, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductImage::class,
+            ], true);
+        $foreignProductAsset = $isProductAsset
+            && $file->classification === 'non_critical'
+            && $file->drive_key === 'foreign_primary';
+        abort_unless($foreignProductAsset, 404);
         abort_unless(in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true), 404);
         abort_unless(in_array(strtolower((string) $file->mime), ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 
