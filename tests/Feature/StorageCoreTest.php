@@ -177,7 +177,7 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
 
-        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j8WQAAAAASUVORK5CYII=', true);
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=', true);
         $stored = app(StorageManager::class)->storeContents(
             $bytes,
             'product-42-cover.png',
@@ -303,14 +303,14 @@ class StorageCoreTest extends TestCase
     public function test_deleting_a_managed_file_releases_volume_usage_and_object_count(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $storage = app(StorageManager::class);
         $stored = $storage->storeUploadedFile(
             UploadedFile::fake()->createWithContent('delete.txt', 'delete-me'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -328,7 +328,7 @@ class StorageCoreTest extends TestCase
     public function test_upload_fails_over_to_the_next_healthy_volume_in_the_same_drive(): void
     {
         $failed = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
+            'drive_key' => 'foreign_primary', 'name' => 'Unavailable S3', 'driver' => 's3',
             'endpoint' => 'https://storage.invalid.example', 'bucket' => 'bucket',
             'credentials' => ['key' => 'key', 'secret' => 'secret'],
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
@@ -348,7 +348,7 @@ class StorageCoreTest extends TestCase
 
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('critical-failover.txt', 'keep-in-iran'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test'
         );
 
@@ -363,7 +363,7 @@ class StorageCoreTest extends TestCase
         $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=');
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('public.png', $png),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'test-public-asset',
             null,
             null,
@@ -392,13 +392,13 @@ class StorageCoreTest extends TestCase
     public function test_rebinding_a_restored_remote_file_cleans_old_object_after_successful_transfer(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary', 'name' => 'Iran restore source', 'driver' => 'local',
+            'drive_key' => 'foreign_primary', 'name' => 'Iran restore source', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
         $stored = app(StorageManager::class)->storeUploadedFile(
             UploadedFile::fake()->createWithContent('restore.txt', 'restore-content'),
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'restore-test'
         );
         $stagingPath = 'restore-recovery/'.$stored['managed_file_id'].'/restore.txt';
@@ -686,7 +686,7 @@ class StorageCoreTest extends TestCase
     public function test_generated_contents_are_registered_in_the_managed_storage_inventory(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'iran_primary',
+            'drive_key' => 'foreign_primary',
             'name' => 'Generated artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -702,7 +702,7 @@ class StorageCoreTest extends TestCase
             $contents,
             'generated-preview.pdf',
             'application/pdf',
-            StorageManager::CRITICAL,
+            StorageManager::NON_CRITICAL,
             'store-product-preview'
         );
 
