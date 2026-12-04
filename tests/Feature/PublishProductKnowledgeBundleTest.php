@@ -125,6 +125,10 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame('storage_volume:'.$iran->id, $bundleReference['disk']);
         $this->assertSame($sourceHash, $bundleReference['source_sha256']);
         $this->assertSame('active', $bundleReference['storage_status']);
+        $bundleBytes = app(StorageManager::class)->get($bundleReference['disk'], $bundleReference['path']);
+        $bundlePayload = json_decode(gzdecode($bundleBytes), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertNull($bundlePayload['product_metadata']);
+        $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
         $job->handle(app(StorageManager::class), app(ProductMetadataReviewGate::class));
