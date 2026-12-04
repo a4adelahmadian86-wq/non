@@ -105,24 +105,6 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             return;
         }
 
-        $existingBundleMeta = (array) data_get($structure, 'knowledge_bundle', []);
-        $existingManaged = ! empty($existingBundleMeta['managed_file_id'])
-            ? StorageManagedFile::find((int) $existingBundleMeta['managed_file_id'])
-            : null;
-        $existingStoredAt = isset($existingBundleMeta['stored_at'])
-            ? strtotime((string) $existingBundleMeta['stored_at'])
-            : false;
-        $documentUpdatedAt = $document->updated_at?->timestamp ?? 0;
-        if ($existingManaged
-            && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
-            && $existingStoredAt !== false
-            && abs($existingStoredAt - $documentUpdatedAt) <= 5
-            && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
-            && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
-            return;
-        }
-
-        $version = max(1, (int) data_get($structure, 'knowledge_bundle.version', 0) + 1);
         $metadataApproval = $metadataReviewGate->check($document->product);
         $approvedProductMetadata = null;
         if ($metadataApproval['approved']) {
@@ -137,6 +119,27 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             ];
         }
 
+        $productMetadataChecksum = hash('sha256', json_encode($approvedProductMetadata, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+
+        $existingBundleMeta = (array) data_get($structure, 'knowledge_bundle', []);
+        $existingManaged = ! empty($existingBundleMeta['managed_file_id'])
+            ? StorageManagedFile::find((int) $existingBundleMeta['managed_file_id'])
+            : null;
+        $existingStoredAt = isset($existingBundleMeta['stored_at'])
+            ? strtotime((string) $existingBundleMeta['stored_at'])
+            : false;
+        $documentUpdatedAt = $document->updated_at?->timestamp ?? 0;
+        if ($existingManaged
+            && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
+            && hash_equals(strtolower((string) ($existingBundleMeta['product_metadata_sha256'] ?? '')), $productMetadataChecksum)
+            && $existingStoredAt !== false
+            && abs($existingStoredAt - $documentUpdatedAt) <= 5
+            && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
+            && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
+            return;
+        }
+
+        $version = max(1, (int) data_get($structure, 'knowledge_bundle.version', 0) + 1);
         $chunks = $document->chunks->map(fn ($chunk) => [
             'chunk_index' => (int) $chunk->chunk_index,
             'chunk_type' => (string) $chunk->chunk_type,
@@ -241,7 +244,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
         }
 
-        DB::transaction(function () use ($document, $stored, $version, $compressedChecksum): void {
+        DB::transaction(function () use ($document, $stored, $version, $compressedChecksum, $productMetadataChecksum): void {
             // Lock the managed object before the document, matching transfer-service lock order.
             $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
             $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
@@ -263,6 +266,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 'path' => (string) $managed->file_key,
                 'checksum' => (string) $managed->checksum,
                 'source_sha256' => strtolower((string) $document->source_sha256),
+                'product_metadata_sha256' => $productMetadataChecksum,
                 'size_bytes' => (int) $managed->size_bytes,
                 'storage_status' => (string) $managed->status,
                 'stored_at' => now()->toIso8601String(),
