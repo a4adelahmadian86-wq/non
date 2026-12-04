@@ -12,14 +12,14 @@ use App\Models\StoreProductDocumentChunk;
 use App\Models\StoreProductFile;
 use App\Services\ProductMetadataReviewGate;
 use App\Services\Storage\StorageManager;
-use Illuminate\Foundation\Testing\DatabaseMigrations;
+use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Tests\TestCase;
 
 class PublishProductKnowledgeBundleTest extends TestCase
 {
-    use DatabaseMigrations;
+    use RefreshDatabase;
 
     protected function tearDown(): void
     {
@@ -132,6 +132,12 @@ class PublishProductKnowledgeBundleTest extends TestCase
                     config([
                         'database.connections.'.$concurrentConnection => config('database.connections.'.$originalDefault),
                     ]);
+                    // Commit the test's outer RefreshDatabase transaction so the
+                    // reservation committed by the first worker is visible to the
+                    // independent MySQL connection.
+                    if (DB::connection($originalDefault)->transactionLevel() > 0) {
+                        DB::connection($originalDefault)->commit();
+                    }
                     DB::purge($concurrentConnection);
                     DB::setDefaultConnection($concurrentConnection);
                     try {
@@ -179,5 +185,16 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($firstManagedId, (int) $retryPointer['managed_file_id']);
         $this->assertSame($firstVersion, (int) $retryPointer['version']);
         $this->assertSame($firstFingerprint, (string) $retryPointer['content_sha256']);
+
+        // The MySQL branch committed the test transaction to expose the claim to
+        // another connection; explicitly remove every fixture before test teardown.
+        StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->delete();
+        StoreProductDocumentChunk::query()->where('document_id', $document->id)->delete();
+        $document->delete();
+        $file->delete();
+        $product->delete();
+        $category->delete();
+        File::deleteDirectory(storage_path('app/storage-volumes/'.$iran->id));
+        $iran->delete();
     }
 }
