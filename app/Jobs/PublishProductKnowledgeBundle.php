@@ -99,6 +99,23 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             return;
         }
 
+        $existingBundleMeta = (array) data_get($structure, 'knowledge_bundle', []);
+        $existingManaged = ! empty($existingBundleMeta['managed_file_id'])
+            ? StorageManagedFile::find((int) $existingBundleMeta['managed_file_id'])
+            : null;
+        $existingStoredAt = isset($existingBundleMeta['stored_at'])
+            ? strtotime((string) $existingBundleMeta['stored_at'])
+            : false;
+        $documentUpdatedAt = $document->updated_at?->timestamp ?? 0;
+        if ($existingManaged
+            && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
+            && $existingStoredAt !== false
+            && $existingStoredAt >= $documentUpdatedAt
+            && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
+            && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
+            return;
+        }
+
         $version = max(1, (int) data_get($structure, 'knowledge_bundle.version', 0) + 1);
         $metadataApproval = $metadataReviewGate->check($document->product);
         $approvedProductMetadata = null;
