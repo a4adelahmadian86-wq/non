@@ -131,7 +131,20 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
+        $firstManagedId = (int) $bundleReference['managed_file_id'];
+        $firstVersion = (int) $bundleReference['version'];
+        $firstFingerprint = (string) $bundleReference['content_sha256'];
+
+        // A retry hours later must reuse the same immutable bundle despite the
+        // document's updated_at changing when its pointer was written.
+        \\Illuminate\\Support\\Carbon::setTestNow(now()->addHours(6));
         $job->handle(app(StorageManager::class), app(ProductMetadataReviewGate::class));
+
+        $document->refresh();
+        $retryPointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertSame($firstManagedId, (int) $retryPointer['managed_file_id']);
+        $this->assertSame($firstVersion, (int) $retryPointer['version']);
+        $this->assertSame($firstFingerprint, (string) $retryPointer['content_sha256']);
     }
 }

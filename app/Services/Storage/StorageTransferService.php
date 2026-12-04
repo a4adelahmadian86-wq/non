@@ -101,6 +101,46 @@ class StorageTransferService
             );
     }
 
+    private function lockedKnowledgeBundleMatches(
+        StorageManagedFile $managed,
+        StoreProductDocument $document,
+        ?StoreProductFile $sourceFile
+    ): bool {
+        if (! preg_match('/^document-([1-9][0-9]*)-v([1-9][0-9]*)\\.json\\.gz$/i', (string) $managed->original_name, $parts)) {
+            return false;
+        }
+
+        $version = (int) $parts[2];
+        $metadata = (array) $managed->metadata;
+        $pointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+
+        return $managed->status === 'transferring'
+            && $managed->storage_volume_id === null
+            && $managed->classification === 'critical'
+            && $managed->source_module === 'ai-knowledge-bundle'
+            && $managed->source_type === StoreProductDocument::class
+            && (int) $managed->source_id === (int) $document->id
+            && (int) $managed->product_id === (int) $document->product_id
+            && (int) $parts[1] === (int) $document->id
+            && $document->processing_status === 'completed'
+            && $sourceFile !== null
+            && (int) $document->product_file_id === (int) $sourceFile->id
+            && (int) $sourceFile->product_id === (int) $document->product_id
+            && (bool) $sourceFile->is_active
+            && $sourceFile->scan_status === 'clean'
+            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $sourceFile->sha256))
+            && (int) ($metadata['knowledge_bundle_version'] ?? 0) === $version
+            && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
+            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $metadata['knowledge_bundle_source_sha256']))
+            && (int) ($pointer['managed_file_id'] ?? 0) === (int) $managed->id
+            && (int) ($pointer['version'] ?? 0) === $version
+            && is_string($pointer['source_sha256'] ?? null)
+            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $pointer['source_sha256']))
+            && is_string($pointer['checksum'] ?? null)
+            && hash_equals(strtolower((string) $managed->checksum), strtolower((string) $pointer['checksum']))
+            && (string) ($pointer['path'] ?? '') === (string) $managed->file_key;
+    }
+
     private function targetDriveFor(StorageManagedFile $file): string
     {
         $knowledgeBundle = $this->isValidatedKnowledgeBundle($file);
@@ -432,11 +472,27 @@ class StorageTransferService
                 }
 
                 $newDisk = 'storage_volume:'.$target->id;
-                DB::transaction(function () use ($file, $target, $newDisk): void {
-                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->findOrFail($file->id);
-                    if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                        throw new RuntimeException('وضعیت فایل هنگام ثبت انتقال تغییر کرده است.');
+                $transferCommitted = DB::transaction(function () use ($file, $target, $newDisk): bool {
+                    // Stable lock order: managed object -> document -> original product file.
+                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
+                    if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                        return false;
                     }
+
+                    if ($this->isKnowledgeBundleCandidate($lockedFile)) {
+                        $lockedDocument = StoreProductDocument::query()
+                            ->whereKey((int) $lockedFile->source_id)
+                            ->lockForUpdate()
+                            ->first();
+                        $sourceFile = $lockedDocument
+                            ? StoreProductFile::query()->whereKey((int) $lockedDocument->product_file_id)->lockForUpdate()->first()
+                            : null;
+
+                        if (! $lockedDocument || ! $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile)) {
+                            return false;
+                        }
+                    }
+
                     $lockedFile->update([
                         'storage_volume_id' => $target->id,
                         'status' => 'active',
@@ -449,7 +505,44 @@ class StorageTransferService
                     $this->syncSourceReference($lockedFile->fresh(), $newDisk);
                     $target->increment('used_bytes', (int) $lockedFile->size_bytes);
                     $target->increment('object_count');
+
+                    return true;
                 });
+
+                if (! $transferCommitted) {
+                    // The source or versioned pointer changed while the remote write was in flight.
+                    // Never activate the stale object or rewrite the document's newer pointer.
+                    $cleanupSucceeded = false;
+                    try {
+                        if ($target->driver === 's3') {
+                            $this->s3->delete($target, $objectKey);
+                        } elseif ($target->driver === 'local') {
+                            $destination = StoragePath::localVolumePath($target, $objectKey);
+                            if (is_file($destination) && ! @unlink($destination)) {
+                                throw new RuntimeException('پاک‌سازی بسته دانش منسوخ از مقصد ناموفق بود.');
+                            }
+                        }
+                        $cleanupSucceeded = true;
+                    } catch (\\Throwable $cleanupException) {
+                        report($cleanupException);
+                        $target->update([
+                            'status' => 'error',
+                            'last_checked_at' => now(),
+                            'metadata' => array_merge((array) $target->metadata, [
+                                'stale_knowledge_object_cleanup_error' => mb_substr($cleanupException->getMessage(), 0, 300),
+                            ]),
+                        ]);
+                    }
+
+                    $freshFile = $file->fresh();
+                    if ($freshFile) {
+                        $metadata = (array) $freshFile->metadata;
+                        $metadata['transfer_error'] = 'knowledge_bundle_source_or_pointer_changed_during_transfer';
+                        $metadata['stale_destination_cleanup_succeeded'] = $cleanupSucceeded;
+                        $freshFile->update(['status' => 'transfer_error', 'metadata' => $metadata]);
+                    }
+                    continue;
+                }
 
                 try {
                     if ($source->exists($file->file_key) && ! $source->delete($file->file_key)) {

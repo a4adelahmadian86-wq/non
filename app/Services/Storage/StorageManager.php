@@ -253,10 +253,20 @@ class StorageManager
         }
 
         $allowedBundleKeys = [
-            'schema_version', 'bundle_version', 'document_id', 'product_id', 'source_file_id',
+            'schema_version', 'bundle_version', 'content_sha256', 'document_id', 'product_id', 'source_file_id',
             'source_sha256', 'created_at', 'review', 'product_metadata', 'document_analysis',
             'summary', 'findings', 'chunks', 'facts', 'pages',
         ];
+        if (! preg_match('/^[a-f0-9]{64}$/i', (string) ($bundle['content_sha256'] ?? ''))) {
+            throw new RuntimeException('اثر انگشت محتوای بسته دانش معتبر نیست.');
+        }
+        $fingerprintPayload = $bundle;
+        unset($fingerprintPayload['bundle_version'], $fingerprintPayload['content_sha256'], $fingerprintPayload['created_at']);
+        $actualContentFingerprint = hash('sha256', json_encode($fingerprintPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        if (! hash_equals(strtolower((string) $bundle['content_sha256']), $actualContentFingerprint)) {
+            throw new RuntimeException('اثر انگشت محتوای بسته دانش با محتوای آن مطابقت ندارد.');
+        }
+
         if (array_diff(array_keys($bundle), $allowedBundleKeys) !== []) {
             throw new RuntimeException('بسته دانش شامل فیلدهای غیرمجاز یا محتوای فایل خام است.');
         }
