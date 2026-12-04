@@ -22,18 +22,75 @@ class StorageTransferService
 {
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
+    private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
+    {
+        $productAssetTypes = [
+            \App\Models\StoreProduct::class,
+            \App\Models\StoreProductFile::class,
+            StoreProductDocumentArtifact::class,
+            \App\Models\StoreProductImage::class,
+            StoreProductPreview::class,
+        ];
+
+        if (in_array((string) $file->source_type, $productAssetTypes, true)) {
+            return false;
+        }
+
+        return $file->source_module === 'ai-knowledge-bundle'
+            || $file->source_type === StoreProductDocument::class;
+    }
+
+    private function isValidatedKnowledgeBundle(StorageManagedFile $file): bool
+    {
+        $nameMatches = preg_match(
+            '/^document-([1-9][0-9]*)-v([1-9][0-9]*)\\.json\\.gz$/i',
+            (string) $file->original_name,
+            $nameParts
+        ) === 1;
+
+        if (! $nameMatches
+            || $file->classification !== 'critical'
+            || $file->source_module !== 'ai-knowledge-bundle'
+            || $file->source_type !== StoreProductDocument::class
+            || $file->source_id === null
+            || $file->product_id === null
+            || $file->visibility !== 'private'
+            || ! in_array(strtolower((string) $file->mime), ['application/gzip', 'application/x-gzip'], true)
+            || (int) $nameParts[1] !== (int) $file->source_id) {
+            return false;
+        }
+
+        $document = StoreProductDocument::query()
+            ->with('file')
+            ->whereKey((int) $file->source_id)
+            ->where('product_id', (int) $file->product_id)
+            ->first();
+
+        if (! $document
+            || ! $document->file
+            || $document->processing_status !== 'completed'
+            || (int) $document->product_file_id < 1
+            || (int) $document->file->id !== (int) $document->product_file_id
+            || (int) $document->file->product_id !== (int) $file->product_id
+            || ! (bool) $document->file->is_active
+            || $document->file->scan_status !== 'clean'
+            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $document->file->sha256))) {
+            return false;
+        }
+
+        $metadata = (array) $file->metadata;
+
+        return (int) ($metadata['knowledge_bundle_version'] ?? 0) === (int) $nameParts[2]
+            && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
+            && hash_equals(
+                strtolower((string) $document->source_sha256),
+                strtolower((string) $metadata['knowledge_bundle_source_sha256'])
+            );
+    }
+
     private function targetDriveFor(StorageManagedFile $file): string
     {
-        $knowledgeNameMatches = preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', (string) $file->original_name, $nameParts) === 1;
-        $knowledgeBundle = $file->classification === 'critical'
-            && $file->source_module === 'ai-knowledge-bundle'
-            && $file->source_type === StoreProductDocument::class
-            && $file->source_id !== null
-            && $knowledgeNameMatches
-            && (int) $nameParts[1] === (int) $file->source_id
-            && $file->product_id !== null
-            && $file->visibility === 'private';
-
+        $knowledgeBundle = $this->isValidatedKnowledgeBundle($file);
         $productAsset = ! $knowledgeBundle && (
             $file->product_id !== null
             || str_contains(strtolower((string) $file->source_module), 'product')
@@ -229,6 +286,14 @@ class StorageTransferService
 
         $moved = 0;
         foreach ($files as $file) {
+            if ($this->isKnowledgeBundleCandidate($file) && ! $this->isValidatedKnowledgeBundle($file)) {
+                $metadata = (array) $file->metadata;
+                $metadata['transfer_error'] = 'knowledge_bundle_validation_failed';
+                $metadata['knowledge_bundle_validation_failed_at'] = now()->toIso8601String();
+                $file->update(['status' => 'transfer_error', 'metadata' => $metadata]);
+                continue;
+            }
+
             $targetDrive = $this->targetDriveFor($file);
             $metadata = (array) $file->metadata;
             $metadata['target_drive'] = $targetDrive;

@@ -517,7 +517,122 @@ class StorageCoreTest extends TestCase
         $this->assertSame(strlen($contents), $foreign->used_bytes);
     }
 
-    public function test_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
+    public function test_validated_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
+    {
+        $foreign = StorageVolume::create([
+            'drive_key' => 'foreign_primary', 'name' => 'Foreign product target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $category = StoreCategory::create([
+            'name' => 'Knowledge transfer test',
+            'slug' => 'knowledge-transfer-test',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'Knowledge transfer product',
+            'slug' => 'knowledge-transfer-product',
+            'sku' => 'KNOWLEDGE-TRANSFER-TEST',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+
+        $sourceHash = hash('sha256', 'source-product-file-for-staged-knowledge');
+        $productFile = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'knowledge-transfer/source.txt',
+            'original_name' => 'source.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => 40,
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'summary' => 'A completed source-grounded knowledge summary',
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 40,
+                    'extraction_truncated' => false,
+                ],
+            ],
+        ]);
+
+        $bundle = gzencode(json_encode([
+            'schema_version' => 1,
+            'bundle_version' => 1,
+            'document_id' => $document->id,
+            'product_id' => $product->id,
+            'source_file_id' => $productFile->id,
+            'source_sha256' => $sourceHash,
+            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
+            'product_metadata' => null,
+            'document_analysis' => [],
+            'summary' => 'A completed source-grounded knowledge summary',
+            'findings' => [],
+            'chunks' => [],
+            'facts' => [],
+            'pages' => [],
+        ], JSON_THROW_ON_ERROR), 6);
+        $this->assertIsString($bundle);
+
+        $stored = app(StorageManager::class)->storeKnowledgeBundle(
+            $bundle,
+            (int) $document->id,
+            (int) $product->id,
+            1
+        );
+        $managed = StorageManagedFile::findOrFail($stored['managed_file_id']);
+        $metadata = (array) $managed->metadata;
+        $metadata['knowledge_bundle_version'] = 1;
+        $metadata['knowledge_bundle_source_sha256'] = $sourceHash;
+        $managed->update(['metadata' => $metadata]);
+
+        $iran = StorageVolume::create([
+            'drive_key' => 'iran_primary', 'name' => 'Iran knowledge target', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+
+        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $iran->refresh();
+        $foreign->refresh();
+
+        $this->assertSame('iran_primary', $managed->drive_key);
+        $this->assertSame($iran->id, $managed->storage_volume_id);
+        $this->assertSame('active', $managed->status);
+        $this->assertSame(0, $foreign->object_count);
+        $this->assertSame($bundle, app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key));
+    }
+
+    public function test_unvalidated_staged_knowledge_bundle_is_not_transferred_to_either_remote_drive(): void
     {
         $iran = StorageVolume::create([
             'drive_key' => 'iran_primary', 'name' => 'Iran knowledge target', 'driver' => 'local',
@@ -531,11 +646,11 @@ class StorageCoreTest extends TestCase
         ]);
 
         $key = 'ai-knowledge-bundle/document-91-v1.json.gz';
-        $contents = gzencode('{"schema_version":1,"derived":"approved knowledge"}');
+        $contents = gzencode('{"schema_version":1,"derived":"unvalidated"}');
         Storage::disk('private')->put($key, $contents);
         $managed = StorageManagedFile::create([
             'storage_volume_id' => null,
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_primary',
             'file_key' => $key,
             'file_key_hash' => hash('sha256', $key),
             'original_name' => 'document-91-v1.json.gz',
@@ -552,21 +667,22 @@ class StorageCoreTest extends TestCase
             'metadata' => [
                 'disk' => 'private',
                 'staging_disk' => 'private',
-                'target_drive' => 'foreign_primary',
+                'target_drive' => 'iran_primary',
                 'reference_pending' => false,
             ],
         ]);
 
-        $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        $this->assertSame(0, app(StorageTransferService::class)->transferPending());
         $managed->refresh();
         $iran->refresh();
         $foreign->refresh();
 
-        $this->assertSame('iran_primary', $managed->drive_key);
-        $this->assertSame($iran->id, $managed->storage_volume_id);
-        $this->assertSame('active', $managed->status);
+        $this->assertSame('transfer_error', $managed->status);
+        $this->assertSame('knowledge_bundle_validation_failed', data_get($managed->metadata, 'transfer_error'));
+        $this->assertNull($managed->storage_volume_id);
+        $this->assertSame(0, $iran->object_count);
         $this->assertSame(0, $foreign->object_count);
-        $this->assertSame($contents, app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key));
+        $this->assertTrue(Storage::disk('private')->exists($key));
     }
 
     public function test_staged_transfer_is_claimed_once_and_updates_inventory_once(): void
