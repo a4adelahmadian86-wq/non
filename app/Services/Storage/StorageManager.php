@@ -51,10 +51,19 @@ class StorageManager
             throw new \InvalidArgumentException('فایل‌های محصول مجاز به ذخیره‌سازی در مخزن دانش ایران نیستند.');
         }
 
-        $drive = $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary';
+        $drive = $this->resolveDrive(
+            $classification,
+            $sourceModule,
+            $sourceType,
+            $sourceId,
+            $productId,
+            $visibility,
+            $file->getClientOriginalName(),
+            $file->getClientMimeType()
+        );
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
-        $volumes = $this->selectVolumes($drive, (int) $file->getSize());
+        $volumes = $drive === 'local_private' ? collect() : $this->selectVolumes($drive, (int) $file->getSize());
 
         // Fail over only within the policy-selected drive. A critical file can
         // never spill into a foreign region, and a non-critical file cannot
@@ -64,7 +73,7 @@ class StorageManager
                 $this->writeToVolume($volume, $key, $file->getRealPath());
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
                 try {
-                    return $this->register($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
+                    return $this->register($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
                 } catch (\Throwable $exception) {
                     if ($volume->driver === 's3') $this->s3->delete($volume, $key);
                     else @unlink($this->localVolumePath($volume, $key));
@@ -86,12 +95,21 @@ class StorageManager
             }
         }
 
-        // Safe local staging keeps the upload available while a target volume is unavailable.
-        // Critical content is never routed to a foreign volume; non-critical content waits for foreign replication.
+        if ($drive === 'local_private') {
+            if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
+                throw new RuntimeException('ذخیره فایل محرمانه در فضای خصوصی محلی ناموفق بود.');
+            }
+
+            return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active', [
+                'local_only' => true,
+            ]);
+        }
+
+        // Keep the upload locally until its policy-selected remote drive is available.
         if (! Storage::disk('private')->putFileAs(dirname($key), $file, basename($key))) {
             throw new RuntimeException('ذخیره موقت فایل در فضای امن محلی ناموفق بود.');
         }
-        return $this->register(null, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
+        return $this->register(null, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'pending_transfer', [
             'staging_disk' => 'private',
             'target_drive' => $drive,
         ]);
@@ -481,6 +499,46 @@ class StorageManager
         return 'storage_volume:'.$volume->id;
     }
 
+    public static function driveForStoragePolicy(string $classification, bool $validatedKnowledgeBundle, bool $productAsset = false): string
+    {
+        if ($classification === self::CRITICAL && $validatedKnowledgeBundle) {
+            return 'iran_primary';
+        }
+        if ($productAsset || $classification === self::NON_CRITICAL) {
+            return 'foreign_primary';
+        }
+
+        return 'local_private';
+    }
+
+    private function resolveDrive(
+        string $classification,
+        string $sourceModule,
+        ?string $sourceType,
+        ?int $sourceId,
+        ?int $productId,
+        string $visibility,
+        string $originalName,
+        string $mime
+    ): string {
+        $knowledgeBundle = $classification === self::CRITICAL
+            && $sourceModule === 'ai-knowledge-bundle'
+            && $sourceType === \\App\\Models\\StoreProductDocument::class
+            && $sourceId !== null && $sourceId > 0
+            && $productId !== null && $productId > 0
+            && $visibility === 'private'
+            && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\\.json\\.gz$/i', $originalName, $nameParts) === 1
+            && (int) $nameParts[1] === $sourceId
+            && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
+
+        $productAsset = $productId !== null
+            || str_contains(strtolower($sourceModule), 'product')
+            || in_array(strtolower($sourceModule), ['products', 'store-cover'], true)
+            || $visibility === 'public';
+
+        return self::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset);
+    }
+
     private function selectVolumes(string $drive, int $bytes)
     {
         return StorageVolume::query()
@@ -549,6 +607,7 @@ class StorageManager
         UploadedFile $file,
         string $checksum,
         string $classification,
+        string $drive,
         string $sourceModule,
         ?string $sourceType,
         ?int $sourceId,
@@ -557,11 +616,11 @@ class StorageManager
         string $status,
         array $metadata = []
     ): array {
-        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
+        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
             $disk = $volume ? $this->volumeDisk($volume) : 'private';
             $record = StorageManagedFile::create([
                 'storage_volume_id' => $volume?->id,
-                'drive_key' => $classification === self::CRITICAL ? 'iran_primary' : 'foreign_primary',
+                'drive_key' => $drive,
                 'file_key' => $key,
                 'file_key_hash' => hash('sha256', $key),
                 'original_name' => $file->getClientOriginalName(),
