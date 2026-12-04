@@ -237,7 +237,7 @@ class StorageManager
         }
 
         $document = \App\Models\StoreProductDocument::query()
-            ->with('file')
+            ->with(['file', 'product.category', 'product.tags'])
             ->whereKey($documentId)
             ->where('product_id', $productId)
             ->first();
@@ -250,6 +250,75 @@ class StorageManager
             || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $bundle['source_sha256']))
             || ! hash_equals(strtolower((string) $document->file->sha256), strtolower((string) $bundle['source_sha256']))) {
             throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
+        }
+
+        $allowedBundleKeys = [
+            'schema_version', 'bundle_version', 'document_id', 'product_id', 'source_file_id',
+            'source_sha256', 'created_at', 'review', 'product_metadata', 'document_analysis',
+            'summary', 'findings', 'chunks', 'facts', 'pages',
+        ];
+        if (array_diff(array_keys($bundle), $allowedBundleKeys) !== []) {
+            throw new RuntimeException('بسته دانش شامل فیلدهای غیرمجاز یا محتوای فایل خام است.');
+        }
+
+        $allowedChunkKeys = ['chunk_index', 'chunk_type', 'locator', 'content', 'content_sha256'];
+        foreach ($bundle['chunks'] as $chunk) {
+            if (! is_array($chunk)
+                || array_diff(array_keys($chunk), $allowedChunkKeys) !== []
+                || ! is_string($chunk['content'] ?? null)
+                || ! is_array($chunk['locator'] ?? null)
+                || ! preg_match('/^[a-f0-9]{64}$/i', (string) ($chunk['content_sha256'] ?? ''))
+                || ! hash_equals(strtolower((string) $chunk['content_sha256']), hash('sha256', (string) $chunk['content']))) {
+                throw new RuntimeException('ساختار یا checksum یکی از قطعه‌های دانش معتبر نیست.');
+            }
+        }
+
+        $allowedFactKeys = ['type', 'key', 'value', 'evidence', 'locator', 'verification_status', 'source_sha256'];
+        foreach ($bundle['facts'] as $fact) {
+            if (! is_array($fact)
+                || array_diff(array_keys($fact), $allowedFactKeys) !== []
+                || ($fact['verification_status'] ?? null) !== 'evidence_backed'
+                || ! is_string($fact['evidence'] ?? null)
+                || trim((string) $fact['evidence']) === ''
+                || ! is_array($fact['locator'] ?? null)
+                || ! hash_equals(strtolower((string) $bundle['source_sha256']), strtolower((string) ($fact['source_sha256'] ?? '')))) {
+                throw new RuntimeException('فقط fact دارای evidence و checksum منطبق مجاز به ذخیره است.');
+            }
+        }
+
+        $allowedPageKeys = ['page_number', 'page_kind', 'locator_key', 'locator', 'content', 'content_sha256', 'has_extracted_text'];
+        foreach ($bundle['pages'] as $page) {
+            if (! is_array($page)
+                || array_diff(array_keys($page), $allowedPageKeys) !== []
+                || ! is_string($page['content'] ?? null)
+                || ! is_array($page['locator'] ?? null)) {
+                throw new RuntimeException('ساختار صفحه استخراج‌شده در بسته دانش معتبر نیست.');
+            }
+            if ((string) ($page['content'] ?? '') !== ''
+                && ! hash_equals(strtolower((string) ($page['content_sha256'] ?? '')), hash('sha256', (string) $page['content']))) {
+                throw new RuntimeException('checksum متن صفحه استخراج‌شده با محتوا مطابقت ندارد.');
+            }
+        }
+
+        if (array_key_exists('product_metadata', $bundle) && $bundle['product_metadata'] !== null) {
+            $metadata = $bundle['product_metadata'];
+            $allowedMetadataKeys = ['title', 'type', 'short_description', 'description', 'category', 'tags', 'approval_status'];
+            if (! is_array($metadata) || array_diff(array_keys($metadata), $allowedMetadataKeys) !== []) {
+                throw new RuntimeException('ساختار اطلاعات محصول در بسته دانش مجاز نیست.');
+            }
+            $approval = app(\App\Services\ProductMetadataReviewGate::class)->check($document->product);
+            $expectedMetadata = [
+                'title' => (string) $document->product->title,
+                'type' => (string) $document->product->type,
+                'short_description' => (string) ($document->product->short_description ?? ''),
+                'description' => (string) ($document->product->description ?? ''),
+                'category' => (string) ($document->product->category?->name ?? ''),
+                'tags' => $document->product->tags->pluck('name')->map(fn ($name) => (string) $name)->values()->all(),
+                'approval_status' => 'approved',
+            ];
+            if (! ($approval['approved'] ?? false) || $metadata !== $expectedMetadata) {
+                throw new RuntimeException('اطلاعات محصول پیش از تأیید نسخه جاری قابل ذخیره در بسته دانش نیست.');
+            }
         }
 
         $structure = (array) ($document->structure_json ?? []);
