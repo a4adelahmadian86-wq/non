@@ -127,3 +127,15 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - No Tigris account/bucket/credential or backup created.
 - No semantic knowledge-row migration or deletion.
 - No paid infrastructure activated.
+
+
+## Transfer-boundary hardening — 2026-12-04
+
+- Replacement PR: https://github.com/a4adelahmadian86-wq/non/pull/778
+- Work Item: https://github.com/a4adelahmadian86-wq/farast-control-plane/issues/152
+- Fresh branch starts at main SHA \`3cdb4345e878b50deddd1f56c06b8d7233613986\`; the first implementation snapshot was rebuilt as a new commit on that branch. PR #777 remains a read-only reference until replacement validation is complete.
+- The staged-transfer worker now checks the current StoreProductDocument, active/clean source file, matching source SHA, exact knowledge-bundle source identity, private/critical policy, document/version naming and publisher metadata before selecting \`iran_primary\`.
+- A knowledge-bundle candidate that fails validation is left in local staging with \`transfer_error\`; it is not sent to either remote drive. Existing product assets still route to \`foreign_primary\` even if legacy classification says \`critical\`.
+- Feature regression coverage now exercises a genuine versioned knowledge bundle staged locally and then transferred to Iran, plus an unvalidated candidate that must remain staged. The existing critical legacy product-asset redirect test remains in place.
+- Exact PR head at this documentation update: \`5731436c34791e67640073cdc169e2cd1fa9f2b5\`. The Laravel feature test workflow and several contract/E2E checks have succeeded; the full Laravel browser job was still running when this note was written. Do not treat the whole CI suite as green until every required check is complete.
+- No live Arvan credentials, authenticated S3 request, object upload/download/list/delete, production migration, data deletion, production read-path switch, deployment or merge has been performed.
