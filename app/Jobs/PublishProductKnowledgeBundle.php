@@ -309,17 +309,20 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
             }
 
-            $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $metadataReviewGate, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
+            $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $metadataReviewGate, $knowledgeApproval, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
                 // Match transfer-service lock order and re-check the original source before publishing its pointer.
                 $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
                 $sourceFile = \App\Models\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
                 $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
                 $product = $locked ? StoreProduct::query()->lockForUpdate()->find((int) $locked->product_id) : null;
+                $finalKnowledgeApproval = $product ? $metadataReviewGate->checkKnowledge($product) : ['approved' => false];
 
                 $current = (array) ($locked?->structure_json ?? []);
                 $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
                 if (! $managed || ! $locked || ! $sourceFile || ! $product
-                    || ! ($metadataReviewGate->checkKnowledge($product)['approved'] ?? false)
+                    || ! ($finalKnowledgeApproval['approved'] ?? false)
+                    || ! hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($finalKnowledgeApproval['review_id'] ?? ''))
+                    || ! hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($finalKnowledgeApproval['snapshot_sha256'] ?? ''))
                     || ! hash_equals((string) ($activeClaim['token'] ?? ''), $claimToken)
                     || (int) $locked->product_file_id !== (int) $file->id
                     || (int) $sourceFile->id !== (int) $file->id
@@ -336,6 +339,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 $metadata['knowledge_bundle_version'] = $version;
                 $metadata['knowledge_bundle_source_sha256'] = strtolower((string) $document->source_sha256);
                 $metadata['knowledge_bundle_content_sha256'] = $contentFingerprint;
+                $metadata['knowledge_bundle_review_id'] = (string) ($knowledgeApproval['review_id'] ?? '');
+                $metadata['knowledge_bundle_review_snapshot_sha256'] = (string) ($knowledgeApproval['snapshot_sha256'] ?? '');
                 $managed->update(['metadata' => $metadata]);
 
                 unset($current['knowledge_bundle_publication_claim']);
