@@ -81,7 +81,7 @@ class StorageTransferService
         $metadata = (array) $file->metadata;
         $bundlePointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
         $knowledgeApproval = $document->product
-            ? app(\\App\\Services\\ProductMetadataReviewGate::class)->checkKnowledge($document->product)
+            ? app(\App\Services\ProductMetadataReviewGate::class)->checkKnowledge($document->product)
             : ['approved' => false];
 
         return ($knowledgeApproval['approved'] ?? false)
@@ -119,9 +119,9 @@ class StorageTransferService
         $version = (int) $parts[2];
         $metadata = (array) $managed->metadata;
         $pointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
-        $product = \\App\\Models\\StoreProduct::query()->whereKey((int) $document->product_id)->lockForUpdate()->first();
+        $product = \App\Models\StoreProduct::query()->whereKey((int) $document->product_id)->lockForUpdate()->first();
         $knowledgeApproval = $product
-            ? app(\\App\\Services\\ProductMetadataReviewGate::class)->checkKnowledge($product)
+            ? app(\App\Services\ProductMetadataReviewGate::class)->checkKnowledge($product)
             : ['approved' => false];
 
         return ($knowledgeApproval['approved'] ?? false)
