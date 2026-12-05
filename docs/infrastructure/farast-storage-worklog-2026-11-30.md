@@ -181,3 +181,12 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - New product assets continue to route to `foreign_primary`; this compatibility exception is read-only and does not authorize new product writes to `iran_primary`.
 - Regression tests cover both cases: active legacy non-Arvan product images remain HTTP 200, while active product-image records on the Arvan knowledge volume return 404.
 - This preserves the user's boundary: Arvan stores private derived knowledge bundles only, never original product images or product files.
+
+## Revalidate reviewer approval at the Arvan transfer boundary — 2026-12-05
+
+- The review fingerprint and review ID are now copied into managed-file metadata when the publisher commits the knowledge-bundle pointer.
+- The publisher's final pointer transaction compares the reviewer ID and combined product/document snapshot hash against the exact approval used to build the bundle. A newly approved but different snapshot cannot authorize an older in-flight bundle.
+- `StorageManager::storeKnowledgeBundle` verifies the current review approval and the matching review ID/hash inside the dedicated knowledge-bundle storage boundary.
+- The transfer worker checks that the current combined snapshot still has the same approved review ID/hash before selecting the Iran destination, then checks it again under the final transfer transaction locks. If the approval becomes stale while staged or while an object is being copied, the object is not activated in Arvan and remains recoverable in private staging.
+- Regression coverage now includes a staged bundle whose document snapshot changes after approval; transfer is refused until the exact reviewed snapshot is restored. Existing source checksum, bundle pointer, product-asset and legacy-image tests remain in place.
+- These checks run against local test volumes only. No live S3 request, Arvan object mutation, production migration, deployment or read-path cutover is authorized by this change.
