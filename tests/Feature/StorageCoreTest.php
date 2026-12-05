@@ -101,6 +101,7 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
+        $approval = $this->approveKnowledgeSnapshot($product);
         $bundlePayload = [
             'schema_version' => 1,
             'bundle_version' => 1,
@@ -108,7 +109,12 @@ class StorageCoreTest extends TestCase
             'product_id' => $product->id,
             'source_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
-            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
+            'review' => [
+                'semantic_review_complete' => true,
+                'extraction_complete' => true,
+                'product_supervisor_review_id' => $approval['review_id'],
+                'product_supervisor_snapshot_sha256' => $approval['snapshot_sha256'],
+            ],
             'chunks' => [['content' => 'approved derived knowledge', 'content_sha256' => hash('sha256', 'approved derived knowledge'), 'locator' => []]],
             'facts' => [],
             'pages' => [],
@@ -156,6 +162,14 @@ class StorageCoreTest extends TestCase
             $this->assertStringContainsString('فایل‌های محصول قدیمی', $exception->getMessage());
         }
         $legacyProductAsset->update(['status' => 'deleted']);
+
+        $approval = $this->approveKnowledgeSnapshot($product);
+        $bundlePayload['review']['product_supervisor_review_id'] = $approval['review_id'];
+        $bundlePayload['review']['product_supervisor_snapshot_sha256'] = $approval['snapshot_sha256'];
+        $fingerprintPayload = $bundlePayload;
+        unset($fingerprintPayload['bundle_version'], $fingerprintPayload['content_sha256']);
+        $bundlePayload['content_sha256'] = hash('sha256', json_encode($fingerprintPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        $bundle = gzencode(json_encode($bundlePayload, JSON_THROW_ON_ERROR));
 
         $stored = app(StorageManager::class)->storeKnowledgeBundle($bundle, (int) $document->id, (int) $product->id, 1);
 
@@ -313,6 +327,34 @@ class StorageCoreTest extends TestCase
 
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
+    }
+
+    private function approveKnowledgeSnapshot(StoreProduct $product): array
+    {
+        $settings = [
+            'enabled' => true,
+            'checks' => ['content' => true, 'policy' => true],
+        ];
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor'] = $settings;
+        $product->update(['metadata' => $metadata]);
+
+        $builder = app(ProductSupervisorSnapshotBuilder::class);
+        $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
+        $metadataSnapshot = $snapshot;
+        unset($metadataSnapshot['document_knowledge']);
+
+        $settings['last_review'] = [
+            'review_id' => 'storage-test-review-'.$product->id,
+            'verdict' => 'approved',
+            'reviewed_checks' => ['content', 'policy'],
+            'metadata_snapshot_hash' => ProductSupervisorSnapshotBuilder::fingerprintMetadata($metadataSnapshot),
+            'snapshot_hash' => $builder->fingerprint($snapshot),
+        ];
+        $metadata['ai_supervisor'] = $settings;
+        $product->update(['metadata' => $metadata]);
+
+        return app(ProductMetadataReviewGate::class)->checkKnowledge($product->fresh());
     }
 
     public function test_private_critical_uploads_stay_on_local_private_storage(): void
@@ -694,6 +736,8 @@ class StorageCoreTest extends TestCase
         $metadata['knowledge_bundle_version'] = 1;
         $metadata['knowledge_bundle_source_sha256'] = $sourceHash;
         $metadata['knowledge_bundle_content_sha256'] = $bundlePayload['content_sha256'];
+        $metadata['knowledge_bundle_review_id'] = $approval['review_id'];
+        $metadata['knowledge_bundle_review_snapshot_sha256'] = $approval['snapshot_sha256'];
         $managed->update(['metadata' => $metadata]);
 
         $structure = (array) $document->structure_json;
@@ -732,6 +776,19 @@ class StorageCoreTest extends TestCase
         $restoredStructure['knowledge_bundle'] = $restoredPointer;
         $document->update(['structure_json' => $restoredStructure]);
 
+        // A staged bundle must not reach Arvan after its reviewer-approved
+        // document snapshot changes, even when the source file and pointer remain valid.
+        $staleStructure = $restoredStructure;
+        data_set($staleStructure, 'ai_review.summary', 'Changed after reviewer approval.');
+        $document->update(['structure_json' => $staleStructure]);
+        $this->assertSame(0, app(StorageTransferService::class)->transferPending());
+        $managed->refresh();
+        $this->assertSame('transfer_error', $managed->status);
+        $this->assertNull($managed->storage_volume_id);
+        $this->assertTrue(Storage::disk('private')->exists($managed->file_key));
+
+        // Restoring the exact reviewed snapshot permits the same staged bundle to retry.
+        $document->update(['structure_json' => $restoredStructure]);
         $this->assertSame(1, app(StorageTransferService::class)->transferPending());
         $managed->refresh();
         $iran->refresh();
