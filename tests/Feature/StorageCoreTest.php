@@ -12,6 +12,8 @@ use App\Models\StoreProduct;
 use App\Models\StoreCategory;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
+use App\Services\ProductSupervisorSnapshotBuilder;
+use App\Services\ProductMetadataReviewGate;
 use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
