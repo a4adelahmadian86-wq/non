@@ -343,8 +343,7 @@ class StorageCoreTest extends TestCase
 
         $builder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
-        $metadataSnapshot = $snapshot;
-        unset($metadataSnapshot['document_knowledge']);
+        $metadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), $settings);
 
         $settings['last_review'] = [
             'review_id' => 'storage-test-review-'.$product->id,
