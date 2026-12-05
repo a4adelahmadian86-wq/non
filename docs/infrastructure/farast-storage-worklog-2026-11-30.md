@@ -51,10 +51,10 @@
 ## Confirmed Arvan bucket configuration
 
 - User-confirmed private bucket: `farast-knowledge-ir`.
-- Region: `ir-thr-at1` (Simin / Iran Central).
+- Region shown by the user's Arvan panel as active Standard: `ir-central1` (Iran Central Standard).
 - User-provided bucket URL: `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`.
-- S3 API endpoint: `https://s3.ir-thr-at1.arvanstorage.ir`.
-- Signing region: `ir-thr-at1`.
+- S3 API endpoint from the active Standard endpoint list: `https://s3.ir-central1.arvanstorage.ir`.
+- Signing region candidate: `ir-central1`; the exact signing/endpoint combination remains unverified until an authenticated, read-only bucket-level HEAD succeeds.
 - Path-style addressing: `true`.
 - Multi-Zone: OFF. Keep the bucket private.
 - Do not enable Object Lock, Versioning, lifecycle deletion, public ACL, CDN, CORS, static website hosting, or paid add-ons in this phase.
@@ -197,6 +197,6 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - The publisher, `StorageManager::storeKnowledgeBundle`, and `StorageTransferService` all enforce current reviewer approval and its snapshot fingerprint. The transfer path revalidates after upload; source or pointer changes prevent commit.
 - Review approval is rejected when the product/document knowledge context is incomplete, truncated, or has no reviewed content. Check-key ordering is normalized before snapshot fingerprints to remain stable across MySQL JSON serialization.
 - `ManagedStoragePublicController` refuses public serving of product images backed by Arvan. Product files/images/previews/downloads remain in their existing product-storage system.
-- Endpoint mapping: management region `ir-central1`; Simin zone/API endpoint code `ir-thr-at1`; S3 API endpoint `https://s3.ir-thr-at1.arvanstorage.ir`; client signing region candidate `ir-thr-at1`. The user-supplied bucket URL using `s3.ir-central1` is recorded separately. Only an authenticated, read-only HEAD request can confirm the exact endpoint/signing combination for this bucket.
+- Endpoint mapping corrected against the user's Arvan panel: active Standard region `ir-central1`; S3 API endpoint `https://s3.ir-central1.arvanstorage.ir`; bucket URL `https://farast-knowledge-ir.s3.ir-central1.arvanstorage.ir`. `ir-thr-at1` and `ir-tbz-sh1` are not accepted because the user reported them as still in progress/collecting. Signing region `ir-central1` remains a candidate until an authenticated, read-only bucket-level HEAD confirms the endpoint/signing combination.
 - Multi-Zone remains OFF. Bucket remains private. No credentials, S3 requests, uploads, downloads, object listings, production migration, read-path cutover, deployment, or merge were performed.
 - PR #783 is the replacement review handoff for PR #782; PR #782 must not be merged independently because it lacks the current reviewer gate.
