@@ -21,12 +21,21 @@ class ManagedStoragePublicController extends Controller
             ], true);
         $foreignPublicAsset = $file->classification === 'non_critical'
             && $file->drive_key === 'foreign_primary';
-        $legacyLocalProduct = $isProductAsset
+        $legacyVolume = $file->volume;
+        $legacyEndpointHost = strtolower((string) parse_url((string) ($legacyVolume?->endpoint ?? ''), PHP_URL_HOST));
+        $legacyVolumeIsArvan = str_contains(strtolower((string) ($legacyVolume?->provider ?? '')), 'arvan')
+            || $legacyEndpointHost === 'arvanstorage.ir'
+            || str_ends_with($legacyEndpointHost, '.arvanstorage.ir');
+        $legacyLocationIsSafe = $file->storage_volume_id === null
+            ? data_get($file->metadata, 'disk') === 'private'
+            : ($legacyVolume !== null
+                && ! $legacyVolumeIsArvan
+                && (strtolower((string) $legacyVolume->driver) === 'local' || $legacyEndpointHost !== ''));
+        $legacyNonArvanProduct = $isProductAsset
             && $file->drive_key === 'iran_primary'
-            && $file->storage_volume_id === null
-            && in_array($file->status, ['pending_transfer', 'transfer_error'], true)
-            && data_get($file->metadata, 'disk') === 'private';
-        abort_unless($foreignPublicAsset || $legacyLocalProduct, 404);
+            && $legacyLocationIsSafe
+            && in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true);
+        abort_unless($foreignPublicAsset || $legacyNonArvanProduct, 404);
         abort_unless(in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true), 404);
         abort_unless(in_array(strtolower((string) $file->mime), ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 
