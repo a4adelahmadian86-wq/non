@@ -190,3 +190,13 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - The transfer worker checks that the current combined snapshot still has the same approved review ID/hash before selecting the Iran destination, then checks it again under the final transfer transaction locks. If the approval becomes stale while staged or while an object is being copied, the object is not activated in Arvan and remains recoverable in private staging.
 - Regression coverage now includes a staged bundle whose document snapshot changes after approval; transfer is refused until the exact reviewed snapshot is restored. Existing source checksum, bundle pointer, product-asset and legacy-image tests remain in place.
 - These checks run against local test volumes only. No live S3 request, Arvan object mutation, production migration, deployment or read-path cutover is authorized by this change.
+
+
+## Final review-gate and Arvan endpoint clarification — 2026-12-05
+
+- The publisher, `StorageManager::storeKnowledgeBundle`, and `StorageTransferService` all enforce current reviewer approval and its snapshot fingerprint. The transfer path revalidates after upload; source or pointer changes prevent commit.
+- Review approval is rejected when the product/document knowledge context is incomplete, truncated, or has no reviewed content. Check-key ordering is normalized before snapshot fingerprints to remain stable across MySQL JSON serialization.
+- `ManagedStoragePublicController` refuses public serving of product images backed by Arvan. Product files/images/previews/downloads remain in their existing product-storage system.
+- Endpoint mapping: management region `ir-central1`; Simin zone/API endpoint code `ir-thr-at1`; S3 API endpoint `https://s3.ir-thr-at1.arvanstorage.ir`; client signing region candidate `ir-thr-at1`. The user-supplied bucket URL using `s3.ir-central1` is recorded separately. Only an authenticated, read-only HEAD request can confirm the exact endpoint/signing combination for this bucket.
+- Multi-Zone remains OFF. Bucket remains private. No credentials, S3 requests, uploads, downloads, object listings, production migration, read-path cutover, deployment, or merge were performed.
+- PR #783 is the replacement review handoff for PR #782; PR #782 must not be merged independently because it lacks the current reviewer gate.
