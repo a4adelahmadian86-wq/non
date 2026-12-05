@@ -243,6 +243,78 @@ class StorageCoreTest extends TestCase
         $this->assertSame('foreign_primary', $file->drive_key);
     }
 
+    public function test_active_legacy_product_image_in_local_private_storage_remains_publicly_available(): void
+    {
+        $bytes = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/pV8AAAAASUVORK5CYII=', true);
+        $key = 'legacy-product-assets/cover.png';
+        Storage::disk('private')->put($key, $bytes);
+
+        $file = StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => $key,
+            'file_key_hash' => hash('sha256', $key),
+            'original_name' => 'legacy-cover.png',
+            'mime' => 'image/png',
+            'size_bytes' => strlen($bytes),
+            'checksum' => hash('sha256', $bytes),
+            'classification' => 'critical',
+            'source_module' => 'store-cover',
+            'source_type' => \\App\\Models\\StoreProduct::class,
+            'source_id' => 42,
+            'product_id' => 42,
+            'visibility' => 'public',
+            'status' => 'active',
+            'metadata' => ['disk' => 'private'],
+        ]);
+
+        $response = app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
+
+        $this->assertSame(200, $response->getStatusCode());
+        $this->assertSame($bytes, $response->getContent());
+    }
+
+    public function test_active_legacy_product_image_on_arvan_is_never_served(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-thr-at1',
+            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'capacity_bytes' => 10485760,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+        $file = StorageManagedFile::create([
+            'storage_volume_id' => $volume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'legacy-product-assets/arvan-cover.png',
+            'file_key_hash' => hash('sha256', 'legacy-product-assets/arvan-cover.png'),
+            'original_name' => 'arvan-cover.png',
+            'mime' => 'image/png',
+            'size_bytes' => 100,
+            'checksum' => hash('sha256', 'legacy-product-image'),
+            'classification' => 'critical',
+            'source_module' => 'store-cover',
+            'source_type' => \\App\\Models\\StoreProduct::class,
+            'source_id' => 42,
+            'product_id' => 42,
+            'visibility' => 'public',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$volume->id],
+        ]);
+
+        $this->expectException(\\Symfony\\Component\\HttpKernel\\Exception\\HttpException::class);
+        app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
+    }
+
     public function test_private_critical_uploads_stay_on_local_private_storage(): void
     {
         StorageVolume::create([
