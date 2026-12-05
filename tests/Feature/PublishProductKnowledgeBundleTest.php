@@ -188,6 +188,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $bundleBytes = app(StorageManager::class)->get($bundleReference['disk'], $bundleReference['path']);
         $bundlePayload = json_decode(gzdecode($bundleBytes), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Knowledge test product', $bundlePayload['product_metadata']['title']);
+        $this->assertSame('test-review-'.$product->id, $bundlePayload['review']['product_supervisor_review_id']);
+        $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $bundlePayload['review']['product_supervisor_snapshot_sha256']);
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
