@@ -137,6 +137,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'metadata_json' => [],
         ]);
         $this->approveKnowledgeSnapshot($product);
+        $truncatedApproval = $metadataReviewGate->checkKnowledge($product->fresh());
+        $this->assertFalse($truncatedApproval['approved'], json_encode($truncatedApproval));
         $job->handle(app(StorageManager::class), $metadataReviewGate);
         $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
@@ -155,6 +157,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
         $this->approveKnowledgeSnapshot($product);
+        $currentApproval = $metadataReviewGate->checkKnowledge($product->fresh());
+        $this->assertTrue($currentApproval['approved'], json_encode($currentApproval));
 
         // Any change to the persisted document knowledge invalidates the reviewer snapshot.
         $staleChunkText = 'Changed after reviewer approval.';
@@ -162,11 +166,15 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'content_text' => $staleChunkText,
             'content_sha256' => hash('sha256', $staleChunkText),
         ]);
+        $staleApproval = $metadataReviewGate->checkKnowledge($product->fresh());
+        $this->assertFalse($staleApproval['approved'], json_encode($staleApproval));
         $job->handle(app(StorageManager::class), $metadataReviewGate);
         $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
 
         $this->approveKnowledgeSnapshot($product);
+        $currentApproval = $metadataReviewGate->checkKnowledge($product->fresh());
+        $this->assertTrue($currentApproval['approved'], json_encode($currentApproval));
         $chunkText = $staleChunkText;
         $realStorage = app(StorageManager::class);
         $storage = \Mockery::mock($realStorage)->makePartial();
