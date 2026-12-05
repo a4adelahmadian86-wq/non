@@ -40,8 +40,8 @@ class StorageFreeTierGuardTest extends TestCase
                 'connection_json' => json_encode([
                     'driver' => 's3',
                     'provider' => 'arvan',
-                    'region' => 'ir-thr-at1',
-                    'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                    'region' => 'ir-central1',
+                    'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                     'bucket' => 'farast-knowledge-ir',
                     'credentials' => [
                         'key' => 'test-access-key',
@@ -57,6 +57,32 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertDatabaseCount('storage_volumes', 0);
     }
 
+    public function test_arvan_in_progress_zone_endpoint_is_rejected_for_iran_primary(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'credentials' => [
+                    'key' => 'test-access-key',
+                    'secret' => 'test-secret-key',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
     public function test_arvan_connection_is_blocked_while_legacy_product_objects_remain_on_iran_drive(): void
     {
         $volume = StorageVolume::create([
@@ -64,8 +90,8 @@ class StorageFreeTierGuardTest extends TestCase
             'name' => 'Existing Iran volume',
             'provider' => 'arvan',
             'driver' => 's3',
-            'region' => 'ir-thr-at1',
-            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
             'bucket' => 'farast-knowledge-ir',
             'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
             'capacity_bytes' => 10485760,
@@ -101,8 +127,8 @@ class StorageFreeTierGuardTest extends TestCase
             'connection_json' => json_encode([
                 'driver' => 's3',
                 'provider' => 'arvan',
-                'region' => 'ir-thr-at1',
-                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                 'bucket' => 'farast-knowledge-ir',
                 'credentials' => [
                     'key' => 'new-test-key',
@@ -130,8 +156,8 @@ class StorageFreeTierGuardTest extends TestCase
             'connection_json' => json_encode([
                 'driver' => 's3',
                 'provider' => 'arvan',
-                'region' => 'ir-thr-at1',
-                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'capacity_bytes' => 4500000000,
                 'file_limit' => 10000,
@@ -162,10 +188,10 @@ class StorageFreeTierGuardTest extends TestCase
             'name' => 'Arvan low-cost health-check volume',
             'driver' => 's3',
             'provider' => 'arvan',
-            'region' => 'ir-thr-at1',
-            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
             'bucket' => 'farast-private',
-            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-thr-at1'],
+            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-central1'],
             'capacity_bytes' => 4500000000,
             'used_bytes' => 0,
             'object_count' => 0,
@@ -438,8 +464,8 @@ class StorageFreeTierGuardTest extends TestCase
             'connection_json' => json_encode([
                 'driver' => 's3',
                 'provider' => 'arvan',
-                'region' => 'ir-thr-at1',
-                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
             ], JSON_THROW_ON_ERROR),
