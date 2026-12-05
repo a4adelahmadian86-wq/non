@@ -393,6 +393,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         $persisted = $product->fresh();
         $persistedSettings = (array) data_get($persisted->metadata, 'ai_supervisor', []);
+        $persistedSettings['checks'] = (array) ($persistedSettings['checks'] ?? []);
+        ksort($persistedSettings['checks']);
         $storedMetadataHash = (string) data_get($persistedSettings, 'last_review.metadata_snapshot_hash', '');
         $currentMetadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($persisted, $persistedSettings);
         $currentMetadataHash = ProductSupervisorSnapshotBuilder::fingerprintMetadata($currentMetadataSnapshot);
