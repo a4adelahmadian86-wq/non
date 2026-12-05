@@ -221,8 +221,7 @@ class AdminStorageController extends Controller
         if ($data['drive_key'] === 'iran_primary') {
             $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));
             $allowedArvanRegions = [
-                'ir-thr-at1' => 's3.ir-thr-at1.arvanstorage.ir',
-                'ir-tbz-sh1' => 's3.ir-tbz-sh1.arvanstorage.ir',
+                'ir-central1' => 's3.ir-central1.arvanstorage.ir',
             ];
             $bucketValid = preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', $bucket) === 1;
             if (strtolower($provider) !== 'arvan'
@@ -230,7 +229,7 @@ class AdminStorageController extends Controller
                 || strtolower($host) !== $allowedArvanRegions[$region]
                 || ! $bucketValid) {
                 return back()->withErrors([
-                    'connection_json' => 'درایو اصلی ایران فقط برای فضای Standard آروان در منطقه Simin (ir-thr-at1) یا Shahriar (ir-tbz-sh1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. Endpoint عمومی، اروپا و HiOps پذیرفته نمی‌شوند.',
+                    'connection_json' => 'درایو اصلی ایران فقط برای endpoint فعال Standard ایران مرکزی (ir-central1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. endpointهای در حال راه‌اندازی، اروپا و HiOps پذیرفته نمی‌شوند.',
                 ])->withInput($request->except('connection_json'));
             }
 
