@@ -86,6 +86,7 @@ class StorageCoreTest extends TestCase
             'detected_type' => 'txt',
             'structure_json' => [
                 'ai_review' => [
+                    'summary' => 'approved derived knowledge',
                     'analysis_batch_count' => 1,
                     'successful_analysis_batches' => 1,
                     'provider_status' => ['gemini' => 'completed'],
@@ -102,6 +103,15 @@ class StorageCoreTest extends TestCase
                     'extraction_truncated' => false,
                 ],
             ],
+        ]);
+        StoreProductDocumentChunk::create([
+            'document_id' => $document->id,
+            'chunk_index' => 0,
+            'chunk_type' => 'text',
+            'locator_json' => ['page' => 1],
+            'content_text' => 'approved derived knowledge',
+            'content_sha256' => hash('sha256', 'approved derived knowledge'),
+            'metadata_json' => [],
         ]);
 
         $approval = $this->approveKnowledgeSnapshot($product);
