@@ -14,6 +14,8 @@ class ProductMetadataReviewGate
         }
 
         $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['checks'] = (array) ($settings['checks'] ?? []);
+        ksort($settings['checks']);
         $review = (array) data_get($settings, 'last_review', []);
         if (($review['verdict'] ?? null) !== 'approved') {
             return ['approved' => false, 'reason' => 'product_metadata_not_approved'];
@@ -63,6 +65,8 @@ class ProductMetadataReviewGate
         }
 
         $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['checks'] = (array) ($settings['checks'] ?? []);
+        ksort($settings['checks']);
         $review = (array) data_get($settings, 'last_review', []);
         $reviewId = trim((string) ($review['review_id'] ?? ''));
         $storedSnapshotHash = strtolower((string) ($review['snapshot_hash'] ?? ''));
