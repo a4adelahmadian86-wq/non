@@ -8,6 +8,7 @@ use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductDocument;
+use App\Models\StoreProductDocumentChunk;
 use App\Models\StoreProduct;
 use App\Models\StoreCategory;
 use App\Models\User;
@@ -704,6 +705,17 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
+        StoreProductDocumentChunk::create([
+            'document_id' => $document->id,
+            'chunk_index' => 0,
+            'chunk_type' => 'text',
+            'locator_json' => ['page' => 1],
+            'content_text' => 'A completed source-grounded knowledge summary',
+            'content_sha256' => hash('sha256', 'A completed source-grounded knowledge summary'),
+            'metadata_json' => [],
+        ]);
+        $approval = $this->approveKnowledgeSnapshot($product);
+
         $bundlePayload = [
             'schema_version' => 1,
             'bundle_version' => 1,
@@ -711,7 +723,12 @@ class StorageCoreTest extends TestCase
             'product_id' => $product->id,
             'source_file_id' => $productFile->id,
             'source_sha256' => $sourceHash,
-            'review' => ['semantic_review_complete' => true, 'extraction_complete' => true],
+            'review' => [
+                'semantic_review_complete' => true,
+                'extraction_complete' => true,
+                'product_supervisor_review_id' => $approval['review_id'],
+                'product_supervisor_snapshot_sha256' => $approval['snapshot_sha256'],
+            ],
             'product_metadata' => null,
             'document_analysis' => [],
             'summary' => 'A completed source-grounded knowledge summary',
@@ -1086,9 +1103,38 @@ class StorageCoreTest extends TestCase
             'product_file_id' => $sourceFile->id,
             'source_sha256' => $sourceHash,
             'processing_status' => 'completed',
-            'detected_type' => 'pdf',
-            'structure_json' => [],
+            'detected_type' => 'txt',
+            'structure_json' => [
+                'ai_review' => [
+                    'summary' => 'Transfer race source-grounded summary',
+                    'findings' => [],
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                    'provider_status' => ['gemini' => 'completed'],
+                ],
+                'completeness' => [
+                    'extraction_complete' => true,
+                    'analysis_batches_complete' => true,
+                    'analysis_batch_count' => 1,
+                    'successful_analysis_batches' => 1,
+                ],
+                'inspection' => [
+                    'detected_type' => 'txt',
+                    'extracted_characters' => 38,
+                    'extraction_truncated' => false,
+                ],
+            ],
         ]);
+        StoreProductDocumentChunk::create([
+            'document_id' => $document->id,
+            'chunk_index' => 0,
+            'chunk_type' => 'text',
+            'locator_json' => ['page' => 1],
+            'content_text' => 'Transfer race source-grounded summary',
+            'content_sha256' => hash('sha256', 'Transfer race source-grounded summary'),
+            'metadata_json' => [],
+        ]);
+        $approval = $this->approveKnowledgeSnapshot($product);
 
         $bundleBytes = gzencode('{"derived":"knowledge only"}');
         $this->assertIsString($bundleBytes);
@@ -1119,6 +1165,8 @@ class StorageCoreTest extends TestCase
                 'reference_pending' => false,
                 'knowledge_bundle_version' => 1,
                 'knowledge_bundle_source_sha256' => $sourceHash,
+                'knowledge_bundle_review_id' => $approval['review_id'],
+                'knowledge_bundle_review_snapshot_sha256' => $approval['snapshot_sha256'],
             ],
         ]);
 
