@@ -224,9 +224,12 @@ class AdminStorageController extends Controller
                 'ir-central1' => 's3.ir-central1.arvanstorage.ir',
             ];
             $bucketValid = preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', $bucket) === 1;
+            $endpointPath = (string) ($parsedEndpoint['path'] ?? '');
             if (strtolower($provider) !== 'arvan'
                 || ! isset($allowedArvanRegions[$region])
                 || strtolower($host) !== $allowedArvanRegions[$region]
+                || isset($parsedEndpoint['port'])
+                || ($endpointPath !== '' && $endpointPath !== '/')
                 || ! $bucketValid) {
                 return back()->withErrors([
                     'connection_json' => 'درایو اصلی ایران فقط برای endpoint فعال Standard ایران مرکزی (ir-central1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. endpointهای در حال راه‌اندازی، اروپا و HiOps پذیرفته نمی‌شوند.',
