@@ -366,6 +366,18 @@ class StorageCoreTest extends TestCase
         $metadata['ai_supervisor'] = $settings;
         $product->update(['metadata' => $metadata]);
 
+        $persisted = $product->fresh();
+        $persistedSettings = (array) data_get($persisted->metadata, 'ai_supervisor', []);
+        $storedMetadataHash = (string) data_get($persistedSettings, 'last_review.metadata_snapshot_hash', '');
+        $currentMetadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($persisted, $persistedSettings);
+        $currentMetadataHash = ProductSupervisorSnapshotBuilder::fingerprintMetadata($currentMetadataSnapshot);
+        $this->assertSame($storedMetadataHash, $currentMetadataHash, json_encode([
+            'stored_metadata_hash' => $storedMetadataHash,
+            'current_metadata_hash' => $currentMetadataHash,
+            'stored_settings' => $persistedSettings,
+            'current_snapshot' => $currentMetadataSnapshot,
+        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+
         return app(ProductMetadataReviewGate::class)->checkKnowledge($product->fresh());
     }
 
