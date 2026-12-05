@@ -369,6 +369,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'enabled' => true,
             'checks' => ['content' => true, 'policy' => true],
         ];
+        ksort($settings['checks']);
         $metadata = (array) $product->metadata;
         $builder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
