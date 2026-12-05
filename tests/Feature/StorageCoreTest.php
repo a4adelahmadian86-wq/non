@@ -1238,6 +1238,16 @@ class StorageCoreTest extends TestCase
                 }
             }
 
+            public function verifyUploadedObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
+            {
+                $contents = $this->objects[$key] ?? null;
+                if (! is_string($contents)
+                    || strlen($contents) !== $expectedSize
+                    || ! hash_equals(strtolower($expectedChecksum), hash('sha256', $contents))) {
+                    throw new \\RuntimeException('Test S3 object verification failed.');
+                }
+            }
+
             public function downloadTo(StorageVolume $volume, string $key, string $target): void
             {
                 file_put_contents($target, $this->objects[$key]);
