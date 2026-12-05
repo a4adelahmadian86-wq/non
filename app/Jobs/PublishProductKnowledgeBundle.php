@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\StorageManagedFile;
+use App\Models\StoreProduct;
 use App\Models\StoreProductDocument;
 use App\Services\ProductMetadataReviewGate;
 use App\Services\Storage\StorageManager;
@@ -102,6 +103,11 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             || ! $extractionComplete
             || ! $semanticReviewComplete
             || ! $hasDerivedKnowledge) {
+            return;
+        }
+
+        $knowledgeApproval = $metadataReviewGate->checkKnowledge($document->product);
+        if (! ($knowledgeApproval['approved'] ?? false)) {
             return;
         }
 
@@ -209,12 +215,17 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         }
 
         $claimToken = bin2hex(random_bytes(16));
-        $version = DB::transaction(function () use ($document, $file, $storage, $contentFingerprint, $productMetadataChecksum, $claimToken): ?int {
+        $version = DB::transaction(function () use ($document, $file, $storage, $metadataReviewGate, $contentFingerprint, $productMetadataChecksum, $claimToken): ?int {
             $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
             if (! $locked
                 || (int) $locked->product_file_id !== (int) $file->id
                 || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
                 || $locked->processing_status !== 'completed') {
+                return null;
+            }
+
+            $product = StoreProduct::query()->lockForUpdate()->find((int) $locked->product_id);
+            if (! $product || ! ($metadataReviewGate->checkKnowledge($product)['approved'] ?? false)) {
                 return null;
             }
 
@@ -296,15 +307,17 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 $stored = $storage->storeKnowledgeBundle($compressed, (int) $document->id, (int) $document->product_id, $version);
             }
 
-            $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
+            $pointerUpdated = DB::transaction(function () use ($document, $file, $stored, $version, $metadataReviewGate, $productMetadataChecksum, $contentFingerprint, $claimToken): bool {
                 // Match transfer-service lock order and re-check the original source before publishing its pointer.
                 $managed = StorageManagedFile::query()->lockForUpdate()->find((int) $stored['managed_file_id']);
                 $sourceFile = \App\Models\StoreProductFile::query()->whereKey((int) $file->id)->lockForUpdate()->first();
                 $locked = StoreProductDocument::query()->lockForUpdate()->find($document->id);
+                $product = $locked ? StoreProduct::query()->lockForUpdate()->find((int) $locked->product_id) : null;
 
                 $current = (array) ($locked?->structure_json ?? []);
                 $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
-                if (! $managed || ! $locked || ! $sourceFile
+                if (! $managed || ! $locked || ! $sourceFile || ! $product
+                    || ! ($metadataReviewGate->checkKnowledge($product)['approved'] ?? false)
                     || ! hash_equals((string) ($activeClaim['token'] ?? ''), $claimToken)
                     || (int) $locked->product_file_id !== (int) $file->id
                     || (int) $sourceFile->id !== (int) $file->id
