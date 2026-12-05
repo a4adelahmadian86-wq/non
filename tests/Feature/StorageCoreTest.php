@@ -260,7 +260,7 @@ class StorageCoreTest extends TestCase
             'checksum' => hash('sha256', $bytes),
             'classification' => 'critical',
             'source_module' => 'store-cover',
-            'source_type' => \\App\\Models\\StoreProduct::class,
+            'source_type' => \App\Models\StoreProduct::class,
             'source_id' => 42,
             'product_id' => 42,
             'visibility' => 'public',
@@ -303,7 +303,7 @@ class StorageCoreTest extends TestCase
             'checksum' => hash('sha256', 'legacy-product-image'),
             'classification' => 'critical',
             'source_module' => 'store-cover',
-            'source_type' => \\App\\Models\\StoreProduct::class,
+            'source_type' => \App\Models\StoreProduct::class,
             'source_id' => 42,
             'product_id' => 42,
             'visibility' => 'public',
@@ -311,7 +311,7 @@ class StorageCoreTest extends TestCase
             'metadata' => ['disk' => 'storage_volume:'.$volume->id],
         ]);
 
-        $this->expectException(\\Symfony\\Component\\HttpKernel\\Exception\\HttpException::class);
+        $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
         app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
     }
 
