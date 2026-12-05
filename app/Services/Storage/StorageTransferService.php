@@ -61,7 +61,7 @@ class StorageTransferService
         }
 
         $document = StoreProductDocument::query()
-            ->with('file')
+            ->with(['file', 'product'])
             ->whereKey((int) $file->source_id)
             ->where('product_id', (int) $file->product_id)
             ->first();
@@ -80,8 +80,14 @@ class StorageTransferService
 
         $metadata = (array) $file->metadata;
         $bundlePointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+        $knowledgeApproval = $document->product
+            ? app(\\App\\Services\\ProductMetadataReviewGate::class)->checkKnowledge($document->product)
+            : ['approved' => false];
 
-        return (int) ($metadata['knowledge_bundle_version'] ?? 0) === (int) $nameParts[2]
+        return ($knowledgeApproval['approved'] ?? false)
+            && hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($metadata['knowledge_bundle_review_id'] ?? ''))
+            && hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($metadata['knowledge_bundle_review_snapshot_sha256'] ?? ''))
+            && (int) ($metadata['knowledge_bundle_version'] ?? 0) === (int) $nameParts[2]
             && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
             && hash_equals(
                 strtolower((string) $document->source_sha256),
@@ -113,8 +119,15 @@ class StorageTransferService
         $version = (int) $parts[2];
         $metadata = (array) $managed->metadata;
         $pointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+        $product = \\App\\Models\\StoreProduct::query()->whereKey((int) $document->product_id)->lockForUpdate()->first();
+        $knowledgeApproval = $product
+            ? app(\\App\\Services\\ProductMetadataReviewGate::class)->checkKnowledge($product)
+            : ['approved' => false];
 
-        return $managed->status === 'transferring'
+        return ($knowledgeApproval['approved'] ?? false)
+            && hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($metadata['knowledge_bundle_review_id'] ?? ''))
+            && hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($metadata['knowledge_bundle_review_snapshot_sha256'] ?? ''))
+            && $managed->status === 'transferring'
             && $managed->storage_volume_id === null
             && $managed->classification === 'critical'
             && $managed->source_module === 'ai-knowledge-bundle'
