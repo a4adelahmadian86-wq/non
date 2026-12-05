@@ -374,6 +374,12 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $builder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
         $metadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), $settings);
+        $reorderedSettings = $settings;
+        $reorderedSettings['checks'] = array_reverse($settings['checks'], true);
+        $this->assertSame(
+            $metadataSnapshot,
+            ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), $reorderedSettings)
+        );
 
         $settings['last_review'] = [
             'review_id' => 'test-review-'.$product->id,
