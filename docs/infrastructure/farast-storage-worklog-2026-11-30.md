@@ -173,3 +173,11 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - `PublishProductKnowledgeBundle` enforces this gate itself, regardless of which caller dispatches the job. It checks before reserving publication and again before committing the bundle pointer. Provider completion alone is rejected; a changed document chunk invalidates the prior review fingerprint.
 - `PublishProductKnowledgeBundleTest` now covers provider-completed/unapproved rejection, stale approval after document knowledge changes, successful publication after current approval, and the MySQL two-connection/stale-publisher interleaving.
 - This remains code-only work. No real Arvan credentials, S3 calls, object uploads, production migrations, data deletion, consumer read-path cutover, deployment or merge have been performed.
+
+## Legacy public product-image compatibility — 2026-12-05
+
+- Follow-up review found that the tightened public managed-file controller could reject already-active product images whose legacy records still point to the old `iran_primary` key, even when their bytes remain on local private storage or a known non-Arvan volume.
+- The public controller now keeps those legacy images readable only when the actual backing location is positively non-Arvan (local private storage, local volume, or a configured non-Arvan endpoint). It explicitly refuses legacy product-image records backed by an Arvan endpoint/provider.
+- New product assets continue to route to `foreign_primary`; this compatibility exception is read-only and does not authorize new product writes to `iran_primary`.
+- Regression tests cover both cases: active legacy non-Arvan product images remain HTTP 200, while active product-image records on the Arvan knowledge volume return 404.
+- This preserves the user's boundary: Arvan stores private derived knowledge bundles only, never original product images or product files.
