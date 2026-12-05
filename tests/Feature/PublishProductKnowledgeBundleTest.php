@@ -11,6 +11,7 @@ use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentChunk;
 use App\Models\StoreProductFile;
 use App\Services\ProductMetadataReviewGate;
+use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -118,6 +119,26 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         $job = new PublishProductKnowledgeBundle((int) $document->id);
         $metadataReviewGate = app(ProductMetadataReviewGate::class);
+
+        // Provider completion alone is not reviewer approval and must never publish.
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
+
+        $this->approveKnowledgeSnapshot($product);
+
+        // Any change to the persisted document knowledge invalidates the reviewer snapshot.
+        $staleChunkText = 'Changed after reviewer approval.';
+        StoreProductDocumentChunk::query()->where('document_id', $document->id)->update([
+            'content_text' => $staleChunkText,
+            'content_sha256' => hash('sha256', $staleChunkText),
+        ]);
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
+
+        $this->approveKnowledgeSnapshot($product);
+        $chunkText = $staleChunkText;
         $realStorage = app(StorageManager::class);
         $storage = \Mockery::mock($realStorage)->makePartial();
         $storage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
@@ -166,7 +187,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame('active', $bundleReference['storage_status']);
         $bundleBytes = app(StorageManager::class)->get($bundleReference['disk'], $bundleReference['path']);
         $bundlePayload = json_decode(gzdecode($bundleBytes), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertNull($bundlePayload['product_metadata']);
+        $this->assertSame('Knowledge test product', $bundlePayload['product_metadata']['title']);
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
@@ -252,6 +273,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'metadata_json' => [],
         ]);
 
+        $this->approveKnowledgeSnapshot($raceProduct);
+
         $raceJob = new PublishProductKnowledgeBundle((int) $raceDocument->id);
         $raceStorage = \Mockery::mock($realStorage)->makePartial();
         $raceStorage->shouldReceive('storeKnowledgeBundle')->once()->andReturnUsing(
@@ -299,5 +322,31 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $category->delete();
         File::deleteDirectory(storage_path('app/storage-volumes/'.$iran->id));
         $iran->delete();
+    }
+
+    private function approveKnowledgeSnapshot(StoreProduct $product): void
+    {
+        $settings = [
+            'enabled' => true,
+            'checks' => ['content' => true, 'policy' => true],
+        ];
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor'] = $settings;
+        $product->update(['metadata' => $metadata]);
+
+        $builder = app(ProductSupervisorSnapshotBuilder::class);
+        $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
+        $metadataSnapshot = $snapshot;
+        unset($metadataSnapshot['document_knowledge']);
+
+        $settings['last_review'] = [
+            'review_id' => 'test-review-'.$product->id,
+            'verdict' => 'approved',
+            'reviewed_checks' => ['content', 'policy'],
+            'metadata_snapshot_hash' => ProductSupervisorSnapshotBuilder::fingerprintMetadata($metadataSnapshot),
+            'snapshot_hash' => $builder->fingerprint($snapshot),
+        ];
+        $metadata['ai_supervisor'] = $settings;
+        $product->update(['metadata' => $metadata]);
     }
 }
