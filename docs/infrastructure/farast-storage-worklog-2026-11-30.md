@@ -155,7 +155,7 @@ The code is being validated on a branch against local test volumes. No Arvan cre
   - The full FARAST CI's `reader-browser-regression` job was still running when this code-head result was recorded; overall CI must not be called green until it completes on the current PR head.
   - Explicit skips on that head included `voice-model-smoke`, `regression`, and Product AI content checks. Skipped checks are not passes.
 - The MySQL test verifies cross-connection reservation visibility and stale-claim interleaving; it is not a parallel multi-process stress test.
-- The PR remains a Draft review handoff. No merge, production deployment, production migration, MySQL read-path switch, live Arvan authentication, S3 request, object upload/download/list/delete, or data deletion has occurred.
+- PR #782 is open and unmerged, ready for review (`draft=false`); it has not been merged. No production deployment, production migration, MySQL read-path switch, live Arvan authentication, S3 request, object upload/download/list/delete, or data deletion has occurred.
 
 ### Immutable architecture boundary
 
@@ -163,3 +163,13 @@ The code is being validated on a branch against local test volumes. No Arvan cre
 - Arvan is reserved only for private, validated, derived AI knowledge bundles. Original product files, PDFs, course assets, images, covers, previews, generated audio, downloads and attachments remain outside Arvan.
 - Private user files, profile/memory records and behavioral inferences remain outside product knowledge bundles.
 - MySQL remains the operational source of truth and current read path. No migration or consumer cutover is part of this PR.
+
+
+## Mandatory reviewer approval for derived knowledge publication — 2026-12-05
+
+- Independent review of PR #782 found that the publisher treated completed provider batches as sufficient to publish document-derived knowledge. This was not equivalent to the product supervisor's explicit approval of the current combined product/document snapshot.
+- A fresh follow-up branch was created from the previous PR head, without changing the previous branch or `main`: `work/GH-152-RUN-ARVAN-KB-REVIEWFIX-20261205-01`.
+- `ProductMetadataReviewGate::checkKnowledge()` now requires an approved verdict, the required content/policy review scope, the existing current metadata fingerprint, and an exact current fingerprint of the combined review snapshot (including document knowledge).
+- `PublishProductKnowledgeBundle` enforces this gate itself, regardless of which caller dispatches the job. It checks before reserving publication and again before committing the bundle pointer. Provider completion alone is rejected; a changed document chunk invalidates the prior review fingerprint.
+- `PublishProductKnowledgeBundleTest` now covers provider-completed/unapproved rejection, stale approval after document knowledge changes, successful publication after current approval, and the MySQL two-connection/stale-publisher interleaving.
+- This remains code-only work. No real Arvan credentials, S3 calls, object uploads, production migrations, data deletion, consumer read-path cutover, deployment or merge have been performed.
