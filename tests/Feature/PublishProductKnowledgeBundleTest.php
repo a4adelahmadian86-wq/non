@@ -143,6 +143,19 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $longChunk->delete();
         $this->approveKnowledgeSnapshot($product);
 
+        // A verdict/hash without a durable reviewer identity is not an approval.
+        $metadata = (array) $product->fresh()->metadata;
+        $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
+        $lastReview = (array) data_get($supervisorSettings, 'last_review', []);
+        unset($lastReview['review_id']);
+        $supervisorSettings['last_review'] = $lastReview;
+        $metadata['ai_supervisor'] = $supervisorSettings;
+        $product->update(['metadata' => $metadata]);
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
+        $this->approveKnowledgeSnapshot($product);
+
         // Any change to the persisted document knowledge invalidates the reviewer snapshot.
         $staleChunkText = 'Changed after reviewer approval.';
         StoreProductDocumentChunk::query()->where('document_id', $document->id)->update([
