@@ -450,16 +450,15 @@ class StorageTransferService
                     $writeAttempted = true;
                     $this->s3->putFile($target, $objectKey, $temp);
                     $uploaded = true;
-                    $verificationPath = tempnam(sys_get_temp_dir(), 'farast-transfer-verify');
-                    if (! is_string($verificationPath)) {
-                        throw new RuntimeException('ساخت فایل موقت برای تأیید انتقال ناموفق بود.');
-                    }
-                    try {
-                        $this->s3->downloadTo($target, $objectKey, $verificationPath);
-                        $destinationHash = hash_file('sha256', $verificationPath);
-                    } finally {
-                        @unlink($verificationPath);
-                    }
+                    // Confirm the remote object with one metadata-only HEAD request.
+                    // Re-downloading the whole object here needlessly consumes provider egress.
+                    $this->s3->verifyUploadedObject(
+                        $target,
+                        $objectKey,
+                        (string) $file->checksum,
+                        (int) $file->size_bytes
+                    );
+                    $destinationHash = (string) $file->checksum;
                 } elseif ($target->driver === 'local') {
                     $destination = StoragePath::localVolumePath($target, $objectKey);
                     if (! is_dir(dirname($destination)) && ! mkdir(dirname($destination), 0750, true) && ! is_dir(dirname($destination))) {
