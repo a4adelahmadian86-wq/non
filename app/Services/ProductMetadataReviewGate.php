@@ -73,8 +73,20 @@ class ProductMetadataReviewGate
 
         $snapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product, $settings);
         $documentKnowledge = (array) ($snapshot['document_knowledge'] ?? []);
+        $sources = (array) ($documentKnowledge['sources'] ?? []);
+        $hasReviewedContent = collect($sources)->contains(static function ($source): bool {
+            if (! is_array($source)) {
+                return false;
+            }
+
+            return trim((string) ($source['summary'] ?? '')) !== ''
+                || (array) ($source['findings'] ?? []) !== []
+                || (array) ($source['facts'] ?? []) !== []
+                || (array) ($source['chunks'] ?? []) !== [];
+        });
         if (($documentKnowledge['knowledge_status'] ?? null) !== 'available'
-            || (int) ($documentKnowledge['source_count'] ?? 0) < 1) {
+            || (int) ($documentKnowledge['source_count'] ?? 0) < 1
+            || ! $hasReviewedContent) {
             return ['approved' => false, 'reason' => 'product_knowledge_review_incomplete'];
         }
 
