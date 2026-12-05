@@ -252,6 +252,13 @@ class StorageManager
             throw new RuntimeException('سند مبدأ بسته دانش پیدا نشد یا checksum آن تغییر کرده است.');
         }
 
+        $knowledgeApproval = app(\\App\\Services\\ProductMetadataReviewGate::class)->checkKnowledge($document->product);
+        if (! ($knowledgeApproval['approved'] ?? false)
+            || ! hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_review_id', ''))
+            || ! hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', ''))) {
+            throw new RuntimeException('تأیید ناظر محصول برای snapshot جاری بسته دانش معتبر نیست.');
+        }
+
         $allowedBundleKeys = [
             'schema_version', 'bundle_version', 'content_sha256', 'document_id', 'product_id', 'source_file_id',
             'source_sha256', 'created_at', 'review', 'product_metadata', 'document_analysis',
