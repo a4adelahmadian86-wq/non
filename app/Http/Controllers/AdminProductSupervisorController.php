@@ -24,7 +24,9 @@ class AdminProductSupervisorController extends Controller
 {
     public function review(StoreProduct $product, ProductSupervisorClient $supervisor, ProductSupervisorSnapshotBuilder $snapshotBuilder)
     {
-        $settings = data_get($product->metadata, 'ai_supervisor', []);
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['checks'] = (array) ($settings['checks'] ?? []);
+        ksort($settings['checks']);
         abort_unless((bool) data_get($settings, 'enabled', false), 409, 'ناظر هوشمند برای این محصول فعال نیست.');
         abort_unless($supervisor->configured(), 503, 'سرویس مستقل ناظر هنوز متصل نشده است.');
 
