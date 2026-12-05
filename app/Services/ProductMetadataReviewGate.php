@@ -72,6 +72,12 @@ class ProductMetadataReviewGate
         }
 
         $snapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product, $settings);
+        $documentKnowledge = (array) ($snapshot['document_knowledge'] ?? []);
+        if (($documentKnowledge['knowledge_status'] ?? null) !== 'available'
+            || (int) ($documentKnowledge['source_count'] ?? 0) < 1) {
+            return ['approved' => false, 'reason' => 'product_knowledge_review_incomplete'];
+        }
+
         $currentSnapshotHash = strtolower(ProductSupervisorSnapshotBuilder::fingerprintMetadata($snapshot));
         if (! hash_equals($storedSnapshotHash, $currentSnapshotHash)) {
             return ['approved' => false, 'reason' => 'product_knowledge_review_stale'];
