@@ -75,6 +75,11 @@ class ProductMetadataReviewGate
             return ['approved' => false, 'reason' => 'product_knowledge_review_stale'];
         }
 
-        return ['approved' => true, 'reason' => null];
+        return [
+            'approved' => true,
+            'reason' => null,
+            'review_id' => (string) ($review['review_id'] ?? ''),
+            'snapshot_sha256' => $currentSnapshotHash,
+        ];
     }
 }
