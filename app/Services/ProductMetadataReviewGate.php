@@ -64,8 +64,10 @@ class ProductMetadataReviewGate
 
         $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
         $review = (array) data_get($settings, 'last_review', []);
+        $reviewId = trim((string) ($review['review_id'] ?? ''));
         $storedSnapshotHash = strtolower((string) ($review['snapshot_hash'] ?? ''));
-        if (($review['verdict'] ?? null) !== 'approved' || ! preg_match('/^[a-f0-9]{64}$/', $storedSnapshotHash)) {
+        if (($review['verdict'] ?? null) !== 'approved' || $reviewId === ''
+            || ! preg_match('/^[a-f0-9]{64}$/', $storedSnapshotHash)) {
             return ['approved' => false, 'reason' => 'product_knowledge_review_missing'];
         }
 
@@ -78,7 +80,7 @@ class ProductMetadataReviewGate
         return [
             'approved' => true,
             'reason' => null,
-            'review_id' => (string) ($review['review_id'] ?? ''),
+            'review_id' => $reviewId,
             'snapshot_sha256' => $currentSnapshotHash,
         ];
     }
