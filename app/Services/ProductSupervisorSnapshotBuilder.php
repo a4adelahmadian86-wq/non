@@ -23,6 +23,7 @@ class ProductSupervisorSnapshotBuilder
             ->filter(fn ($enabled) => (bool) $enabled)
             ->keys()
             ->filter(fn ($key) => in_array($key, ['content', 'pricing', 'seo', 'media', 'policy', 'course'], true))
+            ->sort()
             ->values()
             ->all();
 

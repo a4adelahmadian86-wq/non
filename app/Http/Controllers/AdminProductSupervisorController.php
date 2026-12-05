@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
+use App\Models\StoreProductDocument;
 use App\Models\StoreProductImage;
 use App\Models\StorageManagedFile;
 use App\Services\Storage\StorageManager;
@@ -22,7 +24,9 @@ class AdminProductSupervisorController extends Controller
 {
     public function review(StoreProduct $product, ProductSupervisorClient $supervisor, ProductSupervisorSnapshotBuilder $snapshotBuilder)
     {
-        $settings = data_get($product->metadata, 'ai_supervisor', []);
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['checks'] = (array) ($settings['checks'] ?? []);
+        ksort($settings['checks']);
         abort_unless((bool) data_get($settings, 'enabled', false), 409, 'ناظر هوشمند برای این محصول فعال نیست.');
         abort_unless($supervisor->configured(), 503, 'سرویس مستقل ناظر هنوز متصل نشده است.');
 
@@ -31,8 +35,7 @@ class AdminProductSupervisorController extends Controller
             return back()->withErrors(['ai_supervisor' => 'حداقل یک حوزه بررسی را فعال کنید.']);
         }
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
-        $metadataSnapshot = $snapshot;
-        unset($metadataSnapshot['document_knowledge']);
+        $metadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product, $settings);
         $metadataSnapshotHash = ProductSupervisorSnapshotBuilder::fingerprintMetadata($metadataSnapshot);
         $reviewedChecks = array_values((array) ($snapshot['checks'] ?? []));
 
@@ -72,6 +75,15 @@ class AdminProductSupervisorController extends Controller
             ]);
 
             return back()->withErrors(['ai_supervisor' => 'بررسی ناظر انجام نشد؛ اتصال سرویس و تنظیمات آن را بررسی و دوباره تلاش کنید.']);
+        }
+
+        if (($review['verdict'] ?? null) === 'approved') {
+            StoreProductDocument::query()
+                ->where('product_id', $product->id)
+                ->where('processing_status', 'completed')
+                ->orderBy('id')
+                ->pluck('id')
+                ->each(fn ($documentId) => PublishProductKnowledgeBundle::dispatch((int) $documentId));
         }
 
         return back()->with('status', 'بررسی ناظر هوشمند تکمیل شد؛ نتیجه برای بازبینی مدیر ذخیره شد.');

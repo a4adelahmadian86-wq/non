@@ -11,7 +11,31 @@ class ManagedStoragePublicController extends Controller
     public function show(StorageManagedFile $file, StorageManager $storage): Response
     {
         abort_unless($file->visibility === 'public', 404);
-        abort_unless($file->classification === 'critical' && $file->drive_key === 'iran_primary', 404);
+
+        $isProductAsset = $file->product_id !== null
+            || str_contains(strtolower((string) $file->source_module), 'product')
+            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
+            || in_array((string) $file->source_type, [
+                \App\Models\StoreProduct::class,
+                \App\Models\StoreProductImage::class,
+            ], true);
+        $foreignPublicAsset = $file->classification === 'non_critical'
+            && $file->drive_key === 'foreign_primary';
+        $legacyVolume = $file->volume;
+        $legacyEndpointHost = strtolower((string) parse_url((string) ($legacyVolume?->endpoint ?? ''), PHP_URL_HOST));
+        $legacyVolumeIsArvan = str_contains(strtolower((string) ($legacyVolume?->provider ?? '')), 'arvan')
+            || $legacyEndpointHost === 'arvanstorage.ir'
+            || str_ends_with($legacyEndpointHost, '.arvanstorage.ir');
+        $legacyLocationIsSafe = $file->storage_volume_id === null
+            ? data_get($file->metadata, 'disk') === 'private'
+            : ($legacyVolume !== null
+                && ! $legacyVolumeIsArvan
+                && (strtolower((string) $legacyVolume->driver) === 'local' || $legacyEndpointHost !== ''));
+        $legacyNonArvanProduct = $isProductAsset
+            && $file->drive_key === 'iran_primary'
+            && $legacyLocationIsSafe
+            && in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true);
+        abort_unless($foreignPublicAsset || $legacyNonArvanProduct, 404);
         abort_unless(in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true), 404);
         abort_unless(in_array(strtolower((string) $file->mime), ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 

@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Console\Commands\CheckStorageVolumes;
 use App\Http\Controllers\AdminStorageController;
 use App\Models\StorageVolume;
+use App\Models\StorageManagedFile;
 use App\Services\StorageConnectionService;
 use App\Services\Storage\S3CompatibleAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -28,6 +29,151 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertStringContainsString('فایل‌های محصولات', $drives->firstWhere('key', 'foreign_primary')['purpose']);
     }
 
+    public function test_arvan_is_rejected_for_operational_and_backup_drives(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach (['foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => $drive,
+                'connection_json' => json_encode([
+                    'driver' => 's3',
+                    'provider' => 'arvan',
+                    'region' => 'ir-central1',
+                    'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+                    'bucket' => 'farast-knowledge-ir',
+                    'credentials' => [
+                        'key' => 'test-access-key',
+                        'secret' => 'test-secret-key',
+                        'use_path_style_endpoint' => true,
+                    ],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
+    public function test_arvan_rejects_noncanonical_api_endpoint_port_and_path(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach ([
+            'https://s3.ir-central1.arvanstorage.ir:8443',
+            'https://s3.ir-central1.arvanstorage.ir/proxy',
+        ] as $endpoint) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => 'iran_primary',
+                'connection_json' => json_encode([
+                    'driver' => 's3',
+                    'provider' => 'arvan',
+                    'region' => 'ir-central1',
+                    'endpoint' => $endpoint,
+                    'bucket' => 'farast-knowledge-ir',
+                    'credentials' => [
+                        'key' => 'test-access-key',
+                        'secret' => 'test-secret-key',
+                        'use_path_style_endpoint' => true,
+                    ],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
+    public function test_arvan_in_progress_zone_endpoint_is_rejected_for_iran_primary(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-thr-at1',
+                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'credentials' => [
+                    'key' => 'test-access-key',
+                    'secret' => 'test-secret-key',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
+    public function test_arvan_connection_is_blocked_while_legacy_product_objects_remain_on_iran_drive(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Existing Iran volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'capacity_bytes' => 10485760,
+            'used_bytes' => 100,
+            'object_count' => 1,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+        StorageManagedFile::create([
+            'storage_volume_id' => $volume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'store-product-file/legacy.pdf',
+            'file_key_hash' => hash('sha256', 'store-product-file/legacy.pdf'),
+            'original_name' => 'legacy.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 100,
+            'checksum' => hash('sha256', 'legacy-product-file'),
+            'classification' => 'critical',
+            'source_module' => 'store-product-file',
+            'source_type' => null,
+            'source_id' => null,
+            'product_id' => 55,
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => ['disk' => 'storage_volume:'.$volume->id],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'credentials' => [
+                    'key' => 'new-test-key',
+                    'secret' => 'new-test-secret',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 1);
+    }
+
     public function test_admin_can_set_manual_storage_cap_and_health_interval_without_initial_inventory(): void
     {
         $connections = Mockery::mock(StorageConnectionService::class);
@@ -41,8 +187,8 @@ class StorageFreeTierGuardTest extends TestCase
             'connection_json' => json_encode([
                 'driver' => 's3',
                 'provider' => 'arvan',
-                'region' => 'ir-thr-at1',
-                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'capacity_bytes' => 4500000000,
                 'file_limit' => 10000,
@@ -73,10 +219,10 @@ class StorageFreeTierGuardTest extends TestCase
             'name' => 'Arvan low-cost health-check volume',
             'driver' => 's3',
             'provider' => 'arvan',
-            'region' => 'ir-thr-at1',
-            'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
             'bucket' => 'farast-private',
-            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-thr-at1'],
+            'credentials' => ['key' => 'key', 'secret' => 'secret', 'region' => 'ir-central1'],
             'capacity_bytes' => 4500000000,
             'used_bytes' => 0,
             'object_count' => 0,
@@ -349,8 +495,8 @@ class StorageFreeTierGuardTest extends TestCase
             'connection_json' => json_encode([
                 'driver' => 's3',
                 'provider' => 'arvan',
-                'region' => 'ir-thr-at1',
-                'endpoint' => 'https://s3.ir-thr-at1.arvanstorage.ir',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
                 'bucket' => 'farast-private',
                 'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
             ], JSON_THROW_ON_ERROR),
