@@ -364,6 +364,13 @@ class StorageCoreTest extends TestCase
         $metadata['ai_supervisor'] = $settings;
         $product->update(['metadata' => $metadata]);
 
+        // Simulate MySQL JSON key-order normalization without invalidating the approval.
+        $reorderedMetadata = (array) $product->fresh()->metadata;
+        $reorderedSettings = (array) data_get($reorderedMetadata, 'ai_supervisor', []);
+        $reorderedSettings['checks'] = array_reverse((array) ($reorderedSettings['checks'] ?? []), true);
+        $reorderedMetadata['ai_supervisor'] = $reorderedSettings;
+        $product->update(['metadata' => $reorderedMetadata]);
+
         $persisted = $product->fresh();
         $persistedSettings = (array) data_get($persisted->metadata, 'ai_supervisor', []);
         $persistedSettings['checks'] = (array) ($persistedSettings['checks'] ?? []);
