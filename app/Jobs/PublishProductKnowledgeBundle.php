@@ -13,6 +13,7 @@ use Illuminate\Foundation\Bus\Dispatchable;
 use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use RuntimeException;
 use Throwable;
 
@@ -319,19 +320,44 @@ class PublishProductKnowledgeBundle implements ShouldQueue
 
                 $current = (array) ($locked?->structure_json ?? []);
                 $activeClaim = (array) ($current['knowledge_bundle_publication_claim'] ?? []);
+                $reviewIdMatches = hash_equals(
+                    (string) ($knowledgeApproval['review_id'] ?? ''),
+                    (string) ($finalKnowledgeApproval['review_id'] ?? '')
+                );
+                $snapshotMatches = hash_equals(
+                    (string) ($knowledgeApproval['snapshot_sha256'] ?? ''),
+                    (string) ($finalKnowledgeApproval['snapshot_sha256'] ?? '')
+                );
+                $claimMatches = hash_equals((string) ($activeClaim['token'] ?? ''), $claimToken);
+                $sourceMatches = $locked
+                    && $sourceFile
+                    && (int) $locked->product_file_id === (int) $file->id
+                    && (int) $sourceFile->id === (int) $file->id
+                    && (int) $sourceFile->product_id === (int) $locked->product_id
+                    && (bool) $sourceFile->is_active
+                    && $sourceFile->scan_status === 'clean'
+                    && hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
+                    && hash_equals(strtolower((string) $sourceFile->sha256), strtolower((string) $document->source_sha256))
+                    && $locked->processing_status === 'completed';
+
                 if (! $managed || ! $locked || ! $sourceFile || ! $product
                     || ! ($finalKnowledgeApproval['approved'] ?? false)
-                    || ! hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($finalKnowledgeApproval['review_id'] ?? ''))
-                    || ! hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($finalKnowledgeApproval['snapshot_sha256'] ?? ''))
-                    || ! hash_equals((string) ($activeClaim['token'] ?? ''), $claimToken)
-                    || (int) $locked->product_file_id !== (int) $file->id
-                    || (int) $sourceFile->id !== (int) $file->id
-                    || (int) $sourceFile->product_id !== (int) $locked->product_id
-                    || ! (bool) $sourceFile->is_active
-                    || $sourceFile->scan_status !== 'clean'
-                    || ! hash_equals(strtolower((string) $locked->source_sha256), strtolower((string) $document->source_sha256))
-                    || ! hash_equals(strtolower((string) $sourceFile->sha256), strtolower((string) $document->source_sha256))
-                    || $locked->processing_status !== 'completed') {
+                    || ! $reviewIdMatches
+                    || ! $snapshotMatches
+                    || ! $claimMatches
+                    || ! $sourceMatches) {
+                    Log::warning('Knowledge bundle pointer commit blocked by a failed final guard.', [
+                        'document_id' => $document->id,
+                        'managed_file_found' => (bool) $managed,
+                        'source_file_found' => (bool) $sourceFile,
+                        'product_found' => (bool) $product,
+                        'review_approved' => (bool) ($finalKnowledgeApproval['approved'] ?? false),
+                        'review_reason' => $finalKnowledgeApproval['reason'] ?? null,
+                        'review_id_matches' => $reviewIdMatches,
+                        'snapshot_matches' => $snapshotMatches,
+                        'claim_matches' => $claimMatches,
+                        'source_matches' => (bool) $sourceMatches,
+                    ]);
                     return false;
                 }
 
