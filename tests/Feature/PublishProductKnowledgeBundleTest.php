@@ -394,6 +394,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'stored_metadata_hash' => $storedMetadataHash,
             'current_metadata_hash' => $currentMetadataHash,
             'stored_settings' => $persistedSettings,
+            'initial_metadata_snapshot' => $metadataSnapshot,
             'current_snapshot' => $currentMetadataSnapshot,
         ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
     }
