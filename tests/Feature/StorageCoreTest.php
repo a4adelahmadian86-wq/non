@@ -1244,7 +1244,7 @@ class StorageCoreTest extends TestCase
                 if (! is_string($contents)
                     || strlen($contents) !== $expectedSize
                     || ! hash_equals(strtolower($expectedChecksum), hash('sha256', $contents))) {
-                    throw new \\RuntimeException('Test S3 object verification failed.');
+                    throw new \RuntimeException('Test S3 object verification failed.');
                 }
             }
 
