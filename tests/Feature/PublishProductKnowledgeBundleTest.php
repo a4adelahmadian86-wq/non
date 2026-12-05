@@ -125,6 +125,22 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
 
+        // An approval based on a truncated 12,000-character review context is insufficient.
+        $longKnowledgeText = str_repeat('unreviewed long-form knowledge ', 500);
+        $longChunk = StoreProductDocumentChunk::create([
+            'document_id' => $document->id,
+            'chunk_index' => 1,
+            'chunk_type' => 'text',
+            'locator_json' => ['page' => 2],
+            'content_text' => $longKnowledgeText,
+            'content_sha256' => hash('sha256', $longKnowledgeText),
+            'metadata_json' => [],
+        ]);
+        $this->approveKnowledgeSnapshot($product);
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $this->assertSame(0, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
+        $longChunk->delete();
         $this->approveKnowledgeSnapshot($product);
 
         // Any change to the persisted document knowledge invalidates the reviewer snapshot.
