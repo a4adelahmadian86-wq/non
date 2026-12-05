@@ -349,9 +349,6 @@ class StorageCoreTest extends TestCase
             'checks' => ['content' => true, 'policy' => true],
         ];
         $metadata = (array) $product->metadata;
-        $metadata['ai_supervisor'] = $settings;
-        $product->update(['metadata' => $metadata]);
-
         $builder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshot = $builder->buildReviewSnapshot($product->fresh(), $settings);
         $metadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), $settings);
