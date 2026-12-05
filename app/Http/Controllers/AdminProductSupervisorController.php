@@ -33,8 +33,7 @@ class AdminProductSupervisorController extends Controller
             return back()->withErrors(['ai_supervisor' => 'حداقل یک حوزه بررسی را فعال کنید.']);
         }
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
-        $metadataSnapshot = $snapshot;
-        unset($metadataSnapshot['document_knowledge']);
+        $metadataSnapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product, $settings);
         $metadataSnapshotHash = ProductSupervisorSnapshotBuilder::fingerprintMetadata($metadataSnapshot);
         $reviewedChecks = array_values((array) ($snapshot['checks'] ?? []));
 
