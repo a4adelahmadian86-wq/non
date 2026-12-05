@@ -57,6 +57,37 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertDatabaseCount('storage_volumes', 0);
     }
 
+    public function test_arvan_rejects_noncanonical_api_endpoint_port_and_path(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach ([
+            'https://s3.ir-central1.arvanstorage.ir:8443',
+            'https://s3.ir-central1.arvanstorage.ir/proxy',
+        ] as $endpoint) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => 'iran_primary',
+                'connection_json' => json_encode([
+                    'driver' => 's3',
+                    'provider' => 'arvan',
+                    'region' => 'ir-central1',
+                    'endpoint' => $endpoint,
+                    'bucket' => 'farast-knowledge-ir',
+                    'credentials' => [
+                        'key' => 'test-access-key',
+                        'secret' => 'test-secret-key',
+                        'use_path_style_endpoint' => true,
+                    ],
+                ], JSON_THROW_ON_ERROR),
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
     public function test_arvan_in_progress_zone_endpoint_is_rejected_for_iran_primary(): void
     {
         $connections = Mockery::mock(StorageConnectionService::class);
