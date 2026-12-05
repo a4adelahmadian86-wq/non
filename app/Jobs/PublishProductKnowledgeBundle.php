@@ -166,6 +166,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             'source_file_id' => (int) $document->product_file_id,
             'source_sha256' => strtolower((string) $document->source_sha256),
             'review' => [
+                'product_supervisor_review_id' => (string) ($knowledgeApproval['review_id'] ?? ''),
+                'product_supervisor_snapshot_sha256' => (string) ($knowledgeApproval['snapshot_sha256'] ?? ''),
                 'semantic_review_complete' => true,
                 'extraction_complete' => true,
                 'reviewed_provider_status' => $providers,
