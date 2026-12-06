@@ -19,6 +19,7 @@ class RepublishProductKnowledgeBundles extends Command
     public function handle(
         KnowledgeBundleCipher $cipher,
         ProductMetadataReviewGate $reviewGate,
+        ProductKnowledgeBundleReader $bundleReader,
         StorageManager $storage
     ): int {
         $dryRun = (bool) $this->option('dry-run');
@@ -74,8 +75,9 @@ class RepublishProductKnowledgeBundles extends Command
 
                 if ($managed
                     && (int) data_get($managed->metadata, 'knowledge_bundle_encryption_version', 0) === 1
-                    && in_array($managed->status, ['active', 'pending_transfer'], true)
-                    && $storage->exists((string) data_get($managed->metadata, 'disk', 'private'), (string) $managed->file_key)) {
+                    && (($managed->status === 'active' && $bundleReader->read($document) !== null)
+                        || ($managed->status === 'pending_transfer'
+                            && $storage->exists((string) data_get($managed->metadata, 'disk', 'private'), (string) $managed->file_key)))) {
                     $alreadyEncrypted++;
                     continue;
                 }
