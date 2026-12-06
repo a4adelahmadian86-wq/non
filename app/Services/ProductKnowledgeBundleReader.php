@@ -46,6 +46,7 @@ class ProductKnowledgeBundleReader
                 || (int) $managed->source_id !== (int) $document->id
                 || (int) $managed->product_id !== (int) $document->product_id
                 || $managed->visibility !== 'private'
+                || $managed->mime !== 'application/vnd.farast.knowledge-bundle'
                 || (int) data_get($managed->metadata, 'knowledge_bundle_encryption_version', 0) !== 1
                 || ! $managed->volume
                 || $managed->volume->drive_key !== 'iran_primary'
@@ -61,6 +62,9 @@ class ProductKnowledgeBundleReader
                 || (string) ($pointer['path'] ?? '') !== (string) $managed->file_key
                 || ! hash_equals(strtolower((string) $managed->checksum), strtolower((string) ($pointer['checksum'] ?? '')))
                 || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) ($pointer['source_sha256'] ?? '')))
+                || (int) ($pointer['size_bytes'] ?? 0) !== (int) $managed->size_bytes
+                || (int) data_get($managed->metadata, 'knowledge_bundle_version', 0) !== $version
+                || ! hash_equals(strtolower((string) ($pointer['content_sha256'] ?? '')), strtolower((string) data_get($managed->metadata, 'knowledge_bundle_content_sha256', '')))
                 || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $document->file->sha256))
                 || (int) $document->product_file_id !== (int) $document->file->id
                 || (int) $document->file->product_id !== (int) $document->product_id
@@ -96,7 +100,12 @@ class ProductKnowledgeBundleReader
                 || (int) ($bundle['product_id'] ?? 0) !== (int) $document->product_id
                 || (int) ($bundle['source_file_id'] ?? 0) !== (int) $document->product_file_id
                 || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) ($bundle['source_sha256'] ?? '')))
-                || ! hash_equals(strtolower((string) ($pointer['content_sha256'] ?? '')), strtolower((string) ($bundle['content_sha256'] ?? '')))) {
+                || ! hash_equals(strtolower((string) ($pointer['content_sha256'] ?? '')), strtolower((string) ($bundle['content_sha256'] ?? '')))
+                || ! is_array($bundle['chunks'] ?? null)
+                || ! is_array($bundle['facts'] ?? null)
+                || ! is_array($bundle['pages'] ?? null)
+                || (data_get($bundle, 'review.semantic_review_complete') !== true)
+                || (data_get($bundle, 'review.extraction_complete') !== true)) {
                 throw new \RuntimeException('شناسه یا نسخه بسته دانش با سند جاری مطابقت ندارد.');
             }
 
