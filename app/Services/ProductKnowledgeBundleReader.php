@@ -25,7 +25,7 @@ class ProductKnowledgeBundleReader
      * A missing, staged, stale, unavailable, or invalid bundle returns null so the
      * existing MySQL representation remains the compatibility fallback.
      */
-    public function read(StoreProductDocument $document): ?array
+    public function read(StoreProductDocument $document, ?array $validatedApproval = null): ?array
     {
         try {
             $document = $document->fresh(['file', 'product']) ?? $document;
@@ -82,7 +82,7 @@ class ProductKnowledgeBundleReader
                 return null;
             }
 
-            $approval = $this->reviewGate->checkKnowledge($document->product, false);
+            $approval = $validatedApproval ?? $this->reviewGate->checkKnowledge($document->product, false);
             if (! ($approval['approved'] ?? false)
                 || ! hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_id', ''))
                 || ! hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_snapshot_sha256', ''))) {
@@ -167,9 +167,9 @@ class ProductKnowledgeBundleReader
      * Replace only the in-memory Eloquent relations with validated bundle data.
      * No SQL rows are deleted or rewritten; callers retain their existing fallback.
      */
-    public function hydrateDocument(StoreProductDocument $document): bool
+    public function hydrateDocument(StoreProductDocument $document, ?array $validatedApproval = null): bool
     {
-        $bundle = $this->read($document);
+        $bundle = $this->read($document, $validatedApproval);
         if ($bundle === null) {
             return false;
         }
