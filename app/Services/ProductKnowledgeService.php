@@ -530,9 +530,11 @@ class ProductKnowledgeService
         if (! $useKnowledgeBundle) {
             return;
         }
+
+        $documents = collect();
         foreach ($product->files as $file) {
             if ($file->document) {
-                $this->bundleReader->hydrateDocument($file->document);
+                $documents->push($file->document);
             }
         }
 
@@ -540,10 +542,25 @@ class ProductKnowledgeService
             foreach ($section->lessons as $lesson) {
                 foreach ($lesson->resources as $resource) {
                     if ($resource->document) {
-                        $this->bundleReader->hydrateDocument($resource->document);
+                        $documents->push($resource->document);
                     }
                 }
             }
         }
-    }
-}
+
+        $documents = $documents->filter()->unique('id')->values();
+        if ($documents->isEmpty()) {
+            return;
+        }
+
+        // Recompute the SQL-backed approval snapshot once, then reuse it for every
+        // document bundle instead of rebuilding the entire product snapshot per file.
+        $approval = $this->metadataReviewGate->checkKnowledge($product, false);
+        if (! ($approval['approved'] ?? false)) {
+            return;
+        }
+
+        foreach ($documents as $document) {
+            $this->bundleReader->hydrateDocument($document, $approval);
+        }
+    }}
