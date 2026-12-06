@@ -548,7 +548,7 @@ class ProductKnowledgeService
             }
         }
 
-        $documents = $documents->filter()->unique('id')->values();
+        $documents = $documents->filter(fn ($document) => (int) $document->product_id === (int) $product->id)->unique('id')->values();
         if ($documents->isEmpty()) {
             return;
         }
