@@ -22,9 +22,16 @@ class RepublishProductKnowledgeBundles extends Command
         StorageManager $storage
     ): int {
         $dryRun = (bool) $this->option('dry-run');
-        if (! $dryRun && ! $cipher->configured()) {
-            $this->error('FARAST_KNOWLEDGE_ENCRYPTION_KEY is missing or invalid; no jobs were queued.');
-            return self::FAILURE;
+        if (! $dryRun) {
+            try {
+                if (! $cipher->configured()) {
+                    $this->error('FARAST_KNOWLEDGE_ENCRYPTION_KEY is missing; no jobs were queued.');
+                    return self::FAILURE;
+                }
+            } catch (Throwable $exception) {
+                $this->error('FARAST_KNOWLEDGE_ENCRYPTION_KEY is invalid or Sodium is unavailable; no jobs were queued.');
+                return self::FAILURE;
+            }
         }
 
         $limit = max(1, min(10000, (int) $this->option('limit')));
