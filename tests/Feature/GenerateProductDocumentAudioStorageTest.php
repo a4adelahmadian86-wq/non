@@ -14,6 +14,7 @@ use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
 use App\Services\Storage\StorageManager;
+use App\Services\ProductKnowledgeBundleReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -126,7 +127,7 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
         ]);
 
         $job = new GenerateProductDocumentAudio($document->id);
-        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class));
+        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), app(ProductKnowledgeBundleReader::class));
 
         $artifact = $document->fresh()->artifacts()
             ->where('artifact_type', 'audio_full_wav')
