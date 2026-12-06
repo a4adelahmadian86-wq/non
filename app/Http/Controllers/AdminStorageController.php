@@ -300,6 +300,8 @@ class AdminStorageController extends Controller
             'capacity_bytes' => $limits['capacity_bytes'],
             'file_limit' => $limits['file_limit'],
             'max_file_bytes' => $limits['max_file_bytes'],
+            'used_bytes' => 0,
+            'object_count' => 0,
             'priority' => ((int) StorageVolume::query()->where('drive_key', $data['drive_key'])->max('priority')) + 100,
             'status' => 'unverified',
             'metadata' => [
