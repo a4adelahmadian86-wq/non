@@ -79,6 +79,7 @@ class RepublishProductKnowledgeBundles extends Command
                     && hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_id', ''))
                     && hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_snapshot_sha256', ''))
                     && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) data_get($managed->metadata, 'knowledge_bundle_source_sha256', '')))
+                    && ! (bool) data_get($managed->metadata, 'reference_pending', false)
                     && (($managed->status === 'active' && $bundleReader->read($document) !== null)
                         || ($managed->status === 'pending_transfer'
                             && $storage->exists((string) data_get($managed->metadata, 'disk', 'private'), (string) $managed->file_key)))) {
