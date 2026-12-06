@@ -213,6 +213,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             && hash_equals(strtolower((string) ($existingBundleMeta['product_metadata_sha256'] ?? '')), $productMetadataChecksum)
             && hash_equals(strtolower((string) data_get($existingManaged->metadata, 'knowledge_bundle_content_sha256', '')), $contentFingerprint)
             && (int) data_get($existingManaged->metadata, 'knowledge_bundle_encryption_version', 0) === 1
+            && ! (bool) data_get($existingManaged->metadata, 'reference_pending', false)
             && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
             && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
             return;
@@ -242,6 +243,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                     : null;
                 if ($currentManaged
                     && (int) data_get($currentManaged->metadata, 'knowledge_bundle_encryption_version', 0) === 1
+                    && ! (bool) data_get($currentManaged->metadata, 'reference_pending', false)
                     && in_array($currentManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
                     && $storage->exists((string) data_get($currentManaged->metadata, 'disk', 'private'), (string) $currentManaged->file_key)) {
                     return null;
