@@ -411,10 +411,11 @@ class StorageManager
             throw new RuntimeException('تا زمان خروج فایل‌های محصول قدیمی از درایو ایران، انتشار بسته دانش روی آن مجاز نیست.');
         }
 
+        $encryptedBundle = app(KnowledgeBundleCipher::class)->encrypt($compressedJson);
         $stored = $this->storeContentsInternal(
-            $compressedJson,
+            $encryptedBundle,
             "document-{$documentId}-v{$version}.json.gz",
-            'application/gzip',
+            'application/vnd.farast.knowledge-bundle',
             self::CRITICAL,
             'ai-knowledge-bundle',
             \App\Models\StoreProductDocument::class,
@@ -423,6 +424,12 @@ class StorageManager
             'private',
             true
         );
+        $managedBundle = StorageManagedFile::query()->findOrFail((int) $stored['managed_file_id']);
+        $bundleMetadata = (array) $managedBundle->metadata;
+        $bundleMetadata['knowledge_bundle_encryption_version'] = 1;
+        $bundleMetadata['knowledge_bundle_plaintext_sha256'] = hash('sha256', $compressedJson);
+        $managedBundle->update(['metadata' => $bundleMetadata]);
+
         $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
 
         return $stored;
