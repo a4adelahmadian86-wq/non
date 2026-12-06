@@ -129,6 +129,7 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 - `GET /ready`: Readiness دیتابیس اصلی با `SELECT 1` و Schema ثبت تکرارنشدنی تیکت/پیام (ستون‌ها و ایندکس‌های یکتا)؛ در صورت ناقص بودن Migration پاسخ 503 می‌دهد و هیچ Migrationی را اجرا نمی‌کند.
 - `php artisan farast:health-check` را اجرا کنید؛ این فرمان اتصال DB، Private Storage، جدول‌های Queue/Cache/Session، Schema ثبت تکرارنشدنی تیکت/پیام، تنظیمات Production و وجود کلید/صف/مقصد بکاپ را بررسی می‌کند. بررسی Schema با endpoint `/ready` از یک سرویس مشترک استفاده می‌کند.
 - `php artisan storage:check-volumes --limit=100` را اجرا کنید تا اتصال واقعی Volumeها نیز آزموده شود؛ `farast:health-check` به‌تنهایی دسترسی شبکه‌ای به مقصد خارجی را اثبات نمی‌کند.
+- پس از تنظیم FARAST_KNOWLEDGE_ENCRYPTION_KEY و تأیید سلامت volume پایگاه دانش، ابتدا `php artisan farast:republish-product-knowledge-bundles --dry-run` را اجرا کنید؛ سپس در صورت وجود سند تأییدشده، همان فرمان را بدون `--dry-run` اجرا کنید تا بسته‌های رمزنگاری‌شده در صف documents منتشر شوند. این فرمان دادهٔ قدیمی را حذف نمی‌کند.
 - پس از Deploy، HTTP، ورود، مسیرهای اصلی، DB، صف‌های pending/failed، Scheduler، Storage و لاگ‌های 5xx بررسی شوند.
 - `php artisan schedule:list` را برای اطمینان از بارگذاری زمان‌بندی‌ها اجرا کنید.
 - `php artisan queue:failed` و `php artisan migrate:status` را بررسی کنید.
