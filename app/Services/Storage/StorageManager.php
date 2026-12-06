@@ -438,8 +438,7 @@ class StorageManager
         }
         $managedBundle->update(['mime' => 'application/vnd.farast.knowledge-bundle', 'metadata' => $bundleMetadata]);
 
-        $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
-
+        // Keep reference_pending=true until the publisher atomically commits the document pointer.
         return $stored;
     }
 
