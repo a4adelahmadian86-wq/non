@@ -13,6 +13,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreCategory;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
+use App\Services\Storage\KnowledgeBundleCipher;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductMetadataReviewGate;
 use App\Services\Storage\S3CompatibleAdapter;
@@ -1171,7 +1172,7 @@ class StorageCoreTest extends TestCase
         ]);
         $approval = $this->approveKnowledgeSnapshot($product);
 
-        $bundleBytes = gzencode('{"derived":"knowledge only"}');
+        $bundleBytes = app(KnowledgeBundleCipher::class)->encrypt(gzencode('{"derived":"knowledge only"}'));
         $this->assertIsString($bundleBytes);
         $bundleKey = 'ai-knowledge-bundle/document-'.$document->id.'-v1.json.gz';
         Storage::disk('private')->put($bundleKey, $bundleBytes);
