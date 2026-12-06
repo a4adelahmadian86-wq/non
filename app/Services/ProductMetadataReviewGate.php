@@ -52,7 +52,7 @@ class ProductMetadataReviewGate
      * supervisor must approve the exact combined product + document-knowledge
      * snapshot before any derived knowledge bundle can be published.
      */
-    public function checkKnowledge(StoreProduct $product): array
+    public function checkKnowledge(StoreProduct $product, bool $useKnowledgeBundle = true): array
     {
         $product = $product->fresh();
         if (! $product) {
@@ -75,7 +75,7 @@ class ProductMetadataReviewGate
             return ['approved' => false, 'reason' => 'product_knowledge_review_missing'];
         }
 
-        $snapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product, $settings);
+        $snapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product, $settings, $useKnowledgeBundle);
         $documentKnowledge = (array) ($snapshot['document_knowledge'] ?? []);
         $sources = (array) ($documentKnowledge['sources'] ?? []);
         $hasReviewedContent = collect($sources)->contains(static function ($source): bool {
