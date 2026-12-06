@@ -46,6 +46,7 @@ class ProductKnowledgeBundleReader
                 || (int) $managed->source_id !== (int) $document->id
                 || (int) $managed->product_id !== (int) $document->product_id
                 || $managed->visibility !== 'private'
+                || (bool) data_get($managed->metadata, 'reference_pending', false)
                 || $managed->mime !== 'application/vnd.farast.knowledge-bundle'
                 || (int) data_get($managed->metadata, 'knowledge_bundle_encryption_version', 0) !== 1
                 || ! $managed->volume
