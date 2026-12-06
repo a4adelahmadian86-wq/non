@@ -492,7 +492,7 @@ class StoreController extends Controller
         }, $status, $headers);
     }
 
-    public function reader(string $slug, StorageManager $storage, \\App\\Services\\ProductKnowledgeBundleReader $bundleReader)
+    public function reader(string $slug, StorageManager $storage, \App\Services\ProductKnowledgeBundleReader $bundleReader)
     {
         $product = StoreProduct::with([
             'previews' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order'),
@@ -767,7 +767,7 @@ class StoreController extends Controller
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 
-    public function readerPage(StoreProduct $product, int $page, \\App\\Services\\ProductKnowledgeBundleReader $bundleReader)
+    public function readerPage(StoreProduct $product, int $page, \App\Services\ProductKnowledgeBundleReader $bundleReader)
     {
         $user = request()->user();
         abort_unless(
