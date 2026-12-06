@@ -695,7 +695,7 @@ class StorageManager
             && $visibility === 'private'
             && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', $originalName, $nameParts) === 1
             && (int) $nameParts[1] === $sourceId
-            && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
+            && strtolower($mime) === 'application/vnd.farast.knowledge-bundle';
 
         $productAsset = $productId !== null
             || str_contains(strtolower($sourceModule), 'product')
