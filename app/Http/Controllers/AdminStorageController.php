@@ -181,6 +181,12 @@ class AdminStorageController extends Controller
         $isArvanEndpoint = str_contains(strtolower($provider), 'arvan')
             || str_ends_with(strtolower($host), '.arvanstorage.ir')
             || strtolower($host) === 'arvanstorage.ir';
+        if ($data['drive_key'] === 'iran_primary' && $bucket !== 'farast-knowledge-ir') {
+            return back()->withErrors([
+                'connection_json' => 'درایو iran_primary فقط مجاز به استفاده از باکت اختصاصی farast-knowledge-ir است.',
+            ])->withInput($request->except('connection_json'));
+        }
+
         if ($isArvanEndpoint && $data['drive_key'] !== 'iran_primary') {
             return back()->withErrors([
                 'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
