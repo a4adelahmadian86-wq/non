@@ -369,6 +369,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 $metadata['knowledge_bundle_content_sha256'] = $contentFingerprint;
                 $metadata['knowledge_bundle_review_id'] = (string) ($knowledgeApproval['review_id'] ?? '');
                 $metadata['knowledge_bundle_review_snapshot_sha256'] = (string) ($knowledgeApproval['snapshot_sha256'] ?? '');
+                $metadata['reference_pending'] = false;
                 $managed->update(['metadata' => $metadata]);
 
                 unset($current['knowledge_bundle_publication_claim']);
