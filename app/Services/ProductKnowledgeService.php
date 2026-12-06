@@ -15,7 +15,7 @@ class ProductKnowledgeService
      * Build a source-grounded context for any AI feature. Never infer facts from missing,
      * stale, or only partially extracted documents.
      */
-    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false): array
+    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false, bool $useKnowledgeBundle = true): array
     {
         $product = $product instanceof StoreProduct
             ? ($product->fresh() ?? $product)
@@ -26,7 +26,7 @@ class ProductKnowledgeService
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
         $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
-        $this->hydrateProductDocuments($product);
+        $this->hydrateProductDocuments($product, $useKnowledgeBundle);
 
         $sources = [];
         $remaining = $maxCharacters;
@@ -525,8 +525,11 @@ class ProductKnowledgeService
         ];
     }
 
-    private function hydrateProductDocuments(StoreProduct $product): void
+    private function hydrateProductDocuments(StoreProduct $product, bool $useKnowledgeBundle = true): void
     {
+        if (! $useKnowledgeBundle) {
+            return;
+        }
         foreach ($product->files as $file) {
             if ($file->document) {
                 $this->bundleReader->hydrateDocument($file->document);
