@@ -6,6 +6,7 @@ use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StorageManagedFile;
 use App\Models\StoreProductDocument;
 use App\Services\ProductMetadataReviewGate;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Services\Storage\KnowledgeBundleCipher;
 use App\Services\Storage\StorageManager;
 use Illuminate\Console\Command;
