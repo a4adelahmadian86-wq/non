@@ -13,6 +13,8 @@ use App\Models\StoreProductFile;
 use App\Services\ProductMetadataReviewGate;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\Storage\StorageManager;
+use App\Services\Storage\KnowledgeBundleCipher;
+use App\Services\ProductKnowledgeBundleReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
