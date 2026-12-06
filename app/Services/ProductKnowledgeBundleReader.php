@@ -81,7 +81,7 @@ class ProductKnowledgeBundleReader
                 return null;
             }
 
-            $approval = $this->reviewGate->checkKnowledge($document->product);
+            $approval = $this->reviewGate->checkKnowledge($document->product, false);
             if (! ($approval['approved'] ?? false)
                 || ! hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_id', ''))
                 || ! hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_snapshot_sha256', ''))) {
