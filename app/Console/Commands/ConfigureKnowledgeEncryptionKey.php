@@ -4,7 +4,6 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Artisan;
-use RuntimeException;
 use Throwable;
 
 class ConfigureKnowledgeEncryptionKey extends Command
@@ -30,7 +29,8 @@ class ConfigureKnowledgeEncryptionKey extends Command
             $existing = trim(trim((string) $matches[1]), "\"'");
             if ($existing !== '') {
                 if (preg_match('/^[a-f0-9]{64}$/i', $existing) === 1) {
-                    $this->info('کلید مستقل پایگاه دانش از قبل تنظیم شده است؛ تغییری اعمال نشد.');
+                    Artisan::call('config:clear');
+                    $this->info('کلید مستقل پایگاه دانش از قبل تنظیم شده است؛ config cache نیز پاک شد.');
                     return self::SUCCESS;
                 }
 
