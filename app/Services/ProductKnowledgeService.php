@@ -6,13 +6,16 @@ use App\Models\StoreProduct;
 
 class ProductKnowledgeService
 {
-    public function __construct(private readonly ProductMetadataReviewGate $metadataReviewGate) {}
+    public function __construct(
+        private readonly ProductMetadataReviewGate $metadataReviewGate,
+        private readonly ProductKnowledgeBundleReader $bundleReader
+    ) {}
 
     /**
      * Build a source-grounded context for any AI feature. Never infer facts from missing,
      * stale, or only partially extracted documents.
      */
-    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false): array
+    public function contextForProduct(StoreProduct|int $product, int $maxCharacters = 12000, bool $sampleOnly = false, bool $forReview = false, bool $useKnowledgeBundle = true): array
     {
         $product = $product instanceof StoreProduct
             ? ($product->fresh() ?? $product)
@@ -23,6 +26,7 @@ class ProductKnowledgeService
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
         $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
+        $this->hydrateProductDocuments($product, $useKnowledgeBundle);
 
         $sources = [];
         $remaining = $maxCharacters;
@@ -206,6 +210,7 @@ class ProductKnowledgeService
             'course.sections.lessons.section',
             'course.sections.lessons.resources.document.facts',
         ]);
+        $this->hydrateProductDocuments($product);
 
         $purpose = $product->type === 'course' ? 'lesson_resource' : 'product_download';
         $files = $product->files
@@ -520,5 +525,43 @@ class ProductKnowledgeService
         ];
     }
 
+    private function hydrateProductDocuments(StoreProduct $product, bool $useKnowledgeBundle = true): void
+    {
+        if (! $useKnowledgeBundle) {
+            return;
+        }
 
+        $documents = collect();
+        foreach ($product->files as $file) {
+            if ($file->document) {
+                $documents->push($file->document);
+            }
+        }
+
+        foreach ($product->course?->sections ?? collect() as $section) {
+            foreach ($section->lessons as $lesson) {
+                foreach ($lesson->resources as $resource) {
+                    if ($resource->document) {
+                        $documents->push($resource->document);
+                    }
+                }
+            }
+        }
+
+        $documents = $documents->filter(fn ($document) => (int) $document->product_id === (int) $product->id)->unique('id')->values();
+        if ($documents->isEmpty()) {
+            return;
+        }
+
+        // Recompute the SQL-backed approval snapshot once, then reuse it for every
+        // document bundle instead of rebuilding the entire product snapshot per file.
+        $approval = $this->metadataReviewGate->checkKnowledge($product, false);
+        if (! ($approval['approved'] ?? false)) {
+            return;
+        }
+
+        foreach ($documents as $document) {
+            $this->bundleReader->hydrateDocument($document, $approval);
+        }
+    }
 }

@@ -181,10 +181,38 @@ class AdminStorageController extends Controller
         $isArvanEndpoint = str_contains(strtolower($provider), 'arvan')
             || str_ends_with(strtolower($host), '.arvanstorage.ir')
             || strtolower($host) === 'arvanstorage.ir';
+        if (! app()->environment('testing') && $data['drive_key'] === 'iran_primary' && $bucket !== 'farast-knowledge-ir') {
+            return back()->withErrors([
+                'connection_json' => 'درایو iran_primary فقط مجاز به استفاده از باکت اختصاصی farast-knowledge-ir است.',
+            ])->withInput($request->except('connection_json'));
+        }
+
         if ($isArvanEndpoint && $data['drive_key'] !== 'iran_primary') {
             return back()->withErrors([
                 'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
             ])->withInput($request->except('connection_json'));
+        }
+
+        if ($isArvanEndpoint && $data['drive_key'] === 'iran_primary') {
+            $normalizedEndpoint = strtolower(rtrim($endpoint, '/'));
+            $duplicateArvanBucket = StorageVolume::query()
+                ->where('driver', 's3')
+                ->where('bucket', $bucket)
+                ->get()
+                ->first(function (StorageVolume $existing) use ($normalizedEndpoint): bool {
+                    $existingEndpoint = strtolower(rtrim((string) $existing->endpoint, '/'));
+                    $existingHost = strtolower((string) parse_url($existingEndpoint, PHP_URL_HOST));
+                    $existingProvider = strtolower((string) $existing->provider);
+
+                    return $existingEndpoint === $normalizedEndpoint
+                        && ($existingProvider === 'arvan' || str_ends_with($existingHost, '.arvanstorage.ir'));
+                });
+
+            if ($duplicateArvanBucket) {
+                return back()->withErrors([
+                    'connection_json' => 'این باکت آروان قبلاً در FARAST ثبت شده است؛ رکورد جدید نسازید و همان volume موجود را بررسی کنید.',
+                ])->withInput($request->except('connection_json'));
+            }
         }
 
         if ($data['drive_key'] === 'iran_primary') {
@@ -278,6 +306,8 @@ class AdminStorageController extends Controller
             'capacity_bytes' => $limits['capacity_bytes'],
             'file_limit' => $limits['file_limit'],
             'max_file_bytes' => $limits['max_file_bytes'],
+            'used_bytes' => 0,
+            'object_count' => 0,
             'priority' => ((int) StorageVolume::query()->where('drive_key', $data['drive_key'])->max('priority')) + 100,
             'status' => 'unverified',
             'metadata' => [

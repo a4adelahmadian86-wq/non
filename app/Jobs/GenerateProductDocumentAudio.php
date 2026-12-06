@@ -6,6 +6,7 @@ use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Services\Storage\StorageManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
@@ -44,10 +45,14 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
         $this->onQueue('default');
     }
 
-    public function handle(ProductDocumentAudioService $audioService, StorageManager $storage): void
+    public function handle(ProductDocumentAudioService $audioService, StorageManager $storage, ProductKnowledgeBundleReader $bundleReader): void
     {
         $document = StoreProductDocument::query()->with(['chunks', 'file'])->find($this->documentId);
-        if (! $document || $document->chunks->isEmpty()) {
+        if (! $document) {
+            return;
+        }
+        $bundleReader->hydrateDocument($document);
+        if ($document->chunks->isEmpty()) {
             return;
         }
 

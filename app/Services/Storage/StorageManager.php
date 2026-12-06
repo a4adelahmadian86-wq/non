@@ -411,10 +411,11 @@ class StorageManager
             throw new RuntimeException('تا زمان خروج فایل‌های محصول قدیمی از درایو ایران، انتشار بسته دانش روی آن مجاز نیست.');
         }
 
+        $encryptedBundle = app(KnowledgeBundleCipher::class)->encrypt($compressedJson);
         $stored = $this->storeContentsInternal(
-            $compressedJson,
+            $encryptedBundle,
             "document-{$documentId}-v{$version}.json.gz",
-            'application/gzip',
+            'application/vnd.farast.knowledge-bundle',
             self::CRITICAL,
             'ai-knowledge-bundle',
             \App\Models\StoreProductDocument::class,
@@ -423,8 +424,21 @@ class StorageManager
             'private',
             true
         );
-        $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
+        $managedBundle = StorageManagedFile::query()->findOrFail((int) $stored['managed_file_id']);
+        $bundleMetadata = (array) $managedBundle->metadata;
+        $bundleMetadata['knowledge_bundle_encryption_version'] = 1;
+        $bundleMetadata['knowledge_bundle_plaintext_sha256'] = hash('sha256', $compressedJson);
+        $bundleMetadata['knowledge_bundle_version'] = $version;
+        $bundleMetadata['knowledge_bundle_source_sha256'] = strtolower((string) $bundle['source_sha256']);
+        $bundleMetadata['knowledge_bundle_content_sha256'] = strtolower((string) $bundle['content_sha256']);
+        $bundleMetadata['knowledge_bundle_review_id'] = (string) data_get($bundle, 'review.product_supervisor_review_id', '');
+        $bundleMetadata['knowledge_bundle_review_snapshot_sha256'] = (string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', '');
+        if (is_array($bundle['product_metadata'] ?? null)) {
+            $bundleMetadata['knowledge_bundle_product_metadata_sha256'] = hash('sha256', json_encode($bundle['product_metadata'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        }
+        $managedBundle->update(['mime' => 'application/vnd.farast.knowledge-bundle', 'metadata' => $bundleMetadata]);
 
+        // Keep reference_pending=true until the publisher atomically commits the document pointer.
         return $stored;
     }
 
@@ -688,7 +702,7 @@ class StorageManager
             && $visibility === 'private'
             && preg_match('/^document-([1-9][0-9]*)-v[1-9][0-9]*\.json\.gz$/i', $originalName, $nameParts) === 1
             && (int) $nameParts[1] === $sourceId
-            && in_array(strtolower($mime), ['application/gzip', 'application/x-gzip'], true);
+            && strtolower($mime) === 'application/vnd.farast.knowledge-bundle';
 
         $productAsset = $productId !== null
             || str_contains(strtolower($sourceModule), 'product')

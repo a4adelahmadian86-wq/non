@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'knowledge' => [
+        // Independent 32-byte key encoded as exactly 64 hexadecimal characters.
+        // Keep it only in the local/host environment, never in Git or the database.
+        'encryption_key' => env('FARAST_KNOWLEDGE_ENCRYPTION_KEY'),
+    ],
     'backup' => [
         // Generate with: php -r "echo bin2hex(random_bytes(32)), PHP_EOL;"
         // Keep this secret outside the database and outside the backup destination.
