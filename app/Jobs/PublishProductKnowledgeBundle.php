@@ -212,6 +212,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
             && hash_equals(strtolower((string) ($existingBundleMeta['product_metadata_sha256'] ?? '')), $productMetadataChecksum)
             && hash_equals(strtolower((string) data_get($existingManaged->metadata, 'knowledge_bundle_content_sha256', '')), $contentFingerprint)
+            && (int) data_get($existingManaged->metadata, 'knowledge_bundle_encryption_version', 0) === 1
             && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
             && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
             return;
@@ -240,6 +241,7 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                     ? StorageManagedFile::find((int) $currentBundle['managed_file_id'])
                     : null;
                 if ($currentManaged
+                    && (int) data_get($currentManaged->metadata, 'knowledge_bundle_encryption_version', 0) === 1
                     && in_array($currentManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
                     && $storage->exists((string) data_get($currentManaged->metadata, 'disk', 'private'), (string) $currentManaged->file_key)) {
                     return null;
@@ -282,7 +284,6 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             $this->releasePublicationClaim($document->id, $claimToken);
             throw $exception;
         }
-        $compressedChecksum = hash('sha256', $compressed);
         $originalName = "document-{$document->id}-v{$version}.json.gz";
 
         try {
@@ -291,7 +292,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 ->where('source_type', StoreProductDocument::class)
                 ->where('source_id', $document->id)
                 ->where('original_name', $originalName)
-                ->where('checksum', $compressedChecksum)
+                ->where('metadata->knowledge_bundle_content_sha256', $contentFingerprint)
+                ->where('metadata->knowledge_bundle_encryption_version', 1)
                 ->whereIn('status', ['active', 'pending_transfer', 'transfer_error'])
                 ->first();
 
