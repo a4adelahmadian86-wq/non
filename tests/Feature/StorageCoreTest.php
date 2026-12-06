@@ -28,6 +28,12 @@ class StorageCoreTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['storage_management.knowledge.encryption_key' => str_repeat('a', 64)]);
+    }
+
     protected function tearDown(): void
     {
         foreach (StorageVolume::query()->pluck('id') as $id) File::deleteDirectory(storage_path('app/storage-volumes/'.$id));
@@ -195,7 +201,7 @@ class StorageCoreTest extends TestCase
             'product_id' => $product->id,
             'visibility' => 'private',
         ]);
-        $this->assertSame($bundle, app(StorageManager::class)->get($stored['disk'], $stored['path']));
+        $this->assertSame($bundle, app(KnowledgeBundleCipher::class)->decrypt(app(StorageManager::class)->get($stored['disk'], $stored['path'])));
     }
 
     public function test_product_assets_are_routed_to_foreign_even_when_critical_is_requested(): void
@@ -845,7 +851,7 @@ class StorageCoreTest extends TestCase
         $this->assertSame($iran->id, $managed->storage_volume_id);
         $this->assertSame('active', $managed->status);
         $this->assertSame(0, $foreign->object_count);
-        $this->assertSame($bundle, app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key));
+        $this->assertSame($bundle, app(KnowledgeBundleCipher::class)->decrypt(app(StorageManager::class)->get('storage_volume:'.$iran->id, $managed->file_key)));
     }
 
     public function test_unvalidated_staged_knowledge_bundle_is_not_transferred_to_either_remote_drive(): void
@@ -1177,7 +1183,7 @@ class StorageCoreTest extends TestCase
             'file_key' => $bundleKey,
             'file_key_hash' => hash('sha256', $bundleKey),
             'original_name' => 'document-'.$document->id.'-v1.json.gz',
-            'mime' => 'application/gzip',
+            'mime' => 'application/vnd.farast.knowledge-bundle',
             'size_bytes' => strlen($bundleBytes),
             'checksum' => $bundleChecksum,
             'classification' => 'critical',
@@ -1193,6 +1199,7 @@ class StorageCoreTest extends TestCase
                 'target_drive' => 'iran_primary',
                 'reference_pending' => false,
                 'knowledge_bundle_version' => 1,
+                'knowledge_bundle_encryption_version' => 1,
                 'knowledge_bundle_source_sha256' => $sourceHash,
                 'knowledge_bundle_review_id' => $approval['review_id'],
                 'knowledge_bundle_review_snapshot_sha256' => $approval['snapshot_sha256'],
