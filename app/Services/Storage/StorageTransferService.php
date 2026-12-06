@@ -131,6 +131,7 @@ class StorageTransferService
             && $managed->status === 'transferring'
             && $managed->storage_volume_id === null
             && $managed->classification === 'critical'
+            && (int) data_get($metadata, 'knowledge_bundle_encryption_version', 0) === 1
             && $managed->source_module === 'ai-knowledge-bundle'
             && $managed->source_type === StoreProductDocument::class
             && (int) $managed->source_id === (int) $document->id
