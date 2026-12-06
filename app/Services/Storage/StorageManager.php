@@ -428,7 +428,7 @@ class StorageManager
         $bundleMetadata = (array) $managedBundle->metadata;
         $bundleMetadata['knowledge_bundle_encryption_version'] = 1;
         $bundleMetadata['knowledge_bundle_plaintext_sha256'] = hash('sha256', $compressedJson);
-        $managedBundle->update(['metadata' => $bundleMetadata]);
+        $managedBundle->update(['mime' => 'application/vnd.farast.knowledge-bundle', 'metadata' => $bundleMetadata]);
 
         $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
 
