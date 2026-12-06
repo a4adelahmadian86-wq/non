@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Services\\Storage;
+namespace App\Services\Storage;
 
 use RuntimeException;
 
 class KnowledgeBundleCipher
 {
-    private const MAGIC = "FARAST-KB1\\n";
+    private const MAGIC = "FARAST-KB1\n";
 
     public function configured(): bool
     {
