@@ -563,4 +563,5 @@ class ProductKnowledgeService
         foreach ($documents as $document) {
             $this->bundleReader->hydrateDocument($document, $approval);
         }
-    }}
+    }
+}
