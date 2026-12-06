@@ -21,6 +21,7 @@
 3. `APP_ENV=production`، `APP_DEBUG=false` و `APP_URL=https://...` را بررسی کنید.
 4. `APP_KEY` را فقط یک بار برای این محیط تولید کنید (مثلاً با `php artisan key:generate --show` در محیط امن)، در Secret Manager نگه دارید و هنگام Deployهای بعدی regenerate نکنید.
 5. `FARAST_KNOWLEDGE_ENCRYPTION_KEY` کلید مستقل ۳۲ بایتی رمزنگاری authenticated بسته‌های دانش است و فقط در محیط Laravel می‌ماند، نه Git و نه DB. در محیط محلی پس از دریافت نسخه، `php artisan farast:configure-knowledge-encryption-key` آن را در `.env` تولید و ذخیره می‌کند و مقدارش را نمایش نمی‌دهد؛ در هاست از Secret Manager استفاده کنید. بدون این کلید انتشار بستهٔ دانش عمداً متوقف می‌شود.
+   این کلید را در محل امن و مستقل از باکت آروان پشتیبان‌گیری کنید و هرگز آن را دوباره تولید نکنید؛ از دست‌رفتن کلید به معنی غیرقابل‌خواندن‌شدن بسته‌های رمزنگاری‌شده است.
 6. `FARAST_BACKUP_ENCRYPTION_KEY` را جداگانه و تصادفی تولید کنید؛ آن را در همان محل یا همان حسابی که بکاپ‌ها ذخیره می‌شوند نگه ندارید.
 7. `FARAST_VOICE_TOKEN` باید با مقدار متناظر در سرویس Voice-typing یکسان باشد. کلیدهای Gemini، Groq، Kavenegar و سرویس‌های کمکی نیز فقط در محیط سرور تنظیم شوند.
 8. SMTP را با `MAIL_HOST`، `MAIL_PORT`، `MAIL_USERNAME`، `MAIL_PASSWORD` و `MAIL_ENCRYPTION` پیکربندی کنید؛ بدون این مقادیر ارسال ایمیل Production را تأییدشده تلقی نکنید.
