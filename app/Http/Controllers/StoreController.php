@@ -492,7 +492,7 @@ class StoreController extends Controller
         }, $status, $headers);
     }
 
-    public function reader(string $slug, StorageManager $storage)
+    public function reader(string $slug, StorageManager $storage, \\App\\Services\\ProductKnowledgeBundleReader $bundleReader)
     {
         $product = StoreProduct::with([
             'previews' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order'),
@@ -520,6 +520,7 @@ class StoreController extends Controller
             $document = $primaryFile?->document;
             if ($document) {
                 $document->loadMissing(['pages', 'chunks', 'artifacts']);
+                $bundleReader->hydrateDocument($document);
                 $structure = (array) ($document->structure_json ?? []);
                 $sourceMatches = (int) $document->product_id === (int) $product->id
                     && (int) $document->product_file_id === (int) $primaryFile->id
@@ -766,7 +767,7 @@ class StoreController extends Controller
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
     }
 
-    public function readerPage(StoreProduct $product, int $page)
+    public function readerPage(StoreProduct $product, int $page, \\App\\Services\\ProductKnowledgeBundleReader $bundleReader)
     {
         $user = request()->user();
         abort_unless(
@@ -788,6 +789,10 @@ class StoreController extends Controller
             ->where('scan_status', 'clean')
             ->firstOrFail();
         $document = $file->document;
+        if ($document) {
+            $document->loadMissing('pages');
+            $bundleReader->hydrateDocument($document);
+        }
         abort_unless(
             $document
                 && hash_equals((string) $file->sha256, (string) $document->source_sha256)
@@ -797,7 +802,8 @@ class StoreController extends Controller
             'نسخه خوانش این فایل هنوز آماده یا تأیید نشده است.'
         );
 
-        $pageRecord = $document->pages()->where('page_number', $page)->firstOrFail();
+        $pageRecord = $document->pages->firstWhere('page_number', $page);
+        abort_unless($pageRecord, 404);
 
         return response()->json([
             'page_number' => (int) $pageRecord->page_number,
