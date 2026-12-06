@@ -154,7 +154,7 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
             'status' => 'completed',
             'granularity' => 'phoneme_aligned_sentence_word',
         ]]]);
-        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class));
+        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), app(ProductKnowledgeBundleReader::class));
         $artifact->refresh();
         $this->assertSame('estimated_word_timing', data_get($artifact->metadata_json, 'granularity'));
         $this->assertSame('estimated_word_timing', data_get($document->fresh()->structure_json, 'audio.granularity'));
