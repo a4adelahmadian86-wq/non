@@ -22,6 +22,12 @@ class PublishProductKnowledgeBundleTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['storage_management.knowledge.encryption_key' => str_repeat('a', 64)]);
+    }
+
     protected function tearDown(): void
     {
         foreach (StorageVolume::query()->pluck('id') as $id) {
@@ -223,11 +229,15 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($sourceHash, $bundleReference['source_sha256']);
         $this->assertSame('active', $bundleReference['storage_status']);
         $bundleBytes = app(StorageManager::class)->get($bundleReference['disk'], $bundleReference['path']);
-        $bundlePayload = json_decode(gzdecode($bundleBytes), true, 512, JSON_THROW_ON_ERROR);
+        $bundlePayload = json_decode(gzdecode(app(KnowledgeBundleCipher::class)->decrypt($bundleBytes)), true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('Knowledge test product', $bundlePayload['product_metadata']['title']);
         $this->assertSame('test-review-'.$product->id, $bundlePayload['review']['product_supervisor_review_id']);
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $bundlePayload['review']['product_supervisor_snapshot_sha256']);
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
+        $this->assertSame(1, (int) data_get(StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->metadata, 'knowledge_bundle_encryption_version'));
+        $hydratedDocument = $document->fresh(['file', 'product']);
+        $this->assertTrue(app(ProductKnowledgeBundleReader::class)->hydrateDocument($hydratedDocument));
+        $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
         $firstManagedId = (int) $bundleReference['managed_file_id'];
