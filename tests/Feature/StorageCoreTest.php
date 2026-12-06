@@ -792,6 +792,7 @@ class StorageCoreTest extends TestCase
         $metadata['knowledge_bundle_content_sha256'] = $bundlePayload['content_sha256'];
         $metadata['knowledge_bundle_review_id'] = $approval['review_id'];
         $metadata['knowledge_bundle_review_snapshot_sha256'] = $approval['snapshot_sha256'];
+        $metadata['reference_pending'] = false;
         $managed->update(['metadata' => $metadata]);
 
         $structure = (array) $document->structure_json;
