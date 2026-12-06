@@ -6,6 +6,7 @@ use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Services\Storage\StorageManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
