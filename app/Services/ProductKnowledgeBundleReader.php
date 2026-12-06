@@ -190,6 +190,19 @@ class ProductKnowledgeBundleReader
             ])
         )->values());
 
+        $structure = (array) ($document->structure_json ?? []);
+        $review = (array) ($structure['ai_review'] ?? []);
+        $review['summary'] = $bundle['summary'] ?? null;
+        $review['findings'] = (array) ($bundle['findings'] ?? []);
+        $review['provider_status'] = (array) data_get($bundle, 'review.reviewed_provider_status', []);
+        $structure['ai_review'] = $review;
+        $analysis = (array) ($bundle['document_analysis'] ?? []);
+        $structure['completeness'] = (array) ($analysis['completeness'] ?? []);
+        $inspection = (array) ($analysis['inspection'] ?? []);
+        $inspection['detected_type'] = (string) ($analysis['detected_type'] ?? $document->detected_type ?? '');
+        $structure['inspection'] = $inspection;
+        $document->setAttribute('structure_json', $structure);
+
         $document->setRelation('pages', collect((array) ($bundle['pages'] ?? []))->map(
             fn (array $page) => new StoreProductDocumentPage([
                 'document_id' => $document->id,
