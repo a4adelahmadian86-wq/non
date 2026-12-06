@@ -51,7 +51,14 @@ class ProductKnowledgeBundleReader
                 || ! $managed->volume
                 || $managed->volume->drive_key !== 'iran_primary'
                 || ! $managed->volume->is_active
-                || $managed->volume->status !== 'healthy') {
+                || $managed->volume->status !== 'healthy'
+                || (! app()->environment('testing') && (
+                    $managed->volume->driver !== 's3'
+                    || strtolower((string) $managed->volume->provider) !== 'arvan'
+                    || strtolower((string) $managed->volume->region) !== 'ir-central1'
+                    || strtolower((string) parse_url((string) $managed->volume->endpoint, PHP_URL_HOST)) !== 's3.ir-central1.arvanstorage.ir'
+                    || (string) $managed->volume->bucket !== 'farast-knowledge-ir'
+                ))) {
                 return null;
             }
 
