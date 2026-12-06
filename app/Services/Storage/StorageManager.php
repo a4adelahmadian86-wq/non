@@ -428,6 +428,14 @@ class StorageManager
         $bundleMetadata = (array) $managedBundle->metadata;
         $bundleMetadata['knowledge_bundle_encryption_version'] = 1;
         $bundleMetadata['knowledge_bundle_plaintext_sha256'] = hash('sha256', $compressedJson);
+        $bundleMetadata['knowledge_bundle_version'] = $version;
+        $bundleMetadata['knowledge_bundle_source_sha256'] = strtolower((string) $bundle['source_sha256']);
+        $bundleMetadata['knowledge_bundle_content_sha256'] = strtolower((string) $bundle['content_sha256']);
+        $bundleMetadata['knowledge_bundle_review_id'] = (string) data_get($bundle, 'review.product_supervisor_review_id', '');
+        $bundleMetadata['knowledge_bundle_review_snapshot_sha256'] = (string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', '');
+        if (is_array($bundle['product_metadata'] ?? null)) {
+            $bundleMetadata['knowledge_bundle_product_metadata_sha256'] = hash('sha256', json_encode($bundle['product_metadata'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
+        }
         $managedBundle->update(['mime' => 'application/vnd.farast.knowledge-bundle', 'metadata' => $bundleMetadata]);
 
         $this->bindReference((int) $stored['managed_file_id'], \App\Models\StoreProductDocument::class, $documentId, $productId);
