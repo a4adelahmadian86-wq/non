@@ -187,6 +187,28 @@ class AdminStorageController extends Controller
             ])->withInput($request->except('connection_json'));
         }
 
+        if ($isArvanEndpoint && $data['drive_key'] === 'iran_primary') {
+            $normalizedEndpoint = strtolower(rtrim($endpoint, '/'));
+            $duplicateArvanBucket = StorageVolume::query()
+                ->where('driver', 's3')
+                ->where('bucket', $bucket)
+                ->get()
+                ->first(function (StorageVolume $existing) use ($normalizedEndpoint): bool {
+                    $existingEndpoint = strtolower(rtrim((string) $existing->endpoint, '/'));
+                    $existingHost = strtolower((string) parse_url($existingEndpoint, PHP_URL_HOST));
+                    $existingProvider = strtolower((string) $existing->provider);
+
+                    return $existingEndpoint === $normalizedEndpoint
+                        && ($existingProvider === 'arvan' || str_ends_with($existingHost, '.arvanstorage.ir'));
+                });
+
+            if ($duplicateArvanBucket) {
+                return back()->withErrors([
+                    'connection_json' => 'این باکت آروان قبلاً در FARAST ثبت شده است؛ رکورد جدید نسازید و همان volume موجود را بررسی کنید.',
+                ])->withInput($request->except('connection_json'));
+            }
+        }
+
         if ($data['drive_key'] === 'iran_primary') {
             $legacyProductObjects = StorageManagedFile::query()
                 ->where('drive_key', 'iran_primary')
