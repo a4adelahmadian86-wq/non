@@ -79,7 +79,7 @@ class S3CompatibleAdapterProbeTest extends TestCase
     {
         $adapter = new class extends S3CompatibleAdapter {
             public function putContents(StorageVolume $volume, string $key, string $contents): void {}
-            public function getContents(StorageVolume $volume, string $key): string { return $contents = 'unused'; }
+            public function getContents(StorageVolume $volume, string $key): string { return 'unused'; }
             public function delete(StorageVolume $volume, string $key): void
             {
                 throw new RuntimeException('delete denied');
