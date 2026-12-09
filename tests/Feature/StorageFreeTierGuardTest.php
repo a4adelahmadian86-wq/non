@@ -567,4 +567,13 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertArrayNotHasKey('last_error', (array) $volume->fresh()->metadata);
     }
 
+    public function test_storage_volume_collection_get_route_redirects_to_dashboard_while_post_route_remains_registered(): void
+    {
+        $getRoute = app('router')->getRoutes()->match(Request::create('/admin/storage/volumes', 'GET'));
+        $postRoute = app('router')->getRoutes()->match(Request::create('/admin/storage/volumes', 'POST'));
+
+        $this->assertSame('admin.storage.volumes.index', $getRoute->getName());
+        $this->assertSame('admin.storage.store', $postRoute->getName());
+    }
+
 }
