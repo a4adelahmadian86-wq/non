@@ -50,32 +50,8 @@ class AdminStorageController extends Controller
         $volumes = StorageVolume::query()->where('driver', 's3')
             ->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
 
-        // Arvan exposes a low-cost provider-side bucket metric. Refresh that
-        // snapshot at most once every five minutes; never auto-list a whole bucket.
         foreach ($volumes->flatten(1) as $volume) {
-            $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-            if (! str_ends_with($host, '.arvanstorage.ir')
-                || data_get($volume->metadata, 'inventory_source') !== 'arvan_bucket_metrics') {
-                continue;
-            }
-
-            $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
-            $isStale = true;
-            if (is_string($lastAttempt) && $lastAttempt !== '') {
-                try {
-                    $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
-                } catch (\Throwable) {
-                    $isStale = true;
-                }
-            }
-
-            if ($isStale) {
-                try {
-                    $connections->verify($volume, true, false, false);
-                } catch (Throwable $exception) {
-                    $this->recordVerificationFailure($volume, $exception);
-                }
-            }
+            $this->refreshArvanMetricsIfStale($volume, $connections);
         }
 
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
@@ -379,12 +355,42 @@ class AdminStorageController extends Controller
         }
     }
 
-    public function show(StorageVolume $volume)
+    public function show(StorageVolume $volume, StorageConnectionService $connections)
     {
+        $this->refreshArvanMetricsIfStale($volume, $connections);
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
         $backups = StorageBackupRun::where('storage_volume_id', $volume->id)->latest()->limit(30)->get();
         return view('admin.storage.volume', compact('volume', 'files', 'backups'));
     }
+
+
+    private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
+    {
+        $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (! str_ends_with($host, '.arvanstorage.ir')
+            || data_get($volume->metadata, 'inventory_source') !== 'arvan_bucket_metrics') {
+            return;
+        }
+
+        $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
+        $isStale = true;
+        if (is_string($lastAttempt) && $lastAttempt !== '') {
+            try {
+                $isStale = \Illuminate\\Support\\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
+            } catch (\Throwable) {
+                $isStale = true;
+            }
+        }
+
+        if (! $isStale) return;
+
+        try {
+            $connections->verify($volume, true, false, false);
+        } catch (Throwable $exception) {
+            $this->recordVerificationFailure($volume, $exception);
+        }
+    }
+
 
     public function downloadFile(StorageManagedFile $file, StorageManager $storage)
     {
