@@ -6,8 +6,8 @@
 </style>
 <div class="storage-page">
     <section class="storage-hero">
-        <div><h1>مرکز مدیریت فضای ذخیره‌سازی</h1><p>مدیریت درایوها، اتصال سرورها، ظرفیت، فایل‌ها و زیرساخت پشتیبان‌گیری</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status healthy">۴ درایو منطقی</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
+        <div><h1>مرکز مدیریت فضای ذخیره‌سازی</h1><p>نمایش اتصال‌های واقعی S3 و موجودی خوانده‌شده از خود باکت‌ها</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status healthy">{{ $drives->sum(fn($drive) => $drive['volumes']->count()) }} اتصال S3 ثبت‌شده</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
     </section>
     @if(session('status'))<div class="storage-success">{{ session('status') }}</div>@endif
     @if(session('warning'))<div class="storage-alert">{{ session('warning') }}</div>@endif
@@ -15,22 +15,22 @@
 
     <section class="storage-grid">
         @foreach($drives as $drive)
-            @php($percent = $drive['capacity'] > 0 ? min(100, round($drive['used'] / $drive['capacity'] * 100)) : 0)
+            @php($percent = $drive['internal_cap'] !== null && $drive['used'] !== null && $drive['internal_cap'] > 0 ? min(100, round($drive['used'] / $drive['internal_cap'] * 100)) : null)
             <article class="storage-drive">
                 <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : ($drive['kind'] === 'knowledge' ? 'پایگاه دانش هوش مصنوعی' : 'ذخیره‌سازی عملیاتی') }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
                 <div class="storage-muted">{{ $drive['purpose'] }}</div>
                 <div class="storage-metrics">
-                    <div class="storage-metric"><small>ظرفیت کل</small><b>{{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize($drive['capacity']) : 'نامشخص' }}</b></div>
-                    <div class="storage-metric"><small>مصرف‌شده</small><b>{{ \Illuminate\Support\Number::fileSize($drive['used']) }}</b></div>
-                    <div class="storage-metric"><small>تعداد فایل</small><b>{{ number_format($drive['files']) }}</b></div>
+                    <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize($drive['capacity']) : 'نامشخص' }}</b></div>
+                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ \Illuminate\Support\Number::fileSize($drive['used']) }}</b></div>
+                    <div class="storage-metric"><small>تعداد اشیای باکت</small><b>{{ $drive['objects'] !== null ? number_format($drive['objects']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>در انتظار انتقال</small><b>{{ number_format($drive['pending']) }}</b></div>
                 </div>
-                <div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>
+                @if($percent !== null)<div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>@else<div class="storage-muted">درصد ظرفیت نمایش داده نمی‌شود؛ سهمیه کل S3 از API قابل دریافت نیست یا موجودی هنوز خوانده نشده است.</div>@endif
                 <div class="storage-muted">فضای آزاد: {{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize(max(0,$drive['capacity']-$drive['used'])) : 'ظرفیت اعلام نشده' }}</div>
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
-                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · {{ number_format($volume->object_count ?? $volume->files_count) }} فایل</small></span>
+                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی' : 'موجودی دریافت نشده' }}</small></span>
                             <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                         </a>
                     @empty
@@ -48,7 +48,7 @@
             @csrf
             <label>درایو مقصد<select name="drive_key" required>@foreach($drives as $drive)<option value="{{ $drive['key'] }}">{{ $drive['title'] }} — {{ $drive['purpose'] }}</option>@endforeach</select></label>
             <label class="wide">اطلاعات اتصال API / سرویس‌دهنده<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='{"driver":"s3","provider":"arvan","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}'></textarea></label>
-            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. ظرفیت داخلی به‌صورت محافظه‌کارانه روی ۴٫۵ میلیارد بایت تنظیم می‌شود. هنگام افزودن اتصال، یک فایل آزمایشی بسیار کوچک نوشته، خوانده و حذف می‌شود تا هر سه مجوز لازم بررسی شوند؛ فهرست کامل باکت خوانده نمی‌شود. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
+            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. ظرفیت یا سهمیه کل آروان از API استاندارد S3 قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود. هنگام ثبت اتصال، مجوزهای نوشتن، خواندن، حذف و فهرست اشیا بررسی می‌شوند و موجودی واقعی باکت خوانده خواهد شد. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
             <div class="wide"><button class="storage-btn" type="submit"><i class="fa-solid fa-plug"></i> بررسی اتصال و افزودن هاست</button></div>
         </form>
     </section>
