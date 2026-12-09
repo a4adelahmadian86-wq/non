@@ -33,6 +33,9 @@ class StorageConnectionService
                     $inventory = $this->s3->inventory($volume);
                 } catch (\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
+                    if ($refreshInventory) {
+                        throw new RuntimeException('اتصال برقرار شد اما مجوز یا دریافت فهرست اشیای باکت ناموفق بود: '.$inventoryError, 0, $exception);
+                    }
                 }
             }
         } elseif ($volume->driver === 'local') {
