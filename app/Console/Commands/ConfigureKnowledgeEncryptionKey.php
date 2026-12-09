@@ -13,6 +13,11 @@ class ConfigureKnowledgeEncryptionKey extends Command
 
     public function handle(): int
     {
+        if (! function_exists('sodium_crypto_secretbox') || ! defined('SODIUM_CRYPTO_SECRETBOX_KEYBYTES')) {
+            $this->error('افزونه Sodium در PHP فعال نیست؛ ابتدا آن را فعال کنید. هیچ کلیدی ساخته نشد.');
+            return self::FAILURE;
+        }
+
         $envPath = base_path('.env');
         if (! is_file($envPath) || ! is_writable($envPath)) {
             $this->error('فایل .env موجود نیست یا قابل نوشتن نیست؛ هیچ کلیدی ساخته نشد.');
