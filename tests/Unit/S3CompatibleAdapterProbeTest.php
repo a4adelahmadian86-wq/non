@@ -14,11 +14,13 @@ class S3CompatibleAdapterProbeTest extends TestCase
         $adapter = new class extends S3CompatibleAdapter {
             public array $events = [];
             public string $stored = '';
+            public ?string $versionId = 'version-123';
 
-            public function putContents(StorageVolume $volume, string $key, string $contents): void
+            public function putProbeContents(StorageVolume $volume, string $key, string $contents): ?string
             {
                 $this->events[] = ['put', $key];
                 $this->stored = $contents;
+                return $this->versionId;
             }
 
             public function getContents(StorageVolume $volume, string $key): string
@@ -27,9 +29,9 @@ class S3CompatibleAdapterProbeTest extends TestCase
                 return $this->stored;
             }
 
-            public function delete(StorageVolume $volume, string $key): void
+            public function deleteProbeContents(StorageVolume $volume, string $key, ?string $versionId): void
             {
-                $this->events[] = ['delete', $key];
+                $this->events[] = ['delete', $key, $versionId];
                 $this->stored = '';
             }
         };
@@ -40,6 +42,7 @@ class S3CompatibleAdapterProbeTest extends TestCase
         $this->assertSame(['put', 'get', 'delete'], array_column($adapter->events, 0));
         $this->assertSame($adapter->events[0][1], $adapter->events[1][1]);
         $this->assertSame($adapter->events[0][1], $adapter->events[2][1]);
+        $this->assertSame('version-123', $adapter->events[2][2]);
         $this->assertStringStartsWith('.farast-health/', $adapter->events[0][1]);
         $this->assertSame('', $adapter->stored);
     }
@@ -49,9 +52,10 @@ class S3CompatibleAdapterProbeTest extends TestCase
         $adapter = new class extends S3CompatibleAdapter {
             public array $events = [];
 
-            public function putContents(StorageVolume $volume, string $key, string $contents): void
+            public function putProbeContents(StorageVolume $volume, string $key, string $contents): ?string
             {
                 $this->events[] = 'put';
+                return null;
             }
 
             public function getContents(StorageVolume $volume, string $key): string
@@ -60,7 +64,7 @@ class S3CompatibleAdapterProbeTest extends TestCase
                 return 'different payload';
             }
 
-            public function delete(StorageVolume $volume, string $key): void
+            public function deleteProbeContents(StorageVolume $volume, string $key, ?string $versionId): void
             {
                 $this->events[] = 'delete';
             }
@@ -80,9 +84,10 @@ class S3CompatibleAdapterProbeTest extends TestCase
         $adapter = new class extends S3CompatibleAdapter {
             public string $stored = '';
 
-            public function putContents(StorageVolume $volume, string $key, string $contents): void
+            public function putProbeContents(StorageVolume $volume, string $key, string $contents): ?string
             {
                 $this->stored = $contents;
+                return null;
             }
 
             public function getContents(StorageVolume $volume, string $key): string
@@ -90,7 +95,7 @@ class S3CompatibleAdapterProbeTest extends TestCase
                 return $this->stored;
             }
 
-            public function delete(StorageVolume $volume, string $key): void
+            public function deleteProbeContents(StorageVolume $volume, string $key, ?string $versionId): void
             {
                 throw new RuntimeException('delete denied');
             }
