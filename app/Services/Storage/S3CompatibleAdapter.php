@@ -305,7 +305,7 @@ class S3CompatibleAdapter
                         'source' => 'arvan_bucket_metrics',
                     ];
                 }
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 // Older S3-compatible gateways may not expose the Ceph metrics;
                 // use a complete object listing rather than inventing values.
             }
