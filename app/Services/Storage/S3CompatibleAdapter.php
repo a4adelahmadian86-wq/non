@@ -168,6 +168,7 @@ class S3CompatibleAdapter
     {
         $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
         $payload = 'farast-storage-probe:'.bin2hex(random_bytes(16));
+        $versionId = null;
         $failure = null;
 
         try {
