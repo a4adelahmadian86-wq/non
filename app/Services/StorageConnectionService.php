@@ -96,6 +96,50 @@ class StorageConnectionService
         return $result;
     }
 
+    /**
+     * Refresh provider inventory without changing connection health. This is
+     * used by read-only dashboard refreshes; it must never imply write access.
+     */
+    public function refreshInventorySnapshot(StorageVolume $volume): array
+    {
+        if ($volume->driver !== 's3') {
+            throw new RuntimeException('به‌روزرسانی موجودی ارائه‌دهنده فقط برای اتصال‌های S3 پشتیبانی می‌شود.');
+        }
+
+        $metadata = (array) $volume->metadata;
+        $metadata['inventory_attempted_at'] = now()->toIso8601String();
+
+        try {
+            $inventory = $this->s3->inventory($volume);
+        } catch (\\Throwable $exception) {
+            $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
+            unset($metadata['inventory_source']);
+            $volume->forceFill(['metadata' => $metadata])->save();
+            throw $exception;
+        }
+
+        $source = $inventory['source'] ?? 's3_list_objects_v2';
+        $metadata['inventory_checked_at'] = now()->toIso8601String();
+        $metadata['inventory_source'] = $source;
+        $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
+        $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
+        unset($metadata['inventory_error']);
+
+        $capabilities = (array) $volume->capabilities;
+        $capabilities['list'] = $source === 's3_list_objects_v2';
+        $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
+
+        $volume->forceFill([
+            'used_bytes' => (int) $inventory['used_bytes'],
+            'object_count' => (int) $inventory['object_count'],
+            'capabilities' => $capabilities,
+            'metadata' => $metadata,
+            // Deliberately preserve status and health timestamps.
+        ])->save();
+
+        return $inventory;
+    }
+
     private function localInventory(string $root): array
     {
         $count = 0;
