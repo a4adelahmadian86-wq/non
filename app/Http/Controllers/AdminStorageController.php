@@ -467,7 +467,8 @@ class AdminStorageController extends Controller
         $hasOrphanedObjects = StorageManagedFile::query()
             ->where('metadata->orphaned_source->volume_id', $volume->id)
             ->exists();
-        $hasProviderObjects = (int) data_get($volume->metadata, 'inventory_snapshot_object_count', $volume->object_count) > 0;
+        $hasProviderObjects = (int) data_get($volume->metadata, 'inventory_snapshot_object_count', 0) > 0
+            || (int) $volume->object_count > 0;
         $inventoryIsFresh = false;
         $inventoryCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
         if ($volume->status === 'healthy'
