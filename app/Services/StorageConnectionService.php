@@ -84,14 +84,12 @@ class StorageConnectionService
         }
 
         $volume->forceFill([
-            'status' => 'healthy',
+            'status' => $shouldRefreshInventory && $inventoryError !== null ? 'error' : 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
             'capabilities' => $capabilities,
-            // Do not let failed or incomplete inventory keep stale counters
-            // available to capacity/file-limit selection logic.
-            'used_bytes' => $shouldRefreshInventory ? ($inventory['used_bytes'] ?? null) : $volume->used_bytes,
-            'object_count' => $shouldRefreshInventory ? ($inventory['object_count'] ?? null) : $volume->object_count,
+            'used_bytes' => $inventory['used_bytes'] ?? $volume->used_bytes,
+            'object_count' => $inventory['object_count'] ?? $volume->object_count,
             'metadata' => $metadata,
         ])->save();
 
