@@ -990,6 +990,8 @@ class StorageCoreTest extends TestCase
             'metadata' => [
                 'inventory_checked_at' => now()->toIso8601String(),
                 'inventory_source' => 'local_filesystem',
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
             ],
         ]);
         StorageManagedFile::create([
@@ -1338,6 +1340,8 @@ class StorageCoreTest extends TestCase
         $this->assertTrue(data_get($volume->capabilities, 'list'));
         $this->assertNotEmpty(data_get($volume->metadata, 'inventory_checked_at'));
         $this->assertSame('arvan_bucket_metrics', data_get($volume->metadata, 'inventory_source'));
+        $this->assertSame(1234, data_get($volume->metadata, 'inventory_snapshot_used_bytes'));
+        $this->assertSame(3, data_get($volume->metadata, 'inventory_snapshot_object_count'));
         $this->assertNull(data_get($volume->metadata, 'inventory_error'));
     }
 
