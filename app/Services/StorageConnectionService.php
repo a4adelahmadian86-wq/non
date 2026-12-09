@@ -61,7 +61,7 @@ class StorageConnectionService
             'status' => 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
-            'capabilities' => array_merge($result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
+            'capabilities' => array_merge((array) $volume->capabilities, $result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
             'used_bytes' => $inventory['used_bytes'] ?? $volume->used_bytes,
             'object_count' => $inventory['object_count'] ?? $volume->object_count,
             'metadata' => array_merge((array) $volume->metadata, [
