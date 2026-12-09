@@ -368,7 +368,7 @@ class AdminStorageController extends Controller
     {
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
         if (! str_ends_with($host, '.arvanstorage.ir')
-            || data_get($volume->metadata, 'inventory_source') !== 'arvan_bucket_metrics') {
+            || data_get($volume->metadata, 'inventory_source') === 's3_list_objects_v2') {
             return;
         }
 
@@ -437,6 +437,7 @@ class AdminStorageController extends Controller
         ]);
         if (str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
             || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
             $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
             unset($metadata['inventory_source']);
         }
