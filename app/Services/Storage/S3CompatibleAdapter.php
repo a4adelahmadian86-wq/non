@@ -139,6 +139,47 @@ class S3CompatibleAdapter
         return ['bucket_access' => true];
     }
 
+    /**
+     * Verify the permissions required by FARAST before registering a knowledge
+     * volume. The object is tiny, uniquely named, and deleted even when a
+     * write/read verification fails. This is used only for explicit admin
+     * connection checks, not scheduled health checks.
+     */
+    public function probeWriteAccess(StorageVolume $volume): array
+    {
+        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+        $payload = 'farast-storage-probe:'.bin2hex(random_bytes(16));
+        $failure = null;
+
+        try {
+            $this->putContents($volume, $key, $payload);
+            $actual = $this->getContents($volume, $key);
+            if (! hash_equals($payload, $actual)) {
+                throw new RuntimeException('آزمون خواندن پس از نوشتن در باکت ناموفق بود.');
+            }
+        } catch (\\Throwable $exception) {
+            $failure = $exception;
+        }
+
+        try {
+            // DELETE is attempted even after an ambiguous PUT failure so a
+            // successfully-created object is not knowingly left behind.
+            $this->delete($volume, $key);
+        } catch (\\Throwable $cleanupException) {
+            if ($failure === null) {
+                $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید.', 0, $cleanupException);
+            } else {
+                report($cleanupException);
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+
+        return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
+    }
+
     public function size(StorageVolume $volume, string $key): int
     {
         $response = $this->request($volume, 'HEAD', $key);
