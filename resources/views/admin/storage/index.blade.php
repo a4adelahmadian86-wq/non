@@ -20,13 +20,13 @@
                 <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : ($drive['kind'] === 'knowledge' ? 'پایگاه دانش هوش مصنوعی' : 'ذخیره‌سازی عملیاتی') }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
                 <div class="storage-muted">{{ $drive['purpose'] }}</div>
                 <div class="storage-metrics">
-                    <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize($drive['capacity']) : 'نامشخص' }}</b></div>
-                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ \Illuminate\Support\Number::fileSize($drive['used']) }}</b></div>
+                    <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['internal_cap'] !== null ? \\Illuminate\\Support\\Number::fileSize($drive['internal_cap']) : 'تنظیم نشده' }}</b></div>
+                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ $drive['used'] !== null ? \\Illuminate\\Support\\Number::fileSize($drive['used']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>تعداد اشیای باکت</small><b>{{ $drive['objects'] !== null ? number_format($drive['objects']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>در انتظار انتقال</small><b>{{ number_format($drive['pending']) }}</b></div>
                 </div>
                 @if($percent !== null)<div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>@else<div class="storage-muted">درصد ظرفیت نمایش داده نمی‌شود؛ سهمیه کل S3 از API قابل دریافت نیست یا موجودی هنوز خوانده نشده است.</div>@endif
-                <div class="storage-muted">فضای آزاد: {{ $drive['capacity'] ? \Illuminate\Support\Number::fileSize(max(0,$drive['capacity']-$drive['used'])) : 'ظرفیت اعلام نشده' }}</div>
+                <div class="storage-muted">باقی‌مانده سقف داخلی: {{ $drive['internal_cap'] !== null && $drive['used'] !== null ? \\Illuminate\\Support\\Number::fileSize(max(0, $drive['internal_cap'] - $drive['used'])) : 'قابل محاسبه نیست' }} · این مقدار سهمیه آروان نیست.</div>
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
