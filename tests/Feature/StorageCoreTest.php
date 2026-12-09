@@ -1460,4 +1460,86 @@ class StorageCoreTest extends TestCase
         $this->assertDatabaseHas('storage_volumes', ['id' => $volume->id]);
     }
 
+
+    public function test_metrics_only_inventory_refresh_does_not_mark_a_failed_connection_healthy(): void
+    {
+        $checkedAt = now()->subHour();
+        $successAt = now()->subHours(2);
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan metrics-only refresh',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'error',
+            'is_active' => true,
+            'last_checked_at' => $checkedAt,
+            'last_success_at' => $successAt,
+            'priority' => 1,
+            'metadata' => ['last_error' => 'write permission was denied'],
+        ]);
+
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('inventory')->once()->with($volume)->andReturn([
+            'used_bytes' => 321,
+            'object_count' => 2,
+            'source' => 'arvan_bucket_metrics',
+        ]);
+
+        (new StorageConnectionService($adapter))->refreshInventorySnapshot($volume);
+        $fresh = $volume->fresh();
+
+        $this->assertSame('error', $fresh->status);
+        $this->assertSame($checkedAt->timestamp, $fresh->last_checked_at->timestamp);
+        $this->assertSame($successAt->timestamp, $fresh->last_success_at->timestamp);
+        $this->assertSame('write permission was denied', data_get($fresh->metadata, 'last_error'));
+        $this->assertSame(321, data_get($fresh->metadata, 'inventory_snapshot_used_bytes'));
+        $this->assertSame(2, data_get($fresh->metadata, 'inventory_snapshot_object_count'));
+    }
+
+    public function test_failed_metrics_only_refresh_records_inventory_error_without_changing_connection_health(): void
+    {
+        $checkedAt = now()->subMinutes(20);
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan metrics-only refresh failure',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'last_checked_at' => $checkedAt,
+            'priority' => 1,
+            'metadata' => ['inventory_source' => 'arvan_bucket_metrics'],
+        ]);
+
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('inventory')->once()->with($volume)
+            ->andThrow(new \RuntimeException('AccessDenied'));
+
+        try {
+            (new StorageConnectionService($adapter))->refreshInventorySnapshot($volume);
+            $this->fail('Inventory failure must be surfaced to the caller.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('AccessDenied', $exception->getMessage());
+        }
+
+        $fresh = $volume->fresh();
+        $this->assertSame('healthy', $fresh->status);
+        $this->assertSame($checkedAt->timestamp, $fresh->last_checked_at->timestamp);
+        $this->assertNotEmpty(data_get($fresh->metadata, 'inventory_attempted_at'));
+        $this->assertSame('AccessDenied', data_get($fresh->metadata, 'inventory_error'));
+        $this->assertArrayNotHasKey('inventory_source', (array) $fresh->metadata);
+    }
+
 }
