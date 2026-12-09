@@ -179,7 +179,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -212,7 +212,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
-    public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
+    public function test_manual_admin_connection_check_verifies_permissions_without_scanning_inventory(): void
     {
         $volume = StorageVolume::create([
             'drive_key' => 'iran_primary',
@@ -233,7 +233,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with($volume, false, true)
+            ->with($volume, false, true, true)
             ->andReturn(['bucket_access' => true]);
 
         $response = app(AdminStorageController::class)->verify($volume, $connections);
