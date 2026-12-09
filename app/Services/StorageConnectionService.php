@@ -63,15 +63,19 @@ class StorageConnectionService
         $capabilities = array_merge((array) $volume->capabilities, $result);
         $metadata = (array) $volume->metadata;
         if ($shouldRefreshInventory) {
-            $capabilities['list'] = $inventory !== null;
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             if ($inventory !== null) {
+                $source = $inventory['source'] ?? 's3_list_objects_v2';
+                $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true);
+                $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
                 $metadata['inventory_checked_at'] = now()->toIso8601String();
-                $metadata['inventory_source'] = $inventory['source'] ?? 's3_list_objects_v2';
+                $metadata['inventory_source'] = $source;
                 $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
                 $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
                 unset($metadata['inventory_error']);
             } else {
+                $capabilities['list'] = false;
+                $capabilities['bucket_metrics'] = false;
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
                 unset($metadata['inventory_source']);
             }
