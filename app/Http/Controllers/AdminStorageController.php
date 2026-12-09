@@ -48,8 +48,10 @@ class AdminStorageController extends Controller
         $connections ??= app(StorageConnectionService::class);
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
-        $volumes = StorageVolume::query()->where('driver', 's3')
-            ->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+        $volumes = StorageVolume::uniquePhysicalConnections(
+            StorageVolume::query()->where('driver', 's3')
+                ->orderBy('drive_key')->orderBy('priority')->get()
+        )->groupBy('drive_key');
 
         foreach ($volumes->flatten(1) as $volume) {
             $this->refreshArvanMetricsIfStale($volume, $connections);

@@ -721,7 +721,7 @@ class StorageManager
 
     private function selectVolumes(string $drive, int $bytes)
     {
-        return StorageVolume::query()
+        $candidates = StorageVolume::query()
             ->where('drive_key', $drive)
             ->where('is_active', true)
             ->where('status', 'healthy')
@@ -731,6 +731,10 @@ class StorageManager
             ->orderBy('priority')
             ->orderBy('used_bytes')
             ->get();
+
+        // Older deployments may contain several logical rows for one physical
+        // bucket. Write to that bucket once, using its best verified row.
+        return StorageVolume::uniquePhysicalConnections($candidates);
     }
 
     private function localVolumePath(StorageVolume $volume, string $key): string

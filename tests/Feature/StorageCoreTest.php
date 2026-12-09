@@ -1503,4 +1503,56 @@ class StorageCoreTest extends TestCase
         $this->assertArrayNotHasKey('inventory_snapshot_object_count', $metadata);
     }
 
+
+    public function test_duplicate_s3_volume_rows_route_writes_to_one_best_verified_physical_bucket(): void
+    {
+        $base = [
+            'drive_key' => 'iran_primary',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'is_active' => true,
+        ];
+
+        $failed = StorageVolume::create($base + [
+            'name' => 'Legacy failed duplicate',
+            'status' => 'error',
+            'priority' => 100,
+            'capabilities' => ['bucket_access' => true, 'list' => true],
+        ]);
+        $limited = StorageVolume::create($base + [
+            'name' => 'Legacy limited duplicate',
+            'status' => 'healthy',
+            'priority' => 200,
+            'capabilities' => ['bucket_access' => true, 'list' => true],
+        ]);
+        $complete = StorageVolume::create($base + [
+            'name' => 'Canonical verified bucket',
+            'status' => 'healthy',
+            'priority' => 300,
+            'capabilities' => [
+                'bucket_access' => true,
+                'list' => true,
+                'read' => true,
+                'write' => true,
+                'delete' => true,
+            ],
+            'last_success_at' => now(),
+        ]);
+
+        $method = new \ReflectionMethod(StorageManager::class, 'selectVolumes');
+        $selected = $method->invoke(app(StorageManager::class), 'iran_primary', 1);
+
+        $this->assertCount(1, $selected);
+        $this->assertSame([$complete->id], $selected->pluck('id')->all());
+        $this->assertDatabaseHas('storage_volumes', ['id' => $failed->id]);
+        $this->assertDatabaseHas('storage_volumes', ['id' => $limited->id]);
+    }
+
 }
