@@ -289,6 +289,23 @@ class S3CompatibleAdapter
 
     public function inventory(StorageVolume $volume): array
     {
+        $endpointHost = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (str_ends_with($endpointHost, '.arvanstorage.ir')) {
+            // Arvan/Ceph exposes authoritative bucket-wide usage, including
+            // retained versions, in HEAD bucket response headers when available.
+            $head = $this->request($volume, 'HEAD', '');
+            $providerBytes = filter_var($head->getHeaderLine('x-rgw-bytes-used'), FILTER_VALIDATE_INT);
+            $providerObjects = filter_var($head->getHeaderLine('x-rgw-object-count'), FILTER_VALIDATE_INT);
+            if ($providerBytes !== false && $providerBytes >= 0
+                && $providerObjects !== false && $providerObjects >= 0) {
+                return [
+                    'object_count' => $providerObjects,
+                    'used_bytes' => $providerBytes,
+                    'source' => 'arvan_bucket_metrics',
+                ];
+            }
+        }
+
         $count = 0;
         $bytes = 0;
         $token = null;
@@ -327,7 +344,7 @@ class S3CompatibleAdapter
             throw new RuntimeException('تعداد صفحات موجودی باکت از حد ایمن عبور کرد؛ مجموع ناقص به‌عنوان موجودی واقعی ثبت نشد.');
         }
 
-        return ['object_count' => $count, 'used_bytes' => $bytes];
+        return ['object_count' => $count, 'used_bytes' => $bytes, 'source' => 's3_list_objects_v2'];
     }
     private function request(
         StorageVolume $volume,
