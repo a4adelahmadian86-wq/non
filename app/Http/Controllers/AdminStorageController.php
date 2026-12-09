@@ -43,12 +43,40 @@ class AdminStorageController extends Controller
         ],
     ];
 
-    public function index()
+    public function index(StorageConnectionService $connections)
     {
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::query()->where('driver', 's3')
             ->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+
+        // Arvan exposes a low-cost provider-side bucket metric. Refresh that
+        // snapshot at most once every five minutes; never auto-list a whole bucket.
+        foreach ($volumes->flatten(1) as $volume) {
+            $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+            if (! str_ends_with($host, '.arvanstorage.ir')
+                || data_get($volume->metadata, 'inventory_source') !== 'arvan_bucket_metrics') {
+                continue;
+            }
+
+            $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
+            $isStale = true;
+            if (is_string($lastAttempt) && $lastAttempt !== '') {
+                try {
+                    $isStale = \\Illuminate\\Support\\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
+                } catch (\\Throwable) {
+                    $isStale = true;
+                }
+            }
+
+            if ($isStale) {
+                try {
+                    $connections->verify($volume, true, false, false);
+                } catch (Throwable $exception) {
+                    $this->recordVerificationFailure($volume, $exception);
+                }
+            }
+        }
 
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
@@ -61,6 +89,8 @@ class AdminStorageController extends Controller
             $files = $inventory->get($key);
             $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
                 return filled(data_get($volume->metadata, 'inventory_checked_at'))
+                    && is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
+                    && is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
                     && ! filled(data_get($volume->metadata, 'inventory_error'));
             });
             $hasInternalCaps = $items->every(fn (StorageVolume $volume) => $volume->capacity_bytes !== null);
@@ -70,8 +100,8 @@ class AdminStorageController extends Controller
                 'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
                 // Optional FARAST safety cap; this is never provider quota.
                 'internal_cap' => $hasInternalCaps ? $items->sum('capacity_bytes') : null,
-                'used' => $inventoryKnown ? (int) $items->sum('used_bytes') : null,
-                'objects' => $inventoryKnown ? (int) $items->sum('object_count') : null,
+                'used' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_used_bytes')) : null,
+                'objects' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_object_count')) : null,
                 'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : 'اندازه اشیای فهرست‌شده',
                 'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : 'تعداد اشیای فهرست‌شده',
                 'inventory_known' => $inventoryKnown,
