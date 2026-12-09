@@ -157,7 +157,7 @@ class S3CompatibleAdapter
             if (! hash_equals($payload, $actual)) {
                 throw new RuntimeException('آزمون خواندن پس از نوشتن در باکت ناموفق بود.');
             }
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $failure = $exception;
         }
 
@@ -165,7 +165,7 @@ class S3CompatibleAdapter
             // DELETE is attempted even after an ambiguous PUT failure so a
             // successfully-created object is not knowingly left behind.
             $this->delete($volume, $key);
-        } catch (\\Throwable $cleanupException) {
+        } catch (\Throwable $cleanupException) {
             if ($failure === null) {
                 $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید.', 0, $cleanupException);
             } else {
