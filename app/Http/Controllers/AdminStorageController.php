@@ -399,6 +399,11 @@ class AdminStorageController extends Controller
             'health_check_failures' => $failureCount,
             'health_check_next_at' => now()->addMinutes($backoffMinutes)->toIso8601String(),
         ]);
+        if (str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
+            || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
+            $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
+            unset($metadata['inventory_source']);
+        }
 
         $volume->update([
             'status' => 'error',
