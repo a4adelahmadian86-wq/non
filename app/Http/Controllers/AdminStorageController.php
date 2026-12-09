@@ -376,7 +376,7 @@ class AdminStorageController extends Controller
         $isStale = true;
         if (is_string($lastAttempt) && $lastAttempt !== '') {
             try {
-                $isStale = \Illuminate\\Support\\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
+                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
             } catch (\Throwable) {
                 $isStale = true;
             }
