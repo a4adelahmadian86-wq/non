@@ -67,9 +67,11 @@ class StorageConnectionService
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             if ($inventory !== null) {
                 $metadata['inventory_checked_at'] = now()->toIso8601String();
+                $metadata['inventory_source'] = $inventory['source'] ?? 's3_list_objects_v2';
                 unset($metadata['inventory_error']);
             } else {
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
+                unset($metadata['inventory_source']);
             }
         }
 
