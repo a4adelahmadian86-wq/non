@@ -435,6 +435,10 @@ class AdminStorageController extends Controller
             'health_check_failures' => $failureCount,
             'health_check_next_at' => now()->addMinutes($backoffMinutes)->toIso8601String(),
         ]);
+        $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (str_ends_with($host, '.arvanstorage.ir')) {
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
+        }
         if (str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
             || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
