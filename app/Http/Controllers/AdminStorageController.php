@@ -43,8 +43,9 @@ class AdminStorageController extends Controller
         ],
     ];
 
-    public function index(StorageConnectionService $connections)
+    public function index(?StorageConnectionService $connections = null)
     {
+        $connections ??= app(StorageConnectionService::class);
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::query()->where('driver', 's3')
