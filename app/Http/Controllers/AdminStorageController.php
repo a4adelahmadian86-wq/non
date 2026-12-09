@@ -72,6 +72,8 @@ class AdminStorageController extends Controller
                 'internal_cap' => $hasInternalCaps ? $items->sum('capacity_bytes') : null,
                 'used' => $inventoryKnown ? (int) $items->sum('used_bytes') : null,
                 'objects' => $inventoryKnown ? (int) $items->sum('object_count') : null,
+                'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : 'اندازه اشیای فهرست‌شده',
+                'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : 'تعداد اشیای فهرست‌شده',
                 'inventory_known' => $inventoryKnown,
                 'pending' => (int) ($files->pending_count ?? 0),
                 'healthy' => $items->where('status', 'healthy')->count(),
