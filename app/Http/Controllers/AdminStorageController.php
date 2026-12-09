@@ -458,8 +458,6 @@ class AdminStorageController extends Controller
         $volume->update([
             'status' => 'error',
             'last_checked_at' => now(),
-            'used_bytes' => $isArvan ? null : $volume->used_bytes,
-            'object_count' => $isArvan ? null : $volume->object_count,
             'metadata' => $metadata,
         ]);
     }
