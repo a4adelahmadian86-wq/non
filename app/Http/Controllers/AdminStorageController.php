@@ -45,27 +45,41 @@ class AdminStorageController extends Controller
 
     public function index()
     {
-        $volumes = StorageVolume::withCount('files')->withSum('files', 'size_bytes')->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+        // Only registered S3 endpoints are remote storage connections. Local
+        // staging disks and historical logical drive definitions are not buckets.
+        $volumes = StorageVolume::query()->where('driver', 's3')
+            ->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
-            ->selectRaw('drive_key, COUNT(*) as file_count, COALESCE(SUM(size_bytes), 0) as bytes_used, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
+            ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
+
         $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory) {
             $items = $volumes->get($key, collect());
+            if ($items->isEmpty()) return null;
+
             $files = $inventory->get($key);
+            $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
+                return filled(data_get($volume->metadata, 'inventory_checked_at'))
+                    && ! filled(data_get($volume->metadata, 'inventory_error'));
+            });
+            $hasInternalCaps = $items->every(fn (StorageVolume $volume) => $volume->capacity_bytes !== null);
+
             return [
                 'key' => $key, 'title' => $definition['title'], 'region' => $definition['region'],
                 'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
-                'capacity' => $items->isNotEmpty() && $items->every(fn ($v) => $v->capacity_bytes !== null) ? $items->sum('capacity_bytes') : null,
-                'used' => (int) $items->sum('used_bytes'),
-                'files' => (int) $items->sum('object_count') + (int) ($files->pending_count ?? 0),
+                // Optional FARAST safety cap; this is never provider quota.
+                'internal_cap' => $hasInternalCaps ? $items->sum('capacity_bytes') : null,
+                'used' => $inventoryKnown ? (int) $items->sum('used_bytes') : null,
+                'objects' => $inventoryKnown ? (int) $items->sum('object_count') : null,
+                'inventory_known' => $inventoryKnown,
                 'pending' => (int) ($files->pending_count ?? 0),
                 'healthy' => $items->where('status', 'healthy')->count(),
             ];
-        });
+        })->filter()->values();
 
         return view('admin.storage.index', compact('drives'));
     }
-
     public function backups()
     {
         $backups = StorageBackupRun::with('volume')->where('source_name', '!=', 'snapshot_lock')->latest()->paginate(30);
@@ -271,23 +285,6 @@ class AdminStorageController extends Controller
                 ])->withInput($request->except('connection_json'));
             }
 
-            if (($limits['capacity_bytes'] ?? null) === null) {
-                $limits['capacity_bytes'] = 4500000000;
-            }
-            if (($limits['capacity_bytes'] ?? 0) > 4500000000) {
-                return back()->withErrors([
-                    'connection_json' => 'سقف داخلی FARAST برای باکت رایگان آروان حداکثر ۴٫۵ میلیارد بایت است تا سهمیه ۵ گیگابایتی ناخواسته پر نشود.',
-                ])->withInput($request->except('connection_json'));
-            }
-            if (($limits['max_file_bytes'] ?? null) === null) {
-                $limits['max_file_bytes'] = 4294967296;
-            }
-            if (($limits['max_file_bytes'] ?? 0) > 4294967296) {
-                return back()->withErrors([
-                    'connection_json' => 'برای فضای رایگان آروان، حداکثر اندازه هر فایل در FARAST برابر ۴ گیگابایت تنظیم می‌شود.',
-                ])->withInput($request->except('connection_json'));
-            }
-
             $provider = 'arvan';
             $connection['region'] = $region;
             $credentials['region'] = $region;
@@ -336,8 +333,8 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, false, true, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و اتصال ثبت گردید. موجودی کامل باکت خوانده نشد.');
+            $connections->verify($volume, true, false, true);
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت خوانده شد. سهمیه کل سرویس‌دهنده از API استاندارد S3 قابل دریافت نیست.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
