@@ -43,29 +43,58 @@ class AdminStorageController extends Controller
         ],
     ];
 
-    public function index()
+    public function index(?StorageConnectionService $connections = null)
     {
-        $volumes = StorageVolume::withCount('files')->withSum('files', 'size_bytes')->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+        $connections ??= app(StorageConnectionService::class);
+        // Only registered S3 endpoints are remote storage connections. Local
+        // staging disks and historical logical drive definitions are not buckets.
+        $volumes = StorageVolume::query()->where('driver', 's3')
+            ->orderBy('drive_key')->orderBy('priority')->get()->groupBy('drive_key');
+
+        foreach ($volumes->flatten(1) as $volume) {
+            $this->refreshArvanMetricsIfStale($volume, $connections);
+        }
+
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
-            ->selectRaw('drive_key, COUNT(*) as file_count, COALESCE(SUM(size_bytes), 0) as bytes_used, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
+            ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
+
         $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory) {
             $items = $volumes->get($key, collect());
+            if ($items->isEmpty()) return null;
+
             $files = $inventory->get($key);
+            $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
+                return filled(data_get($volume->metadata, 'inventory_checked_at'))
+                    && is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
+                    && is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
+                    && ! filled(data_get($volume->metadata, 'inventory_error'));
+            });
+            $hasInternalCaps = $items->every(fn (StorageVolume $volume) => $volume->capacity_bytes !== null);
+
             return [
                 'key' => $key, 'title' => $definition['title'], 'region' => $definition['region'],
                 'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
-                'capacity' => $items->isNotEmpty() && $items->every(fn ($v) => $v->capacity_bytes !== null) ? $items->sum('capacity_bytes') : null,
-                'used' => (int) $items->sum('used_bytes'),
-                'files' => (int) $items->sum('object_count') + (int) ($files->pending_count ?? 0),
+                // Optional FARAST safety cap; this is never provider quota.
+                'internal_cap' => $hasInternalCaps ? $items->sum('capacity_bytes') : null,
+                'used' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_used_bytes')) : null,
+                'objects' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_object_count')) : null,
+                'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : 'اندازه اشیای فهرست‌شده',
+                'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : 'تعداد اشیای فهرست‌شده',
+                'inventory_known' => $inventoryKnown,
                 'pending' => (int) ($files->pending_count ?? 0),
                 'healthy' => $items->where('status', 'healthy')->count(),
             ];
-        });
+        })->filter()->values();
 
-        return view('admin.storage.index', compact('drives'));
+        $driveOptions = collect(self::DRIVES)->map(fn (array $definition, string $key) => [
+            'key' => $key,
+            'title' => $definition['title'],
+            'purpose' => $definition['purpose'],
+        ]);
+
+        return view('admin.storage.index', compact('drives', 'driveOptions'));
     }
-
     public function backups()
     {
         $backups = StorageBackupRun::with('volume')->where('source_name', '!=', 'snapshot_lock')->latest()->paginate(30);
@@ -271,23 +300,6 @@ class AdminStorageController extends Controller
                 ])->withInput($request->except('connection_json'));
             }
 
-            if (($limits['capacity_bytes'] ?? null) === null) {
-                $limits['capacity_bytes'] = 4500000000;
-            }
-            if (($limits['capacity_bytes'] ?? 0) > 4500000000) {
-                return back()->withErrors([
-                    'connection_json' => 'سقف داخلی FARAST برای باکت رایگان آروان حداکثر ۴٫۵ میلیارد بایت است تا سهمیه ۵ گیگابایتی ناخواسته پر نشود.',
-                ])->withInput($request->except('connection_json'));
-            }
-            if (($limits['max_file_bytes'] ?? null) === null) {
-                $limits['max_file_bytes'] = 4294967296;
-            }
-            if (($limits['max_file_bytes'] ?? 0) > 4294967296) {
-                return back()->withErrors([
-                    'connection_json' => 'برای فضای رایگان آروان، حداکثر اندازه هر فایل در FARAST برابر ۴ گیگابایت تنظیم می‌شود.',
-                ])->withInput($request->except('connection_json'));
-            }
-
             $provider = 'arvan';
             $connection['region'] = $region;
             $credentials['region'] = $region;
@@ -336,20 +348,51 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, false, true, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و اتصال ثبت گردید. موجودی کامل باکت خوانده نشد.');
+            $connections->verify($volume, true, false, true);
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و دریافت آمار یا موجودی باکت بررسی شد؛ فایل آزمایشی حذف و آمار مصرف ثبت شد. سهمیه کل سرویس‌دهنده از API استاندارد S3 قابل دریافت نیست.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
         }
     }
 
-    public function show(StorageVolume $volume)
+    public function show(StorageVolume $volume, StorageConnectionService $connections)
     {
+        $this->refreshArvanMetricsIfStale($volume, $connections);
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
         $backups = StorageBackupRun::where('storage_volume_id', $volume->id)->latest()->limit(30)->get();
         return view('admin.storage.volume', compact('volume', 'files', 'backups'));
     }
+
+
+    private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
+    {
+        $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (app()->environment('testing')
+            || ! str_ends_with($host, '.arvanstorage.ir')
+            || data_get($volume->metadata, 'inventory_source') === 's3_list_objects_v2') {
+            return;
+        }
+
+        $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
+        $isStale = true;
+        if (is_string($lastAttempt) && $lastAttempt !== '') {
+            try {
+                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
+            } catch (\Throwable) {
+                $isStale = true;
+            }
+        }
+
+        if (! $isStale) return;
+
+        try {
+            $connections->verify($volume, true, false, false);
+        } catch (Throwable $exception) {
+            $this->recordVerificationFailure($volume, $exception);
+        }
+    }
+
 
     public function downloadFile(StorageManagedFile $file, StorageManager $storage)
     {
@@ -375,8 +418,8 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $connections->verify($volume, false, true, true);
-            return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و موجودی کامل باکت خوانده نشد.');
+            $connections->verify($volume, true, false, true);
+            return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت به‌روزرسانی شد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());
@@ -394,6 +437,16 @@ class AdminStorageController extends Controller
             'health_check_failures' => $failureCount,
             'health_check_next_at' => now()->addMinutes($backoffMinutes)->toIso8601String(),
         ]);
+        $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (str_ends_with($host, '.arvanstorage.ir')) {
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
+        }
+        if (str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
+            || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
+            $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
+            unset($metadata['inventory_source']);
+        }
 
         $volume->update([
             'status' => 'error',
@@ -414,10 +467,22 @@ class AdminStorageController extends Controller
         $hasOrphanedObjects = StorageManagedFile::query()
             ->where('metadata->orphaned_source->volume_id', $volume->id)
             ->exists();
-        $hasProviderObjects = (int) $volume->object_count > 0;
-        $inventoryIsFresh = $volume->status === 'healthy'
-            && $volume->last_checked_at
-            && $volume->last_checked_at->gte(now()->subMinutes(30));
+        $hasProviderObjects = (int) data_get($volume->metadata, 'inventory_snapshot_object_count', 0) > 0
+            || (int) $volume->object_count > 0;
+        $inventoryIsFresh = false;
+        $inventoryCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
+        if ($volume->status === 'healthy'
+            && is_string($inventoryCheckedAt)
+            && $inventoryCheckedAt !== ''
+            && is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
+            && is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
+            && ! filled(data_get($volume->metadata, 'inventory_error'))) {
+            try {
+                $inventoryIsFresh = \Illuminate\Support\Carbon::parse($inventoryCheckedAt)->gte(now()->subMinutes(30));
+            } catch (\Throwable) {
+                $inventoryIsFresh = false;
+            }
+        }
 
         abort_if(
             $hasManagedFiles || $hasOrphanedObjects || $hasProviderObjects || ! $inventoryIsFresh,

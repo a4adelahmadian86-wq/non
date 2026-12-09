@@ -987,6 +987,12 @@ class StorageCoreTest extends TestCase
             'is_active' => false,
             'last_checked_at' => now(),
             'priority' => 1,
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_source' => 'local_filesystem',
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+            ],
         ]);
         StorageManagedFile::create([
             'storage_volume_id' => $volume->id,
@@ -1292,6 +1298,166 @@ class StorageCoreTest extends TestCase
         $this->assertSame('healthy', $target->status);
         $this->assertSame(0, $target->object_count);
         $this->assertSame(0, $target->used_bytes);
+    }
+
+
+    public function test_s3_connection_verification_persists_only_successfully_listed_bucket_inventory(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $adapter->shouldReceive('inventory')->once()->with($volume)->andReturn([
+            'object_count' => 3,
+            'used_bytes' => 1234,
+            'source' => 'arvan_bucket_metrics',
+        ]);
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        app(StorageConnectionService::class)->verify($volume, true, false, true);
+        $volume->refresh();
+
+        $this->assertSame(1234, $volume->used_bytes);
+        $this->assertSame(3, $volume->object_count);
+        $this->assertFalse(data_get($volume->capabilities, 'list'));
+        $this->assertTrue(data_get($volume->capabilities, 'bucket_metrics'));
+        $this->assertNotEmpty(data_get($volume->metadata, 'inventory_checked_at'));
+        $this->assertSame('arvan_bucket_metrics', data_get($volume->metadata, 'inventory_source'));
+        $this->assertSame(1234, data_get($volume->metadata, 'inventory_snapshot_used_bytes'));
+        $this->assertSame(3, data_get($volume->metadata, 'inventory_snapshot_object_count'));
+        $this->assertNull(data_get($volume->metadata, 'inventory_error'));
+    }
+
+    public function test_explicit_s3_connection_check_fails_when_bucket_inventory_cannot_be_listed(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $adapter->shouldReceive('inventory')->once()->with($volume)
+            ->andThrow(new \RuntimeException('AccessDenied'));
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        try {
+            app(StorageConnectionService::class)->verify($volume, true, false, true);
+            $this->fail('A connection without ListBucket permission must not be reported as fully verified.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('فهرست اشیای باکت ناموفق بود', $exception->getMessage());
+        }
+    }
+
+
+    public function test_storage_dashboard_shows_registered_s3_buckets_not_local_staging_volumes(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Local staging only',
+            'driver' => 'local',
+            'used_bytes' => 13600000000,
+            'object_count' => 99,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Real Arvan bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 2,
+            'metadata' => [],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.storage.index'))
+            ->assertOk()
+            ->assertSee('1 اتصال S3 ثبت‌شده')
+            ->assertSee('farast-knowledge-ir')
+            ->assertSee('دریافت نشده')
+            ->assertSee('بکاپ خارج')
+            ->assertDontSee('Local staging only')
+            ->assertDontSee('۴ درایو منطقی');
+    }
+
+
+    public function test_storage_volume_cannot_be_deleted_when_bucket_inventory_is_unknown_even_if_health_check_is_recent(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Uninventoried Arvan bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'last_checked_at' => now(),
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.storage.destroy', $volume))
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('storage_volumes', ['id' => $volume->id]);
     }
 
 }

@@ -289,27 +289,77 @@ class S3CompatibleAdapter
 
     public function inventory(StorageVolume $volume): array
     {
+        $endpointHost = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        if (str_ends_with($endpointHost, '.arvanstorage.ir')) {
+            // Arvan/Ceph exposes authoritative bucket-wide usage, including
+            // retained versions, in HEAD bucket response headers when requested.
+            try {
+                $head = $this->request($volume, 'HEAD', '', ['read-stats' => 'true']);
+                $providerBytes = filter_var($head->getHeaderLine('x-rgw-bytes-used'), FILTER_VALIDATE_INT);
+                $providerObjects = filter_var($head->getHeaderLine('x-rgw-object-count'), FILTER_VALIDATE_INT);
+                if ($providerBytes !== false && $providerBytes >= 0
+                    && $providerObjects !== false && $providerObjects >= 0) {
+                    return [
+                        'object_count' => $providerObjects,
+                        'used_bytes' => $providerBytes,
+                        'source' => 'arvan_bucket_metrics',
+                    ];
+                }
+            } catch (\Throwable) {
+                // Older S3-compatible gateways may not expose the Ceph metrics;
+                // use a complete object listing rather than inventing values.
+            }
+        }
+
         $count = 0;
         $bytes = 0;
         $token = null;
+        $seenTokens = [];
+        $completed = false;
+
         for ($page = 0; $page < 10000; $page++) {
             $query = ['list-type' => '2', 'max-keys' => '1000'];
             if ($token !== null) $query['continuation-token'] = $token;
             $xml = (string) $this->request($volume, 'GET', '', $query)->getBody();
             $document = simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
             if ($document === false) throw new RuntimeException('پاسخ فهرست اشیای S3 قابل پردازش نیست.');
-            foreach ($document->xpath('//*[local-name()="Contents"]') ?: [] as $object) {
-                $count++;
-                $bytes += (int) ($object->Size ?? 0);
-            }
-            $truncated = (string) (($document->xpath('//*[local-name()="IsTruncated"]')[0] ?? 'false'));
-            $next = $document->xpath('//*[local-name()="NextContinuationToken"]');
-            $token = $next && isset($next[0]) ? (string) $next[0] : null;
-            if (strtolower($truncated) !== 'true' || $token === null || $token === '') break;
-        }
-        return ['object_count' => $count, 'used_bytes' => $bytes];
-    }
 
+            foreach ($document->xpath('//*[local-name()="Contents"]') ?: [] as $object) {
+                $size = filter_var((string) ($object->Size ?? ''), FILTER_VALIDATE_INT);
+                if ($size === false || $size < 0) {
+                    throw new RuntimeException('اندازه یکی از اشیای باکت در پاسخ S3 معتبر نیست؛ موجودی ناقص ثبت نشد.');
+                }
+                $count++;
+                $bytes += $size;
+            }
+
+            $truncatedNodes = $document->xpath('//*[local-name()="IsTruncated"]');
+            if (! $truncatedNodes || ! isset($truncatedNodes[0])) {
+                throw new RuntimeException('پاسخ فهرست اشیای S3 وضعیت کامل‌بودن صفحه را اعلام نکرد؛ موجودی ناقص ثبت نشد.');
+            }
+            $truncated = strtolower((string) $truncatedNodes[0]);
+            if (! in_array($truncated, ['true', 'false'], true)) {
+                throw new RuntimeException('وضعیت صفحه‌بندی فهرست اشیای S3 معتبر نیست؛ موجودی ناقص ثبت نشد.');
+            }
+            $next = $document->xpath('//*[local-name()="NextContinuationToken"]');
+            $nextToken = $next && isset($next[0]) ? (string) $next[0] : null;
+            if ($truncated !== 'true') {
+                $completed = true;
+                break;
+            }
+            if ($nextToken === null || $nextToken === '' || isset($seenTokens[$nextToken])) {
+                throw new RuntimeException('صفحه‌بندی فهرست اشیای S3 ناقص یا نامعتبر است؛ موجودی ناقص ثبت نشد.');
+            }
+            $seenTokens[$nextToken] = true;
+            $token = $nextToken;
+        }
+
+        if (! $completed) {
+            throw new RuntimeException('تعداد صفحات موجودی باکت از حد ایمن عبور کرد؛ مجموع ناقص به‌عنوان موجودی واقعی ثبت نشد.');
+        }
+
+        return ['object_count' => $count, 'used_bytes' => $bytes, 'source' => 's3_list_objects_v2'];
+    }
     private function request(
         StorageVolume $volume,
         string $method,

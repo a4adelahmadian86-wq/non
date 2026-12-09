@@ -12,8 +12,8 @@ class StorageConnectionService
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
     /**
-     * Verify a volume. Scheduled callers can set $skipInventory to avoid a
-     * potentially expensive full ListObjectsV2 scan on small provider plans.
+     * Verify a volume. Scheduled callers can set $skipInventory to avoid
+     * inventory requests; Arvan may return native bucket metrics via HEAD.
      */
     public function verify(StorageVolume $volume, bool $refreshInventory = false, bool $skipInventory = false, bool $verifyWriteAccess = false): array
     {
@@ -27,12 +27,17 @@ class StorageConnectionService
         );
 
         if ($volume->driver === 's3') {
-            $result = $verifyWriteAccess ? $this->s3->probeWriteAccess($volume) : $this->s3->probe($volume);
+            $result = $verifyWriteAccess
+                ? $this->s3->probeWriteAccess($volume)
+                : ($shouldRefreshInventory ? ['bucket_access' => true] : $this->s3->probe($volume));
             if ($shouldRefreshInventory) {
                 try {
                     $inventory = $this->s3->inventory($volume);
                 } catch (\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
+                    if ($refreshInventory) {
+                        throw new RuntimeException('اتصال برقرار شد اما مجوز یا دریافت فهرست اشیای باکت ناموفق بود: '.$inventoryError, 0, $exception);
+                    }
                 }
             }
         } elseif ($volume->driver === 'local') {
@@ -57,18 +62,35 @@ class StorageConnectionService
             throw new RuntimeException('درایور این سرویس هنوز پشتیبانی نمی‌شود.');
         }
 
+        $capabilities = array_merge((array) $volume->capabilities, $result);
+        $metadata = (array) $volume->metadata;
+        if ($shouldRefreshInventory) {
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
+            if ($inventory !== null) {
+                $source = $inventory['source'] ?? 's3_list_objects_v2';
+                $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true);
+                $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
+                $metadata['inventory_checked_at'] = now()->toIso8601String();
+                $metadata['inventory_source'] = $source;
+                $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
+                $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
+                unset($metadata['inventory_error']);
+            } else {
+                $capabilities['list'] = false;
+                $capabilities['bucket_metrics'] = false;
+                $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
+                unset($metadata['inventory_source']);
+            }
+        }
+
         $volume->forceFill([
             'status' => 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
-            'capabilities' => array_merge((array) $volume->capabilities, $result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
+            'capabilities' => $capabilities,
             'used_bytes' => $inventory['used_bytes'] ?? $volume->used_bytes,
             'object_count' => $inventory['object_count'] ?? $volume->object_count,
-            'metadata' => array_merge((array) $volume->metadata, [
-                'inventory_attempted_at' => $shouldRefreshInventory ? now()->toIso8601String() : data_get($volume->metadata, 'inventory_attempted_at'),
-                'inventory_checked_at' => $inventory !== null ? now()->toIso8601String() : data_get($volume->metadata, 'inventory_checked_at'),
-                'inventory_error' => $inventoryError ?? data_get($volume->metadata, 'inventory_error'),
-            ]),
+            'metadata' => $metadata,
         ])->save();
 
         return $result;
@@ -78,7 +100,7 @@ class StorageConnectionService
     {
         $count = 0;
         $bytes = 0;
-        if (! is_dir($root)) return ['object_count' => 0, 'used_bytes' => 0];
+        if (! is_dir($root)) return ['object_count' => 0, 'used_bytes' => 0, 'source' => 'local_filesystem'];
         $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($root, \FilesystemIterator::SKIP_DOTS));
         foreach ($iterator as $file) {
             if (! $file->isFile() || $file->isLink()) continue;
@@ -99,6 +121,6 @@ class StorageConnectionService
             $count++;
             $bytes += $file->getSize();
         }
-        return ['object_count' => $count, 'used_bytes' => $bytes];
+        return ['object_count' => $count, 'used_bytes' => $bytes, 'source' => 'local_filesystem'];
     }
 }

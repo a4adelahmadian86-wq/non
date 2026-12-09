@@ -20,13 +20,13 @@ class StorageFreeTierGuardTest extends TestCase
     public function test_iran_primary_drive_is_described_as_ai_knowledge_only(): void
     {
         $view = app(AdminStorageController::class)->index();
-        $drives = $view->getData()['drives'];
-        $iran = $drives->firstWhere('key', 'iran_primary');
+        $driveOptions = $view->getData()['driveOptions'];
+        $iran = $driveOptions->firstWhere('key', 'iran_primary');
 
         $this->assertNotNull($iran);
         $this->assertSame('مخزن پایگاه دانش هوش مصنوعی', $iran['title']);
         $this->assertStringContainsString('فایل اصلی محصول', $iran['purpose']);
-        $this->assertStringContainsString('فایل‌های محصولات', $drives->firstWhere('key', 'foreign_primary')['purpose']);
+        $this->assertStringContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
     }
 
     public function test_arvan_is_rejected_for_operational_and_backup_drives(): void
@@ -179,7 +179,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->with(Mockery::type(StorageVolume::class), true, false, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -233,7 +233,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with($volume, false, true, true)
+            ->with($volume, true, false, true)
             ->andReturn(['bucket_access' => true]);
 
         $response = app(AdminStorageController::class)->verify($volume, $connections);
@@ -472,9 +472,9 @@ class StorageFreeTierGuardTest extends TestCase
         ]);
 
         $adapter = Mockery::mock(S3CompatibleAdapter::class);
-        $adapter->shouldReceive('probe')->once()->andReturn(['read' => true, 'write' => true, 'delete' => true]);
+        $adapter->shouldNotReceive('probe');
         $adapter->shouldReceive('inventory')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
-            ->andReturn(['used_bytes' => 9876, 'object_count' => 11]);
+            ->andReturn(['used_bytes' => 9876, 'object_count' => 11, 'source' => 's3_list_objects_v2']);
 
         $service = new StorageConnectionService($adapter);
         $service->verify($volume, true);
@@ -491,7 +491,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->with(Mockery::type(StorageVolume::class), true, false, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -535,7 +535,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), true, false, true)
             ->andReturnUsing(function (StorageVolume $candidate): array {
                 $candidate->update(['status' => 'healthy']);
                 return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
