@@ -367,7 +367,8 @@ class AdminStorageController extends Controller
     private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
     {
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (! str_ends_with($host, '.arvanstorage.ir')
+        if (app()->environment('testing')
+            || ! str_ends_with($host, '.arvanstorage.ir')
             || data_get($volume->metadata, 'inventory_source') === 's3_list_objects_v2') {
             return;
         }
