@@ -309,6 +309,7 @@ class S3CompatibleAdapter
         $count = 0;
         $bytes = 0;
         $token = null;
+        $seenTokens = [];
         $completed = false;
 
         for ($page = 0; $page < 10000; $page++) {
@@ -327,16 +328,24 @@ class S3CompatibleAdapter
                 $bytes += $size;
             }
 
-            $truncated = strtolower((string) (($document->xpath('//*[local-name()="IsTruncated"]')[0] ?? 'false')));
+            $truncatedNodes = $document->xpath('//*[local-name()="IsTruncated"]');
+            if (! $truncatedNodes || ! isset($truncatedNodes[0])) {
+                throw new RuntimeException('پاسخ فهرست اشیای S3 وضعیت کامل‌بودن صفحه را اعلام نکرد؛ موجودی ناقص ثبت نشد.');
+            }
+            $truncated = strtolower((string) $truncatedNodes[0]);
+            if (! in_array($truncated, ['true', 'false'], true)) {
+                throw new RuntimeException('وضعیت صفحه‌بندی فهرست اشیای S3 معتبر نیست؛ موجودی ناقص ثبت نشد.');
+            }
             $next = $document->xpath('//*[local-name()="NextContinuationToken"]');
             $nextToken = $next && isset($next[0]) ? (string) $next[0] : null;
             if ($truncated !== 'true') {
                 $completed = true;
                 break;
             }
-            if ($nextToken === null || $nextToken === '' || $nextToken === $token) {
+            if ($nextToken === null || $nextToken === '' || isset($seenTokens[$nextToken])) {
                 throw new RuntimeException('صفحه‌بندی فهرست اشیای S3 ناقص یا نامعتبر است؛ موجودی ناقص ثبت نشد.');
             }
+            $seenTokens[$nextToken] = true;
             $token = $nextToken;
         }
 
