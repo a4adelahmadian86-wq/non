@@ -15,7 +15,7 @@ class StorageConnectionService
      * Verify a volume. Scheduled callers can set $skipInventory to avoid a
      * potentially expensive full ListObjectsV2 scan on small provider plans.
      */
-    public function verify(StorageVolume $volume, bool $refreshInventory = false, bool $skipInventory = false): array
+    public function verify(StorageVolume $volume, bool $refreshInventory = false, bool $skipInventory = false, bool $verifyWriteAccess = false): array
     {
         $inventory = null;
         $inventoryError = null;
@@ -27,7 +27,7 @@ class StorageConnectionService
         );
 
         if ($volume->driver === 's3') {
-            $result = $this->s3->probe($volume);
+            $result = $verifyWriteAccess ? $this->s3->probeWriteAccess($volume) : $this->s3->probe($volume);
             if ($shouldRefreshInventory) {
                 try {
                     $inventory = $this->s3->inventory($volume);
@@ -61,7 +61,7 @@ class StorageConnectionService
             'status' => 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
-            'capabilities' => array_merge($result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
+            'capabilities' => array_merge((array) $volume->capabilities, $result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
             'used_bytes' => $inventory['used_bytes'] ?? $volume->used_bytes,
             'object_count' => $inventory['object_count'] ?? $volume->object_count,
             'metadata' => array_merge((array) $volume->metadata, [

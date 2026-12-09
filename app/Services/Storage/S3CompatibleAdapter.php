@@ -89,6 +89,25 @@ class S3CompatibleAdapter
         $this->request($volume, 'PUT', $key, [], $contents, hash('sha256', $contents));
     }
 
+    /**
+     * Upload a connection-probe object and return its exact S3 version ID when
+     * bucket versioning is enabled, so cleanup removes the object version itself
+     * instead of leaving a billable version behind a delete marker.
+     */
+    public function putProbeContents(StorageVolume $volume, string $key, string $contents): ?string
+    {
+        $response = $this->request($volume, 'PUT', $key, [], $contents, hash('sha256', $contents));
+        $versionId = trim((string) $response->getHeaderLine('x-amz-version-id'));
+
+        return $versionId !== '' ? $versionId : null;
+    }
+
+    public function deleteProbeContents(StorageVolume $volume, string $key, ?string $versionId): void
+    {
+        $query = $versionId !== null ? ['versionId' => $versionId] : [];
+        $this->request($volume, 'DELETE', $key, $query);
+    }
+
     public function getContents(StorageVolume $volume, string $key): string
     {
         return (string) $this->request($volume, 'GET', $key)->getBody();
@@ -137,6 +156,49 @@ class S3CompatibleAdapter
     {
         $this->request($volume, 'HEAD', '');
         return ['bucket_access' => true];
+    }
+
+    /**
+     * Verify the permissions required by FARAST before registering a knowledge
+     * volume. The object is tiny, uniquely named, and deleted even when a
+     * write/read verification fails. This is used only for explicit admin
+     * connection checks, not scheduled health checks.
+     */
+    public function probeWriteAccess(StorageVolume $volume): array
+    {
+        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+        $payload = 'farast-storage-probe:'.bin2hex(random_bytes(16));
+        $versionId = null;
+        $failure = null;
+
+        try {
+            $versionId = $this->putProbeContents($volume, $key, $payload);
+            $actual = $this->getContents($volume, $key);
+            if (! hash_equals($payload, $actual)) {
+                throw new RuntimeException('آزمون خواندن پس از نوشتن در باکت ناموفق بود.');
+            }
+        } catch (\Throwable $exception) {
+            $failure = $exception;
+        }
+
+        try {
+            // DELETE is attempted even after an ambiguous PUT failure so a
+            // successfully-created object is not knowingly left behind.
+            $this->deleteProbeContents($volume, $key, $versionId);
+        } catch (\Throwable $cleanupException) {
+            if ($failure === null) {
+                $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید. کلید باقی‌مانده: '.$key, 0, $cleanupException);
+            } else {
+                report($cleanupException);
+                $failure = new RuntimeException($failure->getMessage().' پاک‌سازی فایل آزمایشی کامل نشد؛ کلید آن: '.$key, 0, $failure);
+            }
+        }
+
+        if ($failure !== null) {
+            throw $failure;
+        }
+
+        return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
     }
 
     public function size(StorageVolume $volume, string $key): int

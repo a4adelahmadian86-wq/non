@@ -179,7 +179,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -212,7 +212,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
-    public function test_manual_admin_connection_check_does_not_scan_inventory_or_write_probe_objects(): void
+    public function test_manual_admin_connection_check_verifies_permissions_without_scanning_inventory(): void
     {
         $volume = StorageVolume::create([
             'drive_key' => 'iran_primary',
@@ -233,7 +233,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with($volume, false, true)
+            ->with($volume, false, true, true)
             ->andReturn(['bucket_access' => true]);
 
         $response = app(AdminStorageController::class)->verify($volume, $connections);
@@ -432,6 +432,7 @@ class StorageFreeTierGuardTest extends TestCase
             'object_count' => 7,
             'status' => 'unverified',
             'is_active' => true,
+            'capabilities' => ['write' => true, 'read' => true, 'delete' => true],
             'metadata' => [],
         ]);
 
@@ -447,6 +448,9 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame('healthy', $volume->fresh()->status);
         $this->assertSame(1234, (int) $volume->fresh()->used_bytes);
         $this->assertSame(7, (int) $volume->fresh()->object_count);
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'write'));
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'read'));
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'delete'));
         $this->assertNull(data_get($volume->fresh()->metadata, 'inventory_attempted_at'));
     }
 
@@ -487,7 +491,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -506,6 +510,70 @@ class StorageFreeTierGuardTest extends TestCase
 
         $volume = StorageVolume::query()->sole();
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+    }
+
+    public function test_failed_arvan_registration_reuses_the_existing_volume_when_credentials_are_corrected(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Failed Arvan registration',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'old-key', 'secret' => 'old-secret'],
+            'capacity_bytes' => 4500000000,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'error',
+            'is_active' => true,
+            'priority' => 100,
+            'metadata' => ['last_error' => 'previous invalid credentials'],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
+            ->andReturnUsing(function (StorageVolume $candidate): array {
+                $candidate->update(['status' => 'healthy']);
+                return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
+            });
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'health_check_interval_minutes' => 1440,
+                'credentials' => [
+                    'key' => 'corrected-key',
+                    'secret' => 'corrected-secret',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 1);
+        $this->assertSame('corrected-key', $volume->fresh()->credentials['key']);
+        $this->assertSame('corrected-secret', $volume->fresh()->credentials['secret']);
+        $this->assertSame('healthy', $volume->fresh()->status);
+        $this->assertArrayNotHasKey('last_error', (array) $volume->fresh()->metadata);
+    }
+
+    public function test_storage_volume_collection_get_route_redirects_to_dashboard_while_post_route_remains_registered(): void
+    {
+        $getRoute = app('router')->getRoutes()->match(Request::create('/admin/storage/volumes', 'GET'));
+        $postRoute = app('router')->getRoutes()->match(Request::create('/admin/storage/volumes', 'POST'));
+
+        $this->assertSame('admin.storage.volumes.index', $getRoute->getName());
+        $this->assertSame('admin.storage.store', $postRoute->getName());
     }
 
 }

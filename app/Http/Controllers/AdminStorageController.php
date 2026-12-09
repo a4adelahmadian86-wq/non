@@ -193,6 +193,7 @@ class AdminStorageController extends Controller
             ])->withInput($request->except('connection_json'));
         }
 
+        $existingArvanVolume = null;
         if ($isArvanEndpoint && $data['drive_key'] === 'iran_primary') {
             $normalizedEndpoint = strtolower(rtrim($endpoint, '/'));
             $duplicateArvanBucket = StorageVolume::query()
@@ -209,9 +210,15 @@ class AdminStorageController extends Controller
                 });
 
             if ($duplicateArvanBucket) {
-                return back()->withErrors([
-                    'connection_json' => 'این باکت آروان قبلاً در FARAST ثبت شده است؛ رکورد جدید نسازید و همان volume موجود را بررسی کنید.',
-                ])->withInput($request->except('connection_json'));
+                if (in_array($duplicateArvanBucket->status, ['error', 'unverified'], true)) {
+                    // Reuse a failed/incomplete registration so correcting a key
+                    // never creates a duplicate volume or locks the administrator out.
+                    $existingArvanVolume = $duplicateArvanBucket;
+                } else {
+                    return back()->withErrors([
+                        'connection_json' => 'این باکت آروان قبلاً ثبت شده است؛ از همان volume موجود استفاده کنید و اتصال تکراری نسازید.',
+                    ])->withInput($request->except('connection_json'));
+                }
             }
         }
 
@@ -293,7 +300,7 @@ class AdminStorageController extends Controller
             }
         }
 
-        $volume = StorageVolume::create([
+        $volumeAttributes = [
             'drive_key' => $data['drive_key'],
             'name' => mb_substr($name, 0, 120),
             'provider' => $provider !== '' ? mb_substr($provider, 0, 120) : null,
@@ -306,19 +313,31 @@ class AdminStorageController extends Controller
             'capacity_bytes' => $limits['capacity_bytes'],
             'file_limit' => $limits['file_limit'],
             'max_file_bytes' => $limits['max_file_bytes'],
-            'used_bytes' => 0,
-            'object_count' => 0,
-            'priority' => ((int) StorageVolume::query()->where('drive_key', $data['drive_key'])->max('priority')) + 100,
             'status' => 'unverified',
-            'metadata' => [
-                'provider_metadata' => (array) ($connection['metadata'] ?? []),
-                'health_check_interval_minutes' => $healthCheckInterval,
-            ],
-        ]);
+        ];
+
+        if ($existingArvanVolume) {
+            $metadata = (array) $existingArvanVolume->metadata;
+            $metadata['provider_metadata'] = (array) ($connection['metadata'] ?? []);
+            $metadata['health_check_interval_minutes'] = $healthCheckInterval;
+            unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
+            $existingArvanVolume->update($volumeAttributes + ['metadata' => $metadata]);
+            $volume = $existingArvanVolume->fresh();
+        } else {
+            $volume = StorageVolume::create($volumeAttributes + [
+                'used_bytes' => 0,
+                'object_count' => 0,
+                'priority' => ((int) StorageVolume::query()->where('drive_key', $data['drive_key'])->max('priority')) + 100,
+                'metadata' => [
+                    'provider_metadata' => (array) ($connection['metadata'] ?? []),
+                    'health_check_interval_minutes' => $healthCheckInterval,
+                ],
+            ]);
+        }
 
         try {
-            $connections->verify($volume, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی و اتصال ثبت شد؛ هیچ فایل آزمایشی یا فهرست کاملی از اشیا خوانده نشد. مجوز نوشتن هنگام اولین آپلود واقعی بررسی می‌شود.');
+            $connections->verify($volume, false, true, true);
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و اتصال ثبت گردید. موجودی کامل باکت خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
@@ -356,8 +375,8 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $connections->verify($volume, false, true);
-            return back()->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی شد؛ هیچ فایل آزمایشی آپلود/حذف و هیچ فهرست کاملی از اشیا خوانده نشد.');
+            $connections->verify($volume, false, true, true);
+            return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و موجودی کامل باکت خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());
