@@ -420,9 +420,18 @@ class AdminStorageController extends Controller
             ->where('metadata->orphaned_source->volume_id', $volume->id)
             ->exists();
         $hasProviderObjects = (int) $volume->object_count > 0;
-        $inventoryIsFresh = $volume->status === 'healthy'
-            && $volume->last_checked_at
-            && $volume->last_checked_at->gte(now()->subMinutes(30));
+        $inventoryIsFresh = false;
+        $inventoryCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
+        if ($volume->status === 'healthy'
+            && is_string($inventoryCheckedAt)
+            && $inventoryCheckedAt !== ''
+            && ! filled(data_get($volume->metadata, 'inventory_error'))) {
+            try {
+                $inventoryIsFresh = \\Illuminate\\Support\\Carbon::parse($inventoryCheckedAt)->gte(now()->subMinutes(30));
+            } catch (\\Throwable) {
+                $inventoryIsFresh = false;
+            }
+        }
 
         abort_if(
             $hasManagedFiles || $hasOrphanedObjects || $hasProviderObjects || ! $inventoryIsFresh,
