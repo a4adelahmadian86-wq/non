@@ -80,7 +80,13 @@ class AdminStorageController extends Controller
             ];
         })->filter()->values();
 
-        return view('admin.storage.index', compact('drives'));
+        $driveOptions = collect(self::DRIVES)->map(fn (array $definition, string $key) => [
+            'key' => $key,
+            'title' => $definition['title'],
+            'purpose' => $definition['purpose'],
+        ]);
+
+        return view('admin.storage.index', compact('drives', 'driveOptions'));
     }
     public function backups()
     {
