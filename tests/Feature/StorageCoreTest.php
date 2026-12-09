@@ -349,6 +349,67 @@ class StorageCoreTest extends TestCase
         app(ManagedStoragePublicController::class)->show($file, app(StorageManager::class));
     }
 
+    public function test_existing_arvan_volume_credentials_can_be_repaired_without_creating_a_duplicate(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'FARAST AI Knowledge',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'old-access', 'secret' => 'old-secret'],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'error',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('probe')
+            ->once()
+            ->with(\Mockery::on(fn (StorageVolume $candidate): bool =>
+                $candidate->id === $volume->id
+                && data_get($candidate->credentials, 'key') === 'replacement-access'
+                && data_get($candidate->credentials, 'secret') === 'replacement-secret'
+            ))
+            ->andReturn(['bucket_access' => true]);
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        $payload = [
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [
+                'key' => 'replacement-access',
+                'secret' => 'replacement-secret',
+            ],
+        ];
+
+        $this->actingAs($admin)
+            ->post(route('admin.storage.connection.update', $volume), [
+                'connection_json' => json_encode($payload, JSON_THROW_ON_ERROR),
+            ])
+            ->assertRedirect(route('admin.storage.volume', $volume))
+            ->assertSessionHas('status');
+
+        $volume->refresh();
+        $this->assertSame('healthy', $volume->status);
+        $this->assertSame('replacement-access', data_get($volume->credentials, 'key'));
+        $this->assertSame('replacement-secret', data_get($volume->credentials, 'secret'));
+        $this->assertTrue(data_get($volume->credentials, 'use_path_style_endpoint'));
+        $this->assertSame(1440, data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertDatabaseCount('storage_volumes', 1);
+    }
+
     private function approveKnowledgeSnapshot(StoreProduct $product): array
     {
         $settings = [
