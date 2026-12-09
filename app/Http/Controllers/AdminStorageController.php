@@ -325,6 +325,115 @@ class AdminStorageController extends Controller
         }
     }
 
+    public function updateArvanConnection(Request $request, StorageVolume $volume, StorageConnectionService $connections)
+    {
+        abort_unless($volume->drive_key === 'iran_primary' && $volume->driver === 's3', 404);
+
+        $data = $request->validate([
+            'connection_json' => ['required', 'string', 'max:16000'],
+        ]);
+        $connection = json_decode($data['connection_json'], true);
+        if (! is_array($connection) || json_last_error() !== JSON_ERROR_NONE) {
+            return back()->withErrors(['connection_json' => 'اطلاعات اتصال باید JSON معتبر باشد.']);
+        }
+
+        $credentials = (array) ($connection['credentials'] ?? []);
+        $endpoint = rtrim(trim((string) ($connection['endpoint'] ?? '')), '/');
+        $region = strtolower(trim((string) ($connection['region'] ?? '')));
+        $bucket = trim((string) ($connection['bucket'] ?? ''));
+        $accessKey = trim((string) ($credentials['key'] ?? ''));
+        $secretKey = trim((string) ($credentials['secret'] ?? ''));
+        $parsedEndpoint = parse_url($endpoint);
+
+        if (($connection['provider'] ?? null) !== 'arvan'
+            || ($connection['driver'] ?? null) !== 's3'
+            || $region !== 'ir-central1'
+            || $endpoint !== 'https://s3.ir-central1.arvanstorage.ir'
+            || $bucket !== 'farast-knowledge-ir'
+            || $accessKey === ''
+            || $secretKey === ''
+            || ! is_array($parsedEndpoint)
+            || strtolower((string) ($parsedEndpoint['scheme'] ?? '')) !== 'https'
+            || strtolower((string) ($parsedEndpoint['host'] ?? '')) !== 's3.ir-central1.arvanstorage.ir'
+            || isset($parsedEndpoint['port'])
+            || isset($parsedEndpoint['user'])
+            || isset($parsedEndpoint['pass'])
+            || isset($parsedEndpoint['query'])
+            || isset($parsedEndpoint['fragment'])) {
+            return back()->withErrors([
+                'connection_json' => 'مقادیر اتصال آروان معتبر نیست. provider=arvan، driver=s3، region=ir-central1، endpoint=https://s3.ir-central1.arvanstorage.ir و bucket=farast-knowledge-ir را دقیق وارد کنید؛ Access Key و Secret Key نیز الزامی‌اند.',
+            ]);
+        }
+
+        $legacyProductObjects = StorageManagedFile::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('status', '!=', 'deleted')
+            ->where(function ($query): void {
+                $query->where(function ($productRows): void {
+                    $productRows->whereNotNull('product_id')
+                        ->where(function ($module): void {
+                            $module->whereNull('source_module')
+                                ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                        });
+                })
+                    ->orWhere('source_module', 'like', '%product%')
+                    ->orWhereIn('source_module', ['products', 'store-cover'])
+                    ->orWhereIn('source_type', [
+                        \\App\\Models\\StoreProduct::class,
+                        \\App\\Models\\StoreProductFile::class,
+                        \\App\\Models\\StoreProductDocumentArtifact::class,
+                        \\App\\Models\\StoreProductImage::class,
+                        \\App\\Models\\StoreProductPreview::class,
+                    ]);
+            })
+            ->count();
+
+        if ($legacyProductObjects > 0) {
+            return back()->withErrors([
+                'connection_json' => 'تا زمان بررسی و خارج‌کردن فایل‌های محصول قدیمی از درایو ایران، اتصال آروان برای پایگاه دانش مجاز نیست.',
+            ]);
+        }
+
+        $storedCredentials = [
+            'key' => $accessKey,
+            'secret' => $secretKey,
+            'bucket' => $bucket,
+            'region' => $region,
+            'endpoint' => $endpoint,
+            'use_path_style_endpoint' => true,
+        ];
+
+        $volume->forceFill([
+            'provider' => 'arvan',
+            'region' => $region,
+            'endpoint' => $endpoint,
+            'bucket' => $bucket,
+            'credentials' => $storedCredentials,
+            'capacity_bytes' => min((int) ($volume->capacity_bytes ?: 4500000000), 4500000000),
+            'max_file_bytes' => min((int) ($volume->max_file_bytes ?: 4294967296), 4294967296),
+            'is_active' => true,
+            'status' => 'unverified',
+            'last_checked_at' => null,
+            'last_success_at' => null,
+            'capabilities' => null,
+            'metadata' => array_merge((array) $volume->metadata, [
+                'health_check_interval_minutes' => 1440,
+                'last_error' => null,
+                'health_check_failures' => 0,
+                'health_check_next_at' => null,
+                'inventory_error' => null,
+            ]),
+        ])->save();
+
+        try {
+            $connections->verify($volume->fresh(), false, true);
+            return redirect()->route('admin.storage.volume', $volume)->with('status', 'اطلاعات محرمانه به‌صورت رمزنگاری‌شده ذخیره شد و دسترسی احرازشده به باکت آروان موفق بود. هنوز هیچ فایل آزمایشی یا فایل محصولی ارسال نشده است.');
+        } catch (Throwable $exception) {
+            $this->recordVerificationFailure($volume->fresh(), $exception);
+            return redirect()->route('admin.storage.volume', $volume)->with('warning', 'اطلاعات اتصال ذخیره شد اما بررسی دسترسی باکت ناموفق بود: '.$exception->getMessage());
+        }
+    }
+
     public function show(StorageVolume $volume)
     {
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
