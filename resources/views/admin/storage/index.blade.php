@@ -7,12 +7,13 @@
 <div class="storage-page">
     <section class="storage-hero">
         <div><h1>مرکز مدیریت فضای ذخیره‌سازی</h1><p>نمایش اتصال‌های واقعی S3 و موجودی خوانده‌شده از خود باکت‌ها</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status healthy">{{ $drives->sum(fn($drive) => $drive['volumes']->count()) }} اتصال S3 ثبت‌شده</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status">{{ $drives->sum(fn($drive) => $drive['volumes']->count()) }} اتصال S3 ثبت‌شده</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
     </section>
     @if(session('status'))<div class="storage-success">{{ session('status') }}</div>@endif
     @if(session('warning'))<div class="storage-alert">{{ session('warning') }}</div>@endif
     @if($errors->any())<div class="storage-alert">{{ $errors->first() }}</div>@endif
 
+    @if($drives->isEmpty())<div class="storage-muted">هنوز هیچ اتصال واقعی S3 ثبت نشده است؛ فضای staging محلی به‌عنوان باکت نمایش داده نمی‌شود.</div>@endif
     <section class="storage-grid">
         @foreach($drives as $drive)
             @php($percent = $drive['internal_cap'] !== null && $drive['used'] !== null && $drive['internal_cap'] > 0 ? min(100, round($drive['used'] / $drive['internal_cap'] * 100)) : null)
@@ -20,13 +21,13 @@
                 <div class="storage-drive-head"><div><h2>{{ $drive['title'] }}</h2><small>{{ $drive['region'] }} · {{ $drive['kind'] === 'backup' ? 'پشتیبان‌گیری' : ($drive['kind'] === 'knowledge' ? 'پایگاه دانش هوش مصنوعی' : 'ذخیره‌سازی عملیاتی') }}</small></div><span class="storage-status">{{ $drive['healthy'] }} از {{ $drive['volumes']->count() }} سالم</span></div>
                 <div class="storage-muted">{{ $drive['purpose'] }}</div>
                 <div class="storage-metrics">
-                    <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['internal_cap'] !== null ? \\Illuminate\\Support\\Number::fileSize($drive['internal_cap']) : 'تنظیم نشده' }}</b></div>
-                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ $drive['used'] !== null ? \\Illuminate\\Support\\Number::fileSize($drive['used']) : 'دریافت نشده' }}</b></div>
+                    <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['internal_cap'] !== null ? \Illuminate\\Support\\Number::fileSize($drive['internal_cap']) : 'تنظیم نشده' }}</b></div>
+                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ $drive['used'] !== null ? \Illuminate\\Support\\Number::fileSize($drive['used']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>تعداد اشیای باکت</small><b>{{ $drive['objects'] !== null ? number_format($drive['objects']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>در انتظار انتقال</small><b>{{ number_format($drive['pending']) }}</b></div>
                 </div>
                 @if($percent !== null)<div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>@else<div class="storage-muted">درصد ظرفیت نمایش داده نمی‌شود؛ سهمیه کل S3 از API قابل دریافت نیست یا موجودی هنوز خوانده نشده است.</div>@endif
-                <div class="storage-muted">باقی‌مانده سقف داخلی: {{ $drive['internal_cap'] !== null && $drive['used'] !== null ? \\Illuminate\\Support\\Number::fileSize(max(0, $drive['internal_cap'] - $drive['used'])) : 'قابل محاسبه نیست' }} · این مقدار سهمیه آروان نیست.</div>
+                <div class="storage-muted">باقی‌مانده سقف داخلی: {{ $drive['internal_cap'] !== null && $drive['used'] !== null ? \Illuminate\\Support\\Number::fileSize(max(0, $drive['internal_cap'] - $drive['used'])) : 'قابل محاسبه نیست' }} · این مقدار سهمیه آروان نیست.</div>
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
