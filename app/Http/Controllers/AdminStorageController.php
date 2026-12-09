@@ -387,9 +387,9 @@ class AdminStorageController extends Controller
         if (! $isStale) return;
 
         try {
-            $connections->verify($volume, true, false, false);
-        } catch (Throwable $exception) {
-            $this->recordVerificationFailure($volume, $exception);
+            $connections->refreshInventorySnapshot($volume);
+        } catch (Throwable) {
+            // The service records inventory_error without changing connection health.
         }
     }
 
