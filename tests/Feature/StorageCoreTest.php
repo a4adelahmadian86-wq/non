@@ -1491,8 +1491,11 @@ class StorageCoreTest extends TestCase
         $method = new \ReflectionMethod($controller, 'recordVerificationFailure');
         $method->invoke($controller, $volume, new \RuntimeException('AccessDenied while refreshing Arvan bucket metrics'));
 
-        $metadata = (array) $volume->fresh()->metadata;
+        $freshVolume = $volume->fresh();
+        $metadata = (array) $freshVolume->metadata;
 
+        $this->assertNull($freshVolume->used_bytes);
+        $this->assertNull($freshVolume->object_count);
         $this->assertNotEmpty($metadata['inventory_error'] ?? null);
         $this->assertArrayNotHasKey('inventory_source', $metadata);
         $this->assertArrayNotHasKey('inventory_snapshot_used_bytes', $metadata);
