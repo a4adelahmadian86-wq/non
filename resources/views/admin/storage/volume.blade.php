@@ -19,7 +19,7 @@
         @if(data_get($volume->metadata, 'inventory_error'))<p style="color:#b45309">خطای دریافت موجودی: {{ data_get($volume->metadata, 'inventory_error') }}</p>@endif
         <p>محدودیت داخلی تعداد فایل: {{ $volume->file_limit ? number_format($volume->file_limit) : 'تنظیم نشده' }} · حداکثر اندازه فایل در FARAST: {{ $volume->max_file_bytes ? \Illuminate\Support\Number::fileSize($volume->max_file_bytes) : 'تنظیم نشده' }} · اولویت تخصیص: {{ $volume->priority }}</p>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-            <form method="post" action="{{ route('admin.storage.verify',$volume) }}">@csrf<button class="btn">بررسی کم‌هزینه اتصال</button></form>
+            <form method="post" action="{{ route('admin.storage.verify',$volume) }}">@csrf<button class="btn">بررسی اتصال و به‌روزرسانی موجودی</button></form>
             <form method="post" action="{{ route('admin.storage.toggle',$volume) }}">@csrf<button class="btn">{{ $volume->is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button></form>
             <form method="post" action="{{ route('admin.storage.destroy',$volume) }}" onsubmit="return confirm('این اتصال حذف شود؟')">@csrf @method('DELETE')<button class="btn">حذف اتصال</button></form>
         </div>
