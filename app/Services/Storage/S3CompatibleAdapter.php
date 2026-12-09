@@ -287,7 +287,7 @@ class S3CompatibleAdapter
         $basePath = rtrim($base['path'] ?? '', '/');
         $objectPath = implode('/', array_map('rawurlencode', explode('/', ltrim($key, '/'))));
         if ($pathStyle) {
-            $uriPath = $basePath.'/'.rawurlencode($bucket).'/'.$objectPath;
+            $uriPath = $basePath.'/'.rawurlencode($bucket).($objectPath !== '' ? '/'.$objectPath : '');
         } else {
             $host = $bucket.'.'.$host;
             $uriPath = $basePath.'/'.$objectPath;
