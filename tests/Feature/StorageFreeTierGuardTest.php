@@ -432,6 +432,7 @@ class StorageFreeTierGuardTest extends TestCase
             'object_count' => 7,
             'status' => 'unverified',
             'is_active' => true,
+            'capabilities' => ['write' => true, 'read' => true, 'delete' => true],
             'metadata' => [],
         ]);
 
@@ -447,6 +448,9 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame('healthy', $volume->fresh()->status);
         $this->assertSame(1234, (int) $volume->fresh()->used_bytes);
         $this->assertSame(7, (int) $volume->fresh()->object_count);
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'write'));
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'read'));
+        $this->assertTrue((bool) data_get($volume->fresh()->capabilities, 'delete'));
         $this->assertNull(data_get($volume->fresh()->metadata, 'inventory_attempted_at'));
     }
 
