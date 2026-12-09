@@ -1294,4 +1294,80 @@ class StorageCoreTest extends TestCase
         $this->assertSame(0, $target->used_bytes);
     }
 
+
+    public function test_s3_connection_verification_persists_only_successfully_listed_bucket_inventory(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $adapter->shouldReceive('inventory')->once()->with($volume)->andReturn([
+            'object_count' => 3,
+            'used_bytes' => 1234,
+        ]);
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        app(StorageConnectionService::class)->verify($volume, true, false, true);
+        $volume->refresh();
+
+        $this->assertSame(1234, $volume->used_bytes);
+        $this->assertSame(3, $volume->object_count);
+        $this->assertTrue(data_get($volume->capabilities, 'list'));
+        $this->assertNotEmpty(data_get($volume->metadata, 'inventory_checked_at'));
+        $this->assertNull(data_get($volume->metadata, 'inventory_error'));
+    }
+
+    public function test_explicit_s3_connection_check_fails_when_bucket_inventory_cannot_be_listed(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $adapter->shouldReceive('inventory')->once()->with($volume)
+            ->andThrow(new \\RuntimeException('AccessDenied'));
+        app()->instance(S3CompatibleAdapter::class, $adapter);
+
+        try {
+            app(StorageConnectionService::class)->verify($volume, true, false, true);
+            $this->fail('A connection without ListBucket permission must not be reported as fully verified.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('فهرست اشیای باکت ناموفق بود', $exception->getMessage());
+        }
+    }
+
 }
