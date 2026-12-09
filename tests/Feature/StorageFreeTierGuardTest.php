@@ -491,7 +491,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->with(Mockery::type(StorageVolume::class), true, false, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
