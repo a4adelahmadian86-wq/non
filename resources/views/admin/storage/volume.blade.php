@@ -6,6 +6,9 @@
 </style>
 <div class="storage-detail" dir="rtl">
     <div class="storage-detail-card">
+        @if(session('status'))<p style="padding:12px;border-radius:10px;background:#e9f8ef;color:#176b40">{{ session('status') }}</p>@endif
+        @if(session('warning'))<p style="padding:12px;border-radius:10px;background:#fff5df;color:#805500">{{ session('warning') }}</p>@endif
+        @if($errors->any())<p style="padding:12px;border-radius:10px;background:#fff5df;color:#805500">{{ $errors->first() }}</p>@endif
         <a href="{{ route('admin.storage.index') }}">← بازگشت به درایوها</a>
         <div class="storage-detail-head"><div><h1>{{ $volume->name }}</h1><p class="muted">{{ $volume->provider ?: $volume->driver }} · {{ $volume->region ?: 'منطقه نامشخص' }}</p></div><span>{{ $volume->status }}</span></div>
         <p>شناسه: #{{ $volume->id }} · درایو: {{ $volume->drive_key }} · آخرین بررسی: {{ optional($volume->last_checked_at)->format('Y-m-d H:i') ?: 'انجام نشده' }}</p>
