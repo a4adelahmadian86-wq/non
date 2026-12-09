@@ -187,9 +187,10 @@ class S3CompatibleAdapter
             $this->deleteProbeContents($volume, $key, $versionId);
         } catch (\Throwable $cleanupException) {
             if ($failure === null) {
-                $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید.', 0, $cleanupException);
+                $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید. کلید باقی‌مانده: '.$key, 0, $cleanupException);
             } else {
                 report($cleanupException);
+                $failure = new RuntimeException($failure->getMessage().' پاک‌سازی فایل آزمایشی کامل نشد؛ کلید آن: '.$key, 0, $failure);
             }
         }
 
