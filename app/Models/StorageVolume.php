@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Support\Collection;
 
 class StorageVolume extends Model
 {
@@ -35,6 +36,58 @@ class StorageVolume extends Model
             'last_checked_at' => 'datetime',
             'last_success_at' => 'datetime',
         ];
+    }
+
+
+    /**
+     * Stable identity for one physical S3 bucket. Logical volume rows pointing
+     * at the same endpoint and bucket must never be treated as independent
+     * capacity or write targets.
+     */
+    public function physicalConnectionKey(): string
+    {
+        if ($this->driver !== 's3' || ! filled($this->endpoint) || ! filled($this->bucket)) {
+            return 'volume:'.$this->getKey();
+        }
+
+        $endpoint = strtolower(rtrim(trim((string) $this->endpoint), '/'));
+        $bucket = strtolower(trim((string) $this->bucket));
+
+        return hash('sha256', $this->driver."\0".$endpoint."\0".$bucket);
+    }
+
+    /**
+     * Collapse legacy duplicate registrations without deleting or mutating
+     * records. Prefer the active, healthy row with the strongest verified
+     * capability set, then the most recently successful check and priority.
+     */
+    public static function uniquePhysicalConnections(Collection $volumes): Collection
+    {
+        return $volumes
+            ->groupBy(fn (self $volume): string => $volume->physicalConnectionKey())
+            ->map(function (Collection $group): self {
+                return $group->sort(function (self $a, self $b): int {
+                    $aScore = [
+                        $a->is_active ? 0 : 1,
+                        $a->status === 'healthy' ? 0 : 1,
+                        -count(array_filter((array) $a->capabilities)),
+                        -($a->last_success_at?->getTimestamp() ?? 0),
+                        (int) $a->priority,
+                        (int) $a->id,
+                    ];
+                    $bScore = [
+                        $b->is_active ? 0 : 1,
+                        $b->status === 'healthy' ? 0 : 1,
+                        -count(array_filter((array) $b->capabilities)),
+                        -($b->last_success_at?->getTimestamp() ?? 0),
+                        (int) $b->priority,
+                        (int) $b->id,
+                    ];
+
+                    return $aScore <=> $bScore;
+                })->first();
+            })
+            ->values();
     }
 
     public function files(): HasMany
