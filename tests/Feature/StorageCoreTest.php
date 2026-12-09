@@ -1494,8 +1494,9 @@ class StorageCoreTest extends TestCase
         $freshVolume = $volume->fresh();
         $metadata = (array) $freshVolume->metadata;
 
-        $this->assertNull($freshVolume->used_bytes);
-        $this->assertNull($freshVolume->object_count);
+        $this->assertSame(123456, $freshVolume->used_bytes);
+        $this->assertSame(17, $freshVolume->object_count);
+        $this->assertSame('error', $freshVolume->status);
         $this->assertNotEmpty($metadata['inventory_error'] ?? null);
         $this->assertArrayNotHasKey('inventory_source', $metadata);
         $this->assertArrayNotHasKey('inventory_snapshot_used_bytes', $metadata);
