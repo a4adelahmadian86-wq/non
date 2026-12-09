@@ -22,8 +22,8 @@
                 <div class="storage-muted">{{ $drive['purpose'] }}</div>
                 <div class="storage-metrics">
                     <div class="storage-metric"><small>سقف داخلی اختیاری</small><b>{{ $drive['internal_cap'] !== null ? \Illuminate\Support\Number::fileSize($drive['internal_cap']) : 'تنظیم نشده' }}</b></div>
-                    <div class="storage-metric"><small>مصرف واقعی باکت</small><b>{{ $drive['used'] !== null ? \Illuminate\Support\Number::fileSize($drive['used']) : 'دریافت نشده' }}</b></div>
-                    <div class="storage-metric"><small>تعداد اشیای باکت</small><b>{{ $drive['objects'] !== null ? number_format($drive['objects']) : 'دریافت نشده' }}</b></div>
+                    <div class="storage-metric"><small>{{ $drive['usage_label'] }}</small><b>{{ $drive['used'] !== null ? \Illuminate\Support\Number::fileSize($drive['used']) : 'دریافت نشده' }}</b></div>
+                    <div class="storage-metric"><small>{{ $drive['objects_label'] }}</small><b>{{ $drive['objects'] !== null ? number_format($drive['objects']) : 'دریافت نشده' }}</b></div>
                     <div class="storage-metric"><small>در انتظار انتقال</small><b>{{ number_format($drive['pending']) }}</b></div>
                 </div>
                 @if($percent !== null)<div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>@else<div class="storage-muted">درصد ظرفیت نمایش داده نمی‌شود؛ سهمیه کل S3 از API قابل دریافت نیست یا موجودی هنوز خوانده نشده است.</div>@endif
@@ -31,7 +31,7 @@
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
-                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست S3') . ' · بروزرسانی ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
+                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست اشیای فعلی') . ' · دریافت ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
                             <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                         </a>
                     @empty
