@@ -7,11 +7,6 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class StorageVolume extends Model
 {
-    protected $attributes = [
-        'used_bytes' => 0,
-        'object_count' => 0,
-    ];
-
     protected $fillable = [
         'drive_key', 'name', 'provider', 'driver', 'region', 'endpoint', 'bucket',
         'credentials', 'capacity_bytes', 'used_bytes', 'object_count', 'file_limit', 'max_file_bytes',
