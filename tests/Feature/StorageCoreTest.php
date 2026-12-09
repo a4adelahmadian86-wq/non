@@ -1315,7 +1315,7 @@ class StorageCoreTest extends TestCase
             'metadata' => [],
         ]);
 
-        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
             'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
         ]);
@@ -1354,18 +1354,18 @@ class StorageCoreTest extends TestCase
             'metadata' => [],
         ]);
 
-        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
             'bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true,
         ]);
         $adapter->shouldReceive('inventory')->once()->with($volume)
-            ->andThrow(new \\RuntimeException('AccessDenied'));
+            ->andThrow(new \RuntimeException('AccessDenied'));
         app()->instance(S3CompatibleAdapter::class, $adapter);
 
         try {
             app(StorageConnectionService::class)->verify($volume, true, false, true);
             $this->fail('A connection without ListBucket permission must not be reported as fully verified.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('فهرست اشیای باکت ناموفق بود', $exception->getMessage());
         }
     }
