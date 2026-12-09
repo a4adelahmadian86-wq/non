@@ -317,8 +317,8 @@ class AdminStorageController extends Controller
         ]);
 
         try {
-            $connections->verify($volume, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی و اتصال ثبت شد؛ هیچ فایل آزمایشی یا فهرست کاملی از اشیا خوانده نشد. مجوز نوشتن هنگام اولین آپلود واقعی بررسی می‌شود.');
+            $connections->verify($volume, false, true, true);
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و اتصال ثبت گردید. موجودی کامل باکت خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
@@ -356,8 +356,8 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $connections->verify($volume, false, true);
-            return back()->with('status', 'دسترسی احراز هویت‌شده به باکت بررسی شد؛ هیچ فایل آزمایشی آپلود/حذف و هیچ فهرست کاملی از اشیا خوانده نشد.');
+            $connections->verify($volume, false, true, true);
+            return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی کوچک بررسی شد؛ فایل آزمایشی حذف شد و موجودی کامل باکت خوانده نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());
