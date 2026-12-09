@@ -987,6 +987,10 @@ class StorageCoreTest extends TestCase
             'is_active' => false,
             'last_checked_at' => now(),
             'priority' => 1,
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_source' => 'local_filesystem',
+            ],
         ]);
         StorageManagedFile::create([
             'storage_volume_id' => $volume->id,
@@ -1417,6 +1421,38 @@ class StorageCoreTest extends TestCase
             ->assertSee('بکاپ خارج')
             ->assertDontSee('Local staging only')
             ->assertDontSee('۴ درایو منطقی');
+    }
+
+
+    public function test_storage_volume_cannot_be_deleted_when_bucket_inventory_is_unknown_even_if_health_check_is_recent(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Uninventoried Arvan bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'last_checked_at' => now(),
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.storage.destroy', $volume))
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('storage_volumes', ['id' => $volume->id]);
     }
 
 }
