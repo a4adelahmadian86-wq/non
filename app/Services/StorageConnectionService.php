@@ -57,18 +57,27 @@ class StorageConnectionService
             throw new RuntimeException('درایور این سرویس هنوز پشتیبانی نمی‌شود.');
         }
 
+        $capabilities = array_merge((array) $volume->capabilities, $result);
+        $metadata = (array) $volume->metadata;
+        if ($shouldRefreshInventory) {
+            $capabilities['list'] = $inventory !== null;
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
+            if ($inventory !== null) {
+                $metadata['inventory_checked_at'] = now()->toIso8601String();
+                unset($metadata['inventory_error']);
+            } else {
+                $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
+            }
+        }
+
         $volume->forceFill([
             'status' => 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
-            'capabilities' => array_merge((array) $volume->capabilities, $result, ['list' => $inventory !== null ? true : (bool) data_get($volume->capabilities, 'list', false)]),
+            'capabilities' => $capabilities,
             'used_bytes' => $inventory['used_bytes'] ?? $volume->used_bytes,
             'object_count' => $inventory['object_count'] ?? $volume->object_count,
-            'metadata' => array_merge((array) $volume->metadata, [
-                'inventory_attempted_at' => $shouldRefreshInventory ? now()->toIso8601String() : data_get($volume->metadata, 'inventory_attempted_at'),
-                'inventory_checked_at' => $inventory !== null ? now()->toIso8601String() : data_get($volume->metadata, 'inventory_checked_at'),
-                'inventory_error' => $inventoryError ?? data_get($volume->metadata, 'inventory_error'),
-            ]),
+            'metadata' => $metadata,
         ])->save();
 
         return $result;
