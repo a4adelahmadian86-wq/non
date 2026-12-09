@@ -1322,6 +1322,7 @@ class StorageCoreTest extends TestCase
         $adapter->shouldReceive('inventory')->once()->with($volume)->andReturn([
             'object_count' => 3,
             'used_bytes' => 1234,
+            'source' => 'arvan_bucket_metrics',
         ]);
         app()->instance(S3CompatibleAdapter::class, $adapter);
 
@@ -1332,6 +1333,7 @@ class StorageCoreTest extends TestCase
         $this->assertSame(3, $volume->object_count);
         $this->assertTrue(data_get($volume->capabilities, 'list'));
         $this->assertNotEmpty(data_get($volume->metadata, 'inventory_checked_at'));
+        $this->assertSame('arvan_bucket_metrics', data_get($volume->metadata, 'inventory_source'));
         $this->assertNull(data_get($volume->metadata, 'inventory_error'));
     }
 
