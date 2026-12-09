@@ -394,6 +394,34 @@ class AdminStorageController extends Controller
             ]);
         }
 
+        $duplicateVolumes = StorageVolume::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('driver', 's3')
+            ->where('bucket', $bucket)
+            ->where('endpoint', $endpoint)
+            ->where('id', '!=', $volume->id)
+            ->get();
+
+        if ($duplicateVolumes->contains(fn (StorageVolume $duplicate): bool => $duplicate->files()->exists())) {
+            return back()->withErrors([
+                'connection_json' => 'یک اتصال تکراری به همین باکت دارای فایل‌های ثبت‌شده است؛ برای جلوگیری از قطع ارجاع بسته‌های دانش، ابتدا باید همان volume دارای فایل را اصلاح کنید.',
+            ]);
+        }
+
+        foreach ($duplicateVolumes as $duplicate) {
+            $duplicate->update([
+                'is_active' => false,
+                'status' => 'unverified',
+                'last_checked_at' => null,
+                'last_success_at' => null,
+                'capabilities' => null,
+                'metadata' => array_merge((array) $duplicate->metadata, [
+                    'duplicate_of_volume_id' => $volume->id,
+                    'duplicate_disabled_at' => now()->toIso8601String(),
+                ]),
+            ]);
+        }
+
         $storedCredentials = [
             'key' => $accessKey,
             'secret' => $secretKey,
