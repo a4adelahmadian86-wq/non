@@ -371,6 +371,22 @@ class StorageCoreTest extends TestCase
             'priority' => 1,
         ]);
 
+        $duplicate = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Duplicate FARAST AI Knowledge',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'duplicate-access', 'secret' => 'duplicate-secret'],
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 2,
+        ]);
+
         $adapter = \Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('probe')
             ->once()
@@ -407,7 +423,9 @@ class StorageCoreTest extends TestCase
         $this->assertSame('replacement-secret', data_get($volume->credentials, 'secret'));
         $this->assertTrue(data_get($volume->credentials, 'use_path_style_endpoint'));
         $this->assertSame(1440, data_get($volume->metadata, 'health_check_interval_minutes'));
-        $this->assertDatabaseCount('storage_volumes', 1);
+        $this->assertFalse($duplicate->fresh()->is_active);
+        $this->assertSame($volume->id, data_get($duplicate->fresh()->metadata, 'duplicate_of_volume_id'));
+        $this->assertDatabaseCount('storage_volumes', 2);
     }
 
     private function approveKnowledgeSnapshot(StoreProduct $product): array
