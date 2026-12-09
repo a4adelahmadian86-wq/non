@@ -1337,7 +1337,8 @@ class StorageCoreTest extends TestCase
 
         $this->assertSame(1234, $volume->used_bytes);
         $this->assertSame(3, $volume->object_count);
-        $this->assertTrue(data_get($volume->capabilities, 'list'));
+        $this->assertFalse(data_get($volume->capabilities, 'list'));
+        $this->assertTrue(data_get($volume->capabilities, 'bucket_metrics'));
         $this->assertNotEmpty(data_get($volume->metadata, 'inventory_checked_at'));
         $this->assertSame('arvan_bucket_metrics', data_get($volume->metadata, 'inventory_source'));
         $this->assertSame(1234, data_get($volume->metadata, 'inventory_snapshot_used_bytes'));
