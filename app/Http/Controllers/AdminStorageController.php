@@ -408,20 +408,6 @@ class AdminStorageController extends Controller
             ]);
         }
 
-        foreach ($duplicateVolumes as $duplicate) {
-            $duplicate->update([
-                'is_active' => false,
-                'status' => 'unverified',
-                'last_checked_at' => null,
-                'last_success_at' => null,
-                'capabilities' => null,
-                'metadata' => array_merge((array) $duplicate->metadata, [
-                    'duplicate_of_volume_id' => $volume->id,
-                    'duplicate_disabled_at' => now()->toIso8601String(),
-                ]),
-            ]);
-        }
-
         $storedCredentials = [
             'key' => $accessKey,
             'secret' => $secretKey,
@@ -455,6 +441,20 @@ class AdminStorageController extends Controller
 
         try {
             $connections->verify($volume->fresh(), false, true);
+        foreach ($duplicateVolumes as $duplicate) {
+            $duplicate->update([
+                'is_active' => false,
+                'status' => 'unverified',
+                'last_checked_at' => null,
+                'last_success_at' => null,
+                'capabilities' => null,
+                'metadata' => array_merge((array) $duplicate->metadata, [
+                    'duplicate_of_volume_id' => $volume->id,
+                    'duplicate_disabled_at' => now()->toIso8601String(),
+                ]),
+            ]);
+        }
+
             return redirect()->route('admin.storage.volume', $volume)->with('status', 'اطلاعات محرمانه به‌صورت رمزنگاری‌شده ذخیره شد و دسترسی احرازشده به باکت آروان موفق بود. هنوز هیچ فایل آزمایشی یا فایل محصولی ارسال نشده است.');
         } catch (Throwable $exception) {
             $this->recordVerificationFailure($volume->fresh(), $exception);
