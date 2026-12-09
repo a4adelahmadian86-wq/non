@@ -15,6 +15,17 @@
         @if(data_get($volume->metadata, 'last_error'))<p style="color:#b45309">آخرین خطا: {{ data_get($volume->metadata, 'last_error') }}</p>@endif
         <p>ظرفیت: {{ $volume->capacity_bytes ? \Illuminate\Support\Number::fileSize($volume->capacity_bytes) : 'نامشخص' }} · مصرف ثبت‌شده: {{ \Illuminate\Support\Number::fileSize($volume->used_bytes) }} · اشیای سرویس‌دهنده: {{ number_format($volume->object_count ?? $volume->files()->count()) }} · فایل‌های ثبت‌شده در سامانه: {{ number_format($volume->files()->count()) }}</p>
         <p>سقف تعداد فایل: {{ $volume->file_limit ? number_format($volume->file_limit) : 'اعلام نشده' }} · حداکثر حجم فایل: {{ $volume->max_file_bytes ? \Illuminate\Support\Number::fileSize($volume->max_file_bytes) : 'اعلام نشده' }} · اولویت تخصیص: {{ $volume->priority }}</p>
+        @if($volume->drive_key === 'iran_primary' && $volume->driver === 's3')
+        <div style="margin:18px 0;padding:18px;border:1px solid #dce2eb;border-radius:12px">
+            <h2>تنظیم یا اصلاح اطلاعات اتصال آروان</h2>
+            <p class="muted">برای اصلاح کلیدها یا اطلاعات اتصال همین باکت، مقادیر زیر را کامل وارد کنید. کلیدها رمزنگاری‌شده ذخیره می‌شوند و در صفحه نمایش داده نمی‌شوند. این عملیات فایل آزمایشی ایجاد نمی‌کند و محتوای باکت را فهرست نمی‌کند.</p>
+            <form method="post" action="{{ route('admin.storage.connection.update', $volume) }}" style="display:grid;gap:10px">
+                @csrf
+                <textarea name="connection_json" rows="9" required spellcheck="false" dir="ltr" style="width:100%;padding:12px;border:1px solid #dce2eb;border-radius:10px;font-family:monospace" placeholder='{"provider":"arvan","driver":"s3","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY"}}'></textarea>
+                <button class="btn" type="submit">ذخیره امن و بررسی اتصال</button>
+            </form>
+        </div>
+        @endif
         <div style="display:flex;gap:8px;flex-wrap:wrap">
             <form method="post" action="{{ route('admin.storage.verify',$volume) }}">@csrf<button class="btn">بررسی کم‌هزینه اتصال</button></form>
             <form method="post" action="{{ route('admin.storage.toggle',$volume) }}">@csrf<button class="btn">{{ $volume->is_active ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button></form>
