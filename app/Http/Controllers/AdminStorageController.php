@@ -440,7 +440,8 @@ class AdminStorageController extends Controller
             'health_check_next_at' => now()->addMinutes($backoffMinutes)->toIso8601String(),
         ]);
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (str_ends_with($host, '.arvanstorage.ir')
+        $isArvan = str_ends_with($host, '.arvanstorage.ir');
+        if ($isArvan
             || str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
             || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
             // Once a refresh or connection check fails, an older snapshot is
@@ -457,6 +458,8 @@ class AdminStorageController extends Controller
         $volume->update([
             'status' => 'error',
             'last_checked_at' => now(),
+            'used_bytes' => $isArvan ? null : $volume->used_bytes,
+            'object_count' => $isArvan ? null : $volume->object_count,
             'metadata' => $metadata,
         ]);
     }
