@@ -12,8 +12,8 @@ class StorageConnectionService
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
     /**
-     * Verify a volume. Scheduled callers can set $skipInventory to avoid a
-     * potentially expensive full ListObjectsV2 scan on small provider plans.
+     * Verify a volume. Scheduled callers can set $skipInventory to avoid
+     * inventory requests; Arvan may return native bucket metrics via HEAD.
      */
     public function verify(StorageVolume $volume, bool $refreshInventory = false, bool $skipInventory = false, bool $verifyWriteAccess = false): array
     {
@@ -27,7 +27,9 @@ class StorageConnectionService
         );
 
         if ($volume->driver === 's3') {
-            $result = $verifyWriteAccess ? $this->s3->probeWriteAccess($volume) : $this->s3->probe($volume);
+            $result = $verifyWriteAccess
+                ? $this->s3->probeWriteAccess($volume)
+                : ($shouldRefreshInventory ? ['bucket_access' => true] : $this->s3->probe($volume));
             if ($shouldRefreshInventory) {
                 try {
                     $inventory = $this->s3->inventory($volume);
