@@ -292,17 +292,22 @@ class S3CompatibleAdapter
         $endpointHost = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
         if (str_ends_with($endpointHost, '.arvanstorage.ir')) {
             // Arvan/Ceph exposes authoritative bucket-wide usage, including
-            // retained versions, in HEAD bucket response headers when available.
-            $head = $this->request($volume, 'HEAD', '');
-            $providerBytes = filter_var($head->getHeaderLine('x-rgw-bytes-used'), FILTER_VALIDATE_INT);
-            $providerObjects = filter_var($head->getHeaderLine('x-rgw-object-count'), FILTER_VALIDATE_INT);
-            if ($providerBytes !== false && $providerBytes >= 0
-                && $providerObjects !== false && $providerObjects >= 0) {
-                return [
-                    'object_count' => $providerObjects,
-                    'used_bytes' => $providerBytes,
-                    'source' => 'arvan_bucket_metrics',
-                ];
+            // retained versions, in HEAD bucket response headers when requested.
+            try {
+                $head = $this->request($volume, 'HEAD', '', ['read-stats' => 'true']);
+                $providerBytes = filter_var($head->getHeaderLine('x-rgw-bytes-used'), FILTER_VALIDATE_INT);
+                $providerObjects = filter_var($head->getHeaderLine('x-rgw-object-count'), FILTER_VALIDATE_INT);
+                if ($providerBytes !== false && $providerBytes >= 0
+                    && $providerObjects !== false && $providerObjects >= 0) {
+                    return [
+                        'object_count' => $providerObjects,
+                        'used_bytes' => $providerBytes,
+                        'source' => 'arvan_bucket_metrics',
+                    ];
+                }
+            } catch (\\Throwable) {
+                // Older S3-compatible gateways may not expose the Ceph metrics;
+                // use a complete object listing rather than inventing values.
             }
         }
 
