@@ -31,7 +31,7 @@
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
-                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی' : 'موجودی دریافت نشده' }}</small></span>
+                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست S3') . ' · بروزرسانی ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
                             <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                         </a>
                     @empty
