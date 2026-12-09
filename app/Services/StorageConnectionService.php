@@ -111,7 +111,7 @@ class StorageConnectionService
 
         try {
             $inventory = $this->s3->inventory($volume);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
             unset($metadata['inventory_source']);
             $volume->forceFill(['metadata' => $metadata])->save();
