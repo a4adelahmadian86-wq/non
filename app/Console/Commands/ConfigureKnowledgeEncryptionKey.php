@@ -14,7 +14,8 @@ class ConfigureKnowledgeEncryptionKey extends Command
     public function handle(): int
     {
         if (! function_exists('sodium_crypto_secretbox') || ! defined('SODIUM_CRYPTO_SECRETBOX_KEYBYTES')) {
-            $this->error('افزونه Sodium در PHP فعال نیست؛ ابتدا آن را فعال کنید. هیچ کلیدی ساخته نشد.');
+            $iniPath = php_ini_loaded_file() ?: 'هیچ فایل php.ini برای PHP CLI بارگذاری نشده است';
+            $this->error('افزونه Sodium در PHP خط فرمان فعال نیست؛ هیچ کلیدی ساخته نشد. PHP CLI از این تنظیمات استفاده می‌کند: '.$iniPath.'. در همین فایل، افزونه sodium را فعال و سپس همین فرمان را دوباره اجرا کنید.');
             return self::FAILURE;
         }
 
