@@ -368,17 +368,20 @@ class AdminStorageController extends Controller
     private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
     {
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (app()->environment('testing')
-            || ! str_ends_with($host, '.arvanstorage.ir')
-            || data_get($volume->metadata, 'inventory_source') === 's3_list_objects_v2') {
+        if (app()->environment('testing') || ! str_ends_with($host, '.arvanstorage.ir')) {
             return;
         }
 
+        // Native Arvan metrics are cheap and refreshed frequently. If the
+        // gateway lacks those headers, a complete S3 listing is more expensive
+        // and is refreshed less often, but never left stale forever.
+        $inventorySource = data_get($volume->metadata, 'inventory_source');
+        $refreshMinutes = $inventorySource === 's3_list_objects_v2' ? 360 : 5;
         $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
         $isStale = true;
         if (is_string($lastAttempt) && $lastAttempt !== '') {
             try {
-                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes(5));
+                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes($refreshMinutes));
             } catch (\Throwable) {
                 $isStale = true;
             }
@@ -392,7 +395,6 @@ class AdminStorageController extends Controller
             $this->recordVerificationFailure($volume, $exception);
         }
     }
-
 
     public function downloadFile(StorageManagedFile $file, StorageManager $storage)
     {
@@ -438,14 +440,19 @@ class AdminStorageController extends Controller
             'health_check_next_at' => now()->addMinutes($backoffMinutes)->toIso8601String(),
         ]);
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (str_ends_with($host, '.arvanstorage.ir')) {
-            $metadata['inventory_attempted_at'] = now()->toIso8601String();
-        }
-        if (str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
+        $isArvan = str_ends_with($host, '.arvanstorage.ir');
+        if ($isArvan
+            || str_contains($exception->getMessage(), 'فهرست اشیای باکت ناموفق بود')
             || str_contains($exception->getMessage(), 'موجودی ناقص ثبت نشد')) {
+            // Once a refresh or connection check fails, an older snapshot is
+            // no longer presented as current/verified usage.
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
-            unset($metadata['inventory_source']);
+            unset(
+                $metadata['inventory_source'],
+                $metadata['inventory_snapshot_used_bytes'],
+                $metadata['inventory_snapshot_object_count']
+            );
         }
 
         $volume->update([

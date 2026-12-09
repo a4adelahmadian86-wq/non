@@ -1460,4 +1460,47 @@ class StorageCoreTest extends TestCase
         $this->assertDatabaseHas('storage_volumes', ['id' => $volume->id]);
     }
 
+
+    public function test_failed_arvan_refresh_invalidates_the_previous_usage_snapshot(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 123456,
+            'object_count' => 17,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [
+                'inventory_attempted_at' => now()->subHour()->toIso8601String(),
+                'inventory_checked_at' => now()->subHour()->toIso8601String(),
+                'inventory_source' => 'arvan_bucket_metrics',
+                'inventory_snapshot_used_bytes' => 123456,
+                'inventory_snapshot_object_count' => 17,
+            ],
+        ]);
+
+        $controller = app(\App\Http\Controllers\AdminStorageController::class);
+        $method = new \ReflectionMethod($controller, 'recordVerificationFailure');
+        $method->invoke($controller, $volume, new \RuntimeException('AccessDenied while refreshing Arvan bucket metrics'));
+
+        $freshVolume = $volume->fresh();
+        $metadata = (array) $freshVolume->metadata;
+
+        $this->assertSame(123456, $freshVolume->used_bytes);
+        $this->assertSame(17, $freshVolume->object_count);
+        $this->assertSame('error', $freshVolume->status);
+        $this->assertNotEmpty($metadata['inventory_error'] ?? null);
+        $this->assertArrayNotHasKey('inventory_source', $metadata);
+        $this->assertArrayNotHasKey('inventory_snapshot_used_bytes', $metadata);
+        $this->assertArrayNotHasKey('inventory_snapshot_object_count', $metadata);
+    }
+
 }

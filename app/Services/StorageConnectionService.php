@@ -84,7 +84,7 @@ class StorageConnectionService
         }
 
         $volume->forceFill([
-            'status' => 'healthy',
+            'status' => $shouldRefreshInventory && $inventoryError !== null ? 'error' : 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
             'capabilities' => $capabilities,
