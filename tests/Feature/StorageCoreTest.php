@@ -1487,7 +1487,7 @@ class StorageCoreTest extends TestCase
             ],
         ]);
 
-        $controller = app(\App\\Http\\Controllers\\AdminStorageController::class);
+        $controller = app(\App\Http\Controllers\AdminStorageController::class);
         $method = new \ReflectionMethod($controller, 'recordVerificationFailure');
         $method->invoke($controller, $volume, new \RuntimeException('AccessDenied while refreshing Arvan bucket metrics'));
 
