@@ -10,7 +10,7 @@
         <div class="storage-detail-head"><div><h1>{{ $volume->name }}</h1><p class="muted">{{ $volume->provider ?: $volume->driver }} · {{ $volume->region ?: 'منطقه نامشخص' }}</p></div><span>{{ $volume->status }}</span></div>
         <p>شناسه: #{{ $volume->id }} · درایو: {{ $volume->drive_key }} · آخرین بررسی: {{ optional($volume->last_checked_at)->format('Y-m-d H:i') ?: 'انجام نشده' }}</p>
         <p>نوع اتصال: {{ strtoupper($volume->driver) }} · Bucket: {{ $volume->bucket ?: '—' }} · Endpoint: <span dir="ltr">{{ $volume->endpoint ?: '—' }}</span></p>
-        <p class="muted">بررسی اتصال فقط دسترسی باکت را می‌سنجد؛ فایل آزمایشی نمی‌سازد و موجودی کامل باکت را اسکن نمی‌کند.</p>
+        <p class="muted">بررسی دستی، دسترسی نوشتن، خواندن و حذف را با یک فایل آزمایشی کوچک می‌سنجد و سپس آن را حذف می‌کند؛ بررسی خودکار زمان‌بندی‌شده فقط HEAD می‌زند. هیچ‌کدام موجودی کامل باکت را اسکن نمی‌کنند.</p>
         <p>آخرین اتصال موفق: {{ optional($volume->last_success_at)->format('Y-m-d H:i') ?: 'ثبت نشده' }} · قابلیت‌ها: {{ collect($volume->capabilities ?? [])->filter()->keys()->implode('، ') ?: 'هنوز تأیید نشده' }}</p>
         @if(data_get($volume->metadata, 'last_error'))<p style="color:#b45309">آخرین خطا: {{ data_get($volume->metadata, 'last_error') }}</p>@endif
         <p>ظرفیت: {{ $volume->capacity_bytes ? \Illuminate\Support\Number::fileSize($volume->capacity_bytes) : 'نامشخص' }} · مصرف ثبت‌شده: {{ \Illuminate\Support\Number::fileSize($volume->used_bytes) }} · اشیای سرویس‌دهنده: {{ number_format($volume->object_count ?? $volume->files()->count()) }} · فایل‌های ثبت‌شده در سامانه: {{ number_format($volume->files()->count()) }}</p>
