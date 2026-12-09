@@ -508,4 +508,59 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
     }
 
+    public function test_failed_arvan_registration_reuses_the_existing_volume_when_credentials_are_corrected(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Failed Arvan registration',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'old-key', 'secret' => 'old-secret'],
+            'capacity_bytes' => 4500000000,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'error',
+            'is_active' => true,
+            'priority' => 100,
+            'metadata' => ['last_error' => 'previous invalid credentials'],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
+            ->andReturnUsing(function (StorageVolume $candidate): array {
+                $candidate->update(['status' => 'healthy']);
+                return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
+            });
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_primary',
+            'connection_json' => json_encode([
+                'driver' => 's3',
+                'provider' => 'arvan',
+                'region' => 'ir-central1',
+                'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+                'bucket' => 'farast-knowledge-ir',
+                'health_check_interval_minutes' => 1440,
+                'credentials' => [
+                    'key' => 'corrected-key',
+                    'secret' => 'corrected-secret',
+                    'use_path_style_endpoint' => true,
+                ],
+            ], JSON_THROW_ON_ERROR),
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $this->assertDatabaseCount('storage_volumes', 1);
+        $this->assertSame('corrected-key', $volume->fresh()->credentials['key']);
+        $this->assertSame('corrected-secret', $volume->fresh()->credentials['secret']);
+        $this->assertSame('healthy', $volume->fresh()->status);
+        $this->assertArrayNotHasKey('last_error', (array) $volume->fresh()->metadata);
+    }
+
 }
