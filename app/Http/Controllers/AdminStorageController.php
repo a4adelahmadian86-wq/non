@@ -342,7 +342,7 @@ class AdminStorageController extends Controller
 
         try {
             $connections->verify($volume, true, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت خوانده شد. سهمیه کل سرویس‌دهنده از API استاندارد S3 قابل دریافت نیست.');
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و دریافت آمار یا موجودی باکت بررسی شد؛ فایل آزمایشی حذف و آمار مصرف ثبت شد. سهمیه کل سرویس‌دهنده از API استاندارد S3 قابل دریافت نیست.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
