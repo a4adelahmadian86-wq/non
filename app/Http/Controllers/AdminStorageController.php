@@ -432,7 +432,7 @@ class AdminStorageController extends Controller
             && $inventoryCheckedAt !== ''
             && ! filled(data_get($volume->metadata, 'inventory_error'))) {
             try {
-                $inventoryIsFresh = \Illuminate\\Support\\Carbon::parse($inventoryCheckedAt)->gte(now()->subMinutes(30));
+                $inventoryIsFresh = \Illuminate\Support\Carbon::parse($inventoryCheckedAt)->gte(now()->subMinutes(30));
             } catch (\Throwable) {
                 $inventoryIsFresh = false;
             }
