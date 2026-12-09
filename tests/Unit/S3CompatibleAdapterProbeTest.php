@@ -78,8 +78,18 @@ class S3CompatibleAdapterProbeTest extends TestCase
     public function test_write_probe_fails_when_temporary_object_cannot_be_deleted(): void
     {
         $adapter = new class extends S3CompatibleAdapter {
-            public function putContents(StorageVolume $volume, string $key, string $contents): void {}
-            public function getContents(StorageVolume $volume, string $key): string { return 'unused'; }
+            public string $stored = '';
+
+            public function putContents(StorageVolume $volume, string $key, string $contents): void
+            {
+                $this->stored = $contents;
+            }
+
+            public function getContents(StorageVolume $volume, string $key): string
+            {
+                return $this->stored;
+            }
+
             public function delete(StorageVolume $volume, string $key): void
             {
                 throw new RuntimeException('delete denied');
