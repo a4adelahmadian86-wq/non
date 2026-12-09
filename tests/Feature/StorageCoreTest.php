@@ -1372,4 +1372,51 @@ class StorageCoreTest extends TestCase
         }
     }
 
+
+    public function test_storage_dashboard_shows_registered_s3_buckets_not_local_staging_volumes(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Local staging only',
+            'driver' => 'local',
+            'used_bytes' => 13600000000,
+            'object_count' => 99,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Real Arvan bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 2,
+            'metadata' => [],
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.storage.index'))
+            ->assertOk()
+            ->assertSee('1 اتصال S3 ثبت‌شده')
+            ->assertSee('farast-knowledge-ir')
+            ->assertSee('دریافت نشده')
+            ->assertSee('بکاپ خارج')
+            ->assertDontSee('Local staging only')
+            ->assertDontSee('۴ درایو منطقی');
+    }
+
 }
