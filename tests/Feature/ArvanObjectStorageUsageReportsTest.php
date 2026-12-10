@@ -170,4 +170,39 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
     }
 
 
+
+    public function test_complete_reports_are_cached_for_twenty_hours_unless_force_is_requested(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::fake(fn () => Http::response(['data' => ['usage' => 1]], 200));
+        $service = app(ArvanObjectStorageUsageReports::class);
+
+        $first = $service->refresh($volume);
+        $second = $service->refresh($volume->fresh());
+        $this->assertSame($first, $second);
+        $this->assertCount(4, Http::recorded());
+
+        $service->refresh($volume->fresh(), true);
+        $this->assertCount(8, Http::recorded());
+    }
+
+
 }
