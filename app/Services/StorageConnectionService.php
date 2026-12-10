@@ -115,19 +115,24 @@ class StorageConnectionService
             throw new RuntimeException('به‌روزرسانی موجودی ارائه‌دهنده فقط برای اتصال‌های S3 پشتیبانی می‌شود.');
         }
 
-        $metadata = (array) $volume->metadata;
-        $metadata['inventory_attempted_at'] = now()->toIso8601String();
-
         try {
             $inventory = $this->s3->inventory($volume);
         } catch (\\Throwable $exception) {
+            // Merge into the latest row so a concurrent connection verification
+            // cannot have its health metadata overwritten by this read-only task.
+            $volume->refresh();
+            $metadata = (array) $volume->metadata;
+            $metadata['inventory_attempted_at'] = now()->toIso8601String();
             $metadata['inventory_error'] = mb_substr($exception->getMessage(), 0, 400);
-            unset($metadata['inventory_source']);
             $volume->forceFill(['metadata' => $metadata])->save();
             throw $exception;
         }
 
+        // Re-read after the network request and update only inventory fields.
+        $volume->refresh();
+        $metadata = (array) $volume->metadata;
         $source = $inventory['source'] ?? 's3_list_objects_v2';
+        $metadata['inventory_attempted_at'] = now()->toIso8601String();
         $metadata['inventory_checked_at'] = now()->toIso8601String();
         $metadata['inventory_source'] = $source;
         $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
