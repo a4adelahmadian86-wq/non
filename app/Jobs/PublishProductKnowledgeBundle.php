@@ -278,7 +278,9 @@ class PublishProductKnowledgeBundle implements ShouldQueue
 
         try {
             $json = json_encode($bundle, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
-            $compressed = gzencode($json, 6);
+            // One immutable object per document version keeps S3 request/object counts low.
+            // Maximum gzip compression reduces both Arvan storage usage and download traffic.
+            $compressed = gzencode($json, 9, FORCE_GZIP);
             if (! is_string($compressed)) {
                 throw new RuntimeException('فشرده‌سازی بسته دانش ناموفق بود.');
             }
