@@ -83,6 +83,13 @@ class StorageConnectionService
             }
         }
 
+        // A completed verification supersedes a previous connection error.
+        // Keep the inventory error separate: it is recorded above and can still
+        // make this volume unhealthy when a refresh was requested.
+        if ($inventoryError === null) {
+            unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
+        }
+
         $volume->forceFill([
             'status' => $shouldRefreshInventory && $inventoryError !== null ? 'error' : 'healthy',
             'last_checked_at' => now(),
