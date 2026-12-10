@@ -83,11 +83,19 @@ class AdminAccessController extends Controller
             'is_active' => ['sometimes', 'boolean'],
         ]);
 
+        $permissions = array_key_exists('permissions', $data)
+            ? $data['permissions']
+            : DB::table('role_permissions')
+                ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+                ->where('role_permissions.role', $roleKey)
+                ->pluck('permissions.key')
+                ->all();
+
         $role = $this->authorization->updateRole(
             $request->user(),
             $roleKey,
             $data['name'],
-            $data['permissions'] ?? [],
+            $permissions,
             isset($data['is_active']) ? (bool) $data['is_active'] : null,
             $request,
         );
