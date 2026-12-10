@@ -1364,8 +1364,8 @@ class StorageCoreTest extends TestCase
             'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
             'region' => 'ir-central1',
             'credentials' => [],
-            'used_bytes' => 0,
-            'object_count' => 0,
+            'used_bytes' => 4321,
+            'object_count' => 9,
             'status' => 'unverified',
             'is_active' => true,
             'priority' => 1,
@@ -1373,6 +1373,10 @@ class StorageCoreTest extends TestCase
                 'last_error' => 'A previous connection probe failed',
                 'health_check_failures' => 2,
                 'health_check_next_at' => now()->addHour()->toIso8601String(),
+                'inventory_checked_at' => now()->subHour()->toIso8601String(),
+                'inventory_source' => 'arvan_bucket_metrics',
+                'inventory_snapshot_used_bytes' => 4321,
+                'inventory_snapshot_object_count' => 9,
             ],
         ]);
 
@@ -1395,6 +1399,11 @@ class StorageCoreTest extends TestCase
         $this->assertFalse(data_get($volume->capabilities, 'list'));
         $this->assertFalse(data_get($volume->capabilities, 'bucket_metrics'));
         $this->assertSame('AccessDenied', data_get($volume->metadata, 'inventory_error'));
+        $this->assertSame(4321, $volume->used_bytes);
+        $this->assertSame(9, $volume->object_count);
+        $this->assertSame(4321, data_get($volume->metadata, 'inventory_snapshot_used_bytes'));
+        $this->assertSame(9, data_get($volume->metadata, 'inventory_snapshot_object_count'));
+        $this->assertArrayNotHasKey('inventory_source', (array) $volume->metadata);
         $this->assertNotEmpty(data_get($volume->metadata, 'inventory_attempted_at'));
         $this->assertTrue($result['inventory_refreshed'] === false);
         $this->assertSame('AccessDenied', $result['inventory_error']);
