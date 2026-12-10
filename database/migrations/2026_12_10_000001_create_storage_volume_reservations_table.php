@@ -10,7 +10,7 @@ return new class extends Migration
     {
         Schema::create('storage_volume_reservations', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('storage_volume_id')->constrained('storage_volumes')->cascadeOnDelete();
+            $table->foreignId('storage_volume_id')->constrained('storage_volumes');
             $table->uuid('reservation_key')->unique();
             $table->string('object_key', 1024);
             $table->unsignedBigInteger('bytes');
