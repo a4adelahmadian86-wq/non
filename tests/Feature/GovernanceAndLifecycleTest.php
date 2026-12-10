@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AccountLifecycleService;
+use App\Services\AuthorizationService;
 use App\Services\GovernanceService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
@@ -13,6 +14,32 @@ use Tests\TestCase;
 class GovernanceAndLifecycleTest extends TestCase
 {
     use RefreshDatabase;
+
+
+    public function test_partial_role_update_preserves_existing_permissions(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+        $authorization->createRole($admin, 'test_role', 'Test role', ['dashboard.view', 'users.view']);
+
+        $this->actingAs($admin)
+            ->patchJson(route('admin.access-control.roles.update', ['roleKey' => 'test_role']), [
+                'name' => 'Updated test role',
+                'is_active' => false,
+            ])
+            ->assertOk();
+
+        $permissions = DB::table('role_permissions')
+            ->join('permissions', 'permissions.id', '=', 'role_permissions.permission_id')
+            ->where('role_permissions.role', 'test_role')
+            ->orderBy('permissions.key')
+            ->pluck('permissions.key')
+            ->all();
+
+        $this->assertSame(['dashboard.view', 'users.view'], $permissions);
+        $this->assertDatabaseHas('roles', ['key' => 'test_role', 'name' => 'Updated test role', 'is_active' => 0]);
+    }
 
     public function test_senior_manager_requires_approval_but_main_admin_and_others_do_not(): void
     {
