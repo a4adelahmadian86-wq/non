@@ -76,16 +76,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('access_change_proposals');
-        Schema::dropIfExists('user_responsibilities');
-        Schema::dropIfExists('departments');
-
-        foreach (['account_status', 'suspended_at', 'deletion_requested_at', 'deletion_effective_at', 'status_reason', 'deletion_hold_reason', 'blocked_before_lifecycle'] as $name) {
-            if (Schema::hasColumn('users', $name)) {
-                Schema::table('users', function (Blueprint $table) use ($name): void {
-                    $table->dropColumn($name);
-                });
-            }
-        }
-    }
-};
+        // This migration adopts pre-existing tables/columns when present.
+        // Without a persisted ownership ledger, rollback cannot distinguish
+        // objects created here from objects that already contained user data.
+        // Keep the additive schema in place rather than risk deleting existing data.
+    }};
