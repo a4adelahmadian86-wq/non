@@ -179,7 +179,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), true, false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -209,6 +209,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(10000, (int) $volume->file_limit);
         $this->assertSame(104857600, (int) $volume->max_file_bytes);
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertNull(data_get($volume->metadata, 'inventory_checked_at'), 'Connection registration must not list the bucket.');
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
