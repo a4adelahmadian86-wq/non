@@ -98,9 +98,11 @@ class StorageManager
                 continue;
             }
 
+            $writeVerified = false;
             try {
                 $this->writeToVolume($volume, $key, $file->getRealPath());
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
+                $writeVerified = true;
 
                 return $this->register(
                     $volume,
@@ -120,11 +122,13 @@ class StorageManager
                 );
             } catch (\Throwable $exception) {
                 $this->rollbackVolumeUploadReservation($reservationKey, $volume, StoragePath::normalizeObjectKey($key));
-                $volume->forceFill([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ])->save();
+                if (! $writeVerified) {
+                    $volume->forceFill([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ])->save();
+                }
                 report($exception);
             }
         }
