@@ -745,9 +745,9 @@ class StorageManager
         }
     }
 
-    public function uploadBackup(StorageVolume $volume, string $key, string $localPath): void
+    public function uploadBackup(StorageVolume $volume, string $key, string $localPath, ?string $sha256 = null): void
     {
-        $this->writeToVolume($volume, StoragePath::normalizeObjectKey($key), $localPath);
+        $this->writeToVolume($volume, StoragePath::normalizeObjectKey($key), $localPath, $sha256);
     }
 
     public function volumeDisk(StorageVolume $volume): string
@@ -1104,8 +1104,10 @@ class StorageManager
         try {
             $this->downloadTo($this->volumeDisk($volume), $key, $temporary);
             $actualChecksum = hash_file('sha256', $temporary);
-            if (! is_string($actualChecksum) || ! hash_equals($expectedChecksum, $actualChecksum)) {
-                throw new RuntimeException('Checksum فایل ذخیره‌شده با فایل اصلی مطابقت ندارد.');
+            if (! is_string($actualChecksum)
+                || ! hash_equals($expectedChecksum, $actualChecksum)
+                || @filesize($temporary) !== $expectedSize) {
+                throw new RuntimeException('Checksum یا اندازه فایل ذخیره‌شده با فایل اصلی مطابقت ندارد.');
             }
         } finally {
             @unlink($temporary);
