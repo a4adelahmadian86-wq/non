@@ -90,9 +90,13 @@ class StorageManager
                 continue;
             }
 
+            $writeAttempted = false;
+            $verified = false;
             try {
+                $writeAttempted = true;
                 $this->writeToVolume($volume, $key, $file->getRealPath(), $checksum);
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
+                $verified = true;
 
                 return $this->commitVolumeUploadReservation(
                     $reservationKey,
@@ -109,11 +113,13 @@ class StorageManager
                 );
             } catch (\Throwable $exception) {
                 $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
-                $volume->forceFill([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ])->save();
+                if ($writeAttempted && ! $verified) {
+                    $volume->forceFill([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ])->save();
+                }
                 report($exception);
             }
         }
