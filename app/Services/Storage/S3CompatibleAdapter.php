@@ -9,11 +9,20 @@ use RuntimeException;
 
 class S3CompatibleAdapter
 {
-    public function putFile(StorageVolume $volume, string $key, string $localPath): void
+    public function putFile(StorageVolume $volume, string $key, string $localPath, ?string $sha256 = null): void
     {
-        $size = (int) filesize($localPath);
+        $size = @filesize($localPath);
+        $sha256 ??= @hash_file('sha256', $localPath);
+        $md5 = @md5_file($localPath, true);
+        if (! is_int($size) || $size < 0
+            || ! is_string($sha256) || ! preg_match('/^[a-f0-9]{64}$/i', $sha256)
+            || ! is_string($md5)) {
+            throw new RuntimeException('محاسبه اندازه یا Checksum فایل پیش از آپلود ناموفق بود.');
+        }
+        $sha256 = strtolower($sha256);
+
         if ($size > 5 * 1024 * 1024 * 1024) {
-            $this->multipartUpload($volume, $key, $localPath, $size);
+            $this->multipartUpload($volume, $key, $localPath, $size, $sha256);
             return;
         }
 
@@ -22,19 +31,19 @@ class S3CompatibleAdapter
         try {
             $this->request($volume, 'PUT', $key, [], $stream, 'UNSIGNED-PAYLOAD', [
                 'Content-Length' => (string) $size,
-                'Content-MD5' => base64_encode(md5_file($localPath, true)),
+                'Content-MD5' => base64_encode($md5),
                 'Content-Type' => mime_content_type($localPath) ?: 'application/octet-stream',
-                'x-amz-meta-farast-sha256' => hash_file('sha256', $localPath),
+                'x-amz-meta-farast-sha256' => $sha256,
             ]);
         } finally {
             fclose($stream);
         }
     }
 
-    private function multipartUpload(StorageVolume $volume, string $key, string $localPath, int $size): void
+    private function multipartUpload(StorageVolume $volume, string $key, string $localPath, int $size, string $sha256): void
     {
         $init = $this->request($volume, 'POST', $key, ['uploads' => ''], null, hash('sha256', ''), [
-            'x-amz-meta-farast-sha256' => hash_file('sha256', $localPath),
+            'x-amz-meta-farast-sha256' => $sha256,
         ]);
         $xml = simplexml_load_string((string) $init->getBody(), \SimpleXMLElement::class, LIBXML_NONET);
         $uploadId = $xml ? (string) ($xml->UploadId ?? '') : '';
