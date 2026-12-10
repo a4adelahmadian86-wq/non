@@ -31,10 +31,10 @@ class ArvanObjectStorageUsageReports
         $previousCheckedAt = data_get($previousReport, 'checked_at');
         if (! $force && (bool) data_get($previousReport, 'complete', false) && is_string($previousCheckedAt)) {
             try {
-                if (\\Illuminate\\Support\\Carbon::parse($previousCheckedAt)->gt(now()->subHours(20))) {
+                if (\Illuminate\Support\Carbon::parse($previousCheckedAt)->gt(now()->subHours(20))) {
                     return $previousReport;
                 }
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 // Invalid timestamps are treated as stale and refreshed below.
             }
         }
