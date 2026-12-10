@@ -57,11 +57,34 @@ class AdminStorageController extends Controller
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
 
-        $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory) {
+        $reservationTotals = collect();
+        if (Schema::hasTable('storage_volume_reservations')) {
+            $reservationTotals = DB::table('storage_volume_reservations as r')
+                ->join('storage_volumes as v', 'v.id', '=', 'r.storage_volume_id')
+                ->where(function ($query): void {
+                    $query->whereIn('r.status', ['cleanup_pending', 'cleaning'])
+                        ->orWhere(function ($active): void {
+                            $active->where('r.status', 'active')
+                                ->where(function ($expiry): void {
+                                    $expiry->whereNull('r.expires_at')->orWhere('r.expires_at', '>', now());
+                                });
+                        });
+                })
+                ->select('v.drive_key')
+                ->selectRaw('COALESCE(SUM(r.bytes), 0) as reserved_bytes')
+                ->selectRaw('COALESCE(SUM(r.objects), 0) as reserved_objects')
+                ->selectRaw('SUM(CASE WHEN r.status IN (?, ?) THEN 1 ELSE 0 END) as cleanup_pending_count', ['cleanup_pending', 'cleaning'])
+                ->groupBy('v.drive_key')
+                ->get()
+                ->keyBy('drive_key');
+        }
+
+        $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory, $reservationTotals) {
             $items = $volumes->get($key, collect());
             if ($items->isEmpty()) return null;
 
             $files = $inventory->get($key);
+            $reservations = $reservationTotals->get($key);
             $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
                 return filled(data_get($volume->metadata, 'inventory_checked_at'))
                     && is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
@@ -81,6 +104,9 @@ class AdminStorageController extends Controller
                 'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : 'تعداد اشیای فهرست‌شده',
                 'inventory_known' => $inventoryKnown,
                 'pending' => (int) ($files->pending_count ?? 0),
+                'reserved_bytes' => (int) ($reservations->reserved_bytes ?? 0),
+                'reserved_objects' => (int) ($reservations->reserved_objects ?? 0),
+                'cleanup_pending' => (int) ($reservations->cleanup_pending_count ?? 0),
                 'healthy' => $items->where('status', 'healthy')->count(),
             ];
         })->filter()->values();
