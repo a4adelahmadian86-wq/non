@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Storage;
+namespace App\Services\Storage;
 
-use App\\Models\\StorageManagedFile;
+use App\Models\StorageManagedFile;
 use Closure;
-use Illuminate\\Support\\Facades\\Cache;
+use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 
 class KnowledgeBundleStorageBudget
