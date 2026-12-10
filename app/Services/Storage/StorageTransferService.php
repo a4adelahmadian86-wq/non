@@ -443,6 +443,7 @@ class StorageTransferService
 
             $uploaded = false;
             $writeAttempted = false;
+            $destinationVerified = false;
             try {
                 $stream = $source->readStream($file->file_key);
                 if (! is_resource($stream)) {
@@ -504,6 +505,7 @@ class StorageTransferService
                 if (! is_string($destinationHash) || ! hash_equals((string) $file->checksum, $destinationHash)) {
                     throw new RuntimeException('Checksum فایل مقصد پس از انتقال با نسخه مبدأ مطابقت ندارد.');
                 }
+                $destinationVerified = true;
 
                 $newDisk = 'storage_volume:'.$target->id;
                 $transferResult = DB::transaction(function () use ($file, $target, $newDisk, $reservationKey, $objectKey): string {
@@ -626,11 +628,13 @@ class StorageTransferService
                 } else {
                     $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 }
-                $target->update([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ]);
+                if ($writeAttempted && ! $destinationVerified) {
+                    $target->update([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ]);
+                }
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->fresh()->metadata, [
