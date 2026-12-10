@@ -89,7 +89,7 @@ class StorageManager
             // A capacity conflict is not a provider-health failure; try the next
             // volume in the same policy-selected drive or stage locally.
             try {
-                $reservationKey = $this->reserveVolumeUpload($volume, $key, (int) $file->getSize());
+                $reservationKey = $this->reserveVolumeUpload($volume, $key, (int) $file->getSize(), 'managed_file_upload', $drive);
             } catch (\Throwable $reservationException) {
                 report($reservationException);
                 continue;
@@ -746,7 +746,7 @@ class StorageManager
             throw new RuntimeException('درایو مقصد با درایو رزرو فایل انتقالی مطابقت ندارد.');
         }
 
-        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey((string) $file->file_key), (int) $file->size_bytes);
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey((string) $file->file_key), (int) $file->size_bytes, 'managed_file_upload', $file->drive_key);
     }
 
     public function reserveBackupObject(StorageVolume $volume, string $key, int $bytes): ?string
@@ -755,7 +755,7 @@ class StorageManager
             throw new RuntimeException('رزرو ظرفیت بکاپ فقط برای درایو foreign_backup مجاز است.');
         }
 
-        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey($key), $bytes, 'backup_archive');
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey($key), $bytes, 'backup_archive', 'foreign_backup');
     }
 
     public function commitManagedFileTransferReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
@@ -837,7 +837,7 @@ class StorageManager
         return hash('sha256', json_encode($identity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
     }
 
-    private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload'): ?string
+    private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload', ?string $expectedDrive = null): ?string
     {
         if ($bytes < 0) {
             throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی نمی‌تواند منفی باشد.');
@@ -845,10 +845,11 @@ class StorageManager
 
         $this->cleanupStaleUploadReservations(2, $candidate->id);
 
-        return DB::transaction(function () use ($candidate, $key, $bytes, $purpose): ?string {
+        return DB::transaction(function () use ($candidate, $key, $bytes, $purpose, $expectedDrive): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
             if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
-                || ! in_array($volume->driver, ['s3', 'local'], true)) {
+                || ! in_array($volume->driver, ['s3', 'local'], true)
+                || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
             }
             if ($volume->max_file_bytes !== null && $bytes > (int) $volume->max_file_bytes) {
