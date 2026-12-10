@@ -606,7 +606,9 @@ class StorageManager
             if (! $reservation
                 || (int) $reservation->storage_volume_id !== (int) $volume->id
                 || $reservation->status !== 'active'
-                || (string) $reservation->object_key !== (string) $file->file_key) {
+                || (string) $reservation->object_key !== (string) $file->file_key
+                || (int) $reservation->bytes < (int) $file->size_bytes
+                || (int) $reservation->objects < 1) {
                 return 'reservation_changed';
             }
 
@@ -890,7 +892,9 @@ class StorageManager
             if (! $reservation
                 || (int) $reservation->storage_volume_id !== (int) $volume->id
                 || $reservation->status !== 'active'
-                || $reservation->object_key !== $key) {
+                || $reservation->object_key !== $key
+                || (int) $reservation->bytes < (int) $file->getSize()
+                || (int) $reservation->objects < 1) {
                 throw new RuntimeException('رزرو ظرفیت آپلود منقضی یا نامعتبر شده است؛ فایل برای جلوگیری از مصرف بیش از سقف حذف خواهد شد.');
             }
 
@@ -968,8 +972,10 @@ class StorageManager
     {
         $query = DB::table('storage_volume_reservations')
             ->where(function ($builder): void {
-                $builder->where('status', 'cleanup_pending')
-                    ->orWhere(function ($active): void {
+                $builder->where(function ($pending): void {
+                    $pending->where('status', 'cleanup_pending')
+                        ->where('updated_at', '<=', now()->subMinutes(10));
+                })->orWhere(function ($active): void {
                         $active->where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now());
                     })
                     ->orWhere(function ($staleCleaning): void {
