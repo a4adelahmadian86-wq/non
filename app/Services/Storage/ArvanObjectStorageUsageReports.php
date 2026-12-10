@@ -11,7 +11,7 @@ class ArvanObjectStorageUsageReports
 {
     private const REPORTS = ['storage', 'traffic', 'operations', 'usage-rate'];
 
-    public function refresh(StorageVolume $volume): array
+    public function refresh(StorageVolume $volume, bool $force = false): array
     {
         if ($volume->drive_key !== 'iran_primary'
             || $volume->driver !== 's3'
@@ -25,6 +25,18 @@ class ArvanObjectStorageUsageReports
         $apiKey = trim((string) config('storage_management.arvan.management_api_key'));
         if ($apiKey === '') {
             throw new RuntimeException('کلید Machine User برای گزارش مدیریتی آروان تنظیم نشده است.');
+        }
+
+        $previousReport = (array) data_get($volume->metadata, 'arvan_usage_reports', []);
+        $previousCheckedAt = data_get($previousReport, 'checked_at');
+        if (! $force && (bool) data_get($previousReport, 'complete', false) && is_string($previousCheckedAt)) {
+            try {
+                if (\\Illuminate\\Support\\Carbon::parse($previousCheckedAt)->gt(now()->subHours(20))) {
+                    return $previousReport;
+                }
+            } catch (\\Throwable) {
+                // Invalid timestamps are treated as stale and refreshed below.
+            }
         }
 
         $lock = Cache::lock('farast:arvan-usage-reports:'.hash('sha256', $volume->physicalConnectionKey()), 120);
