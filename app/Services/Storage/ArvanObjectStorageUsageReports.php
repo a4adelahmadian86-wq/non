@@ -13,10 +13,12 @@ class ArvanObjectStorageUsageReports
 
     public function refresh(StorageVolume $volume): array
     {
-        if ($volume->driver !== 's3'
+        if ($volume->drive_key !== 'iran_primary'
+            || $volume->driver !== 's3'
             || strtolower((string) $volume->provider) !== 'arvan'
-            || ! filled($volume->bucket)
-            || ! filled($volume->region)) {
+            || strtolower(rtrim((string) $volume->endpoint, '/')) !== 'https://s3.ir-central1.arvanstorage.ir'
+            || $volume->bucket !== 'farast-knowledge-ir'
+            || strtolower((string) $volume->region) !== 'ir-central1') {
             throw new RuntimeException('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست.');
         }
 
@@ -45,6 +47,7 @@ class ArvanObjectStorageUsageReports
                 try {
                     $response = Http::acceptJson()
                         ->withHeaders(['Authorization' => 'Apikey '.$apiKey])
+                        ->withOptions(['allow_redirects' => false])
                         ->timeout(15)
                         ->get($baseUrl.'/reports/'.$report, $query);
 
@@ -54,7 +57,7 @@ class ArvanObjectStorageUsageReports
                     }
 
                     $payload = $response->json();
-                    if (! is_array($payload) || ! array_key_exists('data', $payload)) {
+                    if (! is_array($payload) || ! array_key_exists('data', $payload) || ! is_array($payload['data'])) {
                         $errors[$report] = 'پاسخ API ساختار مورد انتظار data را نداشت.';
                         continue;
                     }
@@ -67,6 +70,8 @@ class ArvanObjectStorageUsageReports
                 }
             }
 
+            // Merge into the latest row so unrelated concurrent volume metadata is preserved.
+            $volume->refresh();
             $metadata = (array) $volume->metadata;
             $metadata['arvan_usage_reports'] = [
                 'checked_at' => now()->toIso8601String(),
