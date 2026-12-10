@@ -1353,7 +1353,7 @@ class StorageCoreTest extends TestCase
         $this->assertArrayNotHasKey('health_check_next_at', (array) $volume->metadata);
     }
 
-    public function test_explicit_s3_connection_check_fails_when_bucket_inventory_cannot_be_listed(): void
+    public function test_explicit_s3_connection_check_keeps_connection_healthy_when_bucket_inventory_cannot_be_listed(): void
     {
         $volume = StorageVolume::create([
             'drive_key' => 'iran_primary',
@@ -1369,7 +1369,11 @@ class StorageCoreTest extends TestCase
             'status' => 'unverified',
             'is_active' => true,
             'priority' => 1,
-            'metadata' => [],
+            'metadata' => [
+                'last_error' => 'A previous connection probe failed',
+                'health_check_failures' => 2,
+                'health_check_next_at' => now()->addHour()->toIso8601String(),
+            ],
         ]);
 
         $adapter = \Mockery::mock(S3CompatibleAdapter::class);
@@ -1380,13 +1384,25 @@ class StorageCoreTest extends TestCase
             ->andThrow(new \RuntimeException('AccessDenied'));
         app()->instance(S3CompatibleAdapter::class, $adapter);
 
-        try {
-            app(StorageConnectionService::class)->verify($volume, true, false, true);
-            $this->fail('A connection without ListBucket permission must not be reported as fully verified.');
-        } catch (\RuntimeException $exception) {
-            $this->assertStringContainsString('فهرست اشیای باکت ناموفق بود', $exception->getMessage());
-        }
+        $result = app(StorageConnectionService::class)->verify($volume, true, false, true);
+        $volume->refresh();
+
+        $this->assertSame('healthy', $volume->status);
+        $this->assertTrue(data_get($volume->capabilities, 'bucket_access'));
+        $this->assertTrue(data_get($volume->capabilities, 'write'));
+        $this->assertTrue(data_get($volume->capabilities, 'read'));
+        $this->assertTrue(data_get($volume->capabilities, 'delete'));
+        $this->assertFalse(data_get($volume->capabilities, 'list'));
+        $this->assertFalse(data_get($volume->capabilities, 'bucket_metrics'));
+        $this->assertSame('AccessDenied', data_get($volume->metadata, 'inventory_error'));
+        $this->assertNotEmpty(data_get($volume->metadata, 'inventory_attempted_at'));
+        $this->assertTrue($result['inventory_refreshed'] === false);
+        $this->assertSame('AccessDenied', $result['inventory_error']);
+        $this->assertArrayNotHasKey('last_error', (array) $volume->metadata);
+        $this->assertArrayNotHasKey('health_check_failures', (array) $volume->metadata);
+        $this->assertArrayNotHasKey('health_check_next_at', (array) $volume->metadata);
     }
+
 
 
     public function test_storage_dashboard_shows_registered_s3_buckets_not_local_staging_volumes(): void
