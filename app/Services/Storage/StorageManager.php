@@ -1033,7 +1033,7 @@ class StorageManager
                         'status' => 'cleanup_pending',
                         'expires_at' => null,
                         'metadata' => json_encode([
-                            'purpose' => 'managed_file_upload',
+                            'purpose' => (string) data_get(json_decode((string) $reservation->metadata, true), 'purpose', 'managed_file_upload'),
                             'cleanup_error' => mb_substr($exception->getMessage(), 0, 400),
                         ], JSON_THROW_ON_ERROR),
                         'updated_at' => now(),
