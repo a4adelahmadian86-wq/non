@@ -765,7 +765,7 @@ class StorageManager
 
     public function rollbackVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key): void
     {
-        $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
+        $this->rollbackVolumeUploadReservation($reservationKey, $volume, StoragePath::normalizeObjectKey($key));
     }
 
     public function releaseVolumeCapacityReservation(string $reservationKey): void
