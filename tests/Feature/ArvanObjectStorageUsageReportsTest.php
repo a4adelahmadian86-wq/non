@@ -107,4 +107,66 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
         $this->assertArrayHasKey('operations', $reports['errors']);
         $this->assertArrayHasKey('usage-rate', $reports['errors']);
     }
+
+    public function test_usage_report_service_refuses_any_volume_outside_the_approved_iran_knowledge_bucket(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Unexpected Arvan volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::preventStrayRequests();
+
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume);
+            $this->fail('Only the approved iran_primary knowledge bucket may be queried.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست', $exception->getMessage());
+        }
+    }
+
+    public function test_storage_admin_page_renders_usage_reports_for_the_matching_volume_only(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => ['arvan_usage_reports' => [
+                'checked_at' => now()->toIso8601String(),
+                'complete' => true,
+                'reports' => ['storage' => ['storageBytes' => 456]],
+                'errors' => [],
+            ]],
+        ]);
+
+        $html = app(AdminStorageController::class)->index()->render();
+
+        $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
+        $this->assertStringContainsString('storageBytes', $html);
+        $this->assertStringContainsString('456', $html);
+    }
+
+
 }
