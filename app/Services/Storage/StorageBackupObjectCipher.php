@@ -9,6 +9,26 @@ class StorageBackupObjectCipher
     private const MAGIC = 'FARASTSS1';
     private const CHUNK_BYTES = 1024 * 1024;
 
+    public function encryptedSizeUpperBound(int $sourceSize): int
+    {
+        if ($sourceSize < 0
+            || ! defined('SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES')
+            || ! defined('SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES')) {
+            throw new RuntimeException('اندازه یا ثابت‌های رمزنگاری برای پیش‌بررسی ظرفیت بکاپ معتبر نیستند.');
+        }
+
+        $frames = $sourceSize === 0 ? 1 : intdiv($sourceSize - 1, self::CHUNK_BYTES) + 1;
+        $overhead = strlen(self::MAGIC)
+            + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES
+            + ($frames * SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
+
+        if ($sourceSize > PHP_INT_MAX - $overhead) {
+            throw new RuntimeException('اندازه فایل برای محاسبه سقف رمزنگاری‌شده بیش از حد بزرگ است.');
+        }
+
+        return $sourceSize + $overhead;
+    }
+
     public function encryptFile(string $sourcePath, string $targetPath, string $masterKey, string $purpose = 'backup'): array
     {
         $this->assertAvailable($masterKey);
