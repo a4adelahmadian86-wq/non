@@ -275,4 +275,22 @@ class StorageVolumeCapacityReservationTest extends TestCase
     }
 
 
+
+    public function test_zero_byte_objects_reserve_an_object_slot_without_fabricating_byte_usage(): void
+    {
+        $volume = $this->volume('foreign_primary', capacity: 100, fileLimit: 1);
+        $file = $this->managedFile('staging/empty.bin', 0, 'foreign_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $reservation = $storage->reserveManagedFileTransfer($volume, $file);
+
+        $this->assertIsString($reservation);
+        $storage->commitManagedFileTransferReservation($reservation, $volume, $file->file_key, 0);
+
+        $this->assertSame(0, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(1, (int) $volume->fresh()->object_count);
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+    }
+
+
 }
