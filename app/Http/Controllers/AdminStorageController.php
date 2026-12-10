@@ -11,6 +11,7 @@ use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Throwable;
 
@@ -325,6 +326,14 @@ class AdminStorageController extends Controller
             'status' => 'unverified',
         ];
 
+        if ($existingArvanVolume
+            && Schema::hasTable('storage_volume_reservations')
+            && DB::table('storage_volume_reservations')->where('storage_volume_id', $existingArvanVolume->id)->exists()) {
+            return back()->withErrors([
+                'connection_json' => 'تا زمان تعیین تکلیف رزروهای فعال یا پاک‌سازی‌نشده، تغییر endpoint، bucket یا کلیدهای این اتصال مجاز نیست.',
+            ])->withInput($request->except('connection_json'));
+        }
+
         if ($existingArvanVolume) {
             $metadata = (array) $existingArvanVolume->metadata;
             $metadata['provider_metadata'] = (array) ($connection['metadata'] ?? []);
@@ -441,6 +450,8 @@ class AdminStorageController extends Controller
             ->exists();
         $hasProviderObjects = (int) data_get($volume->metadata, 'inventory_snapshot_object_count', 0) > 0
             || (int) $volume->object_count > 0;
+        $hasReservations = Schema::hasTable('storage_volume_reservations')
+            && DB::table('storage_volume_reservations')->where('storage_volume_id', $volume->id)->exists();
         $inventoryIsFresh = false;
         $inventoryCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
         if ($volume->status === 'healthy'
@@ -457,7 +468,7 @@ class AdminStorageController extends Controller
         }
 
         abort_if(
-            $hasManagedFiles || $hasOrphanedObjects || $hasProviderObjects || ! $inventoryIsFresh,
+            $hasManagedFiles || $hasOrphanedObjects || $hasProviderObjects || $hasReservations || ! $inventoryIsFresh,
             409,
             'برای حذف امن، ابتدا اتصال را بررسی کنید و مطمئن شوید موجودی سرویس‌دهنده در ۳۰ دقیقه اخیر صفر بوده و هیچ فایل یا نسخه پشتیبانی باقی نمانده است.'
         );
