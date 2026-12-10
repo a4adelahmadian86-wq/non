@@ -45,7 +45,7 @@ jobs:
               skipped = []
               for info in files:
                   name = info.filename
-                  if "\\\\" in name or name.startswith("/") or "\\x00" in name:
+                  if "\\" in name or name.startswith("/") or "\x00" in name:
                       raise SystemExit(f"Unsafe path in archive: {name!r}")
                   parts = pathlib.PurePosixPath(name).parts
                   if any(p in ("", ".", "..") for p in parts):
