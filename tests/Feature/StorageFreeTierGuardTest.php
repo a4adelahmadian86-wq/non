@@ -487,12 +487,12 @@ class StorageFreeTierGuardTest extends TestCase
     }
 
 
-    public function test_iran_primary_defaults_to_daily_health_checks_when_interval_is_omitted(): void
+    public function test_iran_primary_defaults_to_daily_health_checks_without_initial_inventory_scan(): void
     {
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), true, false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -536,7 +536,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), true, false, true)
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
             ->andReturnUsing(function (StorageVolume $candidate): array {
                 $candidate->update(['status' => 'healthy']);
                 return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
