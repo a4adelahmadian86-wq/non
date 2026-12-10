@@ -2,11 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AdminStorageController;
 use App\Models\StorageVolume;
+use App\Models\User;
 use App\Services\Storage\ArvanObjectStorageUsageReports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
 
 class ArvanObjectStorageUsageReportsTest extends TestCase
@@ -106,5 +110,112 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
         $this->assertArrayHasKey('traffic', $reports['errors']);
         $this->assertArrayHasKey('operations', $reports['errors']);
         $this->assertArrayHasKey('usage-rate', $reports['errors']);
+
+        $requestsAfterFailure = Http::recorded()->count();
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume->fresh());
+            $this->fail('A recent partial report must be throttled.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('شش ساعت', $exception->getMessage());
+        }
+        $this->assertSame($requestsAfterFailure, Http::recorded()->count());
     }
+
+    public function test_usage_report_service_refuses_any_volume_outside_the_approved_iran_knowledge_bucket(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Unexpected Arvan volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::preventStrayRequests();
+
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume);
+            $this->fail('Only the approved iran_primary knowledge bucket may be queried.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست', $exception->getMessage());
+        }
+    }
+
+    public function test_storage_admin_page_renders_usage_reports_for_the_matching_volume_only(): void
+    {
+        Auth::login(User::factory()->create(['role' => User::ROLE_ADMIN]));
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => ['arvan_usage_reports' => [
+                'checked_at' => now()->toIso8601String(),
+                'complete' => true,
+                'reports' => ['storage' => ['storageBytes' => 456]],
+                'errors' => [],
+            ]],
+        ]);
+
+        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
+
+        $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
+        $this->assertStringContainsString('storageBytes', $html);
+        $this->assertStringContainsString('456', $html);
+    }
+
+
+
+    public function test_complete_reports_are_cached_for_twenty_hours_unless_force_is_requested(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::fake(fn () => Http::response(['data' => ['usage' => 1]], 200));
+        $service = app(ArvanObjectStorageUsageReports::class);
+
+        $first = $service->refresh($volume);
+        $second = $service->refresh($volume->fresh());
+        $this->assertSame($first, $second);
+        $this->assertCount(4, Http::recorded());
+
+        $service->refresh($volume->fresh(), true);
+        $this->assertCount(8, Http::recorded());
+    }
+
+
 }
