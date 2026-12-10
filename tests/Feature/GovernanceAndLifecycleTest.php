@@ -162,6 +162,13 @@ class GovernanceAndLifecycleTest extends TestCase
         $this->assertSame('deleted_offline', DB::table('users')->where('id', $person->id)->value('account_status'));
         $this->assertDatabaseHas('users', ['id' => $person->id]); // داده امحا نشده
 
+        try {
+            $l->placeDeletionHold($admin, $person, 'توقف دیرهنگام');
+            $this->fail('A deletion hold must not be accepted after offline finalization.');
+        } catch (ValidationException) {
+            $this->assertSame('deleted_offline', DB::table('users')->where('id', $person->id)->value('account_status'));
+        }
+
         $l->reinstate($admin, $person);
         $this->assertSame('active', DB::table('users')->where('id', $person->id)->value('account_status'));
     }
