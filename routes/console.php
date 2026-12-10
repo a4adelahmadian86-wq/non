@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use App\Services\WorkflowEngine;
 use App\Services\StoreCartAbandonmentService;
 use App\Models\SiteSetting;
+use App\Services\Storage\ArvanObjectStorageUsageReports;
 
 // پایان مهلت بازیابی حساب‌های درخواست حذف.
 Schedule::command('farast:accounts:finalize-deletions')
