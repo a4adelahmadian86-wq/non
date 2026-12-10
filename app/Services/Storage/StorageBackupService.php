@@ -679,22 +679,30 @@ class StorageBackupService
                                 throw new RuntimeException('خواندن خودکار از فضای دوردست تأییدنشده غیرفعال است؛ برای جلوگیری از هزینه، فقط مبدأ ایران با سقف مصرف مشخص خوانده می‌شود.');
                             }
                             $size = max(0, (int) $file->size_bytes);
-                            if ($file->volume->drive_key === 'iran_primary') {
-                                if ($sourceReadBytes + $size > $perRunSourceReadLimit) {
-                                    throw new RuntimeException('سقف امن خواندن مبدأ ایران برای این نوبت یا ماه تکمیل شده است؛ ادامه بکاپ به اجرای بعدی موکول شد.');
-                                }
-                                $sourceReadBytes += $size;
+                            if ($file->volume->drive_key === 'iran_primary'
+                                && $sourceReadBytes + $size > $perRunSourceReadLimit) {
+                                throw new RuntimeException('سقف امن خواندن مبدأ ایران برای این نوبت یا ماه تکمیل شده است؛ ادامه بکاپ به اجرای بعدی موکول شد.');
                             }
 
                             $sourceDisk = 'storage_volume:'.$file->storage_volume_id;
-                            // Reserve both the HEAD preflight and GET before touching
-                            // the Iran-resident source. This catches stale size metadata
-                            // before any metered object bytes are downloaded.
-                            $this->reserveBackupUsage($target, 'source_read', 2, $size);
+                            // Charge only the HEAD request first. Do not reserve or read
+                            // source bytes until the target can hold the encrypted object.
+                            $this->reserveBackupUsage($target, 'source_read', 1, 0);
                             $remoteSize = $this->storage->size($sourceDisk, $file->file_key);
                             if ($remoteSize !== $size) {
                                 throw new RuntimeException('اندازه واقعی فایل در مبدأ ایران با رکورد پایگاه داده مطابقت ندارد؛ پیش از دانلود متوقف شد: '.$file->id);
                             }
+
+                            $encryptedUpperBound = app(StorageBackupObjectCipher::class)->encryptedSizeUpperBound($remoteSize);
+                            $this->assertBackupTargetCapacity($target, $encryptedUpperBound);
+
+                            // The capacity preflight has passed. Reserve the source GET
+                            // and its exact byte budget before downloading any payload.
+                            $this->reserveBackupUsage($target, 'source_read', 1, $remoteSize);
+                            if ($file->volume->drive_key === 'iran_primary') {
+                                $sourceReadBytes += $remoteSize;
+                            }
+
                             $temporary = $work.'/managed-source-'.$file->id;
                             $this->storage->downloadTo($sourceDisk, $file->file_key, $temporary);
                             $actualSize = @filesize($temporary);
