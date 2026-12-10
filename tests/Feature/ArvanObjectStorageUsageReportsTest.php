@@ -10,6 +10,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
 
 class ArvanObjectStorageUsageReportsTest extends TestCase
@@ -174,7 +175,7 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
             ]],
         ]);
 
-        $html = app(AdminStorageController::class)->index()->render();
+        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
 
         $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
         $this->assertStringContainsString('storageBytes', $html);
