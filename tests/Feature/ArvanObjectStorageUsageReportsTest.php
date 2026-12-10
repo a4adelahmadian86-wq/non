@@ -4,9 +4,11 @@ namespace Tests\Feature;
 
 use App\Http\Controllers\AdminStorageController;
 use App\Models\StorageVolume;
+use App\Models\User;
 use App\Services\Storage\ArvanObjectStorageUsageReports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
@@ -142,6 +144,7 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
 
     public function test_storage_admin_page_renders_usage_reports_for_the_matching_volume_only(): void
     {
+        Auth::login(User::factory()->create(['role' => User::ROLE_ADMIN]));
         StorageVolume::create([
             'drive_key' => 'iran_primary',
             'name' => 'Arvan knowledge bucket',
