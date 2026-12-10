@@ -470,7 +470,7 @@ class AdminStorageController extends Controller
         abort_if(
             $hasManagedFiles || $hasOrphanedObjects || $hasProviderObjects || $hasReservations || ! $inventoryIsFresh,
             409,
-            'برای حذف امن، ابتدا اتصال را بررسی کنید و مطمئن شوید موجودی سرویس‌دهنده در ۳۰ دقیقه اخیر صفر بوده و هیچ فایل یا نسخه پشتیبانی باقی نمانده است.'
+            'برای حذف امن، ابتدا اتصال را بررسی کنید و مطمئن شوید موجودی سرویس‌دهنده در ۳۰ دقیقه اخیر صفر بوده و هیچ فایل، نسخه پشتیبان یا رزرو ظرفیت حل‌نشده‌ای باقی نمانده است.'
         );
 
         // The public files() relation intentionally hides deleted records. Detach
