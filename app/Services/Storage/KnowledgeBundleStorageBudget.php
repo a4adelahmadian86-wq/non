@@ -20,7 +20,7 @@ class KnowledgeBundleStorageBudget
         $maxMonthlyObjects = (int) config('storage_management.knowledge.publication_budget.max_monthly_objects');
 
         if ($encryptedBytes < 1 || $encryptedBytes > $maxBundleBytes) {
-            throw new RuntimeException('انتشار بسته دانش متوقف شد: اندازه بسته از سقف داخلی هر بسته بیشتر است.');
+            throw new KnowledgeBundleBudgetExceeded('انتشار بسته دانش متوقف شد: اندازه بسته از سقف داخلی هر بسته بیشتر است.');
         }
 
         $monthStart = now()->startOfMonth();
@@ -38,7 +38,7 @@ class KnowledgeBundleStorageBudget
             $usedBytes = (int) ($usage->used_bytes ?? 0);
 
             if ($objectCount >= $maxMonthlyObjects || $usedBytes + $encryptedBytes > $maxMonthlyBytes) {
-                throw new RuntimeException('انتشار بسته دانش متوقف شد: سقف داخلی ماهانه FARAST برای تعداد بسته‌ها یا حجم ذخیره‌سازی پر شده است. پس از بررسی مصرف واقعی و تنظیم آگاهانه سقف، دوباره تلاش کنید.');
+                throw new KnowledgeBundleBudgetExceeded('انتشار بسته دانش متوقف شد: سقف داخلی ماهانه FARAST برای تعداد بسته‌ها یا حجم ذخیره‌سازی پر شده است. پس از بررسی مصرف واقعی و تنظیم آگاهانه سقف، دوباره تلاش کنید.');
             }
 
             return $writer();
