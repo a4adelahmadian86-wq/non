@@ -269,6 +269,50 @@ class StorageFreeTierGuardTest extends TestCase
             ->assertExitCode(0);
     }
 
+    public function test_legacy_arvan_volume_is_still_limited_to_daily_health_checks(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Legacy Arvan healthy volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'key', 'secret' => 'secret'],
+            'status' => 'healthy',
+            'is_active' => true,
+            'last_checked_at' => now()->subMinutes(30),
+            // Older rows may still carry the pre-cost-guard five-minute value.
+            'metadata' => ['health_check_interval_minutes' => 5],
+        ]);
+
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Legacy Arvan failed volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'key', 'secret' => 'secret'],
+            'status' => 'error',
+            'is_active' => true,
+            'last_checked_at' => now()->subMinutes(30),
+            'metadata' => [
+                'health_check_interval_minutes' => 5,
+                'health_check_next_at' => now()->subMinute()->toIso8601String(),
+            ],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+        $this->app->instance(StorageConnectionService::class, $connections);
+
+        $this->artisan('storage:check-volumes')
+            ->expectsOutput('Healthy: 0; failed: 0; skipped: 2')
+            ->assertExitCode(0);
+    }
+
+
     public function test_failed_volume_is_backed_off_after_a_probe_failure(): void
     {
         StorageVolume::create([
@@ -473,7 +517,8 @@ class StorageFreeTierGuardTest extends TestCase
         ]);
 
         $adapter = Mockery::mock(S3CompatibleAdapter::class);
-        $adapter->shouldNotReceive('probe');
+        $adapter->shouldReceive('probe')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
+            ->andReturn(['bucket_access' => true]);
         $adapter->shouldReceive('inventory')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
             ->andReturn(['used_bytes' => 9876, 'object_count' => 11, 'source' => 's3_list_objects_v2']);
 

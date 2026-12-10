@@ -27,17 +27,16 @@ class StorageConnectionService
         );
 
         if ($volume->driver === 's3') {
+            // Verify connectivity independently from optional inventory access.
+            // A denied ListBucket/metrics request must not mark a working bucket offline.
             $result = $verifyWriteAccess
                 ? $this->s3->probeWriteAccess($volume)
-                : ($shouldRefreshInventory ? ['bucket_access' => true] : $this->s3->probe($volume));
+                : $this->s3->probe($volume);
             if ($shouldRefreshInventory) {
                 try {
                     $inventory = $this->s3->inventory($volume);
                 } catch (\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
-                    if ($refreshInventory) {
-                        throw new RuntimeException('اتصال برقرار شد اما مجوز یا دریافت فهرست اشیای باکت ناموفق بود: '.$inventoryError, 0, $exception);
-                    }
                 }
             }
         } elseif ($volume->driver === 'local') {
@@ -83,15 +82,12 @@ class StorageConnectionService
             }
         }
 
-        // A completed verification supersedes a previous connection error.
-        // Keep the inventory error separate: it is recorded above and can still
-        // make this volume unhealthy when a refresh was requested.
-        if ($inventoryError === null) {
-            unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
-        }
+        // The connection probe succeeded. Inventory/list permission is tracked
+        // independently and must never downgrade the verified connection health.
+        unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
 
         $volume->forceFill([
-            'status' => $shouldRefreshInventory && $inventoryError !== null ? 'error' : 'healthy',
+            'status' => 'healthy',
             'last_checked_at' => now(),
             'last_success_at' => now(),
             'capabilities' => $capabilities,
@@ -99,6 +95,11 @@ class StorageConnectionService
             'object_count' => $inventory['object_count'] ?? $volume->object_count,
             'metadata' => $metadata,
         ])->save();
+
+        if ($shouldRefreshInventory) {
+            $result['inventory_refreshed'] = $inventory !== null;
+            $result['inventory_error'] = $inventoryError;
+        }
 
         return $result;
     }
