@@ -1,0 +1,86 @@
+<?php
+
+namespace App\Services\Storage;
+
+use App\Models\StorageVolume;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Http;
+use RuntimeException;
+
+class ArvanObjectStorageUsageReports
+{
+    private const REPORTS = ['storage', 'traffic', 'operations', 'usage-rate'];
+
+    public function refresh(StorageVolume $volume): array
+    {
+        if ($volume->driver !== 's3'
+            || strtolower((string) $volume->provider) !== 'arvan'
+            || ! filled($volume->bucket)
+            || ! filled($volume->region)) {
+            throw new RuntimeException('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست.');
+        }
+
+        $apiKey = trim((string) config('storage_management.arvan.management_api_key'));
+        if ($apiKey === '') {
+            throw new RuntimeException('کلید Machine User برای گزارش مدیریتی آروان تنظیم نشده است.');
+        }
+
+        $lock = Cache::lock('farast:arvan-usage-reports:'.hash('sha256', $volume->physicalConnectionKey()), 120);
+
+        return $lock->block(15, function () use ($volume, $apiKey): array {
+            $baseUrl = rtrim((string) config('storage_management.arvan.management_api_base_url'), '/');
+            if ($baseUrl !== 'https://storage.arvanapis.ir/v1') {
+                throw new RuntimeException('نشانی API مدیریتی آروان با میزبان امن مورد انتظار مطابقت ندارد.');
+            }
+
+            $query = [
+                'bucket' => (string) $volume->bucket,
+                'region' => (string) $volume->region,
+            ];
+            $previous = (array) data_get($volume->metadata, 'arvan_usage_reports.reports', []);
+            $reports = $previous;
+            $errors = [];
+
+            foreach (self::REPORTS as $report) {
+                try {
+                    $response = Http::acceptJson()
+                        ->withHeaders(['Authorization' => 'Apikey '.$apiKey])
+                        ->timeout(15)
+                        ->get($baseUrl.'/reports/'.$report, $query);
+
+                    if (! $response->successful()) {
+                        $errors[$report] = 'HTTP '.$response->status();
+                        continue;
+                    }
+
+                    $payload = $response->json();
+                    if (! is_array($payload) || ! array_key_exists('data', $payload)) {
+                        $errors[$report] = 'پاسخ API ساختار مورد انتظار data را نداشت.';
+                        continue;
+                    }
+
+                    // Keep the provider payload intact. Do not infer or fabricate
+                    // counters from undocumented fields or mix account and bucket totals.
+                    $reports[$report] = $payload['data'];
+                } catch (\Throwable $exception) {
+                    $errors[$report] = 'خطای ارتباط یا پاسخ نامعتبر: '.class_basename($exception);
+                }
+            }
+
+            $metadata = (array) $volume->metadata;
+            $metadata['arvan_usage_reports'] = [
+                'checked_at' => now()->toIso8601String(),
+                'complete' => $errors === [],
+                'reports' => $reports,
+                'errors' => $errors,
+            ];
+            $volume->forceFill(['metadata' => $metadata])->save();
+
+            if ($errors !== []) {
+                throw new RuntimeException('برخی گزارش‌های مصرف آروان دریافت نشدند: '.implode(', ', array_keys($errors)));
+            }
+
+            return $metadata['arvan_usage_reports'];
+        });
+    }
+}
