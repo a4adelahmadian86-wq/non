@@ -768,6 +768,14 @@ class StorageManager
         $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
     }
 
+    public function releaseVolumeCapacityReservation(string $reservationKey): void
+    {
+        DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservationKey)
+            ->where('status', 'active')
+            ->delete();
+    }
+
     public function verifyBackupUpload(StorageVolume $volume, string $key, string $checksum, int $bytes): void
     {
         if ($volume->driver === 's3') {
