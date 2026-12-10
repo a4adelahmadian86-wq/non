@@ -1,6 +1,11 @@
 <?php
 
 return [
+    'arvan' => [
+        // Separate Arvan Object Storage Management API machine-user key (not an S3 access key).
+        'management_api_key' => env('FARAST_ARVAN_MANAGEMENT_API_KEY'),
+        'management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+    ],
     'knowledge' => [
         // Conservative FARAST safety budgets, not claims about Arvan's measured plan quota.
         // Increase only after checking the current provider dashboard and account billing.
