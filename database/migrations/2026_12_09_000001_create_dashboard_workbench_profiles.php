@@ -33,6 +33,8 @@ return new class extends Migration
 
     public function down(): void
     {
-        Schema::dropIfExists('dashboard_workbench_profiles');
-    }
-};
+        // This migration adopts pre-existing tables/columns when present.
+        // Without a persisted ownership ledger, rollback cannot distinguish
+        // objects created here from objects that already contained user data.
+        // Keep the additive schema in place rather than risk deleting existing data.
+    }};
