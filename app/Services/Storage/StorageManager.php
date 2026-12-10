@@ -825,6 +825,7 @@ class StorageManager
         ksort($credentials);
 
         $identity = [
+            'drive_key' => (string) $volume->drive_key,
             'driver' => (string) $volume->driver,
             'provider' => strtolower((string) $volume->provider),
             'region' => strtolower((string) $volume->region),
@@ -925,6 +926,9 @@ class StorageManager
         }
         if (! $lockedVolume->is_active || $lockedVolume->status !== 'healthy') {
             throw new RuntimeException('حجم ذخیره‌سازی هنگام ثبت آپلود دیگر فعال و سالم نیست.');
+        }
+        if ($lockedVolume->max_file_bytes !== null && $bytes > (int) $lockedVolume->max_file_bytes) {
+            throw new RuntimeException('حداکثر اندازه مجاز فایل پس از رزرو کاهش یافته است.');
         }
 
         $otherReservations = DB::table('storage_volume_reservations')
