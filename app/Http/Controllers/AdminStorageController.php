@@ -61,6 +61,7 @@ class AdminStorageController extends Controller
         if (Schema::hasTable('storage_volume_reservations')) {
             $reservationTotals = DB::table('storage_volume_reservations as r')
                 ->join('storage_volumes as v', 'v.id', '=', 'r.storage_volume_id')
+                ->where('v.driver', 's3')
                 ->where(function ($query): void {
                     $query->whereIn('r.status', ['cleanup_pending', 'cleaning'])
                         ->orWhere(function ($active): void {
