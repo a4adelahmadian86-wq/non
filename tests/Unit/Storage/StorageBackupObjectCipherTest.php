@@ -39,10 +39,30 @@ class StorageBackupObjectCipherTest extends TestCase
             $this->assertSame(strlen($contents), $metadata['size_bytes']);
             $this->assertSame(hash('sha256', $contents), $metadata['sha256']);
             $this->assertGreaterThan(strlen($contents), $metadata['encrypted_size_bytes']);
+            $this->assertLessThanOrEqual($cipher->encryptedSizeUpperBound(strlen($contents)), $metadata['encrypted_size_bytes']);
 
             $cipher->decryptFile($encrypted, $restored, $key, strlen($contents), hash('sha256', $contents));
             $this->assertSame($contents, file_get_contents($restored));
         }
+    }
+
+    public function test_encrypted_size_upper_bound_matches_secretstream_chunk_overhead(): void
+    {
+        if (! function_exists('sodium_crypto_secretstream_xchacha20poly1305_init_push')) {
+            $this->markTestSkipped('Sodium secretstream is not available in this PHP runtime.');
+        }
+
+        $cipher = new StorageBackupObjectCipher();
+        foreach ([0, 1, 1024 * 1024, 1024 * 1024 + 1, 2 * 1024 * 1024 + 137] as $size) {
+            $frames = $size === 0 ? 1 : intdiv($size - 1, 1024 * 1024) + 1;
+            $expected = $size + strlen('FARASTSS1')
+                + SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_HEADERBYTES
+                + ($frames * SODIUM_CRYPTO_SECRETSTREAM_XCHACHA20POLY1305_ABYTES);
+            $this->assertSame($expected, $cipher->encryptedSizeUpperBound($size));
+        }
+
+        $this->expectException(RuntimeException::class);
+        $cipher->encryptedSizeUpperBound(-1);
     }
 
     public function test_it_rejects_wrong_keys_and_modified_ciphertext(): void
