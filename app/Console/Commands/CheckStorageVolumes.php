@@ -22,8 +22,16 @@ class CheckStorageVolumes extends Command
             ->limit(max(1, min(500, (int) $this->option('limit'))))
             ->get()
             ->each(function (StorageVolume $volume) use ($connections, &$checked, &$failed, &$skipped): void {
-                $interval = filter_var(data_get($volume->metadata, 'health_check_interval_minutes', 5), FILTER_VALIDATE_INT);
-                $interval = $interval === false ? 5 : max(5, min(1440, $interval));
+                $isArvanKnowledgeVolume = $volume->drive_key === 'iran_primary'
+                    && strtolower((string) $volume->provider) === 'arvan';
+                $defaultInterval = $isArvanKnowledgeVolume ? 1440 : 5;
+                $interval = filter_var(data_get($volume->metadata, 'health_check_interval_minutes', $defaultInterval), FILTER_VALIDATE_INT);
+                $interval = $interval === false ? $defaultInterval : max(5, min(1440, $interval));
+                // Older Arvan registrations may predate the daily interval metadata.
+                // Enforce the provider-specific floor even when stale metadata says 5 minutes.
+                if ($isArvanKnowledgeVolume) {
+                    $interval = 1440;
+                }
                 $nextCheckAt = data_get($volume->metadata, 'health_check_next_at');
                 $retryNotBefore = null;
                 if (is_string($nextCheckAt) && $nextCheckAt !== '') {
