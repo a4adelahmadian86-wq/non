@@ -9,6 +9,7 @@ use App\Services\Storage\ArvanObjectStorageUsageReports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\ViewErrorBag;
 use Tests\TestCase;
@@ -194,12 +195,28 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
             ]],
         ]);
 
-        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
+        $foreignVolume = StorageVolume::query()->where('drive_key', 'foreign_primary')->firstOrFail();
+        DB::table('storage_volume_reservations')->insert([
+            'storage_volume_id' => $foreignVolume->id,
+            'reservation_key' => (string) \Illuminate\Support\Str::uuid(),
+            'object_key' => 'pending-cleanup-object',
+            'bytes' => 123,
+            'objects' => 1,
+            'status' => 'cleanup_pending',
+            'expires_at' => null,
+            'metadata' => json_encode(['purpose' => 'managed_file_upload'], JSON_THROW_ON_ERROR),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render(); = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
 
         $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
         $this->assertStringContainsString('storageBytes', $html);
         $this->assertStringContainsString('456', $html);
         $this->assertStringNotContainsString('private-marker', $html);
+        $this->assertStringContainsString('رزروهای فعال یا در حال پاک‌سازی', $html);
+        $this->assertStringContainsString('موارد نیازمند پاک‌سازی: 1', $html);
     }
 
 
