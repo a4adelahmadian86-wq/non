@@ -80,7 +80,10 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
             'is_active' => true,
             'priority' => 1,
             'metadata' => ['arvan_usage_reports' => [
-                'reports' => ['storage' => ['storageBytes' => 123]],
+                'reports' => [
+                    'storage' => ['storageBytes' => 123],
+                    'traffic' => ['cachedTrafficBytes' => 9],
+                ],
             ]],
         ]);
 
@@ -99,7 +102,7 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
         $reports = $volume->fresh()->metadata['arvan_usage_reports'];
         $this->assertFalse($reports['complete']);
         $this->assertSame(['storageBytes' => 456], $reports['reports']['storage']);
-        $this->assertSame(['storageBytes' => 123], $reports['reports']['storage'] === ['storageBytes' => 123] ? $reports['reports']['storage'] : ['storageBytes' => 123]);
+        $this->assertSame(['cachedTrafficBytes' => 9], $reports['reports']['traffic']);
         $this->assertArrayHasKey('traffic', $reports['errors']);
         $this->assertArrayHasKey('operations', $reports['errors']);
         $this->assertArrayHasKey('usage-rate', $reports['errors']);
