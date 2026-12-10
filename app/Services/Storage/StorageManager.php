@@ -842,7 +842,7 @@ class StorageManager
             throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی معتبر نیست.');
         }
 
-        $this->cleanupStaleUploadReservations(25, $candidate->id);
+        $this->cleanupStaleUploadReservations(2, $candidate->id);
 
         return DB::transaction(function () use ($candidate, $key, $bytes, $purpose): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
