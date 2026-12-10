@@ -37,4 +37,5 @@ return new class extends Migration
         // Without a persisted ownership ledger, rollback cannot distinguish
         // objects created here from objects that already contained user data.
         // Keep the additive schema in place rather than risk deleting existing data.
-    }};
+    }
+};
