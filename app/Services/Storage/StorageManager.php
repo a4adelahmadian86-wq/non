@@ -760,12 +760,12 @@ class StorageManager
 
     public function commitManagedFileTransferReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
     {
-        $this->commitVolumeCapacityReservation($reservationKey, $volume, $key, $bytes);
+        $this->commitVolumeCapacityReservation($reservationKey, $volume, $key, $bytes, 'managed_file_upload');
     }
 
-    public function commitVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
+    public function commitVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes, string $purpose = 'backup_archive'): void
     {
-        $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes);
+        $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes, $purpose);
         $lockedVolume->increment('used_bytes', $bytes);
         $lockedVolume->increment('object_count');
         DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
@@ -893,7 +893,7 @@ class StorageManager
         }, 3);
     }
 
-    private function lockActiveVolumeReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): StorageVolume
+    private function lockActiveVolumeReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes, string $expectedPurpose): StorageVolume
     {
         $reservation = DB::table('storage_volume_reservations')
             ->where('reservation_key', $reservationKey)
@@ -913,6 +913,9 @@ class StorageManager
 
         $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
         $reservationMetadata = json_decode((string) $reservation->metadata, true);
+        if (data_get($reservationMetadata, 'purpose') !== $expectedPurpose) {
+            throw new RuntimeException('نوع رزرو ظرفیت با عملیات ثبت فعلی مطابقت ندارد.');
+        }
         $expectedFingerprint = data_get($reservationMetadata, 'connection_fingerprint');
         if (! is_string($expectedFingerprint)
             || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($lockedVolume))) {
@@ -1188,7 +1191,7 @@ class StorageManager
         return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata, $reservationKey): array {
             $lockedVolume = $volume;
             if ($volume && $reservationKey !== null) {
-                $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, (int) $file->getSize());
+                $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, (int) $file->getSize(), 'managed_file_upload');
             }
             $disk = $lockedVolume ? $this->volumeDisk($lockedVolume) : 'private';
             $record = StorageManagedFile::create([
