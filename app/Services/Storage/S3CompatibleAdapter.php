@@ -89,25 +89,6 @@ class S3CompatibleAdapter
         $this->request($volume, 'PUT', $key, [], $contents, hash('sha256', $contents));
     }
 
-    /**
-     * Upload a connection-probe object and return its exact S3 version ID when
-     * bucket versioning is enabled, so cleanup removes the object version itself
-     * instead of leaving a billable version behind a delete marker.
-     */
-    public function putProbeContents(StorageVolume $volume, string $key, string $contents): ?string
-    {
-        $response = $this->request($volume, 'PUT', $key, [], $contents, hash('sha256', $contents));
-        $versionId = trim((string) $response->getHeaderLine('x-amz-version-id'));
-
-        return $versionId !== '' ? $versionId : null;
-    }
-
-    public function deleteProbeContents(StorageVolume $volume, string $key, ?string $versionId): void
-    {
-        $query = $versionId !== null ? ['versionId' => $versionId] : [];
-        $this->request($volume, 'DELETE', $key, $query);
-    }
-
     public function getContents(StorageVolume $volume, string $key): string
     {
         return (string) $this->request($volume, 'GET', $key)->getBody();
@@ -156,49 +137,6 @@ class S3CompatibleAdapter
     {
         $this->request($volume, 'HEAD', '');
         return ['bucket_access' => true];
-    }
-
-    /**
-     * Verify the permissions required by FARAST before registering a knowledge
-     * volume. The object is tiny, uniquely named, and deleted even when a
-     * write/read verification fails. This is used only for explicit admin
-     * connection checks, not scheduled health checks.
-     */
-    public function probeWriteAccess(StorageVolume $volume): array
-    {
-        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
-        $payload = 'farast-storage-probe:'.bin2hex(random_bytes(16));
-        $versionId = null;
-        $failure = null;
-
-        try {
-            $versionId = $this->putProbeContents($volume, $key, $payload);
-            $actual = $this->getContents($volume, $key);
-            if (! hash_equals($payload, $actual)) {
-                throw new RuntimeException('آزمون خواندن پس از نوشتن در باکت ناموفق بود.');
-            }
-        } catch (\Throwable $exception) {
-            $failure = $exception;
-        }
-
-        try {
-            // DELETE is attempted even after an ambiguous PUT failure so a
-            // successfully-created object is not knowingly left behind.
-            $this->deleteProbeContents($volume, $key, $versionId);
-        } catch (\Throwable $cleanupException) {
-            if ($failure === null) {
-                $failure = new RuntimeException('حذف فایل آزمایشی از باکت ناموفق بود؛ مجوز حذف را بررسی کنید. کلید باقی‌مانده: '.$key, 0, $cleanupException);
-            } else {
-                report($cleanupException);
-                $failure = new RuntimeException($failure->getMessage().' پاک‌سازی فایل آزمایشی کامل نشد؛ کلید آن: '.$key, 0, $failure);
-            }
-        }
-
-        if ($failure !== null) {
-            throw $failure;
-        }
-
-        return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
     }
 
     public function size(StorageVolume $volume, string $key): int
@@ -289,77 +227,27 @@ class S3CompatibleAdapter
 
     public function inventory(StorageVolume $volume): array
     {
-        $endpointHost = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (str_ends_with($endpointHost, '.arvanstorage.ir')) {
-            // Arvan/Ceph exposes authoritative bucket-wide usage, including
-            // retained versions, in HEAD bucket response headers when requested.
-            try {
-                $head = $this->request($volume, 'HEAD', '', ['read-stats' => 'true']);
-                $providerBytes = filter_var($head->getHeaderLine('x-rgw-bytes-used'), FILTER_VALIDATE_INT);
-                $providerObjects = filter_var($head->getHeaderLine('x-rgw-object-count'), FILTER_VALIDATE_INT);
-                if ($providerBytes !== false && $providerBytes >= 0
-                    && $providerObjects !== false && $providerObjects >= 0) {
-                    return [
-                        'object_count' => $providerObjects,
-                        'used_bytes' => $providerBytes,
-                        'source' => 'arvan_bucket_metrics',
-                    ];
-                }
-            } catch (\Throwable) {
-                // Older S3-compatible gateways may not expose the Ceph metrics;
-                // use a complete object listing rather than inventing values.
-            }
-        }
-
         $count = 0;
         $bytes = 0;
         $token = null;
-        $seenTokens = [];
-        $completed = false;
-
         for ($page = 0; $page < 10000; $page++) {
             $query = ['list-type' => '2', 'max-keys' => '1000'];
             if ($token !== null) $query['continuation-token'] = $token;
             $xml = (string) $this->request($volume, 'GET', '', $query)->getBody();
             $document = simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
             if ($document === false) throw new RuntimeException('پاسخ فهرست اشیای S3 قابل پردازش نیست.');
-
             foreach ($document->xpath('//*[local-name()="Contents"]') ?: [] as $object) {
-                $size = filter_var((string) ($object->Size ?? ''), FILTER_VALIDATE_INT);
-                if ($size === false || $size < 0) {
-                    throw new RuntimeException('اندازه یکی از اشیای باکت در پاسخ S3 معتبر نیست؛ موجودی ناقص ثبت نشد.');
-                }
                 $count++;
-                $bytes += $size;
+                $bytes += (int) ($object->Size ?? 0);
             }
-
-            $truncatedNodes = $document->xpath('//*[local-name()="IsTruncated"]');
-            if (! $truncatedNodes || ! isset($truncatedNodes[0])) {
-                throw new RuntimeException('پاسخ فهرست اشیای S3 وضعیت کامل‌بودن صفحه را اعلام نکرد؛ موجودی ناقص ثبت نشد.');
-            }
-            $truncated = strtolower((string) $truncatedNodes[0]);
-            if (! in_array($truncated, ['true', 'false'], true)) {
-                throw new RuntimeException('وضعیت صفحه‌بندی فهرست اشیای S3 معتبر نیست؛ موجودی ناقص ثبت نشد.');
-            }
+            $truncated = (string) (($document->xpath('//*[local-name()="IsTruncated"]')[0] ?? 'false'));
             $next = $document->xpath('//*[local-name()="NextContinuationToken"]');
-            $nextToken = $next && isset($next[0]) ? (string) $next[0] : null;
-            if ($truncated !== 'true') {
-                $completed = true;
-                break;
-            }
-            if ($nextToken === null || $nextToken === '' || isset($seenTokens[$nextToken])) {
-                throw new RuntimeException('صفحه‌بندی فهرست اشیای S3 ناقص یا نامعتبر است؛ موجودی ناقص ثبت نشد.');
-            }
-            $seenTokens[$nextToken] = true;
-            $token = $nextToken;
+            $token = $next && isset($next[0]) ? (string) $next[0] : null;
+            if (strtolower($truncated) !== 'true' || $token === null || $token === '') break;
         }
-
-        if (! $completed) {
-            throw new RuntimeException('تعداد صفحات موجودی باکت از حد ایمن عبور کرد؛ مجموع ناقص به‌عنوان موجودی واقعی ثبت نشد.');
-        }
-
-        return ['object_count' => $count, 'used_bytes' => $bytes, 'source' => 's3_list_objects_v2'];
+        return ['object_count' => $count, 'used_bytes' => $bytes];
     }
+
     private function request(
         StorageVolume $volume,
         string $method,

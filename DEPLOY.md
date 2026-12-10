@@ -20,11 +20,9 @@
 2. همه placeholderها را در Secret Manager/Environment میزبان تکمیل کنید؛ فایل واقعی `.env` را در Git قرار ندهید.
 3. `APP_ENV=production`، `APP_DEBUG=false` و `APP_URL=https://...` را بررسی کنید.
 4. `APP_KEY` را فقط یک بار برای این محیط تولید کنید (مثلاً با `php artisan key:generate --show` در محیط امن)، در Secret Manager نگه دارید و هنگام Deployهای بعدی regenerate نکنید.
-5. `FARAST_KNOWLEDGE_ENCRYPTION_KEY` کلید مستقل ۳۲ بایتی رمزنگاری authenticated بسته‌های دانش است و فقط در محیط Laravel می‌ماند، نه Git و نه DB. در محیط محلی پس از دریافت نسخه، `php artisan farast:configure-knowledge-encryption-key` آن را در `.env` تولید و ذخیره می‌کند و مقدارش را نمایش نمی‌دهد؛ در هاست از Secret Manager استفاده کنید. بدون این کلید انتشار بستهٔ دانش عمداً متوقف می‌شود.
-   این کلید را در محل امن و مستقل از باکت آروان پشتیبان‌گیری کنید و هرگز آن را دوباره تولید نکنید؛ از دست‌رفتن کلید به معنی غیرقابل‌خواندن‌شدن بسته‌های رمزنگاری‌شده است.
-6. `FARAST_BACKUP_ENCRYPTION_KEY` را جداگانه و تصادفی تولید کنید؛ آن را در همان محل یا همان حسابی که بکاپ‌ها ذخیره می‌شوند نگه ندارید.
-7. `FARAST_VOICE_TOKEN` باید با مقدار متناظر در سرویس Voice-typing یکسان باشد. کلیدهای Gemini، Groq، Kavenegar و سرویس‌های کمکی نیز فقط در محیط سرور تنظیم شوند.
-8. SMTP را با `MAIL_HOST`، `MAIL_PORT`، `MAIL_USERNAME`، `MAIL_PASSWORD` و `MAIL_ENCRYPTION` پیکربندی کنید؛ بدون این مقادیر ارسال ایمیل Production را تأییدشده تلقی نکنید.
+5. `FARAST_BACKUP_ENCRYPTION_KEY` را جداگانه و تصادفی تولید کنید؛ آن را در همان محل یا همان حسابی که بکاپ‌ها ذخیره می‌شوند نگه ندارید.
+6. `FARAST_VOICE_TOKEN` باید با مقدار متناظر در سرویس Voice-typing یکسان باشد. کلیدهای Gemini، Groq، Kavenegar و سرویس‌های کمکی نیز فقط در محیط سرور تنظیم شوند.
+7. SMTP را با `MAIL_HOST`، `MAIL_PORT`، `MAIL_USERNAME`، `MAIL_PASSWORD` و `MAIL_ENCRYPTION` پیکربندی کنید؛ بدون این مقادیر ارسال ایمیل Production را تأییدشده تلقی نکنید.
 
 ### مسیر پشتیبان رایگان هوش مصنوعی
 
@@ -130,7 +128,6 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 - `GET /ready`: Readiness دیتابیس اصلی با `SELECT 1` و Schema ثبت تکرارنشدنی تیکت/پیام (ستون‌ها و ایندکس‌های یکتا)؛ در صورت ناقص بودن Migration پاسخ 503 می‌دهد و هیچ Migrationی را اجرا نمی‌کند.
 - `php artisan farast:health-check` را اجرا کنید؛ این فرمان اتصال DB، Private Storage، جدول‌های Queue/Cache/Session، Schema ثبت تکرارنشدنی تیکت/پیام، تنظیمات Production و وجود کلید/صف/مقصد بکاپ را بررسی می‌کند. بررسی Schema با endpoint `/ready` از یک سرویس مشترک استفاده می‌کند.
 - `php artisan storage:check-volumes --limit=100` را اجرا کنید تا اتصال واقعی Volumeها نیز آزموده شود؛ `farast:health-check` به‌تنهایی دسترسی شبکه‌ای به مقصد خارجی را اثبات نمی‌کند.
-- پس از تنظیم FARAST_KNOWLEDGE_ENCRYPTION_KEY و تأیید سلامت volume پایگاه دانش، ابتدا `php artisan farast:republish-product-knowledge-bundles --dry-run` را اجرا کنید؛ سپس در صورت وجود سند تأییدشده، همان فرمان را بدون `--dry-run` اجرا کنید تا بسته‌های رمزنگاری‌شده در صف documents منتشر شوند. این فرمان دادهٔ قدیمی را حذف نمی‌کند.
 - پس از Deploy، HTTP، ورود، مسیرهای اصلی، DB، صف‌های pending/failed، Scheduler، Storage و لاگ‌های 5xx بررسی شوند.
 - `php artisan schedule:list` را برای اطمینان از بارگذاری زمان‌بندی‌ها اجرا کنید.
 - `php artisan queue:failed` و `php artisan migrate:status` را بررسی کنید.
@@ -164,3 +161,12 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 ## نکته امنیتی مهم
 
 جلوگیری مطلق از کپی متن در مرورگر ممکن نیست؛ کاربر دارای کنترل کامل روی دستگاه خود می‌تواند DevTools یا ابزارهای ضبط صفحه استفاده کند. این پروژه کپی عادی، cut، context menu و میانبرهای رایج را در ویرایشگر می‌بندد و متن خام را از API عمومی ارائه نمی‌کند. امنیت واقعی باید با کنترل دسترسی سمت سرور و محدود کردن export پیاده شود.
+
+## راهنمای سریع هاست اشتراکی (Apache / cPanel)
+
+1. **Document Root** را روی پوشه `public/` تنظیم کنید. اگر هاست اجازه نمی‌دهد، فایل `.htaccess` ریشه همه درخواست‌ها را به `public/` می‌فرستد و فایل‌های حساس را مسدود می‌کند.
+2. فایل `public/.htaccess` باید همراه Release منتشر شود؛ بدون آن غیر از صفحه اصلی همه مسیرها 404 می‌شوند.
+3. پیش از انتشار (و هنگام مقایسه میزبان‌ها) اجرا کنید: `php artisan farast:hosting:check` — خروجی FAIL باید صفر باشد و هر WARN باید آگاهانه پذیرفته شود.
+4. cron هر دقیقه: `* * * * * cd /مسیر/پروژه && php artisan schedule:run >> /dev/null 2>&1` (حذف نهایی حساب‌ها، بکاپ و بررسی‌های سلامت از همین مسیر اجرا می‌شوند).
+5. بعد از هر انتشار: `php artisan migrate --force`، `php artisan config:cache`، `php artisan queue:restart`، `php artisan farast:health-check`.
+6. بکاپ: `storage:backup-weekly`، سپس `storage:verify-backup {runId}` و در محیط ایزوله `storage:restore-backup {runId} --confirm`. تا یک restore موفق ثبت نشود، بکاپ تأییدشده محسوب نمی‌شود.

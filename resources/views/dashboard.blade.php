@@ -23,9 +23,13 @@
             <a class="user-dashboard__button user-dashboard__button--quiet" href="{{ route('platform.documents') }}">
                 <i class="fa-solid fa-folder-open"></i> مدیریت اسناد
             </a>
+            <a class="user-dashboard__button user-dashboard__button--quiet" href="{{ route('dashboard.workbench') }}">
+                <i class="fa-solid fa-sliders"></i> {{ auth()->user()->isAdmin() ? 'مدیریت میزکارها' : 'میزکار من' }}
+            </a>
         </div>
     </header>
 
+@if($workbench->widgetVisible('widget.metrics'))
     <section class="user-dashboard__metrics" aria-label="خلاصه فضای کاری">
         <article class="user-dashboard__metric">
             <span class="user-dashboard__metric-icon"><i class="fa-solid fa-file-lines"></i></span>
@@ -53,8 +57,10 @@
             @if($capabilities['can_support'])<a href="{{ route('support') }}" aria-label="مشاهده پشتیبانی"><i class="fa-solid fa-arrow-up-left-from-circle"></i></a>@endif
         </article>
     </section>
+@endif
 
     <div class="user-dashboard__columns">
+@if($workbench->widgetVisible('widget.documents'))
         <section id="editor-documents" class="user-dashboard__panel user-dashboard__panel--wide">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">ویرایشگر</span><h2>{{ $documentStatusFilter ? 'پیش‌نویس‌های من' : 'اسناد اخیر' }}</h2><p>{{ $documentStatusFilter ? 'فقط پیش‌نویس‌های ذخیره‌شده نمایش داده می‌شوند.' : ($canEditDocuments ? 'با انتخاب هر سند، همان سند در ویرایشگر باز می‌شود.' : 'اسناد خود را به صورت فقط‌خواندنی مشاهده کنید.') }}</p></div>
@@ -77,7 +83,9 @@
                 <div class="user-dashboard__pagination">{{ $documents->links() }}</div>
             @endif
         </section>
+@endif
 
+@if($workbench->widgetVisible('widget.account'))
         <section class="user-dashboard__panel">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">حساب کاربری</span><h2>وضعیت و دسترسی‌ها</h2><p>قابلیت‌های فعال این حساب</p></div>
@@ -102,10 +110,12 @@
                 @if($capabilities['can_support'])<a href="{{ route('support') }}"><i class="fa-solid fa-headset"></i> پشتیبانی</a>@endif
             </div>
         </section>
+@endif
     </div>
 
     <div class="user-dashboard__columns user-dashboard__columns--bottom">
         @if(!$documentStatusFilter)
+@if($workbench->widgetVisible('widget.library'))
         <section class="user-dashboard__panel">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">کتابخانه</span><h2>اسناد فضای کاری</h2><p>اسناد اصلی ذخیره‌شده در کتابخانه یکپارچه</p></div>
@@ -121,8 +131,10 @@
                 <div class="user-dashboard__empty user-dashboard__empty--small"><i class="fa-regular fa-folder"></i><span>سند مستقل دیگری در کتابخانه ندارید.</span></div>
             @endforelse
         </section>
+@endif
         @endif
 
+@if($workbench->widgetVisible('widget.projects'))
         <section class="user-dashboard__panel">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">پیگیری</span><h2>پروژه‌های اخیر</h2><p>آخرین پروژه‌های ثبت‌شده شما</p></div>
@@ -138,6 +150,7 @@
                 <div class="user-dashboard__empty user-dashboard__empty--small"><i class="fa-solid fa-diagram-project"></i><span>هنوز پروژه‌ای ایجاد نکرده‌اید.</span></div>
             @endforelse
         </section>
+@endif
     </div>
 </div>
 @endsection

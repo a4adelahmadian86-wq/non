@@ -1,6 +1,15 @@
 <?php
 
 return [
+    // ویجت‌های صفحه میزکار. ترتیب ثابت است؛ نمایش هر ویجت با میزکار پیش‌فرض نقش و ترجیح کاربر تعیین می‌شود.
+    // مجوز واقعی هر ویجت همچنان در خود صفحه و در سمت سرور اعمال می‌شود.
+    'widgets' => [
+        ['key' => 'widget.metrics', 'label' => 'خلاصه فضای کاری', 'icon' => 'fa-chart-simple'],
+        ['key' => 'widget.documents', 'label' => 'اسناد اخیر ویرایشگر', 'icon' => 'fa-clock-rotate-left'],
+        ['key' => 'widget.account', 'label' => 'وضعیت حساب و میانبرها', 'icon' => 'fa-shield-check'],
+        ['key' => 'widget.library', 'label' => 'اسناد کتابخانه', 'icon' => 'fa-folder-open'],
+        ['key' => 'widget.projects', 'label' => 'پروژه‌های اخیر', 'icon' => 'fa-diagram-project'],
+    ],
     'navigation' => [
         [
             'key' => 'workspace', 'label' => 'میز کار', 'icon' => 'fa-table-cells-large',

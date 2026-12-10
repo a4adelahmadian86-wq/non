@@ -577,10 +577,6 @@ class ProcessProductDocument implements ShouldQueue
         }
 
         $processedDocument = $document->fresh();
-        if ($processedDocument && $processedDocument->processing_status === 'completed') {
-            PublishProductKnowledgeBundle::dispatch($processedDocument->id);
-        }
-
         if ($processedDocument
             && $file->purpose === 'product_download'
             && (bool) data_get($processedDocument->structure_json, 'reader.ready', false)

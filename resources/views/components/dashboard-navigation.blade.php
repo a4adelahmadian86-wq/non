@@ -34,6 +34,10 @@
         @endforeach
     </nav>
     <div class="farast-dashboard-nav__footer">
+        <a href="{{ route('dashboard.workbench') }}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>{{ $isAdminNavigation ? 'مدیریت میزکارها' : 'میزکار من' }}</span></a>
+        @if(app(\App\Services\GovernanceService::class)->canAccessPanel(auth()->user()))
+        <a href="{{ route('governance.show') }}"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>حاکمیت و دسترسی</span></a>
+        @endif
         <a href="{{ route('platform.security') }}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>امنیت حساب</span></a>
         <a href="{{ route('home') }}"><i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i><span>بازگشت به سایت</span></a>
         <form method="post" action="{{ route('logout') }}"><button type="submit"><i class="fa-solid fa-right-from-bracket" aria-hidden="true"></i><span>خروج از حساب</span></button>@csrf</form>
