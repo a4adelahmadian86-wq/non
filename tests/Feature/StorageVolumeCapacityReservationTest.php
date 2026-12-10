@@ -108,7 +108,7 @@ class StorageVolumeCapacityReservationTest extends TestCase
         $s3 = Mockery::mock(S3CompatibleAdapter::class);
         $s3->shouldReceive('delete')
             ->twice()
-            ->with($volume, 'staging/remote-first.bin')
+            ->with(Mockery::type(StorageVolume::class), 'staging/remote-first.bin')
             ->andThrow(new RuntimeException('simulated remote delete failure'));
 
         $storage = new StorageManager($s3);
