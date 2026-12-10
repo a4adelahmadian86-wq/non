@@ -246,6 +246,7 @@ class AdminStorageController extends Controller
             }
 
             $provider = 'tigris';
+            $endpoint = 'https://t3.storage.dev';
             $connection['region'] = 'auto';
             $credentials['region'] = 'auto';
             $credentials['endpoint'] = 'https://t3.storage.dev';
