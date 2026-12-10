@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Controllers\AdminStorageController;
 use App\Models\StorageVolume;
 use App\Services\Storage\ArvanObjectStorageUsageReports;
 use Illuminate\Foundation\Testing\RefreshDatabase;
