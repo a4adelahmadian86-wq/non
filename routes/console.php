@@ -34,6 +34,19 @@ Schedule::command('storage:cleanup-deferred-deletes --limit=100')
     ->everyFiveMinutes()
     ->withoutOverlapping(10);
 
+// Reconcile abandoned capacity reservations; uncertain remote objects keep their
+// reservation until cleanup is confirmed, so capacity is never undercounted.
+Artisan::command('storage:cleanup-upload-reservations {--limit=100}', function (\\App\\Services\\Storage\\StorageManager $storage) {
+    $cleaned = $storage->cleanupStaleUploadReservations((int) $this->option('limit'));
+    $this->info("Cleaned {$cleaned} stale storage reservation(s).");
+
+    return 0;
+})->purpose('Reconcile expired and cleanup-pending storage capacity reservations');
+
+Schedule::command('storage:cleanup-upload-reservations --limit=100')
+    ->everyFifteenMinutes()
+    ->withoutOverlapping(10);
+
 // Recover abandoned backup jobs and snapshot locks before they block storage operations.
 Schedule::command('storage:recover-stale-backup-runs')
     ->everyFifteenMinutes()
