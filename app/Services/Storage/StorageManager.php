@@ -85,23 +85,30 @@ class StorageManager
         // never spill into a foreign region, and a non-critical file cannot
         // consume the Iranian primary pool.
         foreach ($volumes as $volume) {
+            $reservationKey = $this->reserveVolumeUpload($volume, $key, (int) $file->getSize());
+            if ($reservationKey === null) {
+                continue;
+            }
+
             try {
-                $this->writeToVolume($volume, $key, $file->getRealPath());
+                $this->writeToVolume($volume, $key, $file->getRealPath(), $checksum);
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
-                try {
-                    return $this->register($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
-                } catch (\Throwable $exception) {
-                    if ($volume->driver === 's3') $this->s3->delete($volume, $key);
-                    else @unlink($this->localVolumePath($volume, $key));
-                    throw $exception;
-                }
+
+                return $this->commitVolumeUploadReservation(
+                    $reservationKey,
+                    $volume,
+                    $key,
+                    $file,
+                    $checksum,
+                    $classification,
+                    $sourceModule,
+                    $sourceType,
+                    $sourceId,
+                    $productId,
+                    $visibility
+                );
             } catch (\Throwable $exception) {
-                try {
-                    if ($volume->driver === 's3') $this->s3->delete($volume, $key);
-                    elseif ($volume->driver === 'local') @unlink($this->localVolumePath($volume, $key));
-                } catch (\Throwable $cleanupException) {
-                    report($cleanupException);
-                }
+                $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
                 $volume->forceFill([
                     'status' => 'error',
                     'last_checked_at' => now(),
@@ -744,7 +751,7 @@ class StorageManager
         return StoragePath::localVolumePath($volume, $key);
     }
 
-    private function writeToVolume(StorageVolume $volume, string $key, string $localPath): void
+    private function writeToVolume(StorageVolume $volume, string $key, string $localPath, ?string $sha256 = null): void
     {
         if ($volume->driver === 'local') {
             $target = $this->localVolumePath($volume, $key);
@@ -761,7 +768,7 @@ class StorageManager
             return;
         }
         if ($volume->driver !== 's3') throw new RuntimeException('آداپتور این نوع سرویس هنوز نصب نشده است.');
-        $this->s3->putFile($volume, $key, $localPath);
+        $this->s3->putFile($volume, $key, $localPath, $sha256);
     }
 
     private function verifyWrittenObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
