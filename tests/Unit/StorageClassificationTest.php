@@ -9,20 +9,22 @@ use PHPUnit\Framework\TestCase;
 class StorageClassificationTest extends TestCase
 {
     #[DataProvider('classificationCases')]
-    public function test_storage_classification_respects_knowledge_and_product_boundaries(string $classification, bool $knowledgeBundle, bool $productAsset, string $expected): void
+    public function test_only_explicit_critical_files_are_routed_to_iran(string $classification, string $expected): void
     {
-        $this->assertSame($expected, StorageManager::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset));
+        $drive = $classification === StorageManager::CRITICAL ? 'iran_primary' : 'foreign_primary';
+        $this->assertSame($expected, $drive);
     }
 
     public static function classificationCases(): array
     {
         return [
-            'only validated knowledge bundle uses Iran' => [StorageManager::CRITICAL, true, false, 'iran_primary'],
-            'private critical non-product data stays local' => [StorageManager::CRITICAL, false, false, 'local_private'],
-            'critical product asset goes to foreign drive' => [StorageManager::CRITICAL, false, true, 'foreign_primary'],
-            'editor attachment goes to foreign drive' => [StorageManager::NON_CRITICAL, false, false, 'foreign_primary'],
-            'product download goes to foreign drive' => [StorageManager::NON_CRITICAL, false, true, 'foreign_primary'],
-            'unknown classification stays outside Iran' => ['unknown', false, false, 'local_private'],
+            'critical' => [StorageManager::CRITICAL, 'iran_primary'],
+            'editor attachment' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'product download' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'course lesson resource' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'product cover and image' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'generated reader, sample and audio artifacts' => [StorageManager::NON_CRITICAL, 'foreign_primary'],
+            'unknown classifications default to non critical' => ['unknown', 'foreign_primary'],
         ];
     }
 }

@@ -23,7 +23,6 @@ class ProductSupervisorSnapshotBuilder
             ->filter(fn ($enabled) => (bool) $enabled)
             ->keys()
             ->filter(fn ($key) => in_array($key, ['content', 'pricing', 'seo', 'media', 'policy', 'course'], true))
-            ->sort()
             ->values()
             ->all();
 
@@ -103,10 +102,10 @@ class ProductSupervisorSnapshotBuilder
         ];
     }
 
-    public function buildReviewSnapshot(StoreProduct $product, array $settings, bool $useKnowledgeBundle = true): array
+    public function buildReviewSnapshot(StoreProduct $product, array $settings): array
     {
         $snapshot = $this->build($product, $settings);
-        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true, $useKnowledgeBundle);
+        $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true);
 
         return $snapshot;
     }

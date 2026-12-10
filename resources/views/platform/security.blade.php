@@ -132,6 +132,29 @@
             <div><input id="revokeAllPassword" type="password" name="current_password" autocomplete="current-password" placeholder="رمز عبور فعلی" required><button type="submit">خروج از همه دستگاه‌ها</button></div>
         </form>
     </section>
+    @php
+        $__lifecycle = \Illuminate\Support\Facades\Schema::hasColumn('users', 'account_status')
+            ? \Illuminate\Support\Facades\DB::table('users')->where('id', auth()->id())->first(['account_status', 'deletion_effective_at'])
+            : null;
+        $__pendingDeletion = $__lifecycle && $__lifecycle->account_status === 'pending_deletion';
+    @endphp
+    @if($__lifecycle && ! auth()->user()->isAdmin())
+    <section class="security-panel">
+        <div class="security-panel-heading"><div><h2>حذف حساب</h2>
+            <p>درخواست حذف تا پایان مهلت بازیابی قابل لغو است. خریدها و سوابق مالی طبق قانون نگهداری می‌شوند و بدهی باز، حذف نهایی را متوقف می‌کند.</p></div></div>
+        @if($__pendingDeletion)
+            <p>درخواست حذف ثبت شده است{{ $__lifecycle->deletion_effective_at ? ' و در تاریخ '.\Illuminate\Support\Carbon::parse($__lifecycle->deletion_effective_at)->format('Y-m-d').' اجرا می‌شود' : '' }}.</p>
+            <form method="post" action="{{ route('account.deletion.cancel') }}">@csrf<button type="submit">لغو درخواست حذف</button></form>
+        @else
+            <form method="post" action="{{ route('account.deletion.request') }}" class="security-password-form" onsubmit="return confirm('درخواست حذف حساب ثبت شود؟')">
+                @csrf
+                <label>رمز عبور فعلی<input type="password" name="password" autocomplete="current-password" required></label>
+                <label>دلیل (اختیاری)<input type="text" name="reason" maxlength="250"></label>
+                <button type="submit">ثبت درخواست حذف حساب</button>
+            </form>
+        @endif
+    </section>
+    @endif
 
     <section class="security-panel security-two-factor-panel">
         <div class="security-panel-heading">

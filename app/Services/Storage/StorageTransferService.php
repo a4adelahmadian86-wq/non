@@ -10,7 +10,6 @@ use App\Models\UserFile;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Models\StoreProductDocumentArtifact;
-use App\Models\StoreProductDocument;
 use App\Models\ConversationMessage;
 use App\Models\TicketMessage;
 use Illuminate\Support\Carbon;
@@ -22,160 +21,6 @@ class StorageTransferService
 {
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
-    private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
-    {
-        $productAssetTypes = [
-            \App\Models\StoreProduct::class,
-            \App\Models\StoreProductFile::class,
-            StoreProductDocumentArtifact::class,
-            \App\Models\StoreProductImage::class,
-            StoreProductPreview::class,
-        ];
-
-        if (in_array((string) $file->source_type, $productAssetTypes, true)) {
-            return false;
-        }
-
-        return $file->source_module === 'ai-knowledge-bundle'
-            || $file->source_type === StoreProductDocument::class;
-    }
-
-    private function isValidatedKnowledgeBundle(StorageManagedFile $file): bool
-    {
-        $nameMatches = preg_match(
-            '/^document-([1-9][0-9]*)-v([1-9][0-9]*)\\.json\\.gz$/i',
-            (string) $file->original_name,
-            $nameParts
-        ) === 1;
-
-        if (! $nameMatches
-            || $file->classification !== 'critical'
-            || $file->source_module !== 'ai-knowledge-bundle'
-            || $file->source_type !== StoreProductDocument::class
-            || $file->source_id === null
-            || $file->product_id === null
-            || $file->visibility !== 'private'
-            || strtolower((string) $file->mime) !== 'application/vnd.farast.knowledge-bundle'
-            || (int) data_get($file->metadata, 'knowledge_bundle_encryption_version', 0) !== 1
-            || (int) $nameParts[1] !== (int) $file->source_id) {
-            return false;
-        }
-
-        $document = StoreProductDocument::query()
-            ->with(['file', 'product'])
-            ->whereKey((int) $file->source_id)
-            ->where('product_id', (int) $file->product_id)
-            ->first();
-
-        if (! $document
-            || ! $document->file
-            || $document->processing_status !== 'completed'
-            || (int) $document->product_file_id < 1
-            || (int) $document->file->id !== (int) $document->product_file_id
-            || (int) $document->file->product_id !== (int) $file->product_id
-            || ! (bool) $document->file->is_active
-            || $document->file->scan_status !== 'clean'
-            || ! hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $document->file->sha256))) {
-            return false;
-        }
-
-        $metadata = (array) $file->metadata;
-        $bundlePointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
-        $knowledgeApproval = $document->product
-            ? app(\App\Services\ProductMetadataReviewGate::class)->checkKnowledge($document->product)
-            : ['approved' => false];
-
-        return ($knowledgeApproval['approved'] ?? false)
-            && hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($metadata['knowledge_bundle_review_id'] ?? ''))
-            && hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($metadata['knowledge_bundle_review_snapshot_sha256'] ?? ''))
-            && (int) ($metadata['knowledge_bundle_version'] ?? 0) === (int) $nameParts[2]
-            && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
-            && hash_equals(
-                strtolower((string) $document->source_sha256),
-                strtolower((string) $metadata['knowledge_bundle_source_sha256'])
-            )
-            && (int) ($bundlePointer['managed_file_id'] ?? 0) === (int) $file->id
-            && (int) ($bundlePointer['version'] ?? 0) === (int) $nameParts[2]
-            && is_string($bundlePointer['source_sha256'] ?? null)
-            && hash_equals(
-                strtolower((string) $document->source_sha256),
-                strtolower((string) $bundlePointer['source_sha256'])
-            )
-            && is_string($bundlePointer['checksum'] ?? null)
-            && hash_equals(
-                strtolower((string) $file->checksum),
-                strtolower((string) $bundlePointer['checksum'])
-            );
-    }
-
-    private function lockedKnowledgeBundleMatches(
-        StorageManagedFile $managed,
-        StoreProductDocument $document,
-        ?StoreProductFile $sourceFile
-    ): bool {
-        if (! preg_match('/^document-([1-9][0-9]*)-v([1-9][0-9]*)\\.json\\.gz$/i', (string) $managed->original_name, $parts)) {
-            return false;
-        }
-
-        $version = (int) $parts[2];
-        $metadata = (array) $managed->metadata;
-        $pointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
-        $product = \App\Models\StoreProduct::query()->whereKey((int) $document->product_id)->lockForUpdate()->first();
-        $knowledgeApproval = $product
-            ? app(\App\Services\ProductMetadataReviewGate::class)->checkKnowledge($product)
-            : ['approved' => false];
-
-        return ($knowledgeApproval['approved'] ?? false)
-            && hash_equals((string) ($knowledgeApproval['review_id'] ?? ''), (string) ($metadata['knowledge_bundle_review_id'] ?? ''))
-            && hash_equals((string) ($knowledgeApproval['snapshot_sha256'] ?? ''), (string) ($metadata['knowledge_bundle_review_snapshot_sha256'] ?? ''))
-            && $managed->status === 'transferring'
-            && $managed->storage_volume_id === null
-            && $managed->classification === 'critical'
-            && (int) data_get($metadata, 'knowledge_bundle_encryption_version', 0) === 1
-            && $managed->source_module === 'ai-knowledge-bundle'
-            && $managed->source_type === StoreProductDocument::class
-            && (int) $managed->source_id === (int) $document->id
-            && (int) $managed->product_id === (int) $document->product_id
-            && (int) $parts[1] === (int) $document->id
-            && $document->processing_status === 'completed'
-            && $sourceFile !== null
-            && (int) $document->product_file_id === (int) $sourceFile->id
-            && (int) $sourceFile->product_id === (int) $document->product_id
-            && (bool) $sourceFile->is_active
-            && $sourceFile->scan_status === 'clean'
-            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $sourceFile->sha256))
-            && (int) ($metadata['knowledge_bundle_version'] ?? 0) === $version
-            && is_string($metadata['knowledge_bundle_source_sha256'] ?? null)
-            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $metadata['knowledge_bundle_source_sha256']))
-            && (int) ($pointer['managed_file_id'] ?? 0) === (int) $managed->id
-            && (int) ($pointer['version'] ?? 0) === $version
-            && is_string($pointer['source_sha256'] ?? null)
-            && hash_equals(strtolower((string) $document->source_sha256), strtolower((string) $pointer['source_sha256']))
-            && is_string($pointer['checksum'] ?? null)
-            && hash_equals(strtolower((string) $managed->checksum), strtolower((string) $pointer['checksum']))
-            && (string) ($pointer['path'] ?? '') === (string) $managed->file_key;
-    }
-
-    private function targetDriveFor(StorageManagedFile $file): string
-    {
-        $knowledgeBundle = $this->isValidatedKnowledgeBundle($file);
-        $productAsset = ! $knowledgeBundle && (
-            $file->product_id !== null
-            || str_contains(strtolower((string) $file->source_module), 'product')
-            || in_array(strtolower((string) $file->source_module), ['products', 'store-cover'], true)
-            || in_array((string) $file->source_type, [
-                \App\Models\StoreProduct::class,
-                \App\Models\StoreProductFile::class,
-                StoreProductDocumentArtifact::class,
-                \App\Models\StoreProductImage::class,
-                StoreProductPreview::class,
-            ], true)
-            || $file->visibility === 'public'
-        );
-
-        return StorageManager::driveForStoragePolicy((string) $file->classification, $knowledgeBundle, $productAsset);
-    }
-
     public function syncSourceReference(StorageManagedFile $file, string $disk): void
     {
         if (! $file->source_id || ! $file->source_type) return;
@@ -183,7 +28,6 @@ class StorageTransferService
             UserFile::class => UserFile::find($file->source_id),
             StoreProductFile::class => StoreProductFile::find($file->source_id),
             StoreProductDocumentArtifact::class => StoreProductDocumentArtifact::with('document')->whereKey($file->source_id)->lockForUpdate()->first(),
-            StoreProductDocument::class => StoreProductDocument::query()->whereKey($file->source_id)->lockForUpdate()->first(),
             ConversationMessage::class => ConversationMessage::find($file->source_id),
             TicketMessage::class => TicketMessage::find($file->source_id),
             FarastStorageObject::class => FarastStorageObject::find($file->source_id),
@@ -205,19 +49,6 @@ class StorageTransferService
         }
         if ($reference instanceof StoreProductFile) {
             $reference->update(['disk' => $disk, 'path' => $file->file_key]);
-            return;
-        }
-
-        if ($reference instanceof StoreProductDocument) {
-            $structure = (array) ($reference->structure_json ?? []);
-            $bundle = (array) data_get($structure, 'knowledge_bundle', []);
-            $bundle['managed_file_id'] = (int) $file->id;
-            $bundle['disk'] = $disk;
-            $bundle['path'] = (string) $file->file_key;
-            $bundle['storage_status'] = str_starts_with($disk, 'storage_volume:') ? 'active' : (string) $file->status;
-            $bundle['checksum'] = (string) $file->checksum;
-            $structure['knowledge_bundle'] = $bundle;
-            $reference->update(['structure_json' => $structure]);
             return;
         }
 
@@ -292,16 +123,11 @@ class StorageTransferService
             }
             $metadata['disk'] = 'private';
             $metadata['staging_disk'] = 'private';
-            $targetDrive = $this->targetDriveFor($file);
-            $metadata['target_drive'] = $targetDrive;
+            $metadata['target_drive'] = $file->drive_key;
             $metadata['reference_pending'] = false;
             $metadata['restored_at'] = now()->toIso8601String();
             $file->update([
                 'storage_volume_id' => null,
-                'drive_key' => $targetDrive,
-                'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
-                    ? StorageManager::NON_CRITICAL
-                    : $file->classification,
                 'file_key' => $stagingPath,
                 'status' => 'pending_transfer',
                 'metadata' => $metadata,
@@ -354,40 +180,34 @@ class StorageTransferService
 
         $moved = 0;
         foreach ($files as $file) {
-            if ($this->isKnowledgeBundleCandidate($file) && ! $this->isValidatedKnowledgeBundle($file)) {
-                $metadata = (array) $file->metadata;
-                $metadata['transfer_error'] = 'knowledge_bundle_validation_failed';
-                $metadata['knowledge_bundle_validation_failed_at'] = now()->toIso8601String();
-                $file->update(['status' => 'transfer_error', 'metadata' => $metadata]);
-                continue;
-            }
+            $targetDrive = (string) data_get($file->metadata, 'target_drive', $file->drive_key);
+            $productAssetTypes = [
+                StoreProductFile::class,
+                StoreProductDocumentArtifact::class,
+                \App\Models\StoreProductImage::class,
+                StoreProductPreview::class,
+            ];
+            $productAssetModules = [
+                'store-product-file',
+                'store-product-artifact',
+                'store-cover',
+                'store-product-image',
+            ];
+            $isProductAsset = in_array($file->source_type, $productAssetTypes, true)
+                || in_array($file->source_module, $productAssetModules, true);
 
-            $targetDrive = $this->targetDriveFor($file);
-            $metadata = (array) $file->metadata;
-            $metadata['target_drive'] = $targetDrive;
-            if ($targetDrive !== $file->drive_key || data_get($file->metadata, 'target_drive') !== $targetDrive) {
+            // Correct legacy staged product assets before selecting a destination.
+            // Product binaries must never be newly transferred into iran_primary.
+            if ($isProductAsset && $targetDrive === 'iran_primary') {
+                $metadata = (array) $file->metadata;
+                $metadata['target_drive'] = 'foreign_primary';
+                $metadata['product_asset_route_corrected_at'] = now()->toIso8601String();
                 $file->update([
-                    'drive_key' => $targetDrive,
-                    'classification' => $targetDrive === 'foreign_primary' && $file->classification === 'critical'
-                        ? StorageManager::NON_CRITICAL
-                        : $file->classification,
+                    'drive_key' => 'foreign_primary',
+                    'classification' => 'non_critical',
                     'metadata' => $metadata,
                 ]);
-                $file = $file->fresh();
-            }
-
-            if ($targetDrive === 'local_private') {
-                $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
-                if (! Storage::disk($sourceDisk)->exists($file->file_key)) {
-                    $file->update(['status' => 'transfer_error', 'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing'])]);
-                    continue;
-                }
-                $metadata = (array) $file->metadata;
-                $metadata['disk'] = $sourceDisk;
-                $metadata['local_only'] = true;
-                $file->update(['status' => 'active', 'metadata' => $metadata]);
-                $this->syncSourceReference($file->fresh(), $sourceDisk);
-                continue;
+                $targetDrive = 'foreign_primary';
             }
 
             $target = StorageVolume::query()
@@ -452,15 +272,16 @@ class StorageTransferService
                     $writeAttempted = true;
                     $this->s3->putFile($target, $objectKey, $temp);
                     $uploaded = true;
-                    // Confirm the remote object with one metadata-only HEAD request.
-                    // Re-downloading the whole object here needlessly consumes provider egress.
-                    $this->s3->verifyUploadedObject(
-                        $target,
-                        $objectKey,
-                        (string) $file->checksum,
-                        (int) $file->size_bytes
-                    );
-                    $destinationHash = (string) $file->checksum;
+                    $verificationPath = tempnam(sys_get_temp_dir(), 'farast-transfer-verify');
+                    if (! is_string($verificationPath)) {
+                        throw new RuntimeException('ساخت فایل موقت برای تأیید انتقال ناموفق بود.');
+                    }
+                    try {
+                        $this->s3->downloadTo($target, $objectKey, $verificationPath);
+                        $destinationHash = hash_file('sha256', $verificationPath);
+                    } finally {
+                        @unlink($verificationPath);
+                    }
                 } elseif ($target->driver === 'local') {
                     $destination = StoragePath::localVolumePath($target, $objectKey);
                     if (! is_dir(dirname($destination)) && ! mkdir(dirname($destination), 0750, true) && ! is_dir(dirname($destination))) {
@@ -486,28 +307,11 @@ class StorageTransferService
                 }
 
                 $newDisk = 'storage_volume:'.$target->id;
-                $transferResult = DB::transaction(function () use ($file, $target, $newDisk): string {
-                    // Stable lock order: managed object -> original product file -> document.
-                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
-                    if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                        return 'claim_changed';
+                DB::transaction(function () use ($file, $target, $newDisk): void {
+                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->findOrFail($file->id);
+                    if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                        throw new RuntimeException('وضعیت فایل هنگام ثبت انتقال تغییر کرده است.');
                     }
-
-                    if ($this->isKnowledgeBundleCandidate($lockedFile)) {
-                        $documentSnapshot = StoreProductDocument::query()->find((int) $lockedFile->source_id);
-                        $sourceFile = $documentSnapshot
-                            ? StoreProductFile::query()->whereKey((int) $documentSnapshot->product_file_id)->lockForUpdate()->first()
-                            : null;
-                        $lockedDocument = StoreProductDocument::query()
-                            ->whereKey((int) $lockedFile->source_id)
-                            ->lockForUpdate()
-                            ->first();
-
-                        if (! $lockedDocument || ! $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile)) {
-                            return 'knowledge_stale';
-                        }
-                    }
-
                     $lockedFile->update([
                         'storage_volume_id' => $target->id,
                         'status' => 'active',
@@ -520,49 +324,7 @@ class StorageTransferService
                     $this->syncSourceReference($lockedFile->fresh(), $newDisk);
                     $target->increment('used_bytes', (int) $lockedFile->size_bytes);
                     $target->increment('object_count');
-
-                    return 'committed';
                 });
-
-                if ($transferResult === 'knowledge_stale') {
-                    // The source or versioned pointer changed while the remote write was in flight.
-                    // Never activate the stale object or rewrite the document's newer pointer.
-                    $cleanupSucceeded = false;
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $objectKey);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $objectKey);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی بسته دانش منسوخ از مقصد ناموفق بود.');
-                            }
-                        }
-                        $cleanupSucceeded = true;
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                        $target->update([
-                            'status' => 'error',
-                            'last_checked_at' => now(),
-                            'metadata' => array_merge((array) $target->metadata, [
-                                'stale_knowledge_object_cleanup_error' => mb_substr($cleanupException->getMessage(), 0, 300),
-                            ]),
-                        ]);
-                    }
-
-                    $freshFile = $file->fresh();
-                    if ($freshFile) {
-                        $metadata = (array) $freshFile->metadata;
-                        $metadata['transfer_error'] = 'knowledge_bundle_source_or_pointer_changed_during_transfer';
-                        $metadata['stale_destination_cleanup_succeeded'] = $cleanupSucceeded;
-                        $freshFile->update(['status' => 'transfer_error', 'metadata' => $metadata]);
-                    }
-                    continue;
-                }
-
-                if ($transferResult !== 'committed') {
-                    // Another worker or state transition already owns this record; do not delete its destination object.
-                    continue;
-                }
 
                 try {
                     if ($source->exists($file->file_key) && ! $source->delete($file->file_key)) {

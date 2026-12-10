@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Permission;
 use App\Models\User;
 use App\Services\AuthorizationService;
+use App\Services\GovernanceService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -12,8 +13,18 @@ use Illuminate\Support\Facades\DB;
 
 class AdminAccessController extends Controller
 {
-    public function __construct(private readonly AuthorizationService $authorization)
+    public function __construct(
+        private readonly AuthorizationService $authorization,
+        private readonly GovernanceService $governance,
+    ) {
+    }
+
+    /** مدیر ارشد مجوز نهایی نمی‌دهد/نمی‌گیرد؛ فقط پیشنهاد برای تأیید مدیر اصلی ثبت می‌شود. */
+    private function proposalResponse(Request $request, string $action, ?int $subjectUserId, array $payload): JsonResponse
     {
+        $id = $this->governance->propose($request->user(), $action, $subjectUserId, $payload);
+
+        return response()->json(['status' => 'pending_approval', 'proposal_id' => $id], 202);
     }
 
     public function index(): JsonResponse
@@ -95,6 +106,12 @@ class AdminAccessController extends Controller
             'expires_at' => ['nullable', 'date', 'after:starts_at'],
         ]);
 
+        if ($this->governance->requiresApproval($request->user())) {
+            $subject = User::query()->findOrFail($user);
+
+            return $this->proposalResponse($request, 'assign_role', $subject->id, $data);
+        }
+
         $assignment = $this->authorization->assignRole(
             $request->user(),
             User::query()->findOrFail($user),
@@ -112,6 +129,12 @@ class AdminAccessController extends Controller
 
     public function revokeRole(Request $request, int $assignment): JsonResponse
     {
+        if ($this->governance->requiresApproval($request->user())) {
+            $subjectId = DB::table('role_assignments')->where('id', $assignment)->value('user_id');
+
+            return $this->proposalResponse($request, 'revoke_role', $subjectId ? (int) $subjectId : null, ['assignment_id' => $assignment]);
+        }
+
         $this->authorization->revokeRoleAssignment($request->user(), $assignment, $request);
 
         return response()->json(['revoked' => true]);
@@ -128,6 +151,12 @@ class AdminAccessController extends Controller
             'starts_at' => ['nullable', 'date'],
             'expires_at' => ['nullable', 'date', 'after:starts_at'],
         ]);
+
+        if ($this->governance->requiresApproval($request->user())) {
+            $subject = User::query()->findOrFail($user);
+
+            return $this->proposalResponse($request, 'grant_permission', $subject->id, $data);
+        }
 
         $grant = $this->authorization->grantDirectPermission(
             $request->user(),
@@ -147,6 +176,12 @@ class AdminAccessController extends Controller
 
     public function revokePermission(Request $request, int $grant): JsonResponse
     {
+        if ($this->governance->requiresApproval($request->user())) {
+            $subjectId = DB::table('user_permission_grants')->where('id', $grant)->value('user_id');
+
+            return $this->proposalResponse($request, 'revoke_permission', $subjectId ? (int) $subjectId : null, ['grant_id' => $grant]);
+        }
+
         $this->authorization->revokeDirectPermission($request->user(), $grant, $request);
 
         return response()->json(['revoked' => true]);

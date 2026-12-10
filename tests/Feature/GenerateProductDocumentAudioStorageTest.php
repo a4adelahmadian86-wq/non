@@ -14,7 +14,6 @@ use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
 use App\Services\Storage\StorageManager;
-use App\Services\ProductKnowledgeBundleReader;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Http;
@@ -127,7 +126,7 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
         ]);
 
         $job = new GenerateProductDocumentAudio($document->id);
-        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), app(ProductKnowledgeBundleReader::class));
+        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class));
 
         $artifact = $document->fresh()->artifacts()
             ->where('artifact_type', 'audio_full_wav')
@@ -154,7 +153,7 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
             'status' => 'completed',
             'granularity' => 'phoneme_aligned_sentence_word',
         ]]]);
-        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), app(ProductKnowledgeBundleReader::class));
+        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class));
         $artifact->refresh();
         $this->assertSame('estimated_word_timing', data_get($artifact->metadata_json, 'granularity'));
         $this->assertSame('estimated_word_timing', data_get($document->fresh()->structure_json, 'audio.granularity'));

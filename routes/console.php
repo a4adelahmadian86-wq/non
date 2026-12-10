@@ -8,6 +8,11 @@ use App\Services\WorkflowEngine;
 use App\Services\StoreCartAbandonmentService;
 use App\Models\SiteSetting;
 
+// پایان مهلت بازیابی حساب‌های درخواست حذف.
+Schedule::command('farast:accounts:finalize-deletions')
+    ->daily()
+    ->withoutOverlapping(30);
+
 // Operational health alerts are transition-aware and rate-limited through the shared cache.
 Schedule::command('farast:observability:check')
     ->everyMinute()

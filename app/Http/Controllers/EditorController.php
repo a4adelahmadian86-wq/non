@@ -86,6 +86,7 @@ class EditorController extends Controller
             'walletBalance' => (int) ($user->wallet()->value('balance_rials') ?? 0),
             'unreadNotificationCount' => app(\App\Services\NotificationService::class)->unreadCount($user->id),
             'capabilities' => $capabilities->forUser($user),
+            'workbench' => app(\App\Services\DashboardWorkbenchService::class)->state($user),
         ]);
     }
 
