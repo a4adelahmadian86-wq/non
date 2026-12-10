@@ -150,10 +150,12 @@ Schedule::command('store:marketing:prune-signals --limit=5000')
     ->withoutOverlapping();
 
 
-Artisan::command('storage:refresh-arvan-usage-reports', function (ArvanObjectStorageUsageReports $reports) {
+Artisan::command('storage:refresh-arvan-usage-reports {--force}', function (ArvanObjectStorageUsageReports $reports) {
     $volumes = \App\Models\StorageVolume::query()
         ->where('driver', 's3')
         ->where('provider', 'arvan')
+        ->where('drive_key', 'iran_primary')
+        ->where('bucket', 'farast-knowledge-ir')
         ->where('is_active', true)
         ->get();
 
@@ -166,7 +168,7 @@ Artisan::command('storage:refresh-arvan-usage-reports', function (ArvanObjectSto
     $failed = 0;
     foreach (\App\Models\StorageVolume::uniquePhysicalConnections($volumes) as $volume) {
         try {
-            $reports->refresh($volume);
+            $reports->refresh($volume, (bool) $this->option('force'));
             $refreshed++;
         } catch (\Throwable $exception) {
             $failed++;
