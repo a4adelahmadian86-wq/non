@@ -109,6 +109,15 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
         $this->assertArrayHasKey('traffic', $reports['errors']);
         $this->assertArrayHasKey('operations', $reports['errors']);
         $this->assertArrayHasKey('usage-rate', $reports['errors']);
+
+        $requestsAfterFailure = Http::recorded()->count();
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume->fresh());
+            $this->fail('A recent partial report must be throttled.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('شش ساعت', $exception->getMessage());
+        }
+        $this->assertSame($requestsAfterFailure, Http::recorded()->count());
     }
 
     public function test_usage_report_service_refuses_any_volume_outside_the_approved_iran_knowledge_bucket(): void
