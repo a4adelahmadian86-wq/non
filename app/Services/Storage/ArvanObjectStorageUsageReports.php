@@ -35,11 +35,17 @@ class ArvanObjectStorageUsageReports
             $volume->refresh();
             $previousReport = (array) data_get($volume->metadata, 'arvan_usage_reports', []);
             $previousCheckedAt = data_get($previousReport, 'checked_at');
-            if (! $force && (bool) data_get($previousReport, 'complete', false) && is_string($previousCheckedAt)) {
+            if (! $force && is_string($previousCheckedAt)) {
                 try {
-                    if (\Illuminate\Support\Carbon::parse($previousCheckedAt)->gt(now()->subHours(20))) {
+                    $checkedAt = \Illuminate\Support\Carbon::parse($previousCheckedAt);
+                    if ((bool) data_get($previousReport, 'complete', false) && $checkedAt->gt(now()->subHours(20))) {
                         return $previousReport;
                     }
+                    if (! (bool) data_get($previousReport, 'complete', false) && $checkedAt->gt(now()->subHours(6))) {
+                        throw new RuntimeException('گزارش قبلی ناقص است؛ برای جلوگیری از درخواست‌های تکراری، تلاش بعدی پس از شش ساعت انجام می‌شود. برای تلاش فوری از --force استفاده کنید.');
+                    }
+                } catch (RuntimeException $exception) {
+                    throw $exception;
                 } catch (\Throwable) {
                     // Invalid timestamps are treated as stale and refreshed below.
                 }
