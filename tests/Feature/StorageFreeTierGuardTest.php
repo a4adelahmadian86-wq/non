@@ -273,7 +273,7 @@ class StorageFreeTierGuardTest extends TestCase
     {
         StorageVolume::create([
             'drive_key' => 'iran_primary',
-            'name' => 'Legacy Arvan free-tier volume',
+            'name' => 'Legacy Arvan healthy volume',
             'provider' => 'arvan',
             'driver' => 's3',
             'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
@@ -286,14 +286,32 @@ class StorageFreeTierGuardTest extends TestCase
             'metadata' => ['health_check_interval_minutes' => 5],
         ]);
 
+        StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Legacy Arvan failed volume',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'key', 'secret' => 'secret'],
+            'status' => 'error',
+            'is_active' => true,
+            'last_checked_at' => now()->subMinutes(30),
+            'metadata' => [
+                'health_check_interval_minutes' => 5,
+                'health_check_next_at' => now()->subMinute()->toIso8601String(),
+            ],
+        ]);
+
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldNotReceive('verify');
         $this->app->instance(StorageConnectionService::class, $connections);
 
         $this->artisan('storage:check-volumes')
-            ->expectsOutput('Healthy: 0; failed: 0; skipped: 1')
+            ->expectsOutput('Healthy: 0; failed: 0; skipped: 2')
             ->assertExitCode(0);
     }
+
 
     public function test_failed_volume_is_backed_off_after_a_probe_failure(): void
     {
