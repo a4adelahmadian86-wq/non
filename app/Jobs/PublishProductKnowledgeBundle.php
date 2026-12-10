@@ -396,6 +396,10 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             });
         } catch (Throwable $exception) {
             $this->releasePublicationClaim($document->id, $claimToken);
+            if ($exception instanceof \App\Services\Storage\KnowledgeBundleBudgetExceeded) {
+                $this->fail($exception);
+                return;
+            }
             throw $exception;
         }
 
