@@ -218,4 +218,42 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
     }
 
 
+
+    public function test_report_response_is_not_saved_if_approved_volume_is_disabled_during_request(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::fake(function (Request $request) use ($volume) {
+            StorageVolume::query()->whereKey($volume->id)->update(['is_active' => false]);
+            return Http::response(['data' => ['usage' => 1]], 200);
+        });
+
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume);
+            $this->fail('A report must not be saved after its volume is disabled.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست', $exception->getMessage());
+        }
+
+        $this->assertArrayNotHasKey('arvan_usage_reports', (array) $volume->fresh()->metadata);
+    }
+
+
 }
