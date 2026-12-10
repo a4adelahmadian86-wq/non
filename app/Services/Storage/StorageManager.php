@@ -742,11 +742,19 @@ class StorageManager
 
     public function reserveManagedFileTransfer(StorageVolume $volume, StorageManagedFile $file): ?string
     {
+        if ($volume->drive_key !== $file->drive_key) {
+            throw new RuntimeException('درایو مقصد با درایو رزرو فایل انتقالی مطابقت ندارد.');
+        }
+
         return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey((string) $file->file_key), (int) $file->size_bytes);
     }
 
     public function reserveBackupObject(StorageVolume $volume, string $key, int $bytes): ?string
     {
+        if ($volume->drive_key !== 'foreign_backup') {
+            throw new RuntimeException('رزرو ظرفیت بکاپ فقط برای درایو foreign_backup مجاز است.');
+        }
+
         return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey($key), $bytes, 'backup_archive');
     }
 
@@ -836,7 +844,8 @@ class StorageManager
 
         return DB::transaction(function () use ($candidate, $key, $bytes, $purpose): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
-            if (! $volume || ! $volume->is_active || $volume->status !== 'healthy') {
+            if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
+                || ! in_array($volume->driver, ['s3', 'local'], true)) {
                 return null;
             }
             if ($volume->max_file_bytes !== null && $bytes > (int) $volume->max_file_bytes) {
@@ -975,8 +984,10 @@ class StorageManager
                 if (is_file($localPath) && ! @unlink($localPath)) {
                     throw new RuntimeException('حذف فایل ناقص از فضای محلی ناموفق بود.');
                 }
-            } else {
+            } elseif ($volume->driver === 's3') {
                 $this->s3->delete($volume, $key);
+            } else {
+                throw new RuntimeException('درایور حجم برای پاک‌سازی رزرو پشتیبانی نمی‌شود.');
             }
 
             DB::table('storage_volume_reservations')
@@ -1061,8 +1072,10 @@ class StorageManager
                     if (is_file($localPath) && ! @unlink($localPath)) {
                         throw new RuntimeException('حذف فایل رزرو منقضی‌شده از فضای محلی ناموفق بود.');
                     }
-                } else {
+                } elseif ($volume->driver === 's3') {
                     $this->s3->delete($volume, $reservation->object_key);
+                } else {
+                    throw new RuntimeException('درایور حجم برای پاک‌سازی رزرو پشتیبانی نمی‌شود.');
                 }
 
                 DB::table('storage_volume_reservations')
