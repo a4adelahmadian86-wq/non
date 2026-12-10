@@ -127,12 +127,26 @@ class AccountLifecycleService
             ->whereNotNull('deletion_effective_at')->where('deletion_effective_at', '<=', now())
             ->whereNull('deletion_hold_reason')->where('role', '!=', User::ROLE_ADMIN)->pluck('id');
 
+        $processed = 0;
         foreach ($ids as $id) {
-            DB::table('users')->where('id', $id)->update(['account_status' => 'deleted_offline', 'is_blocked' => true, 'updated_at' => now()]);
-            $this->auditGovernance('account.deleted_offline', null, 'user', (int) $id, []);
+            // Re-check eligibility in the UPDATE itself: a stale candidate
+            // must not overwrite a concurrent reinstatement or deletion hold.
+            $updated = DB::table('users')
+                ->where('id', $id)
+                ->where('account_status', 'pending_deletion')
+                ->whereNotNull('deletion_effective_at')
+                ->where('deletion_effective_at', '<=', now())
+                ->whereNull('deletion_hold_reason')
+                ->where('role', '!=', User::ROLE_ADMIN)
+                ->update(['account_status' => 'deleted_offline', 'is_blocked' => true, 'updated_at' => now()]);
+
+            if ($updated === 1) {
+                $processed++;
+                $this->auditGovernance('account.deleted_offline', null, 'user', (int) $id, []);
+            }
         }
 
-        return $ids->count();
+        return $processed;
     }
 
     public function pendingDeletions(): \Illuminate\Support\Collection
