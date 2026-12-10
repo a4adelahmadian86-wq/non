@@ -13,7 +13,8 @@ class ArvanObjectStorageUsageReports
 
     public function refresh(StorageVolume $volume, bool $force = false): array
     {
-        if ($volume->drive_key !== 'iran_primary'
+        if (! $volume->is_active
+            || $volume->drive_key !== 'iran_primary'
             || $volume->driver !== 's3'
             || strtolower((string) $volume->provider) !== 'arvan'
             || strtolower(rtrim((string) $volume->endpoint, '/')) !== 'https://s3.ir-central1.arvanstorage.ir'
