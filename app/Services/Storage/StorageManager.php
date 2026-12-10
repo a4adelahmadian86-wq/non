@@ -765,10 +765,12 @@ class StorageManager
 
     public function commitVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes, string $purpose = 'backup_archive'): void
     {
-        $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes, $purpose);
-        $lockedVolume->increment('used_bytes', $bytes);
-        $lockedVolume->increment('object_count');
-        DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
+        DB::transaction(function () use ($reservationKey, $volume, $key, $bytes, $purpose): void {
+            $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes, $purpose);
+            $lockedVolume->increment('used_bytes', $bytes);
+            $lockedVolume->increment('object_count');
+            DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
+        }, 3);
     }
 
     public function rollbackVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key): void
