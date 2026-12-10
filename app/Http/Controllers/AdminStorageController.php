@@ -43,9 +43,8 @@ class AdminStorageController extends Controller
         ],
     ];
 
-    public function index(?StorageConnectionService $connections = null)
+    public function index()
     {
-        $connections ??= app(StorageConnectionService::class);
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::uniquePhysicalConnections(
@@ -354,7 +353,7 @@ class AdminStorageController extends Controller
         }
     }
 
-    public function show(StorageVolume $volume, StorageConnectionService $connections)
+    public function show(StorageVolume $volume)
     {
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
         $backups = StorageBackupRun::where('storage_volume_id', $volume->id)->latest()->limit(30)->get();
