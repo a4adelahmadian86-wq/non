@@ -119,7 +119,7 @@ class StorageManager
                     $reservationKey
                 );
             } catch (\Throwable $exception) {
-                $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
+                $this->rollbackVolumeUploadReservation($reservationKey, $volume, StoragePath::normalizeObjectKey($key));
                 $volume->forceFill([
                     'status' => 'error',
                     'last_checked_at' => now(),
@@ -742,12 +742,12 @@ class StorageManager
 
     public function reserveManagedFileTransfer(StorageVolume $volume, StorageManagedFile $file): ?string
     {
-        return $this->reserveVolumeUpload($volume, (string) $file->file_key, (int) $file->size_bytes);
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey((string) $file->file_key), (int) $file->size_bytes);
     }
 
     public function reserveBackupObject(StorageVolume $volume, string $key, int $bytes): ?string
     {
-        return $this->reserveVolumeUpload($volume, $key, $bytes, 'backup_archive');
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey($key), $bytes, 'backup_archive');
     }
 
     public function commitManagedFileTransferReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
