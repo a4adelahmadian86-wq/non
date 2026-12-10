@@ -2,6 +2,13 @@
 
 return [
     'knowledge' => [
+        // Conservative FARAST safety budgets, not claims about Arvan's measured plan quota.
+        // Increase only after checking the current provider dashboard and account billing.
+        'publication_budget' => [
+            'max_bundle_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_BUNDLE_BYTES', 8 * 1024 * 1024)),
+            'max_monthly_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_BYTES', 2 * 1024 * 1024 * 1024)),
+            'max_monthly_objects' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_OBJECTS', 5000)),
+        ],
         // Independent 32-byte key encoded as exactly 64 hexadecimal characters.
         // Keep it only in the local/host environment, never in Git or the database.
         'encryption_key' => env('FARAST_KNOWLEDGE_ENCRYPTION_KEY'),
