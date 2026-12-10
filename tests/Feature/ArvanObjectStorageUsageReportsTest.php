@@ -174,12 +174,32 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
                 'errors' => [],
             ]],
         ]);
+        StorageVolume::create([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Non-Arvan operational bucket',
+            'provider' => 's3-compatible',
+            'driver' => 's3',
+            'region' => 'us-east-1',
+            'endpoint' => 'https://s3.example.com',
+            'bucket' => 'farast-operational',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => ['arvan_usage_reports' => [
+                'checked_at' => now()->toIso8601String(),
+                'complete' => true,
+                'reports' => ['storage' => ['private-marker' => 999]],
+                'errors' => [],
+            ]],
+        ]);
 
         $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
 
         $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
         $this->assertStringContainsString('storageBytes', $html);
         $this->assertStringContainsString('456', $html);
+        $this->assertStringNotContainsString('private-marker', $html);
     }
 
 
