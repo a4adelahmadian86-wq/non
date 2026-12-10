@@ -597,8 +597,8 @@ class StorageManager
         StorageManagedFile $file,
         callable $validate,
         callable $syncReference
-    ): bool {
-        return DB::transaction(function () use ($reservationKey, $volume, $file, $validate, $syncReference): bool {
+    ): string {
+        return DB::transaction(function () use ($reservationKey, $volume, $file, $validate, $syncReference): string {
             $reservation = DB::table('storage_volume_reservations')
                 ->where('reservation_key', $reservationKey)
                 ->lockForUpdate()
@@ -607,18 +607,18 @@ class StorageManager
                 || (int) $reservation->storage_volume_id !== (int) $volume->id
                 || $reservation->status !== 'active'
                 || (string) $reservation->object_key !== (string) $file->file_key) {
-                return false;
+                return 'reservation_changed';
             }
 
             $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
             if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                return false;
+                return 'claim_changed';
             }
 
             // Preserve the knowledge-review gate under lock before committing a
             // remotely uploaded bundle or changing any product/document reference.
             if (! $validate($lockedFile)) {
-                return false;
+                return 'knowledge_stale';
             }
 
             $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
@@ -638,10 +638,9 @@ class StorageManager
             $lockedVolume->increment('object_count');
             DB::table('storage_volume_reservations')->where('id', $reservation->id)->delete();
 
-            return true;
+            return 'committed';
         }, 3);
     }
-
 
     public function releaseManagedFileTransferReservation(string $reservationKey): void
     {
