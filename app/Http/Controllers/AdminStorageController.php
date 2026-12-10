@@ -370,21 +370,23 @@ class AdminStorageController extends Controller
     private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
     {
         $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (app()->environment('testing') || ! str_ends_with($host, '.arvanstorage.ir')) {
+        if (app()->environment('testing')
+            || $volume->driver !== 's3'
+            || ! str_ends_with($host, '.arvanstorage.ir')) {
             return;
         }
 
-        // Native Arvan metrics are cheap and refreshed frequently. If the
-        // gateway lacks those headers, a complete S3 listing is more expensive
-        // and is refreshed less often, but never left stale forever.
+        // Native metrics can be refreshed frequently. Full S3 listings and
+        // failed inventory reads are throttled to avoid recurring request cost.
         $inventorySource = data_get($volume->metadata, 'inventory_source');
-        $refreshMinutes = $inventorySource === 's3_list_objects_v2' ? 360 : 5;
+        $inventoryError = data_get($volume->metadata, 'inventory_error');
+        $refreshMinutes = $inventoryError || $inventorySource === 's3_list_objects_v2' ? 360 : 5;
         $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
         $isStale = true;
         if (is_string($lastAttempt) && $lastAttempt !== '') {
             try {
-                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes($refreshMinutes));
-            } catch (\Throwable) {
+                $isStale = \\Illuminate\\Support\\Carbon::parse($lastAttempt)->lt(now()->subMinutes($refreshMinutes));
+            } catch (\\Throwable) {
                 $isStale = true;
             }
         }
@@ -392,9 +394,9 @@ class AdminStorageController extends Controller
         if (! $isStale) return;
 
         try {
-            $connections->verify($volume, true, false, false);
-        } catch (Throwable $exception) {
-            $this->recordVerificationFailure($volume, $exception);
+            $connections->refreshInventorySnapshot($volume);
+        } catch (Throwable) {
+            // Inventory errors are recorded separately; connection health is unchanged.
         }
     }
 
