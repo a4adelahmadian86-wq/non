@@ -179,7 +179,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), true, false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -209,10 +209,11 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame(10000, (int) $volume->file_limit);
         $this->assertSame(104857600, (int) $volume->max_file_bytes);
         $this->assertSame(1440, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertNull(data_get($volume->metadata, 'inventory_checked_at'), 'Connection registration must not list the bucket.');
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
-    public function test_manual_admin_connection_check_verifies_permissions_without_scanning_inventory(): void
+    public function test_manual_admin_connection_check_explicitly_verifies_permissions_and_inventory(): void
     {
         $volume = StorageVolume::create([
             'drive_key' => 'iran_primary',
@@ -486,12 +487,12 @@ class StorageFreeTierGuardTest extends TestCase
     }
 
 
-    public function test_iran_primary_defaults_to_daily_health_checks_when_interval_is_omitted(): void
+    public function test_iran_primary_defaults_to_daily_health_checks_without_initial_inventory_scan(): void
     {
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::type(StorageVolume::class), true, false, true)
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
             ->andReturnNull();
 
         $request = Request::create('/admin/storage', 'POST', [
@@ -535,7 +536,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), true, false, true)
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
             ->andReturnUsing(function (StorageVolume $candidate): array {
                 $candidate->update(['status' => 'healthy']);
                 return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
@@ -575,5 +576,34 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame('admin.storage.volumes.index', $getRoute->getName());
         $this->assertSame('admin.storage.store', $postRoute->getName());
     }
+
+
+    public function test_admin_storage_pages_never_trigger_automatic_arvan_inventory_listing(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan manual inventory fixture',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $controller = app(AdminStorageController::class);
+        $index = $controller->index();
+        $show = $controller->show($volume);
+
+        $this->assertSame('admin.storage.index', $index->name());
+        $this->assertSame('admin.storage.volume', $show->name());
+        $this->assertArrayNotHasKey('inventory_attempted_at', (array) $volume->fresh()->metadata);
+        $this->assertArrayNotHasKey('inventory_checked_at', (array) $volume->fresh()->metadata);
+    }
+
 
 }

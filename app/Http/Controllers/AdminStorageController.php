@@ -45,17 +45,12 @@ class AdminStorageController extends Controller
 
     public function index(?StorageConnectionService $connections = null)
     {
-        $connections ??= app(StorageConnectionService::class);
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::uniquePhysicalConnections(
             StorageVolume::query()->where('driver', 's3')
                 ->orderBy('drive_key')->orderBy('priority')->get()
         )->groupBy('drive_key');
-
-        foreach ($volumes->flatten(1) as $volume) {
-            $this->refreshArvanMetricsIfStale($volume, $connections);
-        }
 
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
@@ -350,53 +345,21 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, true, false, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و دریافت آمار یا موجودی باکت بررسی شد؛ فایل آزمایشی حذف و آمار مصرف ثبت شد. سهمیه کل سرویس‌دهنده از API استاندارد S3 قابل دریافت نیست.');
+            $connections->verify($volume, false, true, true);
+            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
         }
     }
 
-    public function show(StorageVolume $volume, StorageConnectionService $connections)
+    public function show(StorageVolume $volume)
     {
-        $this->refreshArvanMetricsIfStale($volume, $connections);
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
         $backups = StorageBackupRun::where('storage_volume_id', $volume->id)->latest()->limit(30)->get();
         return view('admin.storage.volume', compact('volume', 'files', 'backups'));
     }
 
-
-    private function refreshArvanMetricsIfStale(StorageVolume $volume, StorageConnectionService $connections): void
-    {
-        $host = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
-        if (app()->environment('testing') || ! str_ends_with($host, '.arvanstorage.ir')) {
-            return;
-        }
-
-        // Native Arvan metrics are cheap and refreshed frequently. If the
-        // gateway lacks those headers, a complete S3 listing is more expensive
-        // and is refreshed less often, but never left stale forever.
-        $inventorySource = data_get($volume->metadata, 'inventory_source');
-        $refreshMinutes = $inventorySource === 's3_list_objects_v2' ? 360 : 5;
-        $lastAttempt = data_get($volume->metadata, 'inventory_attempted_at');
-        $isStale = true;
-        if (is_string($lastAttempt) && $lastAttempt !== '') {
-            try {
-                $isStale = \Illuminate\Support\Carbon::parse($lastAttempt)->lt(now()->subMinutes($refreshMinutes));
-            } catch (\Throwable) {
-                $isStale = true;
-            }
-        }
-
-        if (! $isStale) return;
-
-        try {
-            $connections->verify($volume, true, false, false);
-        } catch (Throwable $exception) {
-            $this->recordVerificationFailure($volume, $exception);
-        }
-    }
 
     public function downloadFile(StorageManagedFile $file, StorageManager $storage)
     {

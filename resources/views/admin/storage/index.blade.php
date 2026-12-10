@@ -30,11 +30,35 @@
                 <div class="storage-muted">باقی‌مانده سقف داخلی: {{ $drive['internal_cap'] !== null && $drive['used'] !== null ? \Illuminate\Support\Number::fileSize(max(0, $drive['internal_cap'] - $drive['used'])) : 'قابل محاسبه نیست' }} · این مقدار سهمیه آروان نیست.</div>
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
-                        <a class="storage-volume" href="{{ route('admin.storage.volume', $volume) }}">
-                            <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست اشیای فعلی') . ' · دریافت ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
-                            @if(data_get($volume->metadata, 'arvan_usage_reports.checked_at'))<small class="storage-muted">گزارش مصرف آروان: {{ \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'arvan_usage_reports.checked_at'))->format('Y-m-d H:i') }} · <details style="display:inline"><summary style="display:inline;cursor:pointer">جزئیات</summary><pre style="white-space:pre-wrap;direction:ltr;text-align:left;max-height:260px;overflow:auto">{{ json_encode(data_get($volume->metadata, 'arvan_usage_reports.reports', []), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre></details></small>@elseif(config('storage_management.arvan.management_api_key'))<small class="storage-muted">گزارش مصرف آروان هنوز دریافت نشده است.</small>@else<small class="storage-muted">گزارش مصرف آروان: کلید API مدیریتی تنظیم نشده است.</small>@endif
-                            <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
-                        </a>
+                        <div style="display:grid;gap:7px;padding:10px;border:1px solid var(--admin-border,#e5e9f0);border-radius:12px">
+                            <a class="storage-volume" style="border:0;padding:0" href="{{ route('admin.storage.volume', $volume) }}">
+                                <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست اشیای فعلی') . ' · دریافت ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
+                                <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
+                            </a>
+                            @if($volume->provider === 'arvan' && $volume->drive_key === 'iran_primary')
+                                @php($usageReports = (array) data_get($volume->metadata, 'arvan_usage_reports', []))
+                                @if(!empty($usageReports['checked_at']))
+                                    <div class="storage-muted">
+                                        گزارش رسمی مصرف حساب آروان:
+                                        {{ !empty($usageReports['complete']) ? 'کامل' : 'ناقص' }}
+                                        · {{ \Illuminate\Support\Carbon::parse($usageReports['checked_at'])->format('Y-m-d H:i') }}
+                                        @if(!empty($usageReports['errors']))
+                                            · خطاها: {{ implode('، ', array_keys((array) $usageReports['errors'])) }}
+                                        @endif
+                                        @if(!empty($usageReports['reports']))
+                                            <details style="display:inline">
+                                                <summary style="display:inline;cursor:pointer">مشاهده داده خام گزارش‌ها</summary>
+                                                <pre style="white-space:pre-wrap;direction:ltr;text-align:left;max-height:260px;overflow:auto">{{ json_encode($usageReports['reports'], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) }}</pre>
+                                            </details>
+                                        @endif
+                                    </div>
+                                @elseif(config('storage_management.arvan.management_api_key'))
+                                    <div class="storage-muted">کلید مدیریتی تنظیم شده است؛ گزارش رسمی هنوز دریافت نشده است.</div>
+                                @else
+                                    <div class="storage-muted">گزارش رسمی مصرف حساب: کلید Machine User فقط‌خواندنی تنظیم نشده است؛ عددی حدس زده نمی‌شود.</div>
+                                @endif
+                            @endif
+                        </div>
                     @empty
                         <div class="storage-muted">هنوز هاستی به این درایو اضافه نشده است.</div>
                     @endforelse
