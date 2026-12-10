@@ -49,7 +49,7 @@ class AccountLifecycleService
             'deletion_effective_at' => null,
             'status_reason' => null,
             'deletion_hold_reason' => null,
-        ]);
+        ], ['suspended', 'pending_deletion', 'deleted_offline']);
         $this->auditGovernance('account.reinstated', $actor, 'user', $subject->id, []);
     }
 
@@ -91,7 +91,7 @@ class AccountLifecycleService
             'deletion_effective_at' => null,
             'status_reason' => null,
             'deletion_hold_reason' => null,
-        ]);
+        ], ['pending_deletion']);
         $this->auditGovernance('account.deletion_cancelled', $actor, 'user', $subject->id, []);
     }
 
@@ -188,12 +188,15 @@ class AccountLifecycleService
     }
 
     /** Restore the exact block state that existed before the lifecycle transition. */
-    private function restoreLifecycle(User $user, array $values): void
+    private function restoreLifecycle(User $user, array $values, array $expectedStatuses): void
     {
-        DB::transaction(function () use ($user, $values): void {
-            $current = DB::table('users')->where('id', $user->id)->lockForUpdate()->first(['is_blocked', 'blocked_before_lifecycle']);
+        DB::transaction(function () use ($user, $values, $expectedStatuses): void {
+            $current = DB::table('users')->where('id', $user->id)->lockForUpdate()->first(['account_status', 'is_blocked', 'blocked_before_lifecycle']);
             if (! $current) {
                 abort(404);
+            }
+            if (! in_array((string) ($current->account_status ?: 'active'), $expectedStatuses, true)) {
+                throw ValidationException::withMessages(['account' => 'وضعیت حساب هم‌زمان تغییر کرده است؛ صفحه را تازه‌سازی کنید.']);
             }
 
             $values['is_blocked'] = $current->blocked_before_lifecycle === null
