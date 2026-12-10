@@ -353,7 +353,7 @@ class AdminStorageController extends Controller
         }
     }
 
-    public function show(StorageVolume $volume, ?StorageConnectionService $connections = null)
+    public function show(StorageVolume $volume)
     {
         $files = $volume->files()->whereNotIn('status', ['deleted'])->latest()->paginate(50);
         $backups = StorageBackupRun::where('storage_volume_id', $volume->id)->latest()->limit(30)->get();
