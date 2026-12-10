@@ -241,4 +241,38 @@ class StorageVolumeCapacityReservationTest extends TestCase
             'metadata' => ['staging_disk' => 'private', 'target_drive' => $drive],
         ]);
     }
+
+    public function test_stale_reservation_never_deletes_from_a_reconfigured_bucket_and_keeps_capacity_blocked(): void
+    {
+        $volume = $this->volume('foreign_primary', capacity: 100, fileLimit: 10, driver: 's3');
+        $first = $this->managedFile('staging/old-bucket-object.bin', 80, 'foreign_primary');
+        $second = $this->managedFile('staging/new-bucket-object.bin', 30, 'foreign_primary');
+
+        $s3 = Mockery::mock(S3CompatibleAdapter::class);
+        $s3->shouldNotReceive('delete');
+        $storage = new StorageManager($s3);
+        $reservation = $storage->reserveManagedFileTransfer($volume, $first);
+        $this->assertIsString($reservation);
+
+        DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservation)
+            ->update(['status' => 'cleanup_pending', 'expires_at' => null]);
+
+        $volume->update([
+            'endpoint' => 'https://replacement.example.test',
+            'bucket' => 'replacement-bucket',
+            'credentials' => ['key' => 'replacement-key', 'secret' => 'replacement-secret'],
+        ]);
+
+        $storage->cleanupStaleUploadReservations(10, $volume->id);
+
+        $this->assertDatabaseHas('storage_volume_reservations', [
+            'reservation_key' => $reservation,
+            'status' => 'cleanup_pending',
+            'bytes' => 80,
+        ]);
+        $this->assertNull($storage->reserveManagedFileTransfer($volume->fresh(), $second));
+    }
+
+
 }
