@@ -20,7 +20,7 @@ use RuntimeException;
 
 class StorageTransferService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(private readonly S3CompatibleAdapter $s3, private readonly StorageManager $storage) {}
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
     {
@@ -390,17 +390,30 @@ class StorageTransferService
                 continue;
             }
 
-            $target = StorageVolume::query()
+            $targets = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
                 ->where('status', 'healthy')
-                ->where(fn ($q) => $q->whereNull('capacity_bytes')->orWhereRaw('(capacity_bytes - used_bytes) >= ?', [(int) $file->size_bytes]))
                 ->where(fn ($q) => $q->whereNull('max_file_bytes')->orWhere('max_file_bytes', '>=', (int) $file->size_bytes))
-                ->where(fn ($q) => $q->whereNull('file_limit')->orWhereRaw('object_count < file_limit'))
                 ->orderBy('priority')
-                ->first();
+                ->get();
 
-            if (! $target) {
+            $target = null;
+            $reservationKey = null;
+            foreach ($targets as $candidate) {
+                try {
+                    $candidateReservation = $this->storage->reserveManagedFileTransfer($candidate, $file);
+                    if (is_string($candidateReservation) && $candidateReservation !== '') {
+                        $target = $candidate;
+                        $reservationKey = $candidateReservation;
+                        break;
+                    }
+                } catch (\Throwable $reservationException) {
+                    report($reservationException);
+                }
+            }
+
+            if (! $target || ! is_string($reservationKey)) {
                 $file->update(['status' => 'pending_transfer']);
                 continue;
             }
@@ -408,6 +421,7 @@ class StorageTransferService
             $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
             $source = Storage::disk($sourceDisk);
             if (! $source->exists($file->file_key)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing']),
@@ -417,6 +431,7 @@ class StorageTransferService
 
             $temp = tempnam(sys_get_temp_dir(), 'farast-transfer');
             if (! is_string($temp)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update(['status' => 'transfer_error']);
                 continue;
             }
@@ -486,7 +501,7 @@ class StorageTransferService
                 }
 
                 $newDisk = 'storage_volume:'.$target->id;
-                $transferResult = DB::transaction(function () use ($file, $target, $newDisk): string {
+                $transferResult = DB::transaction(function () use ($file, $target, $newDisk, $reservationKey): string {
                     // Stable lock order: managed object -> original product file -> document.
                     $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
                     if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
@@ -518,8 +533,12 @@ class StorageTransferService
                         ]),
                     ]);
                     $this->syncSourceReference($lockedFile->fresh(), $newDisk);
-                    $target->increment('used_bytes', (int) $lockedFile->size_bytes);
-                    $target->increment('object_count');
+                    $this->storage->commitManagedFileTransferReservation(
+                        $reservationKey,
+                        $target,
+                        $file->file_key,
+                        (int) $lockedFile->size_bytes
+                    );
 
                     return 'committed';
                 });
@@ -549,6 +568,12 @@ class StorageTransferService
                         ]);
                     }
 
+                    if ($cleanupSucceeded) {
+                        $this->storage->releaseManagedFileTransferReservation($reservationKey);
+                    } else {
+                        $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $objectKey);
+                    }
+
                     $freshFile = $file->fresh();
                     if ($freshFile) {
                         $metadata = (array) $freshFile->metadata;
@@ -561,6 +586,7 @@ class StorageTransferService
 
                 if ($transferResult !== 'committed') {
                     // Another worker or state transition already owns this record; do not delete its destination object.
+                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
                     continue;
                 }
 
@@ -580,18 +606,9 @@ class StorageTransferService
                 $moved++;
             } catch (\Throwable $exception) {
                 if ($uploaded || $writeAttempted) {
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $file->file_key);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $file->file_key);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی فایل ناقص مقصد ناموفق بود.');
-                            }
-                        }
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                    }
+                    $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
+                } else {
+                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 }
                 $target->update([
                     'status' => 'error',
