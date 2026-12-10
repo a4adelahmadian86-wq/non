@@ -439,8 +439,8 @@ class StorageTransferService
                 continue;
             }
 
-            $uploaded = false;
             $writeAttempted = false;
+            $verified = false;
             try {
                 $stream = $source->readStream($file->file_key);
                 if (! is_resource($stream)) {
@@ -466,52 +466,20 @@ class StorageTransferService
                 }
 
                 $objectKey = StoragePath::normalizeObjectKey($file->file_key);
-                if ($target->driver === 's3') {
-                    $writeAttempted = true;
-                    $this->s3->putFile($target, $objectKey, $temp);
-                    $uploaded = true;
-                    // Confirm the remote object with one metadata-only HEAD request.
-                    // Re-downloading the whole object here needlessly consumes provider egress.
-                    $this->s3->verifyUploadedObject(
-                        $target,
-                        $objectKey,
-                        (string) $file->checksum,
-                        (int) $file->size_bytes
-                    );
-                    $destinationHash = (string) $file->checksum;
-                } elseif ($target->driver === 'local') {
-                    $destination = StoragePath::localVolumePath($target, $objectKey);
-                    if (! is_dir(dirname($destination)) && ! mkdir(dirname($destination), 0750, true) && ! is_dir(dirname($destination))) {
-                        throw new RuntimeException('ساخت پوشه مقصد ناموفق بود.');
-                    }
-                    $destinationTemp = dirname($destination).'/.farast-transfer-'.bin2hex(random_bytes(12)).'.tmp';
-                    $writeAttempted = true;
-                    try {
-                        if (! copy($temp, $destinationTemp) || ! rename($destinationTemp, $destination)) {
-                            throw new RuntimeException('ثبت اتمیک فایل روی مقصد ناموفق بود.');
+                $writeAttempted = true;
+                $this->storage->uploadBackup($target, $objectKey, $temp, (string) $file->checksum);
+                $this->storage->verifyManagedUpload($target, $objectKey, (string) $file->checksum, (int) $file->size_bytes);
+                $verified = true;
+
+                $transferResult = $this->storage->commitManagedFileTransfer(
+                    $reservationKey,
+                    $target,
+                    $file,
+                    function (StorageManagedFile $lockedFile): bool {
+                        if (! $this->isKnowledgeBundleCandidate($lockedFile)) {
+                            return true;
                         }
-                    } finally {
-                        if (is_file($destinationTemp)) @unlink($destinationTemp);
-                    }
-                    $uploaded = true;
-                    $destinationHash = hash_file('sha256', $destination);
-                } else {
-                    throw new RuntimeException('درایور مقصد برای انتقال فایل پشتیبانی نمی‌شود.');
-                }
 
-                if (! is_string($destinationHash) || ! hash_equals((string) $file->checksum, $destinationHash)) {
-                    throw new RuntimeException('Checksum فایل مقصد پس از انتقال با نسخه مبدأ مطابقت ندارد.');
-                }
-
-                $newDisk = 'storage_volume:'.$target->id;
-                $transferResult = DB::transaction(function () use ($file, $target, $newDisk): string {
-                    // Stable lock order: managed object -> original product file -> document.
-                    $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
-                    if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                        return 'claim_changed';
-                    }
-
-                    if ($this->isKnowledgeBundleCandidate($lockedFile)) {
                         $documentSnapshot = StoreProductDocument::query()->find((int) $lockedFile->source_id);
                         $sourceFile = $documentSnapshot
                             ? StoreProductFile::query()->whereKey((int) $documentSnapshot->product_file_id)->lockForUpdate()->first()
@@ -521,65 +489,39 @@ class StorageTransferService
                             ->lockForUpdate()
                             ->first();
 
-                        if (! $lockedDocument || ! $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile)) {
-                            return 'knowledge_stale';
-                        }
+                        return $lockedDocument !== null
+                            && $this->lockedKnowledgeBundleMatches($lockedFile, $lockedDocument, $sourceFile);
+                    },
+                    function (StorageManagedFile $lockedFile, string $newDisk): void {
+                        $this->syncSourceReference($lockedFile, $newDisk);
                     }
-
-                    $lockedFile->update([
-                        'storage_volume_id' => $target->id,
-                        'status' => 'active',
-                        'metadata' => array_merge((array) $lockedFile->metadata, [
-                            'disk' => $newDisk,
-                            'transferred_at' => now()->toIso8601String(),
-                            'transfer_error' => null,
-                        ]),
-                    ]);
-                    $this->syncSourceReference($lockedFile->fresh(), $newDisk);
-                    $target->increment('used_bytes', (int) $lockedFile->size_bytes);
-                    $target->increment('object_count');
-
-                    return 'committed';
-                });
+                );
 
                 if ($transferResult === 'knowledge_stale') {
-                    // The source or versioned pointer changed while the remote write was in flight.
-                    // Never activate the stale object or rewrite the document's newer pointer.
-                    $cleanupSucceeded = false;
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $objectKey);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $objectKey);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی بسته دانش منسوخ از مقصد ناموفق بود.');
-                            }
-                        }
-                        $cleanupSucceeded = true;
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                        $target->update([
-                            'status' => 'error',
-                            'last_checked_at' => now(),
-                            'metadata' => array_merge((array) $target->metadata, [
-                                'stale_knowledge_object_cleanup_error' => mb_substr($cleanupException->getMessage(), 0, 300),
-                            ]),
-                        ]);
-                    }
-
+                    $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $objectKey);
+                    $cleanupPending = DB::table('storage_volume_reservations')
+                        ->where('reservation_key', $reservationKey)
+                        ->exists();
                     $freshFile = $file->fresh();
                     if ($freshFile) {
                         $metadata = (array) $freshFile->metadata;
                         $metadata['transfer_error'] = 'knowledge_bundle_source_or_pointer_changed_during_transfer';
-                        $metadata['stale_destination_cleanup_succeeded'] = $cleanupSucceeded;
+                        $metadata['stale_destination_cleanup_succeeded'] = ! $cleanupPending;
+                        $metadata['stale_destination_cleanup_pending'] = $cleanupPending;
                         $freshFile->update(['status' => 'transfer_error', 'metadata' => $metadata]);
                     }
                     continue;
                 }
 
-                if ($transferResult !== 'committed') {
-                    // Another worker or state transition already owns this record; do not delete its destination object.
+                if ($transferResult === 'claim_changed' || $transferResult === 'reservation_changed') {
+                    // Another worker or state transition owns the record/object now.
+                    // Do not delete a destination that may already be referenced.
+                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
                     continue;
+                }
+
+                if ($transferResult !== 'committed') {
+                    throw new RuntimeException('ثبت نهایی انتقال فایل نتیجه معتبر نداشت.');
                 }
 
                 try {
@@ -597,25 +539,22 @@ class StorageTransferService
                 $this->cleanupOrphanedSource($file->fresh());
                 $moved++;
             } catch (\Throwable $exception) {
-                if ($uploaded || $writeAttempted) {
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $file->file_key);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $file->file_key);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی فایل ناقص مقصد ناموفق بود.');
-                            }
-                        }
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                    }
+                if ($writeAttempted) {
+                    $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
+                } else {
+                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 }
-                $target->update([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ]);
+
+                // Only a failed/uncertain object write or verification affects target
+                // health. Local staging or DB commit errors do not mean S3 is offline.
+                if ($writeAttempted && ! $verified) {
+                    $target->update([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ]);
+                }
+
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->fresh()->metadata, [
