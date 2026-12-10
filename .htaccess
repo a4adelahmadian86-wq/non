@@ -1,0 +1,14 @@
+# فقط برای هاست‌هایی که امکان تغییر Document Root به پوشه public/ را ندارند.
+# اگر Document Root روی public/ تنظیم شده، این فایل اصلاً خوانده نمی‌شود (و همین حالت توصیه می‌شود).
+# همه درخواست‌ها به public/ هدایت می‌شوند؛ بنابراین .env، vendor، storage و کد برنامه از بیرون در دسترس نیستند.
+<IfModule mod_rewrite.c>
+    Options -Indexes
+    RewriteEngine On
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# لایه دوم دفاعی: فایل‌های حساس هرگز سرو نشوند.
+<FilesMatch "^(\.env.*|composer\.(json|lock)|artisan|package(-lock)?\.json|.*\.(sqlite|sql|log|bak))$">
+    Require all denied
+</FilesMatch>
