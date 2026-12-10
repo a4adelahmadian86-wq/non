@@ -20,7 +20,12 @@ use RuntimeException;
 
 class StorageTransferService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3, private readonly StorageManager $storage) {}
+    private readonly StorageManager $storage;
+
+    public function __construct(private readonly S3CompatibleAdapter $s3, ?StorageManager $storage = null)
+    {
+        $this->storage = $storage ?? app(StorageManager::class);
+    }
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
     {
