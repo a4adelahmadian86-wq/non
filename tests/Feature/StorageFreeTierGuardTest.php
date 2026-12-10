@@ -577,4 +577,33 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertSame('admin.storage.store', $postRoute->getName());
     }
 
+
+    public function test_admin_storage_pages_never_trigger_automatic_arvan_inventory_listing(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan manual inventory fixture',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $controller = app(AdminStorageController::class);
+        $index = $controller->index();
+        $show = $controller->show($volume);
+
+        $this->assertSame('admin.storage.index', $index->name());
+        $this->assertSame('admin.storage.volume', $show->name());
+        $this->assertArrayNotHasKey('inventory_attempted_at', (array) $volume->fresh()->metadata);
+        $this->assertArrayNotHasKey('inventory_checked_at', (array) $volume->fresh()->metadata);
+    }
+
+
 }
