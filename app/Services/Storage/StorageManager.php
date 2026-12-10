@@ -745,12 +745,47 @@ class StorageManager
         return $this->reserveVolumeUpload($volume, (string) $file->file_key, (int) $file->size_bytes);
     }
 
+    public function reserveBackupObject(StorageVolume $volume, string $key, int $bytes): ?string
+    {
+        return $this->reserveVolumeUpload($volume, $key, $bytes, 'backup_archive');
+    }
+
     public function commitManagedFileTransferReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
+    {
+        $this->commitVolumeCapacityReservation($reservationKey, $volume, $key, $bytes);
+    }
+
+    public function commitVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
     {
         $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes);
         $lockedVolume->increment('used_bytes', $bytes);
         $lockedVolume->increment('object_count');
         DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
+    }
+
+    public function rollbackVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key): void
+    {
+        $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
+    }
+
+    public function verifyBackupUpload(StorageVolume $volume, string $key, string $checksum, int $bytes): void
+    {
+        if ($volume->driver === 's3') {
+            $this->s3->verifyUploadedObject($volume, StoragePath::normalizeObjectKey($key), $checksum, $bytes);
+            return;
+        }
+
+        if ($volume->driver !== 'local') {
+            throw new RuntimeException('درایور مقصد بکاپ برای تأیید صحت فایل پشتیبان پشتیبانی نمی‌شود.');
+        }
+
+        $path = $this->localVolumePath($volume, StoragePath::normalizeObjectKey($key));
+        $actualSize = @filesize($path);
+        $actualChecksum = @hash_file('sha256', $path);
+        if (! is_int($actualSize) || $actualSize !== $bytes
+            || ! is_string($actualChecksum) || ! hash_equals($checksum, $actualChecksum)) {
+            throw new RuntimeException('اندازه یا checksum فایل بکاپ در مقصد با نسخه محلی مطابقت ندارد.');
+        }
     }
 
     public function releaseManagedFileTransferReservation(string $reservationKey): void
@@ -766,7 +801,7 @@ class StorageManager
         $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
     }
 
-    private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes): ?string
+    private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload'): ?string
     {
         if ($bytes < 1) {
             throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی معتبر نیست.');
@@ -774,7 +809,7 @@ class StorageManager
 
         $this->cleanupStaleUploadReservations(25, $candidate->id);
 
-        return DB::transaction(function () use ($candidate, $key, $bytes): ?string {
+        return DB::transaction(function () use ($candidate, $key, $bytes, $purpose): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
             if (! $volume || ! $volume->is_active || $volume->status !== 'healthy') {
                 return null;
@@ -815,7 +850,7 @@ class StorageManager
                 'objects' => 1,
                 'status' => 'active',
                 'expires_at' => now()->addHours(48),
-                'metadata' => json_encode(['purpose' => 'managed_file_upload'], JSON_THROW_ON_ERROR),
+                'metadata' => json_encode(['purpose' => $purpose], JSON_THROW_ON_ERROR),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -918,7 +953,7 @@ class StorageManager
                     'status' => 'cleanup_pending',
                     'expires_at' => null,
                     'metadata' => json_encode([
-                        'purpose' => 'managed_file_upload',
+                        'purpose' => (string) data_get(json_decode((string) $claimed->metadata, true), 'purpose', 'managed_file_upload'),
                         'cleanup_error' => mb_substr($exception->getMessage(), 0, 400),
                     ], JSON_THROW_ON_ERROR),
                     'updated_at' => now(),
