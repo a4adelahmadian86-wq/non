@@ -473,7 +473,8 @@ class StorageFreeTierGuardTest extends TestCase
         ]);
 
         $adapter = Mockery::mock(S3CompatibleAdapter::class);
-        $adapter->shouldNotReceive('probe');
+        $adapter->shouldReceive('probe')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
+            ->andReturn(['bucket_access' => true]);
         $adapter->shouldReceive('inventory')->once()->with(Mockery::on(fn ($candidate) => $candidate->is($volume)))
             ->andReturn(['used_bytes' => 9876, 'object_count' => 11, 'source' => 's3_list_objects_v2']);
 
