@@ -24,7 +24,7 @@ class StorageTransferService
 
     public function __construct(private readonly S3CompatibleAdapter $s3, ?StorageManager $storage = null)
     {
-        $this->storage = $storage ?? app(StorageManager::class);
+        $this->storage = $storage ?? new StorageManager($s3);
     }
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
