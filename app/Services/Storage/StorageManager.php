@@ -412,7 +412,8 @@ class StorageManager
         }
 
         $encryptedBundle = app(KnowledgeBundleCipher::class)->encrypt($compressedJson);
-        $stored = $this->storeContentsInternal(
+        $stored = app(KnowledgeBundleStorageBudget::class)->store(strlen($encryptedBundle), function () use ($encryptedBundle, $documentId, $productId): array {
+            return $this->storeContentsInternal(
             $encryptedBundle,
             "document-{$documentId}-v{$version}.json.gz",
             'application/vnd.farast.knowledge-bundle',
@@ -423,7 +424,8 @@ class StorageManager
             $productId,
             'private',
             true
-        );
+            );
+        });
         $managedBundle = StorageManagedFile::query()->findOrFail((int) $stored['managed_file_id']);
         $bundleMetadata = (array) $managedBundle->metadata;
         $bundleMetadata['knowledge_bundle_encryption_version'] = 1;
