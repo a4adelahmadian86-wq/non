@@ -509,8 +509,14 @@ class StorageTransferService
                 $transferResult = DB::transaction(function () use ($file, $target, $newDisk, $reservationKey, $objectKey): string {
                     // Stable lock order: managed object -> original product file -> document.
                     $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
-                    if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                    if (! $lockedFile) {
                         return 'claim_changed';
+                    }
+                    if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                        return $lockedFile->status === 'active'
+                            && (int) $lockedFile->storage_volume_id === (int) $target->id
+                            ? 'claim_changed_shared'
+                            : 'claim_changed';
                     }
 
                     if ($this->isKnowledgeBundleCandidate($lockedFile)) {
@@ -590,8 +596,13 @@ class StorageTransferService
                 }
 
                 if ($transferResult !== 'committed') {
-                    // Another worker or state transition already owns this record; do not delete its destination object.
-                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
+                    if ($transferResult === 'claim_changed_shared') {
+                        // Another worker committed the same destination object; release only our duplicate reservation.
+                        $this->storage->releaseManagedFileTransferReservation($reservationKey);
+                    } else {
+                        // The record moved elsewhere or disappeared; remove our unreferenced destination object.
+                        $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $objectKey);
+                    }
                     continue;
                 }
 
