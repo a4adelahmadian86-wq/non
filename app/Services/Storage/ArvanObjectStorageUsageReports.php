@@ -13,26 +13,23 @@ class ArvanObjectStorageUsageReports
 
     public function refresh(StorageVolume $volume, bool $force = false): array
     {
-        if (! $volume->is_active
-            || $volume->drive_key !== 'iran_primary'
-            || $volume->driver !== 's3'
-            || strtolower((string) $volume->provider) !== 'arvan'
-            || strtolower(rtrim((string) $volume->endpoint, '/')) !== 'https://s3.ir-central1.arvanstorage.ir'
-            || $volume->bucket !== 'farast-knowledge-ir'
-            || strtolower((string) $volume->region) !== 'ir-central1') {
-            throw new RuntimeException('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست.');
-        }
+        $this->assertApprovedVolume($volume);
+        $expectedConnectionKey = $volume->physicalConnectionKey();
 
         $apiKey = trim((string) config('storage_management.arvan.management_api_key'));
         if ($apiKey === '') {
             throw new RuntimeException('کلید Machine User برای گزارش مدیریتی آروان تنظیم نشده است.');
         }
 
-        $lock = Cache::lock('farast:arvan-usage-reports:'.hash('sha256', $volume->physicalConnectionKey()), 120);
+        $lock = Cache::lock('farast:arvan-usage-reports:'.hash('sha256', $expectedConnectionKey), 120);
 
-        return $lock->block(15, function () use ($volume, $apiKey, $force): array {
+        return $lock->block(15, function () use ($volume, $apiKey, $force, $expectedConnectionKey): array {
             // Serialize refreshes and re-read state after acquiring the lock.
             $volume->refresh();
+            $this->assertApprovedVolume($volume);
+            if (! hash_equals($expectedConnectionKey, $volume->physicalConnectionKey())) {
+                throw new RuntimeException('اتصال آروان هنگام انتظار برای قفل تغییر کرده است؛ گزارش دریافت نشد.');
+            }
             $previousReport = (array) data_get($volume->metadata, 'arvan_usage_reports', []);
             $previousCheckedAt = data_get($previousReport, 'checked_at');
             if (! $force && is_string($previousCheckedAt)) {
@@ -91,7 +88,12 @@ class ArvanObjectStorageUsageReports
             }
 
             // Merge into the latest row so unrelated concurrent volume metadata is preserved.
+            // Refuse to attach a response to a volume whose approved identity changed mid-request.
             $volume->refresh();
+            $this->assertApprovedVolume($volume);
+            if (! hash_equals($expectedConnectionKey, $volume->physicalConnectionKey())) {
+                throw new RuntimeException('اتصال آروان هنگام دریافت گزارش تغییر کرده است؛ داده دریافت‌شده ذخیره نشد.');
+            }
             $metadata = (array) $volume->metadata;
             $previousReports = (array) data_get($metadata, 'arvan_usage_reports.reports', []);
             $reports = array_merge($previousReports, $freshReports);
@@ -109,6 +111,20 @@ class ArvanObjectStorageUsageReports
 
             return $metadata['arvan_usage_reports'];
         });
+    }
+
+    private function assertApprovedVolume(StorageVolume $volume): void
+    {
+        if (! $volume->exists
+            || ! $volume->is_active
+            || $volume->drive_key !== 'iran_primary'
+            || $volume->driver !== 's3'
+            || strtolower((string) $volume->provider) !== 'arvan'
+            || strtolower(rtrim((string) $volume->endpoint, '/')) !== 'https://s3.ir-central1.arvanstorage.ir'
+            || $volume->bucket !== 'farast-knowledge-ir'
+            || strtolower((string) $volume->region) !== 'ir-central1') {
+            throw new RuntimeException('اتصال برای دریافت گزارش مدیریتی آروان معتبر نیست.');
+        }
     }
 
 }
