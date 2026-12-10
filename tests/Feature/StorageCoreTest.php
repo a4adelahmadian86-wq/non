@@ -1586,7 +1586,7 @@ class StorageCoreTest extends TestCase
             'metadata' => ['last_error' => 'write permission was denied'],
         ]);
 
-        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('inventory')->once()->with($volume)->andReturn([
             'used_bytes' => 321,
             'object_count' => 2,
@@ -1629,14 +1629,14 @@ class StorageCoreTest extends TestCase
             'metadata' => ['inventory_source' => 'arvan_bucket_metrics'],
         ]);
 
-        $adapter = \\Mockery::mock(S3CompatibleAdapter::class);
+        $adapter = \Mockery::mock(S3CompatibleAdapter::class);
         $adapter->shouldReceive('inventory')->once()->with($volume)
-            ->andThrow(new \\RuntimeException('AccessDenied'));
+            ->andThrow(new \RuntimeException('AccessDenied'));
 
         try {
             (new StorageConnectionService($adapter))->refreshInventorySnapshot($volume);
             $this->fail('Inventory failure must be surfaced to the caller.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('AccessDenied', $exception->getMessage());
         }
 
