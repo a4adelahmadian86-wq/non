@@ -117,7 +117,7 @@ class StorageConnectionService
 
         try {
             $inventory = $this->s3->inventory($volume);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             // Merge into the latest row so a concurrent connection verification
             // cannot have its health metadata overwritten by this read-only task.
             $volume->refresh();
