@@ -20,7 +20,10 @@ use RuntimeException;
 
 class StorageTransferService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        private readonly StorageManager $storage
+    ) {}
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
     {
@@ -390,17 +393,30 @@ class StorageTransferService
                 continue;
             }
 
-            $target = StorageVolume::query()
+            $targets = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
                 ->where('status', 'healthy')
-                ->where(fn ($q) => $q->whereNull('capacity_bytes')->orWhereRaw('(capacity_bytes - used_bytes) >= ?', [(int) $file->size_bytes]))
                 ->where(fn ($q) => $q->whereNull('max_file_bytes')->orWhere('max_file_bytes', '>=', (int) $file->size_bytes))
-                ->where(fn ($q) => $q->whereNull('file_limit')->orWhereRaw('object_count < file_limit'))
                 ->orderBy('priority')
-                ->first();
+                ->get();
 
-            if (! $target) {
+            $target = null;
+            $reservationKey = null;
+            foreach ($targets as $candidate) {
+                try {
+                    $candidateReservation = $this->storage->reserveManagedFileTransfer($candidate, $file);
+                    if ($candidateReservation !== null) {
+                        $target = $candidate;
+                        $reservationKey = $candidateReservation;
+                        break;
+                    }
+                } catch (\Throwable $reservationException) {
+                    report($reservationException);
+                }
+            }
+
+            if (! $target || ! is_string($reservationKey)) {
                 $file->update(['status' => 'pending_transfer']);
                 continue;
             }
@@ -408,6 +424,7 @@ class StorageTransferService
             $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
             $source = Storage::disk($sourceDisk);
             if (! $source->exists($file->file_key)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing']),
@@ -417,6 +434,7 @@ class StorageTransferService
 
             $temp = tempnam(sys_get_temp_dir(), 'farast-transfer');
             if (! is_string($temp)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update(['status' => 'transfer_error']);
                 continue;
             }
