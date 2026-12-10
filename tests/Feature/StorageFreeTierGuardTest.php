@@ -213,7 +213,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertTrue((bool) data_get($volume->credentials, 'use_path_style_endpoint'));
     }
 
-    public function test_manual_admin_connection_check_verifies_permissions_without_scanning_inventory(): void
+    public function test_manual_admin_connection_check_explicitly_verifies_permissions_and_inventory(): void
     {
         $volume = StorageVolume::create([
             'drive_key' => 'iran_primary',
