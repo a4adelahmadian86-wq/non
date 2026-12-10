@@ -536,7 +536,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldReceive('verify')
             ->once()
-            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), true, false, true)
+            ->with(Mockery::on(fn ($candidate) => $candidate->is($volume)), false, true, true)
             ->andReturnUsing(function (StorageVolume $candidate): array {
                 $candidate->update(['status' => 'healthy']);
                 return ['bucket_access' => true, 'write' => true, 'read' => true, 'delete' => true];
