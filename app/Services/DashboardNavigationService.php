@@ -13,7 +13,16 @@ class DashboardNavigationService
     {
     }
 
+    /** منوی نهایی: ابتدا مجوز واقعی، سپس میزکار نقش و ترجیح کاربر. */
     public function forUser(?User $user): array
+    {
+        $authorized = $this->authorizedFor($user);
+
+        return $user ? app(DashboardWorkbenchService::class)->filterNavigation($user, $authorized) : $authorized;
+    }
+
+    /** همه موارد مجاز کاربر، بدون اعمال میزکار (مبنای صفحه شخصی‌سازی). */
+    public function authorizedFor(?User $user): array
     {
         return collect(config('dashboard.navigation', []))
             ->map(fn (array $group) => $this->filterGroup($group, $user))

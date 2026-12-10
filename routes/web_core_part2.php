@@ -55,6 +55,20 @@ Route::middleware(['auth', 'single.editor'])->group(function () {
 // The single-editor lock protects editor state only; it must not block the rest of the workspace.
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [EditorController::class, 'dashboard'])->name('dashboard');
+    Route::get('/governance', [\App\Http\Controllers\GovernanceController::class, 'show'])->name('governance.show');
+    Route::post('/governance/proposals/{id}/decide', [\App\Http\Controllers\GovernanceController::class, 'decideProposal'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.proposals.decide');
+    Route::post('/governance/departments', [\App\Http\Controllers\GovernanceController::class, 'storeDepartment'])->middleware('throttle:30,1')->name('governance.departments.store');
+    Route::post('/governance/departments/{id}/decide', [\App\Http\Controllers\GovernanceController::class, 'decideDepartment'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.departments.decide');
+    Route::post('/governance/responsibilities', [\App\Http\Controllers\GovernanceController::class, 'storeResponsibility'])->middleware('throttle:30,1')->name('governance.responsibilities.store');
+    Route::post('/governance/responsibilities/{id}/remove', [\App\Http\Controllers\GovernanceController::class, 'removeResponsibility'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.responsibilities.remove');
+    Route::post('/governance/accounts', [\App\Http\Controllers\GovernanceController::class, 'accountAction'])->middleware('throttle:20,1')->name('governance.accounts.act');
+    Route::post('/account/deletion', [\App\Http\Controllers\GovernanceController::class, 'requestOwnDeletion'])->middleware('throttle:5,10')->name('account.deletion.request');
+    Route::post('/account/deletion/cancel', [\App\Http\Controllers\GovernanceController::class, 'cancelOwnDeletion'])->middleware('throttle:10,10')->name('account.deletion.cancel');
+    Route::get('/dashboard/workbench', [\App\Http\Controllers\DashboardWorkbenchController::class, 'show'])->name('dashboard.workbench');
+    Route::post('/dashboard/workbench', [\App\Http\Controllers\DashboardWorkbenchController::class, 'updateUser'])->middleware('throttle:30,1')->name('dashboard.workbench.update');
+    Route::delete('/dashboard/workbench', [\App\Http\Controllers\DashboardWorkbenchController::class, 'resetUser'])->middleware('throttle:30,1')->name('dashboard.workbench.reset');
+    Route::post('/dashboard/workbench/roles/{role}', [\App\Http\Controllers\DashboardWorkbenchController::class, 'updateRole'])->middleware('throttle:30,1')->name('dashboard.workbench.roles.update');
+    Route::delete('/dashboard/workbench/roles/{role}', [\App\Http\Controllers\DashboardWorkbenchController::class, 'resetRole'])->middleware('throttle:30,1')->name('dashboard.workbench.roles.reset');
     Route::get('/workspace/documents', [PlatformCompletionController::class, 'documents'])->name('platform.documents');
     Route::post('/workspace/documents', [PlatformCompletionController::class, 'createDocument'])->name('platform.documents.create');
     Route::post('/workspace/folders', [PlatformCompletionController::class, 'createFolder'])->name('platform.folders.create');
