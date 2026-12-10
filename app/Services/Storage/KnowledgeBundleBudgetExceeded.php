@@ -1,6 +1,6 @@
 <?php
 
-namespace App\\Services\\Storage;
+namespace App\Services\Storage;
 
 use RuntimeException;
 
