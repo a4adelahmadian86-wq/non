@@ -173,14 +173,14 @@ class AdminStorageController extends Controller
             $limits[$field] = $value;
         }
 
-        $defaultHealthCheckInterval = $data['drive_key'] === 'iran_primary' ? 1440 : 5;
+        $defaultHealthCheckInterval = in_array($data['drive_key'], ['iran_primary', 'foreign_backup', 'iran_backup'], true) ? 1440 : 5;
         $healthCheckInterval = filter_var($connection['health_check_interval_minutes'] ?? $defaultHealthCheckInterval, FILTER_VALIDATE_INT);
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
             return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
         }
-        if ($data['drive_key'] === 'iran_primary' && $healthCheckInterval !== 1440) {
+        if (in_array($data['drive_key'], ['iran_primary', 'foreign_backup', 'iran_backup'], true) && $healthCheckInterval !== 1440) {
             return back()->withErrors([
-                'connection_json' => 'برای جلوگیری از مصرف غیرضروری عملیات رایگان آروان، بررسی خودکار درایو اصلی ایران حداقل روزی یک‌بار و دقیقاً هر ۱۴۴۰ دقیقه انجام می‌شود.',
+                'connection_json' => 'برای جلوگیری از مصرف غیرضروری عملیات ذخیره‌سازی، بررسی خودکار درایوهای اصلی، پشتیبان ایران و پشتیبان خارجی دقیقاً هر ۱۴۴۰ دقیقه انجام می‌شود.',
             ])->withInput($request->except('connection_json'));
         }
 
@@ -217,6 +217,50 @@ class AdminStorageController extends Controller
             return back()->withErrors([
                 'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
             ])->withInput($request->except('connection_json'));
+        }
+
+        $isTigrisEndpoint = strtolower($provider) === 'tigris' || strtolower($host) === 't3.storage.dev';
+        if ($isTigrisEndpoint && $data['drive_key'] !== 'foreign_backup') {
+            return back()->withErrors([
+                'connection_json' => 'Tigris فقط برای درایو اختصاصی پشتیبان خارجی مجاز است.',
+            ])->withInput($request->except('connection_json'));
+        }
+        if ($data['drive_key'] === 'foreign_backup') {
+            $region = strtolower(trim((string) ($connection['region'] ?? ($credentials['region'] ?? ''))));
+            $endpointPath = (string) ($parsedEndpoint['path'] ?? '');
+            $bucketValid = preg_match('/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/', $bucket) === 1;
+            $pathStyle = filter_var($credentials['use_path_style_endpoint'] ?? $connection['use_path_style_endpoint'] ?? false, FILTER_VALIDATE_BOOLEAN);
+            if ($driver !== 's3'
+                || strtolower($provider) !== 'tigris'
+                || strtolower($host) !== 't3.storage.dev'
+                || $region !== 'auto'
+                || isset($parsedEndpoint['port'])
+                || ($endpointPath !== '' && $endpointPath !== '/')
+                || $pathStyle
+                || ! $bucketValid
+                || trim((string) ($credentials['key'] ?? $connection['key'] ?? '')) === ''
+                || trim((string) ($credentials['secret'] ?? $connection['secret'] ?? '')) === '') {
+                return back()->withErrors([
+                    'connection_json' => 'درایو foreign_backup فقط با Tigris S3، endpoint دقیق https://t3.storage.dev، Region برابر auto، آدرس virtual-hosted (بدون path-style) و کلیدهای معتبر مجاز است.',
+                ])->withInput($request->except('connection_json'));
+            }
+
+            $provider = 'tigris';
+            $connection['region'] = 'auto';
+            $credentials['region'] = 'auto';
+            $credentials['endpoint'] = 'https://t3.storage.dev';
+            $credentials['use_path_style_endpoint'] = false;
+        }
+
+        $existingTigrisVolume = null;
+        if ($data['drive_key'] === 'foreign_backup' && strtolower($provider) === 'tigris') {
+            $existingTigrisVolume = StorageVolume::query()
+                ->where('drive_key', 'foreign_backup')
+                ->where('driver', 's3')
+                ->where('provider', 'tigris')
+                ->orderByDesc('is_active')
+                ->orderBy('priority')
+                ->first();
         }
 
         $existingArvanVolume = null;
@@ -325,13 +369,14 @@ class AdminStorageController extends Controller
             'status' => 'unverified',
         ];
 
-        if ($existingArvanVolume) {
-            $metadata = (array) $existingArvanVolume->metadata;
+        $existingVolume = $existingArvanVolume ?? $existingTigrisVolume;
+        if ($existingVolume) {
+            $metadata = (array) $existingVolume->metadata;
             $metadata['provider_metadata'] = (array) ($connection['metadata'] ?? []);
             $metadata['health_check_interval_minutes'] = $healthCheckInterval;
             unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
-            $existingArvanVolume->update($volumeAttributes + ['metadata' => $metadata]);
-            $volume = $existingArvanVolume->fresh();
+            $existingVolume->update($volumeAttributes + ['metadata' => $metadata]);
+            $volume = $existingVolume->fresh();
         } else {
             $volume = StorageVolume::create($volumeAttributes + [
                 'used_bytes' => 0,
@@ -345,8 +390,8 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, false, true, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
+            $connections->verify($volume, true, false, true);
+            return redirect()->route('admin.storage.index')->with('status', 'اتصال و مجوزهای نوشتن، خواندن و حذف تأیید شد؛ فایل آزمایشی حذف شد. موجودی کامل باکت هنگام ثبت اتصال اسکن نشد و فقط با درخواست صریح مدیر به‌روزرسانی می‌شود.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
