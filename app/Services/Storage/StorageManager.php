@@ -809,6 +809,23 @@ class StorageManager
         $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
     }
 
+    private function reservationConnectionFingerprint(StorageVolume $volume): string
+    {
+        $credentials = (array) $volume->credentials;
+        ksort($credentials);
+
+        $identity = [
+            'driver' => (string) $volume->driver,
+            'provider' => strtolower((string) $volume->provider),
+            'region' => strtolower((string) $volume->region),
+            'endpoint' => strtolower(rtrim(trim((string) $volume->endpoint), '/')),
+            'bucket' => strtolower(trim((string) $volume->bucket)),
+            'credentials_sha256' => hash('sha256', json_encode($credentials, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)),
+        ];
+
+        return hash('sha256', json_encode($identity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
     private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload'): ?string
     {
         if ($bytes < 1) {
@@ -858,7 +875,7 @@ class StorageManager
                 'objects' => 1,
                 'status' => 'active',
                 'expires_at' => now()->addHours(48),
-                'metadata' => json_encode(['purpose' => $purpose], JSON_THROW_ON_ERROR),
+                'metadata' => json_encode(['purpose' => $purpose, 'connection_fingerprint' => $this->reservationConnectionFingerprint($volume)], JSON_THROW_ON_ERROR),
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -886,6 +903,12 @@ class StorageManager
         }
 
         $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
+        $reservationMetadata = json_decode((string) $reservation->metadata, true);
+        $expectedFingerprint = data_get($reservationMetadata, 'connection_fingerprint');
+        if (! is_string($expectedFingerprint)
+            || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($lockedVolume))) {
+            throw new RuntimeException('هویت اتصال حجم پس از رزرو تغییر کرده است؛ ثبت فایل متوقف شد.');
+        }
         if (! $lockedVolume->is_active || $lockedVolume->status !== 'healthy') {
             throw new RuntimeException('حجم ذخیره‌سازی هنگام ثبت آپلود دیگر فعال و سالم نیست.');
         }
@@ -940,6 +963,13 @@ class StorageManager
         }
 
         try {
+            $claimedMetadata = json_decode((string) $claimed->metadata, true);
+            $expectedFingerprint = data_get($claimedMetadata, 'connection_fingerprint');
+            if (! is_string($expectedFingerprint)
+                || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($volume))) {
+                throw new RuntimeException('هویت اتصال حجم تغییر کرده است؛ پاک‌سازی شیء رزروشده تا بازگرداندن اتصال قبلی متوقف شد.');
+            }
+
             if ($volume->driver === 'local') {
                 $localPath = $this->localVolumePath($volume, $key);
                 if (is_file($localPath) && ! @unlink($localPath)) {
@@ -960,10 +990,10 @@ class StorageManager
                 ->update([
                     'status' => 'cleanup_pending',
                     'expires_at' => null,
-                    'metadata' => json_encode([
-                        'purpose' => (string) data_get(json_decode((string) $claimed->metadata, true), 'purpose', 'managed_file_upload'),
-                        'cleanup_error' => mb_substr($exception->getMessage(), 0, 400),
-                    ], JSON_THROW_ON_ERROR),
+                    'metadata' => json_encode(array_merge(
+                        (array) json_decode((string) $claimed->metadata, true),
+                        ['cleanup_error' => mb_substr($exception->getMessage(), 0, 400)]
+                    ), JSON_THROW_ON_ERROR),
                     'updated_at' => now(),
                 ]);
             report($exception);
@@ -1019,6 +1049,13 @@ class StorageManager
                     continue;
                 }
 
+                $reservationMetadata = json_decode((string) $reservation->metadata, true);
+                $expectedFingerprint = data_get($reservationMetadata, 'connection_fingerprint');
+                if (! is_string($expectedFingerprint)
+                    || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($volume))) {
+                    throw new RuntimeException('هویت اتصال حجم تغییر کرده است؛ پاک‌سازی رزرو تا بازگرداندن اتصال قبلی متوقف شد.');
+                }
+
                 if ($volume->driver === 'local') {
                     $localPath = $this->localVolumePath($volume, $reservation->object_key);
                     if (is_file($localPath) && ! @unlink($localPath)) {
@@ -1040,10 +1077,10 @@ class StorageManager
                     ->update([
                         'status' => 'cleanup_pending',
                         'expires_at' => null,
-                        'metadata' => json_encode([
-                            'purpose' => (string) data_get(json_decode((string) $reservation->metadata, true), 'purpose', 'managed_file_upload'),
-                            'cleanup_error' => mb_substr($exception->getMessage(), 0, 400),
-                        ], JSON_THROW_ON_ERROR),
+                        'metadata' => json_encode(array_merge(
+                            (array) json_decode((string) $reservation->metadata, true),
+                            ['cleanup_error' => mb_substr($exception->getMessage(), 0, 400)]
+                        ), JSON_THROW_ON_ERROR),
                         'updated_at' => now(),
                     ]);
                 report($exception);
