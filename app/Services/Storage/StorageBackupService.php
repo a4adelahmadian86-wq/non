@@ -144,6 +144,7 @@ class StorageBackupService
                 $objectKey = $backupType.'/'.now()->format('Y/m/d').'/farast-'.now()->format('Ymd-His').'-'.$run->id.'.zip';
                 $reservationKey = null;
                 $writeAttempted = false;
+                $destinationVerified = false;
 
                 try {
                     $reservationKey = $this->storage->reserveBackupObject($target, $objectKey, $archiveSize);
@@ -162,6 +163,7 @@ class StorageBackupService
                     $writeAttempted = true;
                     $this->storage->uploadBackup($target, $objectKey, $archivePath);
                     $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize);
+                    $destinationVerified = true;
 
                     DB::transaction(function () use ($reservationKey, $target, $objectKey, $archiveSize, $checksum, $run): void {
                         $this->storage->commitVolumeCapacityReservation($reservationKey, $target, $objectKey, $archiveSize);
@@ -196,7 +198,7 @@ class StorageBackupService
                         'completed_at' => now(),
                         'error_message' => mb_substr($exception->getMessage(), 0, 1000),
                     ]);
-                    if ($writeAttempted) {
+                    if ($writeAttempted && ! $destinationVerified) {
                         $target->update(['status' => 'error', 'last_checked_at' => now()]);
                     }
                     $results[] = ['volume_id' => $target->id, 'status' => 'failed'];
