@@ -1646,7 +1646,7 @@ class StorageCoreTest extends TestCase
         $this->assertSame($successAt->timestamp, $fresh->last_success_at->timestamp);
         $this->assertNotEmpty(data_get($fresh->metadata, 'inventory_attempted_at'));
         $this->assertSame('AccessDenied', data_get($fresh->metadata, 'inventory_error'));
-        $this->assertArrayNotHasKey('inventory_source', (array) $fresh->metadata);
+        $this->assertSame('arvan_bucket_metrics', data_get($fresh->metadata, 'inventory_source')); // retain the last successful snapshot source
     }
 
 
