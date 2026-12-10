@@ -42,6 +42,13 @@ class CheckStorageVolumes extends Command
                     }
                 }
 
+                if ($isArvanKnowledgeVolume && $volume->last_checked_at) {
+                    $dailyCheckNotBefore = $volume->last_checked_at->copy()->addMinutes(1440);
+                    if (! $retryNotBefore || $dailyCheckNotBefore->gt($retryNotBefore)) {
+                        $retryNotBefore = $dailyCheckNotBefore;
+                    }
+                }
+
                 if ($retryNotBefore && now()->lt($retryNotBefore)) {
                     $skipped++;
                     return;
