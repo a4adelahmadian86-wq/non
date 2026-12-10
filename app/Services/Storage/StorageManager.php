@@ -412,7 +412,7 @@ class StorageManager
         }
 
         $encryptedBundle = app(KnowledgeBundleCipher::class)->encrypt($compressedJson);
-        $stored = app(KnowledgeBundleStorageBudget::class)->store(strlen($encryptedBundle), function () use ($encryptedBundle, $documentId, $productId): array {
+        $stored = app(KnowledgeBundleStorageBudget::class)->store(strlen($encryptedBundle), function () use ($encryptedBundle, $documentId, $productId, $version): array {
             return $this->storeContentsInternal(
             $encryptedBundle,
             "document-{$documentId}-v{$version}.json.gz",
