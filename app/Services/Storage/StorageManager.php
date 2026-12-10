@@ -595,9 +595,10 @@ class StorageManager
         string $reservationKey,
         StorageVolume $volume,
         StorageManagedFile $file,
+        callable $validate,
         callable $syncReference
-    ): void {
-        DB::transaction(function () use ($reservationKey, $volume, $file, $syncReference): void {
+    ): bool {
+        return DB::transaction(function () use ($reservationKey, $volume, $file, $validate, $syncReference): bool {
             $reservation = DB::table('storage_volume_reservations')
                 ->where('reservation_key', $reservationKey)
                 ->lockForUpdate()
@@ -606,15 +607,21 @@ class StorageManager
                 || (int) $reservation->storage_volume_id !== (int) $volume->id
                 || $reservation->status !== 'active'
                 || (string) $reservation->object_key !== (string) $file->file_key) {
-                throw new RuntimeException('رزرو ظرفیت انتقال فایل منقضی یا نامعتبر شده است.');
+                return false;
+            }
+
+            $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
+            if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                return false;
+            }
+
+            // Preserve the knowledge-review gate under lock before committing a
+            // remotely uploaded bundle or changing any product/document reference.
+            if (! $validate($lockedFile)) {
+                return false;
             }
 
             $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
-            $lockedFile = StorageManagedFile::query()->lockForUpdate()->findOrFail($file->id);
-            if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
-                throw new RuntimeException('وضعیت فایل هنگام ثبت انتقال تغییر کرده است.');
-            }
-
             $newDisk = $this->volumeDisk($lockedVolume);
             $metadata = (array) $lockedFile->metadata;
             $metadata['disk'] = $newDisk;
@@ -630,7 +637,18 @@ class StorageManager
             $lockedVolume->increment('used_bytes', (int) $lockedFile->size_bytes);
             $lockedVolume->increment('object_count');
             DB::table('storage_volume_reservations')->where('id', $reservation->id)->delete();
+
+            return true;
         }, 3);
+    }
+
+
+    public function releaseManagedFileTransferReservation(string $reservationKey): void
+    {
+        DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservationKey)
+            ->where('status', 'active')
+            ->delete();
     }
 
     public function rollbackManagedFileTransfer(string $reservationKey, StorageVolume $volume, string $key): void
