@@ -99,20 +99,14 @@ class AccountLifecycleService
     public function placeDeletionHold(User $admin, User $subject, string $reason): void
     {
         abort_unless($admin->isAdmin(), 403);
-        if ($this->status($subject) !== 'pending_deletion') {
-            throw ValidationException::withMessages(['account' => 'توقف حذف فقط برای حساب در انتظار حذف ثبت می‌شود.']);
-        }
-        $this->update($subject, ['deletion_hold_reason' => $this->clip($reason)]);
+        $this->updatePendingDeletion($subject, ['deletion_hold_reason' => $this->clip($reason)]);
         $this->auditGovernance('account.deletion_hold_placed', $admin, 'user', $subject->id, ['reason' => $reason]);
     }
 
     public function releaseDeletionHold(User $admin, User $subject): void
     {
         abort_unless($admin->isAdmin(), 403);
-        if ($this->status($subject) !== 'pending_deletion') {
-            throw ValidationException::withMessages(['account' => 'توقف حذف فقط برای حساب در انتظار حذف برداشته می‌شود.']);
-        }
-        $this->update($subject, ['deletion_hold_reason' => null]);
+        $this->updatePendingDeletion($subject, ['deletion_hold_reason' => null]);
         $this->auditGovernance('account.deletion_hold_released', $admin, 'user', $subject->id, []);
     }
 
@@ -221,6 +215,26 @@ class AccountLifecycleService
         if ($subject->isAdmin()) {
             throw ValidationException::withMessages(['mobile' => 'حساب مدیر اصلی از این مسیر تغییر نمی‌کند.']);
         }
+    }
+
+    /** Update a deletion hold atomically with the pending-state check. */
+    private function updatePendingDeletion(User $user, array $values): void
+    {
+        if (! $this->ready()) {
+            abort(503, 'migration چرخه حساب اجرا نشده است.');
+        }
+
+        DB::transaction(function () use ($user, $values): void {
+            $current = DB::table('users')->where('id', $user->id)->lockForUpdate()->first(['account_status']);
+            if (! $current) {
+                abort(404);
+            }
+            if ((string) $current->account_status !== 'pending_deletion') {
+                throw ValidationException::withMessages(['account' => 'وضعیت حساب دیگر در انتظار حذف نیست؛ صفحه را تازه‌سازی کنید.']);
+            }
+
+            DB::table('users')->where('id', $user->id)->update($values + ['updated_at' => now()]);
+        });
     }
 
     private function update(User $user, array $values): void
