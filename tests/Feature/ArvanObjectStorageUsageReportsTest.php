@@ -209,7 +209,7 @@ class ArvanObjectStorageUsageReportsTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render(); = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
+        $html = app(AdminStorageController::class)->index()->with('errors', new ViewErrorBag())->render();
 
         $this->assertStringContainsString('گزارش رسمی مصرف حساب آروان', $html);
         $this->assertStringContainsString('storageBytes', $html);
