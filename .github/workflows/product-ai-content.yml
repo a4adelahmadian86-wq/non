@@ -63,7 +63,7 @@ on:
       - '.github/workflows/product-ai-content.yml'
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   regression:
@@ -72,6 +72,79 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
+
+      - name: Safely import archive into isolated review branch
+        shell: bash
+        env:
+          ARCHIVE_PATH: review-input/non-main-updated.zip
+          REVIEW_BRANCH: \${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import os, pathlib, stat, zipfile
+          archive = pathlib.Path(os.environ["ARCHIVE_PATH"])
+          root = pathlib.Path.cwd().resolve()
+          if not archive.is_file():
+              raise SystemExit(f"Archive missing: {archive}")
+          with zipfile.ZipFile(archive) as z:
+              infos = z.infolist()
+              if len(infos) > 40000:
+                  raise SystemExit(f"Unsafe archive: {len(infos)} entries")
+              total = sum(i.file_size for i in infos)
+              if total > 2_000_000_000:
+                  raise SystemExit(f"Unsafe archive: expanded size {total} bytes")
+              files = [i for i in infos if not i.is_dir()]
+              if not files:
+                  raise SystemExit("Archive contains no files")
+              prefix = "non-main/"
+              has_prefix = all(i.filename.startswith(prefix) for i in files)
+              imported = []
+              skipped = []
+              for info in files:
+                  name = info.filename
+                  if "\\" in name or name.startswith("/") or "\x00" in name:
+                      raise SystemExit(f"Unsafe path in archive: {name!r}")
+                  parts = pathlib.PurePosixPath(name).parts
+                  if any(p in ("", ".", "..") for p in parts):
+                      raise SystemExit(f"Unsafe path traversal: {name!r}")
+                  mode = (info.external_attr >> 16) & 0xFFFF
+                  if stat.S_ISLNK(mode):
+                      raise SystemExit(f"Symlink entry rejected: {name!r}")
+                  if info.flag_bits & 1:
+                      raise SystemExit(f"Encrypted entry rejected: {name!r}")
+                  rel = name[len(prefix):] if has_prefix else name
+                  if not rel:
+                      continue
+                  rel_parts = pathlib.PurePosixPath(rel).parts
+                  if rel_parts[0] in (".git", "vendor", "node_modules", "review-input"):
+                      skipped.append(rel)
+                      continue
+                  target = (root / pathlib.Path(*rel_parts)).resolve()
+                  try:
+                      target.relative_to(root)
+                  except ValueError:
+                      raise SystemExit(f"Path escapes checkout: {name!r}")
+                  target.parent.mkdir(parents=True, exist_ok=True)
+                  with z.open(info) as source, target.open("wb") as dest:
+                      while True:
+                          chunk = source.read(1024 * 1024)
+                          if not chunk:
+                              break
+                          dest.write(chunk)
+                  imported.append(rel)
+          print(f"Imported {len(imported)} files; skipped {len(skipped)} excluded entries; expanded archive size={total} bytes.")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- . ':!review-input/non-main-updated.zip'
+          if ! git diff --cached --quiet; then
+            git commit -m "Import updated site archive for review"
+            git push origin "HEAD:\${REVIEW_BRANCH}"
+          else
+            echo "Archive overlay produced no changes."
+          fi
 
       - name: Set up PHP
         uses: shivammathur/setup-php@v2
