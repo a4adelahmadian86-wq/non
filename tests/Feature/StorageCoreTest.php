@@ -1318,7 +1318,11 @@ class StorageCoreTest extends TestCase
             'status' => 'unverified',
             'is_active' => true,
             'priority' => 1,
-            'metadata' => [],
+            'metadata' => [
+                'last_error' => 'Call to undefined method App\\Services\\Storage\\S3CompatibleAdapter::probeWriteAccess()',
+                'health_check_failures' => 3,
+                'health_check_next_at' => now()->addHour()->toIso8601String(),
+            ],
         ]);
 
         $adapter = \Mockery::mock(S3CompatibleAdapter::class);
@@ -1344,6 +1348,9 @@ class StorageCoreTest extends TestCase
         $this->assertSame(1234, data_get($volume->metadata, 'inventory_snapshot_used_bytes'));
         $this->assertSame(3, data_get($volume->metadata, 'inventory_snapshot_object_count'));
         $this->assertNull(data_get($volume->metadata, 'inventory_error'));
+        $this->assertArrayNotHasKey('last_error', (array) $volume->metadata);
+        $this->assertArrayNotHasKey('health_check_failures', (array) $volume->metadata);
+        $this->assertArrayNotHasKey('health_check_next_at', (array) $volume->metadata);
     }
 
     public function test_explicit_s3_connection_check_fails_when_bucket_inventory_cannot_be_listed(): void
