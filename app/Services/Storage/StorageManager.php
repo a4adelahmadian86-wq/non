@@ -838,8 +838,8 @@ class StorageManager
 
     private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload'): ?string
     {
-        if ($bytes < 1) {
-            throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی معتبر نیست.');
+        if ($bytes < 0) {
+            throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی نمی‌تواند منفی باشد.');
         }
 
         $this->cleanupStaleUploadReservations(2, $candidate->id);
