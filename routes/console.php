@@ -7,6 +7,7 @@ use Illuminate\Support\Facades\Schema;
 use App\Services\WorkflowEngine;
 use App\Services\StoreCartAbandonmentService;
 use App\Models\SiteSetting;
+use App\Services\Storage\ArvanObjectStorageUsageReports;
 
 // پایان مهلت بازیابی حساب‌های درخواست حذف.
 Schedule::command('farast:accounts:finalize-deletions')
@@ -147,3 +148,36 @@ Artisan::command('store:marketing:prune-signals {--limit=5000}', function () {
 Schedule::command('store:marketing:prune-signals --limit=5000')
     ->dailyAt('03:45')
     ->withoutOverlapping();
+
+
+Artisan::command('storage:refresh-arvan-usage-reports', function (ArvanObjectStorageUsageReports $reports) {
+    $volumes = \App\Models\StorageVolume::query()
+        ->where('driver', 's3')
+        ->where('provider', 'arvan')
+        ->where('is_active', true)
+        ->get();
+
+    if (! config('storage_management.arvan.management_api_key')) {
+        $this->warn('Arvan Management API key is not configured; account usage reports were not requested.');
+        return 0;
+    }
+
+    $refreshed = 0;
+    $failed = 0;
+    foreach (\App\Models\StorageVolume::uniquePhysicalConnections($volumes) as $volume) {
+        try {
+            $reports->refresh($volume);
+            $refreshed++;
+        } catch (\Throwable $exception) {
+            $failed++;
+            $this->error('Volume #'.$volume->id.': '.$exception->getMessage());
+        }
+    }
+
+    $this->info("Arvan usage reports refreshed: {$refreshed}; failed: {$failed}.");
+    return $failed > 0 ? 1 : 0;
+})->purpose('Fetch read-only Arvan Object Storage account usage reports');
+
+Schedule::command('storage:refresh-arvan-usage-reports')
+    ->dailyAt('04:30')
+    ->withoutOverlapping(30);

@@ -1,0 +1,110 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StorageVolume;
+use App\Services\Storage\ArvanObjectStorageUsageReports;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Http;
+use Tests\TestCase;
+
+class ArvanObjectStorageUsageReportsTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_it_fetches_only_read_only_usage_reports_and_persists_provider_payloads(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        Http::fake(fn (Request $request) => Http::response([
+            'message' => 'success',
+            'data' => ['requested_url' => $request->url()],
+        ], 200));
+
+        $result = app(ArvanObjectStorageUsageReports::class)->refresh($volume);
+
+        $this->assertTrue($result['complete']);
+        $this->assertSame(['storage', 'traffic', 'operations', 'usage-rate'], array_keys($result['reports']));
+        $this->assertNotEmpty($result['checked_at']);
+
+        foreach (['storage', 'traffic', 'operations', 'usage-rate'] as $report) {
+            Http::assertSent(function (Request $request) use ($report): bool {
+                return $request->method() === 'GET'
+                    && str_contains($request->url(), '/v1/reports/'.$report)
+                    && str_contains($request->url(), 'bucket=farast-knowledge-ir')
+                    && str_contains($request->url(), 'region=ir-central1')
+                    && $request->hasHeader('Authorization', 'Apikey machine-user-test-key');
+            });
+        }
+
+        $stored = $volume->fresh()->metadata['arvan_usage_reports'];
+        $this->assertTrue($stored['complete']);
+        $this->assertSame($result['reports'], $stored['reports']);
+    }
+
+    public function test_it_preserves_previous_report_data_and_marks_partial_failures_without_fabricating_zeroes(): void
+    {
+        config([
+            'storage_management.arvan.management_api_key' => 'machine-user-test-key',
+            'storage_management.arvan.management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        ]);
+
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan knowledge bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => [],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => ['arvan_usage_reports' => [
+                'reports' => [
+                    'storage' => ['storageBytes' => 123],
+                    'traffic' => ['cachedTrafficBytes' => 9],
+                ],
+            ]],
+        ]);
+
+        Http::fake([
+            'storage.arvanapis.ir/v1/reports/storage*' => Http::response(['data' => ['storageBytes' => 456]], 200),
+            'storage.arvanapis.ir/v1/reports/*' => Http::response(['message' => 'unavailable'], 503),
+        ]);
+
+        try {
+            app(ArvanObjectStorageUsageReports::class)->refresh($volume);
+            $this->fail('Partial provider failures must be reported.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('traffic', $exception->getMessage());
+        }
+
+        $reports = $volume->fresh()->metadata['arvan_usage_reports'];
+        $this->assertFalse($reports['complete']);
+        $this->assertSame(['storageBytes' => 456], $reports['reports']['storage']);
+        $this->assertSame(['cachedTrafficBytes' => 9], $reports['reports']['traffic']);
+        $this->assertArrayHasKey('traffic', $reports['errors']);
+        $this->assertArrayHasKey('operations', $reports['errors']);
+        $this->assertArrayHasKey('usage-rate', $reports['errors']);
+    }
+}

@@ -1,7 +1,19 @@
 <?php
 
 return [
+    'arvan' => [
+        // Separate Arvan Object Storage Management API machine-user key (not an S3 access key).
+        'management_api_key' => env('FARAST_ARVAN_MANAGEMENT_API_KEY'),
+        'management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+    ],
     'knowledge' => [
+        // Conservative FARAST safety budgets, not claims about Arvan's measured plan quota.
+        // Increase only after checking the current provider dashboard and account billing.
+        'publication_budget' => [
+            'max_bundle_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_BUNDLE_BYTES', 8 * 1024 * 1024)),
+            'max_monthly_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_BYTES', 2 * 1024 * 1024 * 1024)),
+            'max_monthly_objects' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_OBJECTS', 5000)),
+        ],
         // Independent 32-byte key encoded as exactly 64 hexadecimal characters.
         // Keep it only in the local/host environment, never in Git or the database.
         'encryption_key' => env('FARAST_KNOWLEDGE_ENCRYPTION_KEY'),
