@@ -3,8 +3,6 @@
 namespace App\Services\Storage;
 
 use Closure;
-use Illuminate\Contracts\Cache\LockTimeoutException;
-use Illuminate\Support\Facades\Cache;
 use RuntimeException;
 use Throwable;
 
@@ -33,23 +31,36 @@ class KnowledgeBundleLocalCache
             return $cached;
         }
 
-        $lock = Cache::lock('farast:knowledge-bundle-cache:'.hash('sha256', $identity."\0".$expectedSha256), 360);
+        // Cache misses are serialized with one host-local lock. Cache hits remain lock-free.
+        // This avoids duplicate S3 downloads without requiring Redis or another dependency.
+        $lockPath = $directory.'/.cache.lock';
+        if (is_link($lockPath)) {
+            return $this->loadVerified($expectedSha256, $loader);
+        }
+        $lockHandle = @fopen($lockPath, 'c');
+        if (! is_resource($lockHandle)) {
+            return $this->loadVerified($expectedSha256, $loader);
+        }
+
+        @chmod($lockPath, 0600);
+        if (! @flock($lockHandle, LOCK_EX)) {
+            fclose($lockHandle);
+            return $this->loadVerified($expectedSha256, $loader);
+        }
 
         try {
-            return $lock->block(10, function () use ($cachePath, $expectedSha256, $loader, $directory): string {
-                if ($cached = $this->readCached($cachePath, $expectedSha256)) {
-                    return $cached;
-                }
+            if ($cached = $this->readCached($cachePath, $expectedSha256)) {
+                return $cached;
+            }
 
-                $payload = $this->loadVerified($expectedSha256, $loader);
-                $this->writeCached($cachePath, $payload);
-                $this->prune($directory);
+            $payload = $this->loadVerified($expectedSha256, $loader);
+            $this->writeCached($cachePath, $payload);
+            $this->prune($directory);
 
-                return $payload;
-            });
-        } catch (LockTimeoutException) {
-            // A busy cache must never block a valid read from the authoritative store.
-            return $this->loadVerified($expectedSha256, $loader);
+            return $payload;
+        } finally {
+            @flock($lockHandle, LOCK_UN);
+            fclose($lockHandle);
         }
     }
 
@@ -138,11 +149,6 @@ class KnowledgeBundleLocalCache
 
     private function prune(string $directory): void
     {
-        $lock = Cache::lock('farast:knowledge-bundle-cache:prune', 30);
-        if (! $lock->get()) {
-            return;
-        }
-
         try {
             $maxBytes = max(1, (int) config('storage_management.knowledge.local_cache.max_bytes', 134217728));
             $ttl = max(300, min(604800, (int) config('storage_management.knowledge.local_cache.ttl_seconds', 86400)));
@@ -174,8 +180,6 @@ class KnowledgeBundleLocalCache
             }
         } catch (Throwable) {
             // Cache maintenance is best-effort; the encrypted source remains authoritative.
-        } finally {
-            $lock->release();
         }
     }
 }
