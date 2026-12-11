@@ -4,8 +4,9 @@
 
 Application modules must use `App\\Services\\Storage\\StorageManager`; they must not select a provider, region, bucket, or drive themselves. Storage Core, its routing/transfer/backup/health logic, the queue and scheduler are first-party FARAST code. The only remote storage dependency is the host API endpoint and credentials explicitly entered by the administrator.
 
-- Critical files route only to `iran_primary`.
-- Non-critical files route only to `foreign_primary`.
+- Only validated, encrypted, derived AI knowledge bundles may route to `iran_primary`.
+- Product downloads, original product files, covers, gallery images, previews and generated product assets route to `foreign_primary`; they must never be copied to the Arvan knowledge bucket.
+- Other application modules use the classification and source metadata rules enforced by `StorageManager`; callers must not choose a drive directly.
 - If no healthy target is available, files are staged on the private local disk and registered as `pending_transfer`.
 - `storage:transfer-pending` moves staged files after a healthy target is available.
 - Backups are written to `foreign_backup`; `iran_backup` is an optional second destination.
@@ -14,7 +15,8 @@ Application modules must use `App\\Services\\Storage\\StorageManager`; they must
 
 | Application asset | Classification | Logical drive | Retention |
 | --- | --- | --- | --- |
-| Product downloads, product covers, and gallery images | critical | iran_primary | Until the owning product/file is removed |
+| Approved, encrypted, derived AI knowledge bundles | critical + validated knowledge bundle | iran_primary (Arvan only) | Versioned; retain while referenced by the approved knowledge catalogue |
+| Product downloads, original product files, covers, gallery images, previews and generated product assets | product asset | foreign_primary | Until the owning product/file is removed |
 | User editor files and persistent editor image assets | non_critical | foreign_primary | Indefinite |
 | Ticket and support attachments | non_critical | foreign_primary | Indefinite unless explicitly removed with the owning record |
 | Internal messenger attachments | non_critical | foreign_primary | Indefinite unless explicitly removed with the owning message |
@@ -49,7 +51,11 @@ S3-compatible APIs generally do not expose the provider's commercial plan limits
 - `file_limit` and `max_file_bytes`: optional internal object-count and per-file limits.
 - `health_check_interval_minutes`: 5–1440 minutes. The scheduled checker still runs every five minutes, but skips a healthy volume until its configured interval has elapsed. Failed checks use exponential backoff based on this interval, capped at 24 hours; a successful check clears the failure state.
 
-For ArvanCloud's currently published free Object Storage plan (5 GB, 20 GB monthly traffic, and 10,000 read/write requests), use a conservative internal storage cap such as `4500000000` bytes and set `health_check_interval_minutes` to `1440`. Scheduled checks skip full bucket inventory listing, and a failed check is retried with exponential backoff rather than every five-minute scheduler tick. At a 60-minute interval, three probe operations per check would use about 2,160 operations in a 30-day month. At 1,440 minutes (24 hours), this falls to about 90 operations/month. The probe itself still performs multiple API operations (PUT/GET/DELETE); the interval reduces frequency but does not make the probe free. Explicit admin verification can still perform a full inventory listing and must be used sparingly. These settings do not account for all application reads/writes, backup egress or monthly traffic; provider usage must still be monitored. Do not treat this application-side cap as a guarantee against every possible provider charge.
+Do not hardcode a provider plan quota or assume a free-tier allowance from an old document or screenshot. Plan limits, billing meters and current account entitlements must be read from the Arvan panel and its official account reports. `capacity_bytes`, `file_limit` and `max_file_bytes` are FARAST-side safety guards only; they are not Arvan quota values and do not guarantee that provider charges cannot occur.
+
+For the approved Arvan knowledge volume, scheduled health checks are deliberately limited to an authenticated bucket-level `HEAD` request and are enforced at a maximum frequency of once per 24 hours. They do not create, download, list or delete objects. A manual connection preflight separately performs a tiny temporary PUT/GET/DELETE permission test and attempts cleanup; use it only when registering or explicitly re-verifying a connection. Full inventory refresh is a separate explicit action and may enumerate objects or use provider bucket metrics; it is not part of routine health checks.
+
+The read-only Arvan Management API usage-report task requests the storage, traffic, operations and usage-rate reports once daily. Successful complete reports are cached for 20 hours; recent partial failures are throttled for six hours unless an administrator explicitly forces a refresh. These four report requests are distinct from S3 health checks and inventory operations. Provider reports and the Arvan panel remain authoritative for billing and account usage.
 
 Example connection fields:
 
@@ -74,8 +80,6 @@ Example connection fields:
 ## Operational commands
 
 - `php artisan storage:transfer-pending --limit=100`
-- `php artisan storage:migrate-legacy-product-assets --limit=100` (one-time, resumable migration of existing public product covers/gallery images to the Iranian managed drive)
-- `php artisan storage:migrate-legacy-editor-assets --limit=100` (resumable migration of existing private editor assets to foreign storage, including document and version resource references)
 - `php artisan storage:backup-weekly`
 - `php artisan storage:check-volumes`
 - `php artisan storage:cleanup-deferred-deletes`
@@ -83,7 +87,7 @@ Example connection fields:
 - `php artisan storage:restore-backup <run-id> --confirm` (destructive recovery; leaves the site in maintenance mode)
 - `php artisan queue:work backups --queue=backups --timeout=14400 --tries=1` (optional dedicated long-running worker; the built-in scheduled worker also processes this database queue when `QUEUE_SCHEDULED_WORKER=true`)
 
-The Laravel scheduler must be running. When `QUEUE_SCHEDULED_WORKER=true` (the default), FARAST launches a separate worker for the database-backed `backups` queue every minute; the worker exits when idle and supports long-running backup jobs. A dedicated continuously running worker may be used instead. The `backups` queue is a dedicated queue on FARAST's own database connection; no external queue service is required. Weekly backups are encrypted with ZIP AES-256, downloaded again after upload for SHA-256 verification, and retained; automatic pruning is intentionally disabled. A manual backup request is queued and appears in the backup history. The verification command checks the remote checksum, encrypted manifest, and database stream. Restore first verifies the archive, restores the database and local files, and re-stages remote managed objects so the transfer engine can place critical files back on Iran and non-critical files back abroad. It intentionally leaves maintenance mode enabled; inspect the recovered application, then run `php artisan up`. Keep the original Laravel `APP_KEY` and `FARAST_BACKUP_ENCRYPTION_KEY` safely available for disaster recovery.
+The Laravel scheduler must be running. When `QUEUE_SCHEDULED_WORKER=true` (the default), FARAST launches a separate worker for the database-backed `backups` queue every minute; the worker exits when idle and supports long-running backup jobs. A dedicated continuously running worker may be used instead. The `backups` queue is a dedicated queue on FARAST's own database connection; no external queue service is required. Weekly backups are encrypted with ZIP AES-256, downloaded again after upload for SHA-256 verification, and retained; automatic pruning is intentionally disabled. A manual backup request is queued and appears in the backup history. The verification command checks the remote checksum, encrypted manifest, and database stream. Restore first verifies the archive, restores the database and local files, and re-stages remote managed objects so `StorageManager` can return only approved AI knowledge bundles to the Iranian knowledge drive and route product assets and other operational files to their permitted destinations. It intentionally leaves maintenance mode enabled; inspect the recovered application, then run `php artisan up`. Keep the original Laravel `APP_KEY` and `FARAST_BACKUP_ENCRYPTION_KEY` safely available for disaster recovery.
 
 ## International outage readiness
 
@@ -91,7 +95,7 @@ Iranian file storage protects file reads and writes only when the application ca
 
 ## Safety notes
 
-Do not delete source files until the destination upload, checksum validation, and database reference update have succeeded. Do not route critical files to foreign storage as a fallback. Provider capacity and object-count limits are enforced when the provider reports them.
+Do not delete source files until the destination upload, checksum validation, and database reference update have succeeded. Do not route approved AI knowledge bundles to a foreign drive as a fallback. Product assets are intentionally stored outside the Arvan knowledge bucket. Provider capacity and object-count limits are not inferred when the provider does not report them.
 
 
 **Important:** registering a new S3 volume now checks connectivity without listing its objects. This is intentional to avoid a potentially expensive full inventory scan. Use this path only for a new/empty bucket. If the bucket already contains objects, run the explicit admin verification/inventory action before enabling it for uploads; otherwise the internal `used_bytes` and `object_count` estimates will not include those pre-existing objects.
