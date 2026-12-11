@@ -3,7 +3,6 @@
 namespace Tests\Unit\Storage;
 
 use App\Services\Storage\KnowledgeBundleLocalCache;
-use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Tests\TestCase;
@@ -23,7 +22,6 @@ class KnowledgeBundleLocalCacheTest extends TestCase
             'storage_management.knowledge.local_cache.max_bytes' => 1024 * 1024,
             'storage_management.knowledge.local_cache.ttl_seconds' => 86400,
         ]);
-        Cache::flush();
     }
 
     protected function tearDown(): void
