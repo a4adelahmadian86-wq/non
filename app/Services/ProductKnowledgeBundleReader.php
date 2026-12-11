@@ -8,6 +8,7 @@ use App\Models\StoreProductDocumentChunk;
 use App\Models\StoreProductDocumentFact;
 use App\Models\StoreProductDocumentPage;
 use App\Services\Storage\KnowledgeBundleCipher;
+use App\Services\Storage\KnowledgeBundleLocalCache;
 use App\Services\Storage\StorageManager;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -17,7 +18,8 @@ class ProductKnowledgeBundleReader
     public function __construct(
         private readonly StorageManager $storage,
         private readonly ProductMetadataReviewGate $reviewGate,
-        private readonly KnowledgeBundleCipher $cipher
+        private readonly KnowledgeBundleCipher $cipher,
+        private readonly KnowledgeBundleLocalCache $bundleCache
     ) {}
 
     /**
@@ -89,7 +91,11 @@ class ProductKnowledgeBundleReader
                 return null;
             }
 
-            $encrypted = $this->storage->get($disk, (string) $managed->file_key);
+            $encrypted = $this->bundleCache->get(
+                'managed:'.$managed->id.':'.$managed->file_key,
+                strtolower((string) $managed->checksum),
+                fn (): string => $this->storage->get($disk, (string) $managed->file_key)
+            );
             if (! hash_equals(strtolower((string) $managed->checksum), hash('sha256', $encrypted))) {
                 throw new \RuntimeException('checksum بسته رمزنگاری‌شده با رکورد ذخیره‌سازی مطابقت ندارد.');
             }
