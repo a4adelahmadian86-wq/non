@@ -238,8 +238,22 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
         $this->assertSame(1, (int) data_get(StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->metadata, 'knowledge_bundle_encryption_version'));
         $hydratedDocument = $document->fresh(['file', 'product']);
-        $this->assertTrue(app(ProductKnowledgeBundleReader::class)->hydrateDocument($hydratedDocument));
+        $bundleReader = app(ProductKnowledgeBundleReader::class);
+        $this->assertTrue($bundleReader->hydrateDocument($hydratedDocument));
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
+
+        // A second read must use the checksum-verified encrypted local cache,
+        // not fetch the same object again from the authoritative storage volume.
+        $managedBundle = StorageManagedFile::findOrFail((int) $bundleReference['managed_file_id']);
+        $localObjectPath = \\App\\Services\\Storage\\StoragePath::localVolumePath($iran, $managedBundle->file_key);
+        $this->assertFileExists($localObjectPath);
+        $this->assertTrue(unlink($localObjectPath));
+        $cachedDocument = $document->fresh(['file', 'product']);
+        $this->assertTrue($bundleReader->hydrateDocument($cachedDocument));
+        $this->assertSame($chunkText, $cachedDocument->chunks->first()->content_text);
+        $this->assertFileDoesNotExist($localObjectPath);
+        $this->assertTrue(is_dir(dirname($localObjectPath)) || mkdir(dirname($localObjectPath), 0750, true));
+        $this->assertSame(strlen($bundleBytes), file_put_contents($localObjectPath, $bundleBytes));
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
         $firstManagedId = (int) $bundleReference['managed_file_id'];
