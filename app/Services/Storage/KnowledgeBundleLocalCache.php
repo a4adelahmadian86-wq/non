@@ -88,6 +88,13 @@ class KnowledgeBundleLocalCache
             return null;
         }
 
+        $maxBytes = max(1, (int) config('storage_management.knowledge.local_cache.max_bytes', 134217728));
+        $size = @filesize($path);
+        if (! is_int($size) || $size > $maxBytes) {
+            @unlink($path);
+            return null;
+        }
+
         $payload = @file_get_contents($path);
         if (! is_string($payload) || ! hash_equals($expectedSha256, hash('sha256', $payload))) {
             @unlink($path);
