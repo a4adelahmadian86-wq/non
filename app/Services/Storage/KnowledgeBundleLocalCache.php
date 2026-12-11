@@ -83,7 +83,12 @@ class KnowledgeBundleLocalCache
             return false;
         }
 
-        return is_dir($directory) && is_writable($directory) && ! is_link($directory);
+        if (! is_dir($directory) || ! is_writable($directory) || is_link($directory)) {
+            return false;
+        }
+        @chmod($directory, 0700);
+
+        return true;
     }
 
     private function readCached(string $path, string $expectedSha256): ?string
