@@ -245,7 +245,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         // A second read must use the checksum-verified encrypted local cache,
         // not fetch the same object again from the authoritative storage volume.
         $managedBundle = StorageManagedFile::findOrFail((int) $bundleReference['managed_file_id']);
-        $localObjectPath = \\App\\Services\\Storage\\StoragePath::localVolumePath($iran, $managedBundle->file_key);
+        $localObjectPath = \App\Services\Storage\StoragePath::localVolumePath($iran, $managedBundle->file_key);
         $this->assertFileExists($localObjectPath);
         $this->assertTrue(unlink($localObjectPath));
         $cachedDocument = $document->fresh(['file', 'product']);
