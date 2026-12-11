@@ -97,6 +97,28 @@ class KnowledgeBundleLocalCacheTest extends TestCase
         $this->assertSame([], glob($this->directory.'/*.bin') ?: []);
     }
 
+    public function test_total_cache_budget_evicts_the_least_recently_used_bundle(): void
+    {
+        $payloadA = 'first-encrypted-payload';
+        $payloadB = 'second-encrypted-payload';
+        $budget = max(strlen($payloadA), strlen($payloadB));
+        config(['storage_management.knowledge.local_cache.max_bytes' => $budget]);
+        $cache = app(KnowledgeBundleLocalCache::class);
+
+        $cache->get('managed:21:key-a', hash('sha256', $payloadA), fn (): string => $payloadA);
+        $files = glob($this->directory.'/*.bin') ?: [];
+        $this->assertCount(1, $files);
+        $firstPath = $files[0];
+        touch($firstPath, time() - 60);
+
+        $cache->get('managed:22:key-b', hash('sha256', $payloadB), fn (): string => $payloadB);
+
+        $this->assertFileDoesNotExist($firstPath);
+        $files = glob($this->directory.'/*.bin') ?: [];
+        $this->assertCount(1, $files);
+        $this->assertSame($payloadB, file_get_contents($files[0]));
+    }
+
     public function test_checksum_mismatch_is_never_cached_or_returned_as_valid(): void
     {
         $expected = hash('sha256', 'expected');
