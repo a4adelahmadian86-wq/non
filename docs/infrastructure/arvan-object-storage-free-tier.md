@@ -1,3 +1,36 @@
+# Current authoritative FARAST status — 2026-12-11
+
+> This section supersedes earlier dated planning snapshots and screenshots below wherever they conflict. The older sections are retained as an audit history, not as current configuration instructions.
+
+## Confirmed bucket and application contract
+
+- Bucket: `farast-knowledge-ir`.
+- S3 endpoint used by the current FARAST `main` implementation: `https://s3.ir-central1.arvanstorage.ir`.
+- Signing region: `ir-central1`.
+- Storage class: Standard.
+- Multi-zone: OFF (single-zone).
+- Bucket access: private.
+- Arvan's role is limited to the private AI knowledge store. It is not the website host, SQL database, general file store, product-file store, or backup destination.
+- Only encrypted, compressed, derived AI knowledge bundles that have passed extraction-completeness and AI-review approval may be published there. Original product files, product downloads, covers, gallery images, previews, audio and other product assets remain outside this bucket.
+- The MySQL catalogue and operational metadata remain in FARAST. Object Storage is not a search engine; AI retrieval must select a bounded relevant bundle rather than enumerate or download the whole bucket.
+- Do not change the endpoint/region pair based on the older zone-specific endpoint discussion below. The currently approved code-side pair is exactly the one above; any future change requires new provider evidence and a matching code/test update.
+
+## Current safeguards and reporting
+
+- Routine scheduled connection health checks use authenticated bucket-level `HEAD` only, with an enforced 24-hour minimum interval for the Arvan knowledge volume. They do not list, upload, download or delete objects.
+- Manual connection preflight is separate and performs a tiny temporary PUT/GET/DELETE test with cleanup. It is not a scheduled health check.
+- Full inventory is separate from connection health; a failed ListBucket/metrics permission must not by itself mark a working connection offline.
+- The read-only Arvan Management API reporting integration requests storage, traffic, operations and usage-rate reports from `https://storage.arvanapis.ir/v1`. The Machine User key is an environment secret and must never be committed or pasted into GitHub.
+- FARAST's publication byte/object limits are internal safeguards, not Arvan account quotas. They do not implement a hard stop for all provider traffic or operation billing.
+- Successful complete usage reports are cached for 20 hours; partial failures are retained and throttled for six hours unless an explicit forced refresh is requested. The scheduled report refresh is daily.
+- A successful CI run validates mocked code paths only. It does not prove that the user's live S3 credentials, bucket permissions, Management API key, account meters, or live endpoint work.
+
+## Live-verification boundary
+
+The repository audit does not have access to the user's local `.env` or Arvan account secrets and has not performed a live S3 or Management API request. Therefore the bucket identity/configuration above is the current user-confirmed setup and code contract, while live connectivity and official account usage remain unverified until the application reports them from the user's account.
+
+---
+
 # ArvanCloud Object Storage — FARAST free-tier account record
 
 **Captured:** 2026-11-28  
