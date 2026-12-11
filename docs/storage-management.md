@@ -57,6 +57,8 @@ For the approved Arvan knowledge volume, scheduled health checks are deliberatel
 
 The read-only Arvan Management API usage-report task requests the storage, traffic, operations and usage-rate reports once daily. Successful complete reports are cached for 20 hours; recent partial failures are throttled for six hours unless an administrator explicitly forces a refresh. These four report requests are distinct from S3 health checks and inventory operations. Provider reports and the Arvan panel remain authoritative for billing and account usage.
 
+Approved knowledge-bundle reads use a host-local cache of the encrypted object bytes only. The default cache budget is 128 MiB with a 24-hour expiry; it is stored under Laravel's private storage root, written atomically with restrictive file permissions, checksum-verified on every hit, and pruned by age/least-recent use. Decrypted knowledge is not persisted by this cache. The reader still revalidates the MySQL pointer, source checksum, active private volume, and current AI-review approval before using cached bytes. A cache miss, expiry, cache eviction, or another application host can still cause an Arvan GET; this reduces repeated reads but is not a provider-side traffic or billing hard stop. The cache is disposable and Arvan remains the authoritative object store.
+
 Example connection fields:
 
 ```json
