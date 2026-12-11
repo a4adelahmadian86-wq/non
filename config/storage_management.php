@@ -14,6 +14,12 @@ return [
             'max_monthly_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_BYTES', 2 * 1024 * 1024 * 1024)),
             'max_monthly_objects' => max(1, (int) env('FARAST_KNOWLEDGE_MAX_MONTHLY_OBJECTS', 5000)),
         ],
+        // Host-local cache stores ciphertext only; it is disposable and never replaces Arvan or SQL.
+        'local_cache' => [
+            'directory' => storage_path('app/private/farast-knowledge-cache'),
+            'max_bytes' => max(1, (int) env('FARAST_KNOWLEDGE_LOCAL_CACHE_MAX_BYTES', 134217728)),
+            'ttl_seconds' => max(300, min(604800, (int) env('FARAST_KNOWLEDGE_LOCAL_CACHE_TTL_SECONDS', 86400))),
+        ],
         // Independent 32-byte key encoded as exactly 64 hexadecimal characters.
         // Keep it only in the local/host environment, never in Git or the database.
         'encryption_key' => env('FARAST_KNOWLEDGE_ENCRYPTION_KEY'),
