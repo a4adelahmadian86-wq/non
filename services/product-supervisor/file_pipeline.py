@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import base64
 import io
+import wave
+import io
 import json
 import os
 import re
@@ -1305,6 +1307,16 @@ async def transcribe_audio_with_cloudflare(data: bytes, filename: str) -> tuple[
     return "", False
 
 
+def _estimate_cloudflare_audio_neurons(data: bytes) -> int:
+    """Estimate Whisper neurons for WAV files; unknown containers rely on provider 429."""
+    try:
+        with wave.open(io.BytesIO(data), "rb") as audio:
+            seconds = audio.getnframes() / max(1, audio.getframerate())
+        return max(0, int((seconds / 60.0) * 46.63 + 0.999))
+    except (wave.Error, EOFError, OSError, ZeroDivisionError):
+        return 0
+
+
 async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tuple[str, bool]:
     if not broker_configured():
         return "", False
@@ -1313,7 +1325,11 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
     account_lease = None
     started = time.monotonic()
     try:
-        account_lease = await broker_lease("audio", estimated_tokens=0)
+        account_lease = await broker_lease(
+            "audio",
+            estimated_tokens=0,
+            estimated_provider_units=_estimate_cloudflare_audio_neurons(data),
+        )
         provider = str(account_lease["provider"])
         model = str(account_lease["model"])
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
