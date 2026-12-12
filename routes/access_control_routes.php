@@ -3,7 +3,15 @@
 use App\Http\Controllers\AdminAccessController;
 use Illuminate\Support\Facades\Route;
 
-Route::middleware(['auth', 'throttle:30,1', function (\\Illuminate\\Http\\Request $request, \\Closure $next) {\n        $user = $request->user();\n        $canManage = $user && (app(\\App\\Services\\GovernanceService::class)->canAccessPanel($user)\n            || app(\\App\\Services\\AuthorizationService::class)->allowsWithinEffectiveScope($user, 'access.manage', 'global'));\n        abort_unless($canManage, 403);\n        return $next($request);\n    }])
+Route::middleware(['auth', 'throttle:30,1', function (\Illuminate\Http\Request $request, \Closure $next) {
+        $user = $request->user();
+        $canManage = $user && (
+            app(\App\Services\GovernanceService::class)->canAccessPanel($user)
+            || app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($user, 'access.manage', 'global')
+        );
+        abort_unless($canManage, 403);
+        return $next($request);
+    }])
     ->prefix('admin/access-control')
     ->name('admin.access-control.')
     ->group(function (): void {
