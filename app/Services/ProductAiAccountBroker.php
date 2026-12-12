@@ -48,6 +48,7 @@ final class ProductAiAccountBroker
                 }
 
                 $now = now();
+                $groupIds = $groupAccounts->pluck('id')->all();
                 DB::table('ai_provider_usage_events')
                     ->whereIn('ai_provider_account_id', $groupIds)
                     ->where('status', 'reserved')
