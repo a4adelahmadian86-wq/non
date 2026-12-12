@@ -15,11 +15,18 @@ class CrmProjectWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private int $organizationId;
+
     protected function setUp(): void
     {
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
+        $this->organizationId = \\App\\Models\\Organization::create([
+            'name' => 'CrmProjectWorkspaceTest Test Organization',
+            'slug' => 'crmprojectworkspacetest-test-organization',
+            'status' => 'active',
+        ])->id;
     }
 
     private function makeUser(string $mobile, string $role = User::ROLE_EMPLOYEE): User
@@ -30,6 +37,7 @@ class CrmProjectWorkspaceTest extends TestCase
             'mobile' => $mobile,
             'password' => 'secret',
             'role' => $role,
+            'organization_id' => $this->organizationId,
         ]);
     }
 

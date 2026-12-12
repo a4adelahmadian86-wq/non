@@ -19,6 +19,8 @@ class CrmManagementAnalyticsTest extends TestCase
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
+        $permission = Permission::query()->where('key', 'marketing.manage')->firstOrFail();
+        RolePermission::firstOrCreate(['role' => User::ROLE_ORGANIZATION_MANAGER, 'permission_id' => $permission->id]);
     }
 
     private function user(string $mobile, string $role = User::ROLE_EMPLOYEE): User
