@@ -13,6 +13,15 @@
       <h2>ایجاد آزمون</h2>
       <label>عنوان آزمون<input name="title" required maxlength="180"></label>
       <label>توضیحات<textarea name="description" rows="2" maxlength="4000"></textarea></label>
+      <label>اتصال به درس (اختیاری)
+        <select name="lesson_id"><option value="">آزمون مستقل دوره</option>
+          @foreach($course->sections as $section)
+            <optgroup label="{{ $section->title }}">
+              @foreach($section->lessons as $lesson)<option value="{{ $lesson->id }}">{{ $lesson->title }}</option>@endforeach
+            </optgroup>
+          @endforeach
+        </select>
+      </label>
       <div class="course-assessment-grid">
         <label>حدنصاب قبولی (%)<input type="number" name="pass_percentage" min="1" max="100" value="70" required></label>
         <label>حداکثر دفعات شرکت<input type="number" name="max_attempts" min="1" max="100" placeholder="خالی = نامحدود"></label>
