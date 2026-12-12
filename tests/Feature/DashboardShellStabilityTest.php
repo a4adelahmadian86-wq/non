@@ -58,6 +58,7 @@ class DashboardShellStabilityTest extends TestCase
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات')
+            ->assertSee('دامنه: global')
             ->assertSee('Shell QA Admin')
             ->assertDontSee('/css/finance.css', false);
         $this->assertSingleSharedNavigation($overview->getContent());
