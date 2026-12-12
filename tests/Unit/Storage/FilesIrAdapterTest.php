@@ -54,6 +54,37 @@ class FilesIrAdapterTest extends TestCase
         $this->assertSame('unique-report.pdf', $query['query']);
     }
 
+    public function test_quota_and_inventory_are_scoped_to_the_configured_workspace(): void
+    {
+        $history = [];
+        $entries = [
+            ['id' => 1, 'name' => 'current.pdf', 'type' => 'file', 'file_size' => 10, 'workspace_id' => 12, 'deleted_at' => null],
+            ['id' => 2, 'name' => 'other.pdf', 'type' => 'file', 'file_size' => 90, 'workspace_id' => 13, 'deleted_at' => null],
+            ['id' => 3, 'name' => 'folder', 'type' => 'folder', 'file_size' => 0, 'workspace_id' => 12, 'deleted_at' => null],
+            ['id' => 4, 'name' => 'trashed.pdf', 'type' => 'file', 'file_size' => 50, 'workspace_id' => 12, 'deleted_at' => '2026-12-12T00:00:00Z'],
+        ];
+        $adapter = $this->adapter([
+            new Response(200, ['Content-Type' => 'application/json'], '{"status":"success","used":10,"available":1000,"remaining":990}'),
+            new Response(200, ['Content-Type' => 'application/json'], json_encode($entries, JSON_THROW_ON_ERROR)),
+        ], $history);
+
+        $this->assertSame([
+            'used_bytes' => 10,
+            'capacity_bytes' => 1000,
+            'remaining_bytes' => 990,
+        ], $adapter->spaceUsage($this->volume()));
+        $this->assertSame([
+            'used_bytes' => 10,
+            'object_count' => 1,
+            'source' => 'files_ir_file_entries',
+            'complete' => true,
+        ], $adapter->inventory($this->volume()));
+        $this->assertCount(2, $history);
+        parse_str($history[1]['request']->getUri()->getQuery(), $query);
+        $this->assertSame('1000', $query['perPage']);
+        $this->assertArrayNotHasKey('workspaceId', $query);
+    }
+
     public function test_upload_uses_multipart_and_rejects_mismatched_provider_size(): void
     {
         $history = [];
