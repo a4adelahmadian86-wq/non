@@ -325,7 +325,7 @@
         const runtimeAsset = document.createElement('script');
         runtimeAsset.src = sourceScript.src;
         runtimeAsset.defer = sourceScript.defer;
-        if (nonceSource?.nonce) runtimeAsset.nonce = nonceSource.nonce;
+        if (sourceScript.nonce || nonceSource?.nonce) runtimeAsset.nonce = sourceScript.nonce || nonceSource.nonce;
         await new Promise((resolve, reject) => {
           runtimeAsset.onload = resolve;
           runtimeAsset.onerror = () => reject(new Error('بارگذاری یکی از ماژول‌های فرم محصول ناموفق بود.'));
@@ -335,7 +335,7 @@
       parsed.querySelectorAll('script[data-product-editor-script]').forEach((editorScript, index) => {
         const runtime = document.createElement('script');
         runtime.dataset.intakeEditorRuntime = String(Date.now()) + '-' + index;
-        if (nonceSource?.nonce) runtime.nonce = nonceSource.nonce;
+        if (editorScript.nonce || nonceSource?.nonce) runtime.nonce = editorScript.nonce || nonceSource.nonce;
         runtime.textContent = editorScript.textContent || '';
         document.body.appendChild(runtime);
       });
