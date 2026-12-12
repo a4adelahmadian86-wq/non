@@ -61,7 +61,7 @@ class ProductSupervisorClient
             try {
                 $response = Http::acceptJson()
                     ->asJson()
-                    ->withOptions(['allow_redirects' => false])
+                    ->withOptions($this->requestOptions($endpoint['url']))
                     ->withToken($endpoint['token'])
                     ->connectTimeout(8)
                     ->timeout((int) config('services.product_supervisor.timeout', 40))
@@ -121,7 +121,7 @@ class ProductSupervisorClient
 
             try {
                 $request = Http::acceptJson()
-                    ->withOptions(['allow_redirects' => false])
+                    ->withOptions($this->requestOptions($endpoint['url']))
                     ->withToken($endpoint['token'])
                     // Fail over quickly when international routing is unavailable;
                     // the overall response timeout still allows long document analysis.
