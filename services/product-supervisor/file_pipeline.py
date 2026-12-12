@@ -1636,7 +1636,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                         record_failure("provider_unavailable")
                     else:
                         record_failure("provider_request_rejected")
-                    if not quota_exhausted and status_code in {429, 500, 502, 503, 504}:
+                    if not quota_exhausted and provider_attempt < 2 and status_code in {429, 500, 502, 503, 504}:
                         await asyncio.sleep(min(max(retry_after, 1), 30))
                     if not quota_exhausted and status_code not in {401, 403, 429} and status_code < 500:
                         break
