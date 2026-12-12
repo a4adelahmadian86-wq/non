@@ -842,6 +842,18 @@ class AdminStoreController extends Controller
                     if (! $hasPublishableLesson) {
                         throw ValidationException::withMessages(['status' => 'برای انتشار دوره، دست‌کم یک جلسه منتشرشده با محتوای معتبر یا منبع سالم لازم است.']);
                     }
+                    $hasUnverifiedPublishedLessonResource = $lockedProduct->files()
+                        ->where('purpose', 'lesson_resource')
+                        ->where('is_active', true)
+                        ->whereHas('lesson', fn ($query) => $query->where('is_published', true))
+                        ->where(function ($query) {
+                            $query->whereNull('scan_status')
+                                ->orWhereNotIn('scan_status', ['clean', 'structural']);
+                        })
+                        ->exists();
+                    if ($hasUnverifiedPublishedLessonResource) {
+                        throw ValidationException::withMessages(['status' => 'منابع فعال جلسات منتشرشده دوره باید دست‌کم بررسی ساختاری معتبر داشته باشند.']);
+                    }
                 } else {
                     $hasSafePrimaryFile = $lockedProduct->files()
                         ->where('purpose', 'product_download')
@@ -907,9 +919,17 @@ class AdminStoreController extends Controller
                 ->where('is_active', true)
                 ->where('is_primary', true)
                 ->value('scan_status');
+            $structuralCourseResourceExists = $lockedProduct->files()
+                ->where('purpose', 'lesson_resource')
+                ->where('is_active', true)
+                ->whereHas('lesson', fn ($query) => $query->where('is_published', true))
+                ->where('scan_status', 'structural')
+                ->exists();
             $structuralOnlyOverride = ($data['status'] ?? $lockedProduct->status) === 'published'
-                && $lockedProduct->type === 'digital_file'
-                && $primaryScanStatus === 'structural';
+                && (
+                    ($lockedProduct->type === 'digital_file' && $primaryScanStatus === 'structural')
+                    || ($lockedProduct->type === 'course' && $structuralCourseResourceExists)
+                );
             if (($data['status'] ?? null) === 'published') {
                 $publicationMetadata = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
                 $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
