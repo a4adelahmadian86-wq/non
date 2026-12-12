@@ -33,6 +33,7 @@ return new class extends Migration
                 $table->unsignedInteger('priority')->default(100);
                 $table->unsignedInteger('consecutive_failures')->default(0);
                 $table->timestamp('cooldown_until')->nullable();
+                $table->timestamp('last_used_at')->nullable();
                 $table->timestamp('last_success_at')->nullable();
                 $table->timestamp('last_failure_at')->nullable();
                 $table->unsignedInteger('last_latency_ms')->nullable();
