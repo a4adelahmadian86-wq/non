@@ -9,6 +9,9 @@
     data-cancel-url-template="{{ route('admin.store.intakes.files.cancel', ['session' => '__SESSION__', 'ingestionId' => '__INGESTION__']) }}"
     data-details-url-template="{{ route('admin.store.intakes.details', '__SESSION__') }}">
     <div class="store-container">
+        <div class="intake-drop-overlay" data-intake-drop-overlay hidden aria-hidden="true">
+            <div><strong>فایل یا پوشه را اینجا رها کنید</strong><span>فایل‌ها به فهرست انتخاب‌شده اضافه می‌شوند.</span></div>
+        </div>
         <header class="store-section-head">
             <div>
                 <span class="eyebrow">مرکز مدیریت محصولات</span>
@@ -113,6 +116,11 @@
 </div>
 
 <style>
+.intake-drop-overlay{position:fixed;inset:16px;z-index:10000;display:grid;place-items:center;border:3px dashed var(--primary-color,#2563eb);border-radius:20px;background:rgba(15,23,42,.78);color:#fff;pointer-events:none}
+.intake-drop-overlay[hidden]{display:none}
+.intake-drop-overlay>div{display:grid;gap:8px;text-align:center;padding:30px}
+.intake-drop-overlay strong{font-size:1.35rem}
+.intake-drop-overlay span{opacity:.85}
 [data-product-intake] .product-ingestion-report-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:10px;margin:18px 0}
 [data-product-intake] .product-ingestion-report-grid>div{padding:14px;border:1px solid var(--border-color,#dbe2ea);border-radius:12px;background:var(--surface-soft,#f8fafc)}
 [data-product-intake] .product-ingestion-report-grid small{display:block;color:var(--muted-color,#64748b);margin-bottom:6px}
@@ -122,6 +130,11 @@
 [data-product-intake] .product-ingestion-queue small{display:block;color:var(--muted-color,#64748b)}
 [data-product-intake] .product-ingestion-actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 [data-intake-file-modal] [data-intake-file-report]{max-height:55vh;overflow:auto;padding:12px 0}
+.intake-archive-table-wrap{max-height:320px;overflow:auto;border:1px solid var(--border-color,#dbe2ea);border-radius:10px}
+.intake-archive-table{width:100%;border-collapse:collapse;font-size:.88rem}
+.intake-archive-table th,.intake-archive-table td{padding:9px;text-align:right;border-bottom:1px solid var(--border-color,#dbe2ea);vertical-align:top}
+.intake-archive-table td:first-child{max-width:320px;overflow-wrap:anywhere}
+.intake-archive-table th{position:sticky;top:0;background:var(--surface-soft,#f8fafc)}
 [data-intake-file-modal] .product-ingestion-warning{padding:10px;margin:8px 0;border-radius:8px;background:#fff4e5;color:#854d0e}
 [data-intake-file-modal] .product-ingestion-info{padding:10px;margin:8px 0;border-radius:8px;background:#eff6ff;color:#1e40af}
 @media(max-width:640px){[data-product-intake] .product-ingestion-queue>div{align-items:flex-start;flex-direction:column}}
