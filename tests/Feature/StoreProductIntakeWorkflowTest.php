@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Jobs\ReviewProductIntakeFile;
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
+use App\Models\StoreProductFile;
+use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
 use App\Models\User;
@@ -177,6 +179,90 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->actingAs($otherAdmin)
             ->getJson(route('admin.store.intakes.progress', $session))
             ->assertNotFound();
+    }
+
+    public function test_intake_persists_faqs_and_audiences_atomically_and_includes_them_in_supervisor_snapshot(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $category = StoreCategory::create(['name' => 'دسته ثبت یکپارچه', 'slug' => 'intake-marketing-category']);
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'files_reviewed',
+            'expires_at' => now()->addHours(2),
+        ]);
+        $contents = 'reviewed product file bytes';
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('integrated.txt', $contents),
+            StorageManager::CRITICAL,
+            'products'
+        );
+        StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'integrated.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'inspection_json' => ['safe' => true, 'detected_type' => 'text'],
+            'is_primary' => true,
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'completed',
+            'supervisor_review_json' => ['status' => 'completed'],
+            'supervisor_reviewed_at' => now(),
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $response = $this->actingAs($admin)->post(route('admin.store.intakes.submit', $session), [
+            'category_id' => $category->id,
+            'title' => 'محصول یکپارچه',
+            'type' => 'digital_file',
+            'price_rials' => 120000,
+            'status' => 'draft',
+            'faqs' => [
+                ['question' => 'این محصول چه چیزی ارائه می‌کند؟', 'answer' => 'یک فایل بررسی‌شده و قابل دریافت.'],
+            ],
+            'audiences' => [
+                ['name' => 'دانشجویان', 'description' => 'برای یادگیری و تمرین.'],
+            ],
+        ]);
+
+        $product = StoreProduct::query()->where('title', 'محصول یکپارچه')->firstOrFail();
+        $response->assertRedirect(route('admin.store.edit', $product));
+        $this->assertDatabaseHas('store_product_faqs', [
+            'product_id' => $product->id,
+            'question' => 'این محصول چه چیزی ارائه می‌کند؟',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'product_id' => $product->id,
+            'name' => 'دانشجویان',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_files', [
+            'product_id' => $product->id,
+            'original_name' => 'integrated.txt',
+            'is_primary' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'product_id' => $product->id,
+            'status' => 'submitted',
+        ]);
+
+        $snapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), ['checks' => ['content' => true]]);
+        $this->assertSame('این محصول چه چیزی ارائه می‌کند؟', $snapshot['faqs'][0]['question']);
+        $this->assertSame('دانشجویان', $snapshot['audiences'][0]['name']);
     }
 
     public function test_prune_command_still_cleans_expired_preflight_uploads_attached_to_existing_products(): void
