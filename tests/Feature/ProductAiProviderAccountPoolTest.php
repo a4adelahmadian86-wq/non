@@ -302,6 +302,30 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->assertDontSee('Cloudflare only account');
     }
 
+    public function test_admin_cannot_add_a_second_free_quota_group_for_the_same_provider(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->account(['account_label' => 'First Cloudflare account']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'cloudflare',
+                'account_label' => 'Second Cloudflare account',
+                'account_identifier' => 'fedcba9876543210fedcba9876543210',
+                'api_key' => 'second-cloudflare-test-key',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('quota_group');
+
+        $this->assertSame(1, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
+    }
+
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
