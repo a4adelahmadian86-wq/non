@@ -86,7 +86,7 @@ final class ProductAiAccountBroker
                 'provider_terms_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
                 'zdr_confirmed', 'cooldown_until', 'last_success_at', 'priority', 'last_used_at',
                 'last_latency_ms', 'max_concurrency', 'requests_per_minute', 'requests_per_day',
-                'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit',
+                'requests_per_month', 'tokens_per_minute', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit',
             ])
             ->orderBy('priority')
             ->orderBy('last_used_at')
@@ -170,7 +170,7 @@ final class ProductAiAccountBroker
                     'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
                     'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'tokens_per_minute' => $groupAccounts->pluck('tokens_per_minute')->filter(fn ($v) => $v !== null)->min(),
-                    'tokens_per_day => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+                    'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
                     'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
                 ];
@@ -393,7 +393,7 @@ final class ProductAiAccountBroker
             'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
             'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
             'tokens_per_minute' => $groupAccounts->pluck('tokens_per_minute')->filter(fn ($v) => $v !== null)->min(),
-            'tokens_per_day => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+            'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
             'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
             'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
         ];
