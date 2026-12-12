@@ -131,9 +131,11 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertOk()
             ->assertSee('data-product-intake', false)
             ->assertSee('product-intake-session.js')
-            ->assertSee('نوع محصول را انتخاب کنید')
+            ->assertSee('name="type"', false)
+            ->assertSee('name="price_rials"', false)
             ->assertSee('data-intake-folder-picker', false)
-            ->assertSee('بازبینی ناظر')
+            ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول')
+            ->assertSee('ناظر هوشمند')
             ->assertDontSee('name="download_policy"', false);
 
         $this->assertStringNotContainsString('name="related_product_ids[]"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
