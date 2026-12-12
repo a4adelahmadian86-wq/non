@@ -12,7 +12,8 @@ This slice adds a browser-native practice activity to an existing published cour
 ## Learner execution
 - The learner edits HTML/CSS/JavaScript in the existing lesson experience.
 - Preview executes locally in a sandboxed iframe with allow-scripts only; it does not receive allow-same-origin, top navigation, forms, popups, downloads, or parent DOM access.
-- The generated document applies a restrictive CSP: no network connections, external scripts/styles/fonts/images, forms, frames, objects, or base URL changes. Inline HTML/CSS/JS and data/blob images are allowed for the practice task.
+- The generated document applies a restrictive CSP that blocks fetch/XHR/WebSocket and external resource loads, and requests navigation blocking where supported. The iframe sandbox blocks top-level navigation, popups, forms, and parent-origin access. Inline HTML/CSS/JS and data/blob images are allowed for the practice task.
+- Browser sandboxing is defense in depth, not a proof against every hostile script or every browser-specific navigation behavior. Only approved course-author content should be published; do not treat this runtime as a hostile-code execution service or a high-stakes exam authority.
 - This is appropriate for browser-compatible front-end activities, not arbitrary desktop software, operating systems, GPU workloads, raw networking, or multi-process environments.
 - No submitted code is executed on the Laravel server.
 
