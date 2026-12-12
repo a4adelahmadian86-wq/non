@@ -19,13 +19,7 @@ class EditorExportSmokeTest extends TestCase
 
     private function makeExportableDocument(): TypingDocument
     {
-        $user = User::create([
-            'name' => 'Export Test',
-            'mobile' => '09'.str_pad((string) random_int(1, 999999999), 9, '0', STR_PAD_LEFT),
-            'role' => 'admin',
-            'is_verified' => true,
-            'is_blocked' => false,
-        ]);
+        $user = $this->mainAdmin(['name' => 'Export Test']);
 
         $document = TypingDocument::create([
             'user_id' => $user->id,
