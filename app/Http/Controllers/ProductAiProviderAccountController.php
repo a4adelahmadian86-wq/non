@@ -287,7 +287,7 @@ class ProductAiProviderAccountController extends Controller
         $capabilities = array_values(array_unique($data['capabilities']));
         $quotaGroup = trim((string) ($data['quota_group'] ?? ''));
         if ($quotaGroup === '') {
-            $labelSlug = Str::slug($data['account_label']);
+            $labelSlug = substr(Str::slug($data['account_label']), 0, 100);
             $quotaGroup = $data['provider'].'-'.($labelSlug !== '' ? $labelSlug : substr(hash('sha256', mb_strtolower($data['account_label'])), 0, 12));
         }
 
