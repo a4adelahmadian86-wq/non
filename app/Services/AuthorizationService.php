@@ -768,6 +768,11 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
+        if ($effect === 'allow' && $permission === 'access.manage' && $this->isOrdinaryCustomer($subject)) {
+            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                'permission' => 'مشتری عادی پیش از دریافت مسئولیت اصلی پرسنلی نمی‌تواند مجوز مدیریت دسترسی بگیرد.',
+            ]);
+        }
         abort_if($subject->isAdmin(), 422, 'مدیر اصلی به مجوز مستقیم نیاز ندارد و هویت سیستمی او قابل محدودسازی نیست.');
 
         $grant = DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {

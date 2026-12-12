@@ -795,6 +795,24 @@ class StaffLifecycleServiceTest extends TestCase
     }
 
 
+
+    public function test_ordinary_customer_cannot_receive_direct_access_management_permission(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        try {
+            $authorization->grantDirectPermission($root, $customer, 'access.manage', 'allow', 'global');
+            $this->fail('An ordinary customer must receive a primary staff responsibility before access management.');
+        } catch (\Illuminate\Validation\ValidationException $exception) {
+            $this->assertArrayHasKey('permission', $exception->errors());
+        }
+
+        $this->assertFalse($authorization->allows($customer->fresh(), 'access.manage'));
+    }
+
     public function test_governance_secondary_senior_post_uses_the_designation_role_and_proposal_only_access(): void
     {
         $root = User::factory()->create(['role' => User::ROLE_ADMIN]);

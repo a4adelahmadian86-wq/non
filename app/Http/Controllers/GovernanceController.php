@@ -93,6 +93,12 @@ class GovernanceController extends Controller
             }
             $subject = $this->governance->findUserByMobile($mobile);
             abort_if($subject->isAdmin(), 403, 'مجوز مستقیم برای مدیر اصلی از این مسیر مجاز نیست.');
+            if ($data['effect'] === 'allow' && $data['permission'] === 'access.manage'
+                && app(AuthorizationService::class)->isOrdinaryCustomer($subject)) {
+                throw ValidationException::withMessages([
+                    'permission' => 'مشتری عادی پیش از دریافت مسئولیت اصلی پرسنلی نمی‌تواند مجوز مدیریت دسترسی بگیرد.',
+                ]);
+            }
             $payload = [
                 'permission' => $data['permission'],
                 'effect' => $data['effect'],
