@@ -39,6 +39,13 @@ class StoreCourseLiveSessionService
                 throw ValidationException::withMessages(['enrollment' => 'ثبت‌نام انتخاب‌شده متعلق به این دوره نیست.']);
             }
 
+            if (
+                $lockedSession->starts_at->lt($lockedEnrollment->starts_at)
+                || ($lockedEnrollment->expires_at && $lockedSession->starts_at->gt($lockedEnrollment->expires_at))
+            ) {
+                throw ValidationException::withMessages(['enrollment' => 'در زمان برگزاری جلسه، دسترسی این ثبت‌نام معتبر نیست.']);
+            }
+
             $present = in_array($status, [
                 StoreCourseLiveAttendance::STATUS_PRESENT,
                 StoreCourseLiveAttendance::STATUS_LATE,
