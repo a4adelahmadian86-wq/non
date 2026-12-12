@@ -186,7 +186,8 @@ class ProductSupervisorClient
     }
 
     /**
-     * Return only explicitly configured HTTPS endpoints with their own bearer tokens.
+     * Return explicitly configured endpoints with independent bearer tokens.
+     * Public endpoints require HTTPS; private endpoints may use HTTP on a trusted network.
      * The fallback is optional; no endpoint or secret is guessed.
      */
     private function endpoints(): array
@@ -204,7 +205,7 @@ class ProductSupervisorClient
 
         $endpoints = [];
         $seen = [];
-        $localOnly = (bool) config('services.voice.local_only', false);
+        $localOnly = (bool) config('services.product_supervisor.local_only', false);
         foreach ($configured as $endpoint) {
             $url = rtrim(trim((string) ($endpoint['url'] ?? '')), '/');
             $token = trim((string) ($endpoint['token'] ?? ''));
@@ -212,10 +213,14 @@ class ProductSupervisorClient
             if ($url === '' || $token === '' || isset($seen[$url])) {
                 continue;
             }
-            if ($localOnly && ! $this->isPrivateServiceUrl($url)) {
+            $privateEndpoint = $this->isPrivateServiceUrl($url);
+            if ($localOnly && ! $privateEndpoint) {
                 continue;
             }
-            if (! str_starts_with($url, 'https://')) {
+            // HTTPS is mandatory for public endpoints. Plain HTTP is permitted only
+            // for explicitly private/local service addresses on a trusted network.
+            if (! str_starts_with($url, 'https://')
+                && ! ($privateEndpoint && str_starts_with($url, 'http://'))) {
                 throw new RuntimeException('product_supervisor_requires_https');
             }
 
