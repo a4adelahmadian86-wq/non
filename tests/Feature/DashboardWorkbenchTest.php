@@ -305,6 +305,8 @@ class DashboardWorkbenchTest extends TestCase
         // global access, storage, AI-provider, or other global console grants.
         $this->assertContains('reports.overview', $keys);
         $this->assertContains('support.manage', $keys);
+        $this->assertNotContains('access.crm_marketing', $keys);
+        $this->assertNotContains('access.store_coupons', $keys);
         $this->assertNotContains('access.roles', $keys);
         $this->assertNotContains('settings.storage', $keys);
         $this->assertNotContains('ai.providers', $keys);
