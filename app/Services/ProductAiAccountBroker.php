@@ -28,8 +28,8 @@ final class ProductAiAccountBroker
 
         $model = (string) data_get($account->models, $capability, '');
         [$inputRate, $outputRate] = match (true) {
-            str_contains($model, 'gpt-oss-20b') => [18182, 27273],
             str_contains($model, 'gpt-oss-120b') => [31818, 68182],
+            str_contains($model, 'gpt-oss-20b') => [18182, 27273],
             str_contains($model, 'moondream3.1-9B-A2B') => [27273, 90909],
             default => [0, 0],
         };
