@@ -388,10 +388,13 @@ class ProcessProductDocument implements ShouldQueue
             }
 
             $structure['inspection'] = $inspection;
+            $isPdfSource = strtolower((string) ($inspection['detected_type'] ?? '')) === 'pdf'
+                || $sourceExtension === 'pdf'
+                || strtolower((string) $file->mime) === 'application/pdf';
             $structure['reader'] = [
                 'ready' => $pageBuild['page_count'] > 0,
                 'page_count' => (int) $pageBuild['page_count'],
-                'representation' => 'server_generated_html',
+                'representation' => $isPdfSource ? 'pdfjs_original' : 'server_generated_html',
                 'source_sha256' => $locked->source_sha256,
             ];
             $structure['analysis_representation'] = $sourceExtension === 'docx'
