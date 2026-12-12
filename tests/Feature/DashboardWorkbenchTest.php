@@ -352,7 +352,8 @@ class DashboardWorkbenchTest extends TestCase
         // global access, storage, AI-provider, or other global console grants.
         $this->assertContains('reports.overview', $keys);
         $this->assertContains('support.manage', $keys);
-        $this->assertContains('access.users', $keys);
+        $this->assertContains('collaboration.members', $keys);
+        $this->assertNotContains('access.users', $keys);
         $this->assertContains('collaboration.teams', $keys);
         $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('support.report', $keys);
@@ -444,7 +445,7 @@ class DashboardWorkbenchTest extends TestCase
         $keys = $this->navKeys($supervisor->fresh());
         $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('collaboration.teams', $keys);
-        $this->assertContains('access.users', $keys);
+        $this->assertNotContains('access.users', $keys);
         $this->assertNotContains('support.report', $keys);
         $this->assertNotContains('support.sms', $keys);
 
