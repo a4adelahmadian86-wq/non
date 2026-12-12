@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
+use App\Services\Storage\FilesIrAdapter;
 use Illuminate\Support\Carbon;
 use RuntimeException;
 
