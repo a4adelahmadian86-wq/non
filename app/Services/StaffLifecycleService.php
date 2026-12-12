@@ -388,6 +388,7 @@ class StaffLifecycleService
                 'title' => 'مشتری عادی', 'starts_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
             $subject->forceFill(['role' => 'user', 'access_control_managed' => false])->save();
+            app(AuthorizationService::class)->invalidateUserDecisions((int) $subject->id);
             $this->audit($actor, $subject, 'staff.dismissed_to_customer', ['legacy_role_before' => $previousRole]);
         }, 3);
     }
