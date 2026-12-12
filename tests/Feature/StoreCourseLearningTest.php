@@ -993,4 +993,36 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+
+    public function test_browser_lab_activity_versions_are_immutable(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-version-history');
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        $version = StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'نسخه غیرقابل تغییر',
+            'starter_html' => '<p>نسخه اصلی</p>',
+            'created_by' => $user->id,
+        ]);
+
+        try {
+            $version->update(['starter_html' => '<p>تغییر غیرمجاز</p>']);
+            $this->fail('Activity versions must be immutable.');
+        } catch (LogicException $exception) {
+            $this->assertSame('course_lab_activity_version_is_immutable', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'id' => $version->id,
+            'starter_html' => '<p>نسخه اصلی</p>',
+        ]);
+    }
+
 }
