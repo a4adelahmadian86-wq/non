@@ -584,16 +584,47 @@ class AuthorizationService
         abort_unless(in_array($scope, self::SCOPES, true), 422, 'محدوده دسترسی معتبر نیست.');
         abort_unless($this->validScopeContext($scope, $organizationId, $teamId), 422, 'پارامترهای محدوده دسترسی کامل یا سازگار نیستند.');
         abort_unless($this->canManageScope($actor, $subject, $scope, $organizationId, $teamId), 403);
+        abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
         return DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+            User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
 
-            DB::table('users')->where('id', $subject->id)->update([
-                'access_control_managed' => true,
-                'updated_at' => now(),
-            ]);
+            abort_if(in_array($roleKey, ['admin', 'user', 'unassigned'], true), 422, 'این نقش سیستمی از مسیر انتساب عادی قابل واگذاری نیست.');
+
+            $hasPrimary = DB::table('role_assignments')
+                ->where('user_id', $subject->id)
+                ->where('is_primary', true)
+                ->whereNull('ended_at')
+                ->exists();
+            $windowIsCurrent = (! $startsAt || $startsAt <= now()) && (! $expiresAt || $expiresAt > now());
+            abort_if(! $hasPrimary && ! $windowIsCurrent, 422, 'برای انتساب زمان‌بندی‌شده ابتدا باید مسئولیت اصلی فعال تعیین شود.');
+            $isPrimary = ! $subject->isAdmin() && ! $hasPrimary && $windowIsCurrent;
+
+            if ($scope === 'team' && $teamId !== null && DB::getSchemaBuilder()->hasTable('team_user')) {
+                DB::table('team_user')->insertOrIgnore([
+                    'team_id' => $teamId,
+                    'user_id' => $subject->id,
+                    'team_role' => $roleKey === User::ROLE_TEAM_SUPERVISOR ? 'supervisor' : 'employee',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                if ($roleKey === User::ROLE_TEAM_SUPERVISOR) {
+                    DB::table('teams')->where('id', $teamId)->whereNull('supervisor_id')->update([
+                        'supervisor_id' => $subject->id,
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            $userUpdates = ['access_control_managed' => true, 'updated_at' => now()];
+            if ($isPrimary && in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {
+                $userUpdates['role'] = $roleKey;
+                $subject->setAttribute('role', $roleKey);
+            }
+            DB::table('users')->where('id', $subject->id)->update($userUpdates);
             $subject->setAttribute('access_control_managed', true);
 
             $id = DB::table('role_assignments')->insertGetId([
@@ -605,6 +636,9 @@ class AuthorizationService
                 'assigned_by' => $actor->id,
                 'starts_at' => $startsAt,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
+                'active_primary_user_id' => $isPrimary ? $subject->id : null,
+                'title' => $role->name,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -615,6 +649,7 @@ class AuthorizationService
                 'organization_id' => $organizationId,
                 'team_id' => $teamId,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
             ], $request);
 
             return DB::table('role_assignments')->where('id', $id)->first();
@@ -640,15 +675,9 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
+        abort_if($subject->isAdmin(), 422, 'مدیر اصلی به مجوز مستقیم نیاز ندارد و هویت سیستمی او قابل محدودسازی نیست.');
 
         return DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
-            if ($subject->role === User::ROLE_ADMIN) {
-                DB::table('users')->where('id', $subject->id)->update([
-                    'access_control_managed' => true,
-                    'updated_at' => now(),
-                ]);
-                $subject->setAttribute('access_control_managed', true);
-            }
 
             $id = DB::table('user_permission_grants')->insertGetId([
                 'user_id' => $subject->id,
@@ -678,18 +707,25 @@ class AuthorizationService
 
     public function revokeRoleAssignment(User $actor, int $assignmentId, ?Request $request = null): void
     {
-        $assignment = DB::table('role_assignments')->where('id', $assignmentId)->first();
-        abort_unless($assignment, 404);
-        $subject = User::query()->findOrFail($assignment->user_id);
-        abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
+        DB::transaction(function () use ($actor, $assignmentId, $request): void {
+            $preview = DB::table('role_assignments')->where('id', $assignmentId)->first();
+            abort_unless($preview, 404);
+            $subject = User::query()->whereKey($preview->user_id)->lockForUpdate()->firstOrFail();
+            $assignment = DB::table('role_assignments')->where('id', $assignmentId)->lockForUpdate()->first();
+            abort_unless($assignment, 404);
+            abort_if((bool) $assignment->is_primary && $assignment->ended_at === null, 422, 'مسئولیت اصلی را نمی‌توان از مسیر لغو نقش پایان داد؛ آن را با مسئولیت اصلی دیگری جایگزین کنید.');
+            abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
 
-        DB::transaction(function () use ($actor, $subject, $assignment, $request): void {
-            DB::table('role_assignments')->where('id', $assignment->id)->update(['expires_at' => now(), 'updated_at' => now()]);
+            DB::table('role_assignments')->where('id', $assignment->id)->update([
+                'expires_at' => now(),
+                'ended_at' => now(),
+                'updated_at' => now(),
+            ]);
             $this->audit('role.assignment.revoked', $actor, $subject, null, [
                 'assignment_id' => $assignment->id,
                 'role_id' => $assignment->role_id,
             ], $request);
-        });
+        }, 3);
     }
 
     public function revokeDirectPermission(User $actor, int $grantId, ?Request $request = null): void
@@ -1063,6 +1099,7 @@ class AuthorizationService
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $user->id)
             ->where('roles.is_active', true)
+            ->whereNull('role_assignments.ended_at')
             ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
             ->select('role_assignments.*', 'roles.key as role_key')
