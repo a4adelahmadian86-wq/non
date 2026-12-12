@@ -34,6 +34,12 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
             'is_active' => true,
             'status' => 'healthy',
             'capabilities' => ['read', 'write', 'delete', 'bucket_access'],
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+                'inventory_source' => 's3_list_objects_v2',
+            ],
         ]);
 
         $stored = null;
@@ -98,6 +104,12 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
             'credentials' => ['key' => 'test-access-key', 'secret' => 'test-secret-key'],
             'is_active' => true,
             'status' => 'healthy',
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+                'inventory_source' => 's3_list_objects_v2',
+            ],
         ]);
         StorageManagedFile::query()->create([
             'storage_volume_id' => $volume->id,
