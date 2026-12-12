@@ -264,7 +264,7 @@ class ProductAiProviderAccountController extends Controller
         ];
         foreach ($capabilities as $capability) {
             if (! in_array($capability, $providerCapabilities[$data['provider']] ?? [], true)) {
-                throw Illuminate\Validation\ValidationException::withMessages([
+                throw \Illuminate\Validation\ValidationException::withMessages([
                     'capabilities' => 'این ارائه‌دهنده از قابلیت انتخاب‌شده پشتیبانی نمی‌کند.',
                 ]);
             }
