@@ -53,12 +53,13 @@ class StoreCourseLearningController extends Controller
             return $section;
         })->filter(fn ($section) => $section->lessons->isNotEmpty())->values();
 
+        $assessments = $enrollment->course->assessments()->where('is_published', true)->withCount('questions')->orderBy('sort_order')->get();
         $summary = $courseProgress->summarize($enrollment);
         $total = $summary['total'];
         $completed = $summary['completed'];
         $progressPercent = $summary['progress_percent'];
 
-        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'total', 'completed', 'progressPercent'));
+        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'assessments', 'total', 'completed', 'progressPercent'));
     }
 
     public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
