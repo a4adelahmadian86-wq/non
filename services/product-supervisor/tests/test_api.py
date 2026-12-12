@@ -392,8 +392,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("test-token", response.text)
-        self.assertEqual(response.json()["providers"]["gemini"]["configured"], bool(os.getenv("GEMINI_API_KEY", "").strip()) and not os.getenv("GEMINI_API_KEY", "").strip().lower().startswith("gemini-"))
-        self.assertEqual(response.json()["providers"]["groq"]["configured"], bool(os.getenv("GROQ_API_KEY", "").strip()))
+        self.assertIn("product_ai_broker", response.json()["providers"])
+        self.assertFalse(response.json()["provider_policy"]["legacy_direct_env_routing"])
 
 
     def test_online_file_review_fails_closed_when_provider_broker_is_missing(self):
@@ -427,8 +427,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertTrue(response.json()["authenticated"])
         self.assertIn("product_ai_broker", response.json()["providers"])
         self.assertFalse(response.json()["providers"]["product_ai_broker"]["ready_for_text"])
-        self.assertFalse(response.json()["providers"]["gemini"]["ready_for_product_review"])
-        self.assertFalse(response.json()["providers"]["groq"]["ready_for_file_review"])
+        self.assertFalse(response.json()["providers"]["product_ai_broker"]["ready_for_text"])
+        self.assertFalse(response.json()["provider_policy"]["legacy_direct_env_routing"])
 
     def test_authenticated_readiness_rejects_missing_token(self):
         response = self.client.get("/v1/ready")
