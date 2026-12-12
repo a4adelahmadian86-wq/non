@@ -1,0 +1,48 @@
+@extends('layouts.app')
+@section('content')
+<section class="store-page" dir="rtl">
+  <div class="store-container" style="max-width:900px">
+    <div class="store-section-head"><div><span class="eyebrow">{{ $product->title }}</span><h1>{{ $assessment->title }}</h1><p>{{ $assessment->description }}</p></div><a class="store-outline-btn" href="{{ route('store.course.learn',$product) }}">بازگشت به دوره</a></div>
+    @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
+    @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
+    @if($activeAttempt)
+      <form method="post" action="{{ route('store.course.assessment.submit',[$product,$assessment]) }}" class="store-panel" style="display:grid;gap:18px">
+        @csrf
+        <p>تلاش شماره {{ $activeAttempt->attempt_number }} · حدنصاب قبولی {{ $assessment->pass_percentage }}٪ @if($assessment->time_limit_minutes) · زمان {{ $assessment->time_limit_minutes }} دقیقه @endif</p>
+        @foreach($assessment->questions as $question)
+          <fieldset class="course-question">
+            <legend>{{ $loop->iteration }}. {{ $question->prompt }} <small>({{ $question->points }} امتیاز)</small></legend>
+            @foreach($question->options as $option)
+              <label><input type="{{ $question->question_type==='multiple_choice'?'checkbox':'radio' }}" name="answers[{{ $question->id }}]{{ $question->question_type==='multiple_choice'?'[]':'' }}" value="{{ $option['id'] }}"> {{ $option['text'] }}</label>
+            @endforeach
+          </fieldset>
+        @endforeach
+        <button class="store-primary-btn" type="submit" onclick="return confirm('پس از ثبت نهایی امکان تغییر پاسخ‌ها وجود ندارد. ادامه می‌دهید؟')">ثبت نهایی پاسخ‌ها</button>
+      </form>
+    @elseif($latestAttempt && $latestAttempt->submitted_at)
+      <div class="store-panel" style="display:grid;gap:10px">
+        <h2>نتیجه آخرین تلاش</h2>
+        <strong style="font-size:2rem;color:{{ $latestAttempt->passed?'#15956b':'#bd4545' }}">{{ $latestAttempt->score_percentage }}٪</strong>
+        <p>{{ $latestAttempt->earned_points }} از {{ $latestAttempt->total_points }} امتیاز · {{ $latestAttempt->passed?'قبول شده‌اید':'حدنصاب قبولی کسب نشده است' }}</p>
+        @if($assessment->max_attempts && $attempts->count() >= $assessment->max_attempts)
+          <p>تعداد دفعات مجاز شرکت در آزمون به پایان رسیده است.</p>
+        @else
+          <form method="post" action="{{ route('store.course.assessment.start',[$product,$assessment]) }}">@csrf<button class="store-primary-btn" type="submit">شرکت مجدد در آزمون</button></form>
+        @endif
+      </div>
+    @else
+      <div class="store-panel" style="display:grid;gap:12px">
+        <p>{{ $assessment->questions->count() }} سؤال · حدنصاب {{ $assessment->pass_percentage }}٪ · {{ $assessment->max_attempts ? 'حداکثر '.$assessment->max_attempts.' تلاش' : 'تعداد تلاش نامحدود' }}</p>
+        @if($assessment->time_limit_minutes)<p>محدودیت زمان: {{ $assessment->time_limit_minutes }} دقیقه</p>@endif
+        <form method="post" action="{{ route('store.course.assessment.start',[$product,$assessment]) }}">@csrf<button class="store-primary-btn" type="submit">شروع آزمون</button></form>
+      </div>
+    @endif
+  </div>
+</section>
+@endsection
+@push('styles')
+<link rel="stylesheet" href="/css/store.css?v=20261212assessment1">
+<style>
+.course-question{border:1px solid var(--st-line);border-radius:12px;padding:14px;display:grid;gap:10px}.course-question legend{font-weight:800;font-size:.86rem;padding:0 6px}.course-question legend small{font-weight:400;color:var(--st-muted)}.course-question label{display:flex;align-items:center;gap:8px;font-size:.82rem;padding:7px}
+</style>
+@endpush
