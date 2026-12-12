@@ -6,6 +6,7 @@ use App\Http\Controllers\AdminStorageController;
 use App\Jobs\RunStorageBackupJob;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Queue;
@@ -142,4 +143,32 @@ class RunStorageBackupCommandTest extends TestCase
         ]);
         Queue::assertPushedOn('backups', RunStorageBackupJob::class);
     }
+
+    public function test_manual_backup_request_records_requesting_admin_for_job_reauthorization(): void
+    {
+        config(['storage_management.backup.encryption_key' => 'test-backup-key']);
+        Queue::fake();
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'Backup fixture',
+            'driver' => 's3',
+            'endpoint' => 'https://storage.example.test',
+            'bucket' => 'farast-backups',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->actingAs($admin);
+
+        app(AdminStorageController::class)->requestBackup();
+
+        $run = StorageBackupRun::query()->where('source_name', 'manual_request')->firstOrFail();
+        $this->assertSame((int) $admin->id, (int) data_get($run->metadata, 'requested_by'));
+        Queue::assertPushedOn('backups', RunStorageBackupJob::class);
+    }
+
 }
