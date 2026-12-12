@@ -70,7 +70,7 @@ final class ProductAiAccountBroker
                 $candidateQuery->where('provider', 'groq');
             }
         }
-        if (! in_array($purpose, ['product_metadata', 'product_metadata_with_file_knowledge'], true)) {
+        if ($purpose !== 'product_metadata') {
             $candidateQuery->where('provider', '!=', 'gemini');
         }
         $candidateQuery->where(function ($query) {

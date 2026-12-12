@@ -277,13 +277,12 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame('gemini', $lease['provider']);
         $this->assertSame('product_metadata', $lease['purpose']);
 
-        $knowledgeLease = $broker->lease('text', 100, 0, 'product_metadata_with_file_knowledge');
-        $this->assertSame('gemini', $knowledgeLease['provider']);
-        $this->assertSame('product_metadata_with_file_knowledge', $knowledgeLease['purpose']);
-        $this->assertSame(
-            'product_metadata_with_file_knowledge',
-            DB::table('ai_provider_usage_events')->where('request_id', $knowledgeLease['request_id'])->value('purpose')
-        );
+        try {
+            $broker->lease('text', 100, 0, 'product_metadata_with_file_knowledge');
+            $this->fail('Gemini Free must not receive file-derived knowledge, even as a compact summary.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
     }
 
     public function test_image_and_audio_privacy_approvals_are_independent(): void

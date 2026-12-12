@@ -69,7 +69,7 @@ class AiProviderAccount extends Model
             return false;
         }
         if ($this->provider === 'gemini' && (
-            ! in_array($purpose, ['product_metadata', 'product_metadata_with_file_knowledge'], true)
+            $purpose !== 'product_metadata'
             || ! $this->content_training_confirmed
         )) {
             return false;
