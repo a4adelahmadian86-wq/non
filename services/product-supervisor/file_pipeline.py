@@ -1237,7 +1237,7 @@ async def transcribe_audio_with_cloudflare(data: bytes, filename: str) -> tuple[
 
 
 async def analyze_image_with_groq(image_bytes: bytes, mime: str, context: dict[str, Any] | None = None) -> str:
-    key = _groq_api_key()
+    key = _groq_api_key("vision")
     if not key:
         return ""
     # Groq vision is deliberately disabled by default; the former default
@@ -1275,7 +1275,7 @@ def _bounded_transcription(raw_text: str) -> tuple[str, bool]:
 
 
 async def transcribe_audio_with_groq(data: bytes, filename: str) -> tuple[str, bool]:
-    key = _groq_api_key()
+    key = _groq_api_key("audio")
     if not key:
         return "", False
     model = os.getenv("GROQ_AUDIO_MODEL", "whisper-large-v3-turbo").strip()
@@ -1374,14 +1374,17 @@ def groq_provider_ready(task: str | None = None) -> bool:
         and free_plan in {"1", "true", "yes", "on"}
     ):
         return False
+    if task == "vision":
+        # Groq vision is intentionally not an enabled FARAST provider.
+        return False
     if task == "audio":
         audio_privacy = os.getenv("GROQ_AUDIO_PRIVACY_CONFIRMED", "").strip().lower()
         return audio_privacy in {"1", "true", "yes", "on"}
     return True
 
 
-def _groq_api_key() -> str:
-    return os.getenv("GROQ_API_KEY", "").strip() if groq_provider_ready() else ""
+def _groq_api_key(task: str | None = None) -> str:
+    return os.getenv("GROQ_API_KEY", "").strip() if groq_provider_ready(task) else ""
 
 async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict[str, Any]:
     """Review extracted content with Cloudflare Workers AI, or ZDR-confirmed Groq."""
