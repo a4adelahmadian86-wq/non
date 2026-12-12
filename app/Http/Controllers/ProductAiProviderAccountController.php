@@ -162,6 +162,15 @@ class ProductAiProviderAccountController extends Controller
 
     public function test(Request $request, AiProviderAccount $account)
     {
+        if (! $account->free_tier_confirmed || ! $account->provider_terms_confirmed || ! $account->privacy_confirmed) {
+            return back()->withErrors(['provider_test' => 'تا زمانی که تأیید سهمیه رایگان، شرایط ارائه‌دهنده و حریم خصوصی برقرار نباشد، هیچ درخواستی به ارائه‌دهنده ارسال نمی‌شود.']);
+        }
+        if ($account->provider === 'gemini' && ! $account->content_training_confirmed) {
+            return back()->withErrors(['provider_test' => 'رضایت پردازش داده برای Gemini لغو شده است؛ برای جلوگیری از ارسال داده، تست متوقف شد.']);
+        }
+        if ($account->provider === 'groq' && ! $account->zdr_confirmed) {
+            return back()->withErrors(['provider_test' => 'تأیید Zero Data Retention برای Groq برقرار نیست؛ تست بدون ارسال درخواست متوقف شد.']);
+        }
         $key = $account->getApiKey();
         if ($key === '') {
             return back()->withErrors(['api_key' => 'کلید قابل رمزگشایی نیست؛ آن را جایگزین کنید.']);

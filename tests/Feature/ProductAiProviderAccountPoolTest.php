@@ -605,4 +605,28 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($account->enabled);
     }
 
+
+    public function test_provider_probe_does_not_contact_gemini_after_training_consent_is_revoked(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-primary-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'content_training_confirmed' => false,
+            'enabled' => false,
+            'last_success_at' => null,
+        ]);
+
+        Http::fake();
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_test');
+
+        Http::assertNothingSent();
+    }
+
 }
