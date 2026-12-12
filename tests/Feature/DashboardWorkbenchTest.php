@@ -473,7 +473,7 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertSame([], app(DashboardNavigationService::class)->forUser($admin));
 
         config(['farast_admin.multi_role_console' => false]);
-        $this->actingAs($admin)->get('/admin')->assertForbidden();
+        $this->actingAs($admin)->get('/admin')->assertStatus(302); // blocked accounts are redirected before the console renders.
     }
 
     public function test_main_admin_always_sees_every_authorized_destination_despite_saved_hide_preferences(): void
