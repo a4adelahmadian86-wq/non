@@ -127,6 +127,7 @@
   }));
 
   form.noValidate = true;
+  form.dataset.wizardReady = '1';
   form.addEventListener('submit',event => {
     if(current !== panels.length-1) {
       event.preventDefault();
