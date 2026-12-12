@@ -637,7 +637,11 @@ def _product_provider_assisted_mode_enabled() -> bool:
 
 
 def _processing_mode() -> str:
-    return "provider_assisted" if _file_provider_assisted_mode_enabled() else "offline_structural_only"
+    if _offline_mode_enabled():
+        return "offline_structural_only"
+    if not broker_configured():
+        return "provider_assisted_unavailable"
+    return "provider_assisted"
 
 
 @app.get("/health")
