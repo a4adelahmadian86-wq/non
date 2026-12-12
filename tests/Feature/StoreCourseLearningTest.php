@@ -797,4 +797,36 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_course_lesson_prerequisite_manager_rejects_dependency_cycles(): void
+    {
+        $admin = $this->makeUser();
+        [$product, , $section, $firstLesson] = $this->makeCourse('lesson-prerequisite-cycle', 10000);
+        $secondLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'prerequisite_lesson_id' => $firstLesson->id,
+            'title' => 'جلسه دوم',
+            'slug' => 'lesson-prerequisite-cycle-second',
+            'lesson_type' => 'article',
+            'content' => 'محتوا',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $this->actingAs($admin);
+        $request = \Illuminate\Http\Request::create('/', 'POST', [
+            'prerequisite_lesson_id' => $secondLesson->id,
+        ]);
+
+        try {
+            app(\App\Http\Controllers\AdminCoursePrerequisiteController::class)
+                ->update($request, $product, $firstLesson);
+            $this->fail('A prerequisite cycle must be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertNull($firstLesson->fresh()->prerequisite_lesson_id);
+    }
+
+
 }
