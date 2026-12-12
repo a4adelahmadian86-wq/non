@@ -9,11 +9,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 class StoreCourseLesson extends Model
 {
     protected $fillable = [
-        'section_id', 'title', 'slug', 'lesson_type', 'summary', 'content', 'video_url',
+        'section_id', 'prerequisite_lesson_id', 'title', 'slug', 'lesson_type', 'summary', 'content', 'video_url',
         'duration_seconds', 'drip_after_days', 'is_preview', 'is_published', 'sort_order',
     ];
 
     protected $casts = [
+        'prerequisite_lesson_id' => 'integer',
         'duration_seconds' => 'integer',
         'drip_after_days' => 'integer',
         'is_preview' => 'boolean',
@@ -22,6 +23,7 @@ class StoreCourseLesson extends Model
     ];
 
     public function section(): BelongsTo { return $this->belongsTo(StoreCourseSection::class, 'section_id'); }
+    public function prerequisite(): BelongsTo { return $this->belongsTo(self::class, 'prerequisite_lesson_id'); }
 
     public function resources(): HasMany
     {
