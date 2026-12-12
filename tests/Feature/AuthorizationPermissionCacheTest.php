@@ -70,9 +70,13 @@ class AuthorizationPermissionCacheTest extends TestCase
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization->createRole($admin, 'cache_invalidation_base', 'Cache invalidation base role', []);
         $authorization->createRole($admin, 'cache_invalidation_role', 'Cache invalidation role', ['documents.view']);
 
-        $this->assertTrue($authorization->allows($user, 'documents.view'));
+        // Give the user a primary role without document access first. The tested
+        // assignment is then a revocable secondary role, not an unrevokable primary.
+        $authorization->assignRole($admin, $user, 'cache_invalidation_base', 'own');
+        $this->assertFalse($authorization->allows($user, 'documents.view'));
 
         $assignment = $authorization->assignRole($admin, $user, 'cache_invalidation_role', 'own');
         $this->assertTrue($authorization->allows($user, 'documents.view'));
