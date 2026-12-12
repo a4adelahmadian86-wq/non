@@ -45,12 +45,28 @@ class StoreCourseCertificate extends Model
             if ($original === self::STATUS_REVOKED) {
                 throw new LogicException('revoked_course_certificate_is_immutable');
             }
-            if ($original === self::STATUS_ISSUED && $certificate->status !== self::STATUS_REVOKED) {
-                throw new LogicException('issued_course_certificate_can_only_be_revoked');
+
+            $dirty = array_keys($certificate->getDirty());
+            if ($original === self::STATUS_ISSUED) {
+                $allowed = ['status', 'revoked_by', 'revoked_at', 'revocation_reason', 'updated_at'];
+                if (array_diff($dirty, $allowed) || $certificate->status !== self::STATUS_REVOKED) {
+                    throw new LogicException('issued_course_certificate_can_only_be_revoked');
+                }
+                return;
             }
-            if ($original === self::STATUS_PENDING_APPROVAL
-                && ! in_array($certificate->status, [self::STATUS_PENDING_APPROVAL, self::STATUS_ISSUED, self::STATUS_REVOKED], true)) {
-                throw new LogicException('course_certificate_transition_invalid');
+
+            if ($original === self::STATUS_PENDING_APPROVAL) {
+                if (! in_array($certificate->status, [self::STATUS_PENDING_APPROVAL, self::STATUS_ISSUED, self::STATUS_REVOKED], true)) {
+                    throw new LogicException('course_certificate_transition_invalid');
+                }
+                if ($certificate->status === self::STATUS_ISSUED) {
+                    if (blank($certificate->certificate_number) || blank($certificate->verification_code) || ! $certificate->issued_at) {
+                        throw new LogicException('issued_course_certificate_requires_public_identity');
+                    }
+                    if ($certificate->approval_required && (! $certificate->approved_by || ! $certificate->approved_at)) {
+                        throw new LogicException('instructor_approval_required_before_certificate_issue');
+                    }
+                }
             }
         });
 
