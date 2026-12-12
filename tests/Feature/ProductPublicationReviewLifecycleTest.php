@@ -9,6 +9,8 @@ use App\Models\StoreProductPreview;
 use App\Models\User;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductPublicationReadiness;
+use App\Services\AuthorizationService;
+use App\Jobs\ReviewProductForPublication;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -213,6 +215,56 @@ class ProductPublicationReviewLifecycleTest extends TestCase
 
         $after = $builder->fingerprint($builder->buildReviewSnapshot($product->fresh(), $settings));
         $this->assertNotSame($before, $after);
+    }
+
+    public function test_structural_only_scan_routes_supervisor_result_to_manual_approval(): void
+    {
+        $product = $this->product();
+        $product->files()->where('purpose', 'product_download')->where('is_primary', true)->update(['scan_status' => 'structural']);
+
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor'] = [
+            'enabled' => true,
+            'mode' => 'review_gate',
+            'checks' => [
+                'content' => true,
+                'pricing' => true,
+                'seo' => true,
+                'media' => true,
+                'policy' => true,
+                'course' => true,
+            ],
+        ];
+        $metadata['publication_workflow'] = [
+            'status' => 'queued',
+            'submitted_by' => 0,
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        $supervisor = Mockery::mock(ProductSupervisorClient::class);
+        $supervisor->shouldReceive('configured')->once()->andReturn(true);
+        $supervisor->shouldReceive('review')->once()->andReturn([
+            'review_id' => 'structural-review-'.$product->id,
+            'verdict' => 'approved',
+            'score' => 91,
+            'summary' => 'بازبینی محتوا تأیید شد؛ اسکن آنتی‌ویروس درخواست نشده است.',
+            'findings' => [],
+            'warnings' => [],
+            'provider_status' => ['groq' => 'completed'],
+        ]);
+
+        (new ReviewProductForPublication($product->id))->handle(
+            $supervisor,
+            app(ProductSupervisorSnapshotBuilder::class),
+            app(ProductPublicationReadiness::class),
+            app(AuthorizationService::class)
+        );
+
+        $workflow = data_get($product->fresh()->metadata, 'publication_workflow');
+        $this->assertSame('awaiting_manual_approval', $workflow['status']);
+        $this->assertTrue($workflow['manual_structural_scan_override_available']);
+        $this->assertFalse($workflow['publication_authorized']);
+        $this->assertNotEmpty($workflow['publication_blockers']);
     }
 
     public function test_manager_can_override_a_non_approved_verdict_with_a_fresh_snapshot_and_reason(): void
