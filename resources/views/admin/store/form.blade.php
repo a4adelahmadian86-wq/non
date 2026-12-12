@@ -193,6 +193,39 @@
       <label class="product-field product-field-wide">معرفی کوتاه<textarea name="short_description" data-product-short-description rows="2" maxlength="2000" placeholder="در یک یا دو جمله بگویید این محصول چه ارزشی برای مشتری ایجاد می‌کند.">{{ old('short_description',$product->short_description) }}</textarea></label>
       <label class="product-field product-field-wide">توضیحات کامل<textarea name="description" rows="6" maxlength="20000" placeholder="شرح کامل محتوا، کاربردها، پیش‌نیازها و آنچه خریدار دریافت می‌کند.">{{ old('description',$product->description) }}</textarea></label>
 
+      @if($intakeMode)
+        <section class="store-panel product-marketing-details" data-product-marketing-details aria-labelledby="product-marketing-details-title">
+          <div class="product-editor-heading">
+            <div><span>مشخصات تکمیلی در همین فرایند</span><h2 id="product-marketing-details-title">پرسش‌های متداول و مخاطبان</h2><p>این اطلاعات همراه محصول و فایل‌های بررسی‌شده، در یک تراکنش ذخیره و به ناظر محصول ارسال می‌شوند.</p></div>
+          </div>
+          <div class="product-editor-subhead"><strong>پرسش‌های متداول</strong><small>پاسخ‌های دقیق و مبتنی بر محتوای واقعی محصول وارد کنید.</small></div>
+          <div data-faq-rows>
+            @foreach(old('faqs', []) as $index => $faq)
+              <div class="product-editor-grid" data-marketing-row>
+                <label class="product-field">پرسش<input name="faqs[{{ $index }}][question]" value="{{ $faq['question'] ?? '' }}" maxlength="500" required></label>
+                <label class="product-field product-field-wide">پاسخ<textarea name="faqs[{{ $index }}][answer]" rows="2" maxlength="10000" required>{{ $faq['answer'] ?? '' }}</textarea></label>
+                <input type="hidden" name="faqs[{{ $index }}][sort_order]" value="{{ $index }}">
+                <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این پرسش</button>
+              </div>
+            @endforeach
+          </div>
+          <button type="button" class="store-outline-btn" data-add-faq>افزودن پرسش متداول</button>
+          <div class="product-editor-subhead"><strong>مخاطبان هدف</strong><small>گروه‌هایی که این محصول برای نیازهایشان طراحی شده است.</small></div>
+          <div data-audience-rows>
+            @foreach(old('audiences', []) as $index => $audience)
+              <div class="product-editor-grid" data-marketing-row>
+                <label class="product-field">نام گروه مخاطب<input name="audiences[{{ $index }}][name]" value="{{ $audience['name'] ?? '' }}" maxlength="160" required></label>
+                <label class="product-field product-field-wide">توضیح<textarea name="audiences[{{ $index }}][description]" rows="2" maxlength="2000">{{ $audience['description'] ?? '' }}</textarea></label>
+                <input type="hidden" name="audiences[{{ $index }}][sort_order]" value="{{ $index }}">
+                <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این مخاطب</button>
+              </div>
+            @endforeach
+          </div>
+          <button type="button" class="store-outline-btn" data-add-audience>افزودن گروه مخاطب</button>
+        </section>
+      @endif
+
+
 
       <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
@@ -741,6 +774,42 @@
       button.setAttribute('aria-busy', 'true');
       button.textContent = 'در حال ذخیره اطلاعات…';
     }
+  });
+})();
+</script>
+
+<script>
+(() => {
+  const root = document.querySelector('[data-product-marketing-details]');
+  if (!root || root.dataset.initialized === '1') return;
+  root.dataset.initialized = '1';
+  const faqRows = root.querySelector('[data-faq-rows]');
+  const audienceRows = root.querySelector('[data-audience-rows]');
+  const nextIndex = container => Math.max(-1, ...Array.from(container.querySelectorAll('input[name],textarea[name]'))
+    .map(field => Number((field.name.match(/\\[(\\d+)\\]/) || [])[1] ?? -1))) + 1;
+  const addRow = (container, kind) => {
+    const index = nextIndex(container);
+    const row = document.createElement('div');
+    row.className = 'product-editor-grid';
+    row.dataset.marketingRow = '';
+    if (kind === 'faq') {
+      row.innerHTML = '<label class="product-field">پرسش<input name="faqs[' + index + '][question]" maxlength="500" required></label>' +
+        '<label class="product-field product-field-wide">پاسخ<textarea name="faqs[' + index + '][answer]" rows="2" maxlength="10000" required></textarea></label>' +
+        '<input type="hidden" name="faqs[' + index + '][sort_order]" value="' + index + '">' +
+        '<button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این پرسش</button>';
+    } else {
+      row.innerHTML = '<label class="product-field">نام گروه مخاطب<input name="audiences[' + index + '][name]" maxlength="160" required></label>' +
+        '<label class="product-field product-field-wide">توضیح<textarea name="audiences[' + index + '][description]" rows="2" maxlength="2000"></textarea></label>' +
+        '<input type="hidden" name="audiences[' + index + '][sort_order]" value="' + index + '">' +
+        '<button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این مخاطب</button>';
+    }
+    container.appendChild(row);
+  };
+  root.querySelector('[data-add-faq]')?.addEventListener('click', () => addRow(faqRows, 'faq'));
+  root.querySelector('[data-add-audience]')?.addEventListener('click', () => addRow(audienceRows, 'audience'));
+  root.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-marketing-row]');
+    if (remove) remove.closest('[data-marketing-row]')?.remove();
   });
 })();
 </script>
