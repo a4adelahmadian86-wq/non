@@ -11,7 +11,13 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 import httpx
-from cloudflare_provider import cloudflare_chat_completion, cloudflare_model, cloudflare_provider_ready
+from cloudflare_provider import (
+    cloudflare_chat_completion,
+    cloudflare_credentials_configured,
+    cloudflare_model,
+    cloudflare_provider_ready,
+    external_ai_enabled,
+)
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from starlette.concurrency import run_in_threadpool
@@ -590,7 +596,7 @@ async def review_product_file(
         "sample_page_numbers": sample_page_numbers,
         "sample_pdf_base64": sample_pdf_base64,
         "provider_status": provider_status,
-        "processing_mode": "offline_structural_only" if offline_mode else "provider_assisted",
+        "processing_mode": _processing_mode(),
         "summary": safe_summary[:700],
         "findings": safe_findings,
         "facts": safe_facts[:100],
@@ -602,27 +608,60 @@ async def review_product_file(
     }
 
 
+def _env_enabled(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
 def _offline_mode_enabled() -> bool:
-    return os.getenv("SUPERVISOR_OFFLINE_MODE", "").strip().lower() in {"1", "true", "yes", "on"}
+    return _env_enabled("SUPERVISOR_OFFLINE_MODE")
 
 
 def _groq_zdr_is_confirmed() -> bool:
-    return os.getenv("GROQ_ZDR_CONFIRMED", "").strip().lower() in {"1", "true", "yes", "on"}
+    return _env_enabled("GROQ_ZDR_CONFIRMED")
 
 
-def _gemini_api_key_is_configured() -> bool:
+def _gemini_credentials_present() -> bool:
     key = os.getenv("GEMINI_API_KEY", "").strip()
     model = GEMINI_MODEL
     # Guard against accidentally pasting the model identifier into the API-key field.
     return bool(key and key != model and not key.lower().startswith("gemini-"))
 
 
+def _gemini_api_key_is_configured() -> bool:
+    # Gemini is never an implicit fallback: both free-tier and privacy review must be explicit.
+    return bool(
+        external_ai_enabled()
+        and _env_enabled("GEMINI_FREE_PLAN_CONFIRMED")
+        and _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED")
+        and _gemini_credentials_present()
+    )
+
+
+def _file_provider_assisted_mode_enabled() -> bool:
+    if _offline_mode_enabled() or not external_ai_enabled():
+        return False
+    from file_pipeline import groq_provider_ready
+    return bool(cloudflare_provider_ready("text") or groq_provider_ready())
+
+
+def _product_provider_assisted_mode_enabled() -> bool:
+    if _offline_mode_enabled() or not external_ai_enabled():
+        return False
+    return bool(cloudflare_provider_ready("text") or _gemini_api_key_is_configured())
+
+
+def _processing_mode() -> str:
+    return "provider_assisted" if _file_provider_assisted_mode_enabled() else "offline_structural_only"
+
+
 @app.get("/health")
 async def health():
+    from file_pipeline import groq_provider_ready
     groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
-    groq_ready = groq_configured and _groq_zdr_is_confirmed()
-    gemini_configured = _gemini_api_key_is_configured()
-    cloudflare_configured = cloudflare_provider_ready()
+    groq_ready = groq_provider_ready()
+    gemini_configured = _gemini_credentials_present()
+    gemini_ready = _gemini_api_key_is_configured()
+    cloudflare_configured = cloudflare_credentials_configured()
     cloudflare_ready = {
         "text": cloudflare_provider_ready("text"),
         "vision": cloudflare_provider_ready("vision"),
@@ -632,7 +671,15 @@ async def health():
         "status": "ok",
         "service": "product-supervisor",
         "offline_mode": _offline_mode_enabled(),
-        "processing_mode": "offline_structural_only" if _offline_mode_enabled() else "provider_assisted",
+        "external_ai_enabled": external_ai_enabled(),
+        "processing_mode": _processing_mode(),
+        "provider_policy": {
+            "cloudflare_free_plan_confirmed": _env_enabled("CLOUDFLARE_FREE_PLAN_CONFIRMED"),
+            "groq_free_plan_confirmed": _env_enabled("GROQ_FREE_PLAN_CONFIRMED"),
+            "groq_zdr_confirmed": _groq_zdr_is_confirmed(),
+            "gemini_free_plan_confirmed": _env_enabled("GEMINI_FREE_PLAN_CONFIRMED"),
+            "gemini_privacy_review_confirmed": _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED"),
+        },
         "providers": {
             "cloudflare_workers_ai": {
                 "configured": cloudflare_configured,
@@ -646,7 +693,11 @@ async def health():
                     "audio": os.getenv("CLOUDFLARE_AUDIO_MODEL", "@cf/openai/whisper-large-v3-turbo"),
                 },
             },
-            "gemini": {"configured": gemini_configured, "role": "product_snapshot_and_database_report_review"},
+            "gemini": {
+                "configured": gemini_configured,
+                "ready_for_product_review": gemini_ready,
+                "role": "product_snapshot_and_database_report_review",
+            },
             "groq": {
                 "configured": groq_configured,
                 "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
@@ -662,16 +713,26 @@ async def health():
 
 @app.get("/v1/ready", dependencies=[Depends(authenticate)])
 async def authenticated_readiness():
-    gemini_configured = _gemini_api_key_is_configured()
+    from file_pipeline import groq_provider_ready
+    gemini_configured = _gemini_credentials_present()
+    gemini_ready = _gemini_api_key_is_configured()
     groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
-    groq_ready = groq_configured and _groq_zdr_is_confirmed()
-    cloudflare_configured = cloudflare_provider_ready()
+    groq_ready = groq_provider_ready()
+    cloudflare_configured = cloudflare_credentials_configured()
     return {
         "status": "ok",
         "service": "product-supervisor",
         "authenticated": True,
         "offline_mode": _offline_mode_enabled(),
-        "processing_mode": "offline_structural_only" if _offline_mode_enabled() else "provider_assisted",
+        "external_ai_enabled": external_ai_enabled(),
+        "processing_mode": _processing_mode(),
+        "provider_policy": {
+            "cloudflare_free_plan_confirmed": _env_enabled("CLOUDFLARE_FREE_PLAN_CONFIRMED"),
+            "groq_free_plan_confirmed": _env_enabled("GROQ_FREE_PLAN_CONFIRMED"),
+            "groq_zdr_confirmed": _groq_zdr_is_confirmed(),
+            "gemini_free_plan_confirmed": _env_enabled("GEMINI_FREE_PLAN_CONFIRMED"),
+            "gemini_privacy_review_confirmed": _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED"),
+        },
         "providers": {
             "cloudflare_workers_ai": {
                 "configured": cloudflare_configured,
@@ -683,7 +744,10 @@ async def authenticated_readiness():
                 "vision_model": os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/moondream/moondream3.1-9B-A2B"),
                 "audio_model": os.getenv("CLOUDFLARE_AUDIO_MODEL", "@cf/openai/whisper-large-v3-turbo"),
             },
-            "gemini": {"configured": gemini_configured, "ready_for_product_review": gemini_configured},
+            "gemini": {
+                "configured": gemini_configured,
+                "ready_for_product_review": gemini_ready,
+            },
             "groq": {
                 "configured": groq_configured,
                 "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
@@ -776,7 +840,7 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
 
 @app.post("/v1/reviews/products", response_model=ReviewResponse, dependencies=[Depends(authenticate)])
 async def review_product(snapshot: ProductSnapshot):
-    if _offline_mode_enabled():
+    if not _product_provider_assisted_mode_enabled():
         return ReviewResponse(
             review_id=str(uuid.uuid4()),
             product_id=snapshot.product_id,
