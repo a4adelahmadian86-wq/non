@@ -20,19 +20,18 @@ def _broker_url_is_safe(value: str) -> bool:
         host = parsed.hostname.lower().rstrip(".")
         if host in {"metadata", "metadata.google.internal", "metadata.azure.internal", "instance-data"} or host.startswith("metadata."):
             return False
+        local_host = host == "localhost" or host.endswith((".internal", ".local", ".svc", ".cluster.local", ".test"))
+        if local_host:
+            return parsed.scheme == "http"
+
         try:
             address = ipaddress.ip_address(host)
         except ValueError:
             address = None
 
         if parsed.scheme == "https":
-            return address is None
-        if parsed.scheme != "http":
-            return False
-
-        if host == "localhost" or host.endswith((".internal", ".local", ".svc", ".cluster.local", ".test")):
-            return True
-        if address is None:
+            return address is None and "." in host
+        if parsed.scheme != "http" or address is None:
             return False
         if isinstance(address, ipaddress.IPv4Address):
             return any(address in ipaddress.ip_network(network) for network in (
