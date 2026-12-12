@@ -278,4 +278,19 @@ class GovernanceAndLifecycleTest extends TestCase
             $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('departments', $column), 'Missing departments.'.$column);
         }
     }
+
+    public function test_senior_manager_cannot_bypass_governance_for_direct_staff_responsibility_changes(): void
+    {
+        $senior = User::factory()->create(['role' => 'organization_manager']);
+        $person = User::factory()->create(['role' => 'employee']);
+
+        try {
+            app(\App\Services\StaffLifecycleService::class)->setPrimaryResponsibility($senior, $person, 'employee', 'کارشناس');
+            $this->fail('Senior managers must submit personnel/access changes for main-admin approval.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+            $this->assertDatabaseMissing('role_assignments', ['user_id' => $person->id]);
+        }
+    }
+
 }
