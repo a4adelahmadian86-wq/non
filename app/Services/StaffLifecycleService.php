@@ -468,10 +468,7 @@ class StaffLifecycleService
     private function assertNoDuplicateSeniorPost(User $subject, string $roleKey, string $title, bool $ignoreCurrentPrimary): void
     {
         $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
-        $seniorRoles = array_values(array_unique(array_merge(
-            (array) config('governance.senior_roles', []),
-            ['senior_manager']
-        )));
+        $seniorRoles = array_values(array_unique((array) config('governance.senior_roles', [])));
         $isSeniorTitle = in_array($roleKey, $seniorRoles, true)
             || str_starts_with($normalize($title), $normalize('مدیر ارشد'));
         if (! $isSeniorTitle) {
