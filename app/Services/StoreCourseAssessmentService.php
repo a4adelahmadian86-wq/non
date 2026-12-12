@@ -27,7 +27,6 @@ class StoreCourseAssessmentService
             if ($active && $this->isExpired($lockedAssessment, $active)) {
                 $this->expire($active, $lockedAssessment);
                 $active = null;
-                $attempts = $attempts->push($active)->filter();
             }
             if ($active) {
                 return $active;
@@ -154,6 +153,13 @@ class StoreCourseAssessmentService
             || ($enrollment->expires_at && $enrollment->expires_at->isPast())
         ) {
             throw new RuntimeException('assessment_enrollment_not_active');
+        }
+
+        if ($assessment->lesson_id) {
+            $lesson = $assessment->lesson;
+            if (! $lesson || ! $lesson->is_published || ! app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson)) {
+                throw new RuntimeException('assessment_lesson_not_available');
+            }
         }
     }
 }
