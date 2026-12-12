@@ -11,7 +11,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY main.py file_pipeline.py cloudflare_provider.py ./
+COPY main.py file_pipeline.py provider_broker.py ./
 
 EXPOSE 8000
 

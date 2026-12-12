@@ -46,7 +46,7 @@ No provider key is stored in Render environment variables. The worker needs only
 - Laravel invokes this endpoint only after its primary upload scanner has marked the asset clean. If the optional secondary ClamAV scanner in this service is unavailable, the response says `upstream_scan_verified` and separately reports `antivirus_status: not_configured`; it does not pretend a second scan ran. An infected result from the secondary scanner is rejected.
 - A successful AI review is advisory only. The endpoint always returns `publication_authorized: false` and `automated_publication: false`.
 - Cloudflare Workers AI is the preferred provider only after the explicit external-AI and Workers Free confirmations. Gemini is restricted to product metadata and compact database reports and requires separate free-tier and privacy-review confirmations. Groq file processing requires separate free-tier and account-level ZDR confirmations. These flags are operator assertions, not provider-verified proofs. Never assume a free tier is confidential.
-- AI Gateway request logging and payload collection are disabled per request. Do not configure Logpush exports for this gateway; Cloudflare documents that Logpush exports can include encrypted request/response bodies even when ordinary log collection is disabled.
+- The Product Supervisor calls the Workers AI account API directly and does not route requests through AI Gateway; no gateway ID or AI Gateway logging headers are sent. Do not add an AI Gateway route or Logpush export to this pipeline without a separate privacy review.
 - Gladia remains disabled because its free tier/data-retention terms are not appropriate as a default path for sensitive product uploads.
 
 ## Deployment model
