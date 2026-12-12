@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
+use App\Models\StoreCourseLessonAnnotation;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
@@ -72,8 +73,12 @@ class StoreCourseLearningController extends Controller
             'enrollment_id' => $enrollment->id,
             'lesson_id' => $lesson->id,
         ]);
+        $annotation = StoreCourseLessonAnnotation::query()
+            ->where('enrollment_id', $enrollment->id)
+            ->where('lesson_id', $lesson->id)
+            ->first();
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
