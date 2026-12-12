@@ -381,6 +381,38 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame(1, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
     }
 
+    public function test_unknown_duration_audio_lease_skips_cloudflare_and_uses_zdr_groq(): void
+    {
+        $cloudflare = $this->account([
+            'provider' => 'cloudflare',
+            'capabilities' => ['audio'],
+            'models' => ['audio' => '@cf/openai/whisper-large-v3-turbo'],
+            'audio_privacy_confirmed' => true,
+            'priority' => 1,
+        ]);
+        $groq = $this->account([
+            'provider' => 'groq',
+            'account_identifier' => null,
+            'quota_group' => 'groq-audio-organization',
+            'capabilities' => ['audio'],
+            'models' => ['audio' => 'whisper-large-v3-turbo'],
+            'audio_privacy_confirmed' => true,
+            'zdr_confirmed' => true,
+            'priority' => 2,
+        ]);
+
+        $lease = app(ProductAiAccountBroker::class)->lease('audio', 0, 0, 'file_analysis');
+
+        $this->assertSame('groq', $lease['provider']);
+        $this->assertSame($groq->id, $lease['account_id']);
+        $this->assertSame(1, DB::table('ai_provider_usage_events')->count());
+        $this->assertSame(
+            $groq->id,
+            DB::table('ai_provider_usage_events')->value('ai_provider_account_id')
+        );
+        $this->assertNotSame($cloudflare->id, $lease['account_id']);
+    }
+
     public function test_admin_can_revoke_gemini_training_consent_and_account_is_disabled(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
