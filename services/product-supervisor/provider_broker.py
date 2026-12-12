@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Any
 
 import httpx
@@ -58,6 +59,7 @@ async def report(
     latency_ms: int = 0,
     retry_after_seconds: int = 0,
     error_code: str = "",
+    rate_limits: dict[str, int] | None = None,
 ) -> None:
     if not broker_configured():
         return
@@ -70,6 +72,11 @@ async def report(
         "latency_ms": max(0, int(latency_ms)),
         "retry_after_seconds": max(0, min(3600, int(retry_after_seconds))),
         "error_code": "".join(ch for ch in str(error_code).lower() if ch.isalnum() or ch in "_:-")[:80],
+        "rate_limits": {
+            key: max(0, int(value))
+            for key, value in (rate_limits or {}).items()
+            if key in {"requests_limit", "requests_remaining", "tokens_limit", "tokens_remaining", "reset_seconds"}
+        },
     }
     try:
         timeout = httpx.Timeout(8, connect=3)
@@ -127,6 +134,34 @@ async def status() -> dict[str, Any]:
         return payload if isinstance(payload, dict) else {"configured": True}
     except httpx.HTTPError:
         return {"configured": True, "reachable": False, "ready_for_text": False, "ready_for_vision": False, "ready_for_audio": False}
+
+
+def rate_limit_snapshot(headers: Any) -> dict[str, int]:
+    """Capture only numeric rate-limit metadata; never persist arbitrary response headers."""
+    source = {str(key).lower(): str(value).strip() for key, value in dict(headers or {}).items()}
+    result: dict[str, int] = {}
+    mapping = {
+        "x-ratelimit-limit-requests": "requests_limit",
+        "x-ratelimit-remaining-requests": "requests_remaining",
+        "x-ratelimit-limit-tokens": "tokens_limit",
+        "x-ratelimit-remaining-tokens": "tokens_remaining",
+    }
+    for header, field in mapping.items():
+        value = source.get(header, "")
+        if value.isdigit():
+            result[field] = max(0, int(value))
+    reset = source.get("x-ratelimit-reset-requests") or source.get("retry-after") or ""
+    if reset:
+        try:
+            result["reset_seconds"] = max(1, min(3600, int(float(reset))))
+        except ValueError:
+            total = 0.0
+            for amount, unit in re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h)", reset.lower()):
+                factor = {"ms": 0.001, "s": 1, "m": 60, "h": 3600}[unit]
+                total += float(amount) * factor
+            if total > 0:
+                result["reset_seconds"] = max(1, min(3600, int(total + 0.999)))
+    return result
 
 
 def extract_usage(provider: str, envelope: dict[str, Any]) -> tuple[int, int]:
