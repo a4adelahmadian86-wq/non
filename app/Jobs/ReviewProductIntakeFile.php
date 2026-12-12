@@ -224,7 +224,10 @@ class ReviewProductIntakeFile implements ShouldQueue
     {
         DB::transaction(function () use ($ingestion, $session, $status, $review) {
             $lockedIngestion = StoreProductIngestion::query()->whereKey($ingestion->id)->lockForUpdate()->first();
-            if (! $lockedIngestion || $lockedIngestion->product_id !== null) {
+            if (! $lockedIngestion
+                || $lockedIngestion->product_id !== null
+                || $lockedIngestion->status !== 'uploaded'
+                || $lockedIngestion->supervisor_status === 'cancelled') {
                 return;
             }
 
