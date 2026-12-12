@@ -889,7 +889,7 @@ async def review_product(snapshot: ProductSnapshot):
                     "contents": [{"role": "user", "parts": [{"text": json.dumps(prompt, ensure_ascii=False)}]}],
                     "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json", "maxOutputTokens": 2200},
                 }
-                async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0, trust_env=False, follow_redirects=False), follow_redirects=False) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0), follow_redirects=False, trust_env=False) as client:
                     response = await client.post(url, headers=headers, json=payload)
                     response.raise_for_status()
                     envelope = response.json()
@@ -906,7 +906,7 @@ async def review_product(snapshot: ProductSnapshot):
                     "max_tokens": 2200,
                     "temperature": 0.15,
                 }
-                async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0, trust_env=False, follow_redirects=False), follow_redirects=False) as client:
+                async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0), follow_redirects=False, trust_env=False) as client:
                     response = await client.post(url, headers=headers, json=payload)
                     response.raise_for_status()
                     envelope = response.json()
