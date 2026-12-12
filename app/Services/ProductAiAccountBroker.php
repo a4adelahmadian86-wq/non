@@ -147,7 +147,8 @@ final class ProductAiAccountBroker
                 'status' => $success ? 'succeeded' : 'failed',
                 'input_tokens' => $inputTokens,
                 'output_tokens' => $outputTokens,
-                'reserved_tokens' => 0,
+                // Keep the conservative reservation when a provider omits token usage.
+                'reserved_tokens' => ($inputTokens + $outputTokens) > 0 ? 0 : (int) $event->reserved_tokens,
                 'http_status' => $status ?: null,
                 'latency_ms' => $latency ?: null,
                 'error_code' => preg_replace('/[^a-z0-9_:-]/i', '', (string) ($result['error_code'] ?? '')) ?: null,
