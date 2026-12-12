@@ -15,7 +15,6 @@ class StoreCourseAssessmentService
         return DB::transaction(function () use ($assessment, $enrollment): StoreCourseAssessmentAttempt {
             $lockedEnrollment = StoreCourseEnrollment::query()->whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
-
             $this->assertEligible($lockedAssessment, $lockedEnrollment);
 
             $attempts = StoreCourseAssessmentAttempt::query()
@@ -25,15 +24,22 @@ class StoreCourseAssessmentService
                 ->get();
 
             $active = $attempts->first(fn ($attempt) => $attempt->submitted_at === null);
+            if ($active && $this->isExpired($lockedAssessment, $active)) {
+                $this->expire($active, $lockedAssessment);
+                $active = null;
+                $attempts = $attempts->push($active)->filter();
+            }
             if ($active) {
                 return $active;
             }
 
-            $attemptNumber = $attempts->count() + 1;
+            $attemptNumber = StoreCourseAssessmentAttempt::query()
+                ->where('assessment_id', $lockedAssessment->id)
+                ->where('enrollment_id', $lockedEnrollment->id)
+                ->count() + 1;
             if ($lockedAssessment->max_attempts && $attemptNumber > $lockedAssessment->max_attempts) {
                 throw new RuntimeException('assessment_attempt_limit_reached');
             }
-
             if ($lockedAssessment->questions()->count() < 1) {
                 throw new RuntimeException('assessment_has_no_questions');
             }
@@ -49,17 +55,11 @@ class StoreCourseAssessmentService
         }, 3);
     }
 
-    public function submit(
-        StoreCourseAssessmentAttempt $attempt,
-        StoreCourseEnrollment $enrollment,
-        array $answers
-    ): StoreCourseAssessmentAttempt {
+    public function submit(StoreCourseAssessmentAttempt $attempt, StoreCourseEnrollment $enrollment, array $answers): StoreCourseAssessmentAttempt
+    {
         return DB::transaction(function () use ($attempt, $enrollment, $answers): StoreCourseAssessmentAttempt {
             $lockedAttempt = StoreCourseAssessmentAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
-            $assessment = StoreCourseAssessment::query()
-                ->with('questions')
-                ->whereKey($lockedAttempt->assessment_id)
-                ->firstOrFail();
+            $assessment = StoreCourseAssessment::query()->with('questions')->whereKey($lockedAttempt->assessment_id)->firstOrFail();
 
             if (
                 (int) $lockedAttempt->enrollment_id !== (int) $enrollment->id
@@ -72,9 +72,8 @@ class StoreCourseAssessmentService
                 throw new RuntimeException('assessment_attempt_already_submitted');
             }
             $this->assertEligible($assessment, $enrollment);
-
-            if ($assessment->time_limit_minutes && now()->greaterThan($lockedAttempt->started_at->copy()->addMinutes($assessment->time_limit_minutes))) {
-                throw new RuntimeException('assessment_time_limit_exceeded');
+            if ($this->isExpired($assessment, $lockedAttempt)) {
+                return $this->expire($lockedAttempt, $assessment);
             }
 
             $questionIds = $assessment->questions->pluck('id')->map(fn ($id) => (string) $id)->all();
@@ -87,7 +86,6 @@ class StoreCourseAssessmentService
             $earned = 0;
             $possible = 0;
             $normalized = [];
-
             foreach ($assessment->questions as $question) {
                 $possible += (int) $question->points;
                 $provided = $answers[$question->id] ?? [];
@@ -123,6 +121,26 @@ class StoreCourseAssessmentService
 
             return $lockedAttempt->fresh();
         }, 3);
+    }
+
+    private function isExpired(StoreCourseAssessment $assessment, StoreCourseAssessmentAttempt $attempt): bool
+    {
+        return (bool) $assessment->time_limit_minutes
+            && now()->greaterThan($attempt->started_at->copy()->addMinutes((int) $assessment->time_limit_minutes));
+    }
+
+    private function expire(StoreCourseAssessmentAttempt $attempt, StoreCourseAssessment $assessment): StoreCourseAssessmentAttempt
+    {
+        $attempt->forceFill([
+            'answers' => [],
+            'earned_points' => 0,
+            'total_points' => (int) $assessment->questions()->sum('points'),
+            'score_percentage' => 0,
+            'passed' => false,
+            'submitted_at' => now(),
+        ])->save();
+
+        return $attempt->fresh();
     }
 
     private function assertEligible(StoreCourseAssessment $assessment, StoreCourseEnrollment $enrollment): void
