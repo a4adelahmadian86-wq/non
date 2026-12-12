@@ -8,7 +8,6 @@
   const toolbar = root.querySelector('.farast-reader-toolbar');
   if (!toolbar) return;
 
-  const fa = value => String(value).replace(/\d/g, digit => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)]);
   const loaded = new Map();
   const ready = new Set();
   const panelFor = new Map();
