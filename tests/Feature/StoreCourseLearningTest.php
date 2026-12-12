@@ -1150,8 +1150,7 @@ class StoreCourseLearningTest extends TestCase
         $libraryItem->forceFill(['revoked_at' => now()])->save();
 
         $this->actingAs($user)
-            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>نباید ثبت شود</p>',
-                'activity_version' => 1, 'activity_version' => 1])
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>نباید ثبت شود</p>', 'activity_version' => 1])
             ->assertNotFound();
 
         $this->assertDatabaseCount('store_course_lab_submissions', 0);
@@ -1190,6 +1189,7 @@ class StoreCourseLearningTest extends TestCase
         $this->actingAs($learner)
             ->post(route('store.course.lab.submit', [$targetProduct, $targetLesson]), [
                 'source_html' => '<p>نباید ثبت شود</p>',
+                'activity_version' => 1,
             ])
             ->assertNotFound();
 

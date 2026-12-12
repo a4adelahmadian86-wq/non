@@ -76,7 +76,7 @@ class StoreCourseLabController extends Controller
 
             abort_unless($activity->is_active && $activity->currentVersionRecord(), 404);
             if ((int) $data['activity_version'] !== (int) $activity->current_version) {
-                throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                throw \Illuminate\Validation\ValidationException::withMessages([
                     'activity_version' => 'نسخه تمرین تغییر کرده است؛ صفحه را تازه‌سازی کنید و سپس پاسخ را دوباره ثبت کنید.',
                 ]);
             }
