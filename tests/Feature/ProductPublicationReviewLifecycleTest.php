@@ -218,6 +218,11 @@ class ProductPublicationReviewLifecycleTest extends TestCase
     {
         $admin = $this->admin();
         $product = $this->product();
+        $product->files()->where('purpose', 'product_download')->where('is_primary', true)->update(['scan_status' => 'structural']);
+        $readiness = app(\\App\\Services\\ProductPublicationReadiness::class);
+        $this->assertNotEmpty($readiness->publicationBlockers($product->fresh()));
+        $this->assertSame([], $readiness->publicationBlockers($product->fresh(), true));
+
         $metadata = (array) $product->metadata;
         $metadata['ai_supervisor']['checks'] = [
             'content' => true,
@@ -252,6 +257,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $this->assertSame('published_by_manager', data_get($published->metadata, 'publication_workflow.status'));
         $this->assertSame((int) $admin->id, data_get($published->metadata, 'publication_workflow.manual_approved_by'));
         $this->assertFalse(data_get($published->metadata, 'publication_workflow.automated_publication'));
+        $this->assertTrue(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override'));
     }
 
     public function test_manual_publication_approval_rejects_a_stale_supervisor_snapshot(): void
