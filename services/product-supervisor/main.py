@@ -846,7 +846,7 @@ async def review_product(snapshot: ProductSnapshot):
             product_id=snapshot.product_id,
             verdict="needs_changes",
             score=0,
-            summary="حالت آفلاین فعال است؛ بررسی معنایی محصول انجام نشد و نتیجه باید پس از بازگشت اتصال توسط مدل یا بازبین انسانی تکمیل شود.",
+            summary="پردازش معنایی مجاز یا در دسترس نیست؛ نتیجه برای بازبینی انسانی نگه داشته شد و هیچ تأیید هوشمندی صادر نشده است.",
             findings=[
                 Finding(
                     area="general",
