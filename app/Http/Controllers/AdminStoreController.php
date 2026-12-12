@@ -548,7 +548,13 @@ class AdminStoreController extends Controller
                 return;
             }
 
-            $blockers = $readiness->publicationBlockers($lockedProduct);
+            $primaryScanStatus = $lockedProduct->files()
+                ->where('purpose', 'product_download')
+                ->where('is_active', true)
+                ->where('is_primary', true)
+                ->value('scan_status');
+            $structuralOnlyOverride = $primaryScanStatus === 'structural';
+            $blockers = $readiness->publicationBlockers($lockedProduct, true);
             abort_if($blockers !== [], 409, 'ابتدا موانع فنی انتشار را برطرف کنید: '.implode(' ', $blockers));
 
             $lockedProduct->status = 'published';
@@ -559,6 +565,7 @@ class AdminStoreController extends Controller
             $workflow['manual_approval_reason'] = trim($data['reason']);
             $workflow['publication_authorized'] = true;
             $workflow['automated_publication'] = false;
+            $workflow['manual_structural_scan_override'] = $structuralOnlyOverride;
             $workflow['published_at'] = now()->toISOString();
             $workflow['last_error_code'] = null;
             $metadata['publication_workflow'] = $workflow;
@@ -569,6 +576,7 @@ class AdminStoreController extends Controller
                 'ai_verdict' => (string) ($workflow['ai_verdict'] ?? data_get($review, 'verdict', 'unknown')),
                 'reason' => trim($data['reason']),
                 'manual_approved_by' => (int) $request->user()->id,
+                'structural_only_scan_override' => $structuralOnlyOverride,
                 'review_id' => (string) $review['review_id'],
                 'snapshot_hash' => (string) $review['snapshot_hash'],
             ]);
