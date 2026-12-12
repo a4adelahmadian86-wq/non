@@ -922,6 +922,10 @@ class StoreCourseLearningTest extends TestCase
             'activity_version' => 2,
             'source_html' => '<h1>پاسخ دوم</h1>',
         ]);
+
+        $this->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('&lt;h1&gt;پاسخ دوم&lt;/h1&gt;', false);
     }
 
     public function test_browser_lab_submission_requires_active_enrollment_and_active_activity(): void
