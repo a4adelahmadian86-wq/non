@@ -29,6 +29,9 @@ class HomeIntentTest extends TestCase
 
         $heroArtwork = public_path('images/farast-home-workflow.webp');
         $heroFallbackArtwork = public_path('images/farast-home-hero.svg');
+        $workspaceArtwork = public_path('images/farast-home-workspace.svg');
+        $this->assertFileExists($workspaceArtwork);
+        $this->assertGreaterThan(0, filesize($workspaceArtwork));
         $this->assertFileExists($heroArtwork);
         $this->assertGreaterThan(0, filesize($heroArtwork));
         $this->assertFileExists($heroFallbackArtwork);
@@ -86,7 +89,7 @@ class HomeIntentTest extends TestCase
             ->assertSee('home-hero-visual', false)
             ->assertSee('home-hero-art', false)
             ->assertSee('home-hero-picture', false)
-            ->assertSee('farast-home-workflow.webp', false)
+            ->assertSee('farast-home-workspace.svg', false)
             ->assertSee('farast-home-hero.svg', false)
             ->assertSee('farast-public-topline', false)
             ->assertSee('farast-footer-compact', false)
