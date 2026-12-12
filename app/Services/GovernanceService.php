@@ -26,33 +26,7 @@ class GovernanceService
 
     public function isSenior(User $user): bool
     {
-        if ($user->isAdmin()) {
-            return false;
-        }
-
-        $seniorRoles = (array) config('governance.senior_roles', []);
-        if (in_array((string) $user->role, $seniorRoles, true)) {
-            return true;
-        }
-        if (! Schema::hasTable('role_assignments') || ! Schema::hasTable('roles')) {
-            return false;
-        }
-
-        $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
-        $primaryResponsibilities = DB::table('role_assignments')
-            ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
-            ->where('roles.is_active', true)
-            ->where('role_assignments.user_id', $user->id)
-            ->where('role_assignments.is_primary', true)
-            ->whereNull('role_assignments.ended_at')
-            ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
-            ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
-            ->get(['roles.key as role_key', 'role_assignments.title']);
-
-        return $primaryResponsibilities->contains(fn (object $assignment): bool =>
-            in_array((string) $assignment->role_key, $seniorRoles, true)
-            || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد'))
-        );
+        return $this->authorization->isSeniorManager($user);
     }
 
     /** مدیر ارشد مستقیماً مجوز نهایی نمی‌دهد/نمی‌گیرد؛ فقط پیشنهاد ثبت می‌کند. */
