@@ -189,6 +189,14 @@ class DashboardNavigationService
 
     private function allows(User $user, string $permission, string $scope): bool
     {
+        // Document sub-actions never expose navigation without the parent view grant.
+        // A deny on documents.view must also hide share/delete links that reuse the
+        // same workspace document endpoint.
+        if (in_array($permission, ['documents.share', 'documents.delete', 'documents.edit'], true)
+            && ! $this->authorization->allowsWithinEffectiveScope($user, 'documents.view', $scope)) {
+            return false;
+        }
+
         if (in_array($permission, AuthorizationService::PERMISSIONS, true)) {
             // Menu visibility must respect the same effective scope as the target
             // section; a narrow grant must not expose an organization/global link.
