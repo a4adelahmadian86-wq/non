@@ -18,7 +18,12 @@ class StorageManager
 
     private const ARVAN_KNOWLEDGE_CAPACITY_BYTES = 4_500_000_000;
 
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    private readonly FilesIrAdapter $filesIr;
+
+    public function __construct(private readonly S3CompatibleAdapter $s3, ?FilesIrAdapter $filesIr = null)
+    {
+        $this->filesIr = $filesIr ?? new FilesIrAdapter();
+    }
 
     public function storeUploadedFile(
         UploadedFile $file,
@@ -506,9 +511,9 @@ class StorageManager
             $path = StoragePath::normalizeObjectKey($path);
             $volume = StorageVolume::find((int) substr($disk, 15));
             if (! $volume) return false;
-            return $volume->driver === 'local'
-                ? is_file($this->localVolumePath($volume, $path))
-                : $this->s3->exists($volume, $path);
+            if ($volume->driver === 'local') return is_file($this->localVolumePath($volume, $path));
+            if ($volume->driver === 'files_ir') return $this->filesIr->exists($volume, $path);
+            return $this->s3->exists($volume, $path);
         }
         return Storage::disk($disk ?: 'private')->exists($path);
     }
@@ -523,6 +528,7 @@ class StorageManager
                 if ($contents === false) throw new RuntimeException('فایل در فضای ذخیره‌سازی موجود نیست.');
                 return $contents;
             }
+            if ($volume->driver === 'files_ir') return $this->filesIr->getContents($volume, $path);
             return $this->s3->getContents($volume, $path);
         }
         return Storage::disk($disk ?: 'private')->get($path);
@@ -559,6 +565,8 @@ class StorageManager
                     if (is_file($localPath) && ! @unlink($localPath)) {
                         throw new RuntimeException('حذف فایل از فضای محلی ناموفق بود.');
                     }
+                } elseif ($volume->driver === 'files_ir') {
+                    $this->filesIr->delete($volume, $path);
                 } else {
                     $this->s3->delete($volume, $path);
                 }
@@ -606,6 +614,10 @@ class StorageManager
                 if (! is_file($source) || ! copy($source, $target)) throw new RuntimeException('دریافت فایل از فضای محلی ناموفق بود.');
                 return;
             }
+            if ($volume->driver === 'files_ir') {
+                $this->filesIr->downloadTo($volume, $path, $target);
+                return;
+            }
             $this->s3->downloadTo($volume, $path, $target);
             return;
         }
@@ -631,6 +643,7 @@ class StorageManager
                 if (! is_int($size) || $size < 0) throw new RuntimeException('اندازه فایل در فضای محلی دریافت نشد.');
                 return $size;
             }
+            if ($volume->driver === 'files_ir') return $this->filesIr->size($volume, $path);
             return $this->s3->size($volume, $path);
         }
         return (int) Storage::disk($disk ?: 'private')->size($path);
@@ -645,6 +658,31 @@ class StorageManager
         if (str_starts_with($disk, 'storage_volume:')) {
             $path = StoragePath::normalizeObjectKey($path);
             $volume = StorageVolume::findOrFail((int) substr($disk, 15));
+            if ($volume->driver === 'files_ir') {
+                $temporary = tempnam(sys_get_temp_dir(), 'farast-files-ir-range-');
+                if (! is_string($temporary)) throw new RuntimeException('ساخت فایل موقت برای دریافت محدوده از Files.ir ناموفق بود.');
+                try {
+                    $this->filesIr->downloadTo($volume, $path, $temporary);
+                    $source = fopen($temporary, 'rb');
+                    if (! is_resource($source) || fseek($source, $start) !== 0) throw new RuntimeException('پرش به محدوده فایل Files.ir ناموفق بود.');
+                    try {
+                        $remaining = $length;
+                        while ($remaining > 0 && ! feof($source)) {
+                            $chunk = fread($source, min(65536, $remaining));
+                            if (! is_string($chunk) || $chunk === '') break;
+                            $offset = 0;
+                            while ($offset < strlen($chunk)) {
+                                $written = fwrite($output, substr($chunk, $offset));
+                                if ($written === false || $written === 0) throw new RuntimeException('ارسال محدوده فایل Files.ir ناموفق بود.');
+                                $offset += $written;
+                            }
+                            $remaining -= strlen($chunk);
+                        }
+                        if ($remaining !== 0) throw new RuntimeException('دریافت محدوده فایل Files.ir ناقص بود.');
+                    } finally { fclose($source); }
+                } finally { @unlink($temporary); }
+                return;
+            }
             if ($volume->driver !== 'local') {
                 $this->s3->streamRange($volume, $path, $start, $length, $output);
                 return;
@@ -799,6 +837,17 @@ class StorageManager
             return;
         }
 
+        if ($volume->driver === 'files_ir') {
+            $temporary = tempnam(sys_get_temp_dir(), 'farast-files-ir-backup-verify-');
+            if (! is_string($temporary)) throw new RuntimeException('ساخت فایل موقت برای تأیید بکاپ Files.ir ناموفق بود.');
+            try {
+                $this->filesIr->downloadTo($volume, StoragePath::normalizeObjectKey($key), $temporary);
+                if ((int) filesize($temporary) !== $bytes || ! hash_equals($checksum, (string) hash_file('sha256', $temporary))) {
+                    throw new RuntimeException('اندازه یا checksum فایل بکاپ Files.ir با نسخه محلی مطابقت ندارد.');
+                }
+            } finally { @unlink($temporary); }
+            return;
+        }
         if ($volume->driver !== 'local') {
             throw new RuntimeException('درایور مقصد بکاپ برای تأیید صحت فایل پشتیبان پشتیبانی نمی‌شود.');
         }
@@ -871,7 +920,7 @@ class StorageManager
         return DB::transaction(function () use ($candidate, $key, $bytes, $purpose, $expectedDrive): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
             if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
-                || ! in_array($volume->driver, ['s3', 'local'], true)
+                || ! in_array($volume->driver, ['s3', 'local', 'files_ir'], true)
                 || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
             }
@@ -1042,6 +1091,8 @@ class StorageManager
                 if (is_file($localPath) && ! @unlink($localPath)) {
                     throw new RuntimeException('حذف فایل ناقص از فضای محلی ناموفق بود.');
                 }
+            } elseif ($volume->driver === 'files_ir') {
+                $this->filesIr->delete($volume, $key);
             } elseif ($volume->driver === 's3') {
                 $this->s3->delete($volume, $key);
             } else {
@@ -1130,6 +1181,8 @@ class StorageManager
                     if (is_file($localPath) && ! @unlink($localPath)) {
                         throw new RuntimeException('حذف فایل رزرو منقضی‌شده از فضای محلی ناموفق بود.');
                     }
+                } elseif ($volume->driver === 'files_ir') {
+                    $this->filesIr->delete($volume, $reservation->object_key);
                 } elseif ($volume->driver === 's3') {
                     $this->s3->delete($volume, $reservation->object_key);
                 } else {
@@ -1198,6 +1251,10 @@ class StorageManager
             } finally {
                 if (is_file($temporary)) @unlink($temporary);
             }
+            return;
+        }
+        if ($volume->driver === 'files_ir') {
+            $this->filesIr->putFile($volume, $key, $localPath);
             return;
         }
         if ($volume->driver !== 's3') throw new RuntimeException('آداپتور این نوع سرویس هنوز نصب نشده است.');
