@@ -117,6 +117,26 @@ class FilesIrAdapterTest extends TestCase
         $this->assertStringContainsString('"deleteForever":"true"', (string) $history[2]['request']->getBody());
     }
 
+    public function test_delete_retry_finishes_permanent_removal_after_a_prior_trash_step(): void
+    {
+        $history = [];
+        $adapter = $this->adapter([
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
+            new Response(200, ['Content-Type' => 'application/json'], json_encode([[
+                'id' => 78,
+                'name' => 'unique-report.pdf',
+                'file_size' => 12,
+                'workspace_id' => 12,
+                'deleted_at' => '2026-12-12T00:00:00Z',
+            ]], JSON_THROW_ON_ERROR)),
+            new Response(200, ['Content-Type' => 'application/json'], '{"status":"success"}'),
+        ], $history);
+
+        $adapter->delete($this->volume(), 'unique-report.pdf');
+        $this->assertCount(3, $history);
+        $this->assertSame('true', json_decode((string) $history[2]['request']->getBody(), true)['deleteForever']);
+    }
+
     public function test_endpoint_must_be_https_and_inside_files_ir_domain(): void
     {
         $adapter = $this->adapter([]);
