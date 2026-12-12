@@ -1362,17 +1362,22 @@ def redact_sensitive_content(value: str) -> tuple[str, int]:
     )
     return value, count
 
-def groq_provider_ready() -> bool:
+def groq_provider_ready(task: str | None = None) -> bool:
     """Groq requires external-AI opt-in, free-tier confirmation and account-level ZDR."""
     key = os.getenv("GROQ_API_KEY", "").strip()
     zdr = os.getenv("GROQ_ZDR_CONFIRMED", "").strip().lower()
     free_plan = os.getenv("GROQ_FREE_PLAN_CONFIRMED", "").strip().lower()
-    return bool(
+    if not (
         external_ai_enabled()
         and key
         and zdr in {"1", "true", "yes", "on"}
         and free_plan in {"1", "true", "yes", "on"}
-    )
+    ):
+        return False
+    if task == "audio":
+        audio_privacy = os.getenv("GROQ_AUDIO_PRIVACY_CONFIRMED", "").strip().lower()
+        return audio_privacy in {"1", "true", "yes", "on"}
+    return True
 
 
 def _groq_api_key() -> str:
