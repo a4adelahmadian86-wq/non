@@ -177,12 +177,6 @@ class AdminDashboardCanonicalDocumentMetricsTest extends TestCase
 
     private function makeAdmin(): User
     {
-        return User::create([
-            'name' => 'Dashboard Admin',
-            'email' => 'dashboard-admin-'.uniqid().'@example.test',
-            'mobile' => '09'.random_int(100000000, 999999999),
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        return $this->mainAdmin(['name' => 'Metrics Admin']);
     }
 }

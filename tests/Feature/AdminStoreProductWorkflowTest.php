@@ -31,12 +31,7 @@ class AdminStoreProductWorkflowTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
-            'name' => 'Store Admin',
-            'mobile' => '09123456789',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        return $this->mainAdmin(['name' => 'Store Admin']);
     }
 
     private function category(): StoreCategory

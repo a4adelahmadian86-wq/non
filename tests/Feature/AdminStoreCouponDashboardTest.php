@@ -28,13 +28,7 @@ class AdminStoreCouponDashboardTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
-            'name' => 'Coupon Dashboard Admin',
-            'email' => 'coupon-admin@example.test',
-            'mobile' => '09151119991',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        return $this->mainAdmin(['name' => 'Coupon Dashboard Admin', 'email' => 'coupon-admin@example.test']);
     }
 
     private function product(): StoreProduct

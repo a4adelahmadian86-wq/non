@@ -12,13 +12,7 @@ class AdminDashboardAggregationTest extends TestCase
 
     public function test_admin_dashboard_renders_daily_chart_aggregations(): void
     {
-        $admin = new User();
-        $admin->name = 'Dashboard QA';
-        $admin->email = 'dashboard-qa@example.test';
-        $admin->mobile = '09123456789';
-        $admin->password = 'secret';
-        $admin->role = User::ROLE_ADMIN;
-        $admin->save();
+        $admin = $this->mainAdmin(['name' => 'Dashboard QA', 'email' => 'dashboard-qa@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin')
