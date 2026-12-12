@@ -736,6 +736,10 @@ class StoreCourseLearningTest extends TestCase
             ->assertOk()
             ->assertSee('نکته اختصاصی من');
 
+        $this->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('جلسه‌های نشان‌گذاری‌شده');
+
         $this->actingAs($otherUser)
             ->post(route('store.course.annotation.update', [$product, $lesson]), [
                 'note' => 'یادداشت غیرمجاز',
