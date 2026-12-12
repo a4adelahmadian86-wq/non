@@ -28,6 +28,7 @@ use App\Services\ProductContentGenerationService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -1726,6 +1727,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'scan' => 'test-clean',
                 'detected_type' => 'pdf',
                 'page_count' => 1,
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 
@@ -1742,7 +1746,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             'sha256' => $newHash,
             'is_primary' => true,
             'is_active' => true,
-            'scan_status' => 'structural',
+            'scan_status' => 'clean',
         ]);
         $this->assertDatabaseHas('store_product_ingestions', [
             'id' => $ingestion->id,
