@@ -59,7 +59,7 @@ class RunStorageBackupJobTest extends TestCase
         ]);
 
         // Simulate the original requester being demoted after enqueue but before execution.
-        $actor->update(['role' => 'user', 'access_control_managed' => true]);
+        $actor->forceFill(['role' => 'user', 'access_control_managed' => true])->save();
 
         $backup = Mockery::mock(StorageBackupService::class);
         $backup->shouldNotReceive('runWeekly');
