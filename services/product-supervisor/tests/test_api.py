@@ -24,6 +24,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "SUPERVISOR_API_TOKEN": "test-token",
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "false",
+            "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "false",
             "GROQ_FREE_PLAN_CONFIRMED": "false",
             "GEMINI_FREE_PLAN_CONFIRMED": "false",
@@ -146,6 +147,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertTrue(any("هیچ متن فایلی" in warning for warning in body["warnings"]))
         self.assertEqual(body["analysis_batch_count"], 0)
         self.assertEqual(body["failed_analysis_batches"], 0)
+        self.assertEqual(body["processing_mode"], "offline_structural_only")
 
 
     def test_mixed_document_images_fail_closed_without_groq_zdr_and_never_use_gemini(self):
