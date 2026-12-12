@@ -412,7 +412,7 @@ test('authenticated readers capture selections from the active continuous PDF pa
   await expect(page.locator('#reader-discussion-section')).toHaveValue('4');
   await expect(page.locator('#reader-discussion-start')).toHaveValue(String(expectedStart));
   await expect(page.locator('#reader-discussion-end')).toHaveValue(String(expectedStart + selectedQuote.length));
-  await expect(page.locator('#reader-discussion-context')).toContainText('متن صفحه دوم');
+  await expect(page.locator('#reader-discussion-context')).toHaveValue(/متن صفحه دوم/);
 });
 function pageInputLocator(page) {
   return page.locator('#reader-page-number');
