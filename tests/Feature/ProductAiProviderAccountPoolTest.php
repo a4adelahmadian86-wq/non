@@ -472,8 +472,8 @@ class ProductAiProviderAccountPoolTest extends TestCase
             );
         }
 
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_accounts'));
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_usage_events'));
+        $this->assertTrue(\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_accounts'));
+        $this->assertTrue(\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_usage_events'));
     }
 
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
