@@ -175,12 +175,15 @@ class AuthorizationService
 
         $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
 
-        // Any active senior post is governance-restricted, including a secondary
-        // responsibility. This matches the duplicate-senior-post guard and prevents
-        // a secondary senior assignment from bypassing proposal-only controls.
+        // Governance authority belongs to the single active primary responsibility.
+        // A secondary post or a historical title must never elevate an ordinary
+        // employee into a senior approver/proposer.
         return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
-            in_array((string) $assignment->role_key, $seniorRoles, true)
-            || str_starts_with($normalize((string) ($assignment->title ?? '')), $normalize('مدیر ارشد'))
+            (bool) $assignment->is_primary
+            && (
+                in_array((string) $assignment->role_key, $seniorRoles, true)
+                || str_starts_with($normalize((string) ($assignment->title ?? '')), $normalize('مدیر ارشد'))
+            )
         );
     }
 
