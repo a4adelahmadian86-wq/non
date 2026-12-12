@@ -46,7 +46,21 @@ class StorageConnectionService
                 }
             }
         } elseif ($volume->driver === 'files_ir') {
-            $result = $this->filesIr->probe($volume);
+            if ($verifyWriteAccess) {
+                $result = $this->filesIr->probe($volume);
+            } else {
+                // Scheduled health checks must not create billable test uploads.
+                // Reuse the last successful full write/delete probe and verify
+                // current authenticated read/quota access instead.
+                $result = [
+                    'read' => true,
+                    'write' => (bool) data_get($volume->capabilities, 'write', false),
+                    'delete' => (bool) data_get($volume->capabilities, 'delete', false),
+                ];
+                if (! $result['write'] || ! $result['delete']) {
+                    throw new RuntimeException('برای فعال‌سازی Files.ir ابتدا آزمون کامل نوشتن و حذف را از پنل مدیریت اجرا کنید.');
+                }
+            }
             // Files.ir exposes an authoritative account quota endpoint. This is
             // required for health/capacity; the optional file listing supplies
             // object counts and must not be mistaken for a complete inventory
