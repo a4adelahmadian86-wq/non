@@ -64,7 +64,7 @@
       <a href="#product-pricing"><span>۲</span><b>قیمت‌گذاری</b><small>قیمت و انتشار</small></a>
       <a href="#product-content"><span>۳</span><b>محتوا</b><small>معرفی و توضیحات</small></a>
       @if($isEdit)<a href="#product-media"><span>۴</span><b>رسانه</b><small>کاور و تصاویر</small></a>
-      @elseif($intakeMode)<a href="#product-identity"><span>۴</span><b>فایل‌ها</b><small>بررسی‌شده</small></a>
+      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>بررسی‌شده</small></a>
       @else<a href="#product-upload-step" data-product-upload-nav><span>۴</span><b>فایل اصلی</b><small>آپلود امن محصول</small></a>@endif
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
@@ -244,6 +244,13 @@
       @endif
 
 
+
+      @if($intakeMode)
+        <section class="product-upload-next-step" id="product-upload-step" aria-labelledby="product-upload-step-title">
+          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">تأیید فایل‌های محصول</h2></div><span class="product-editor-step">بررسی تکمیل شده</span></div>
+          <p>فایل‌های محصول در مرحله بازرسی خصوصی بررسی و تأیید شده‌اند. پیش از ادامه، فهرست فایل‌ها و گزارش بررسی را در بخش بالای همین صفحه مرور کنید.</p>
+        </section>
+      @endif
 
       <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
@@ -794,7 +801,8 @@
   });
 
   // Progressive product wizard: only one validated section is visible at a time.
-  const workflow = document.querySelector('.product-workflow');
+  const editorRoot = form.closest('.product-editor');
+  const workflow = editorRoot?.querySelector('.product-workflow');
   const markerIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-media','product-ai-supervisor'];
   const markers = markerIds.map(id => document.getElementById(id)).filter(node => node && form.contains(node));
   const orderedMarkers = markers.slice().sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
