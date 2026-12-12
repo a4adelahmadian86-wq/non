@@ -600,7 +600,7 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $verification = $connections->verify($volume, true, false, true);
+            $verification = $connections->verify($volume, $volume->driver === 'files_ir', $volume->driver !== 'files_ir', true);
             if (filled($verification['inventory_error'] ?? null)) {
                 return back()->with('warning', 'اتصال با موفقیت تأیید شد و آزمون نوشتن، خواندن و حذف موفق بود؛ اما دریافت موجودی باکت در دسترس نیست. سلامت اتصال حفظ شد و موجودی به‌عنوان نامشخص نمایش داده می‌شود.');
             }
