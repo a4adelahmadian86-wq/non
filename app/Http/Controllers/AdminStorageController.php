@@ -78,6 +78,7 @@ class AdminStorageController extends Controller
                     ->selectRaw('SUM(failed_requests) as failed_requests')
                     ->selectRaw('SUM(upload_bytes) as upload_bytes')
                     ->selectRaw('SUM(download_bytes) as download_bytes')
+                    ->selectRaw('SUM(reserved_download_bytes) as reserved_download_bytes')
                     ->selectRaw('SUM(unknown_downloads) as unknown_downloads')
                     ->groupBy('storage_volume_id')
                     ->get()
@@ -120,6 +121,7 @@ class AdminStorageController extends Controller
                     'requests' => (int) data_get($usage, 'request_count', 0),
                     'upload_bytes' => (int) data_get($usage, 'upload_bytes', 0),
                     'download_bytes' => (int) data_get($usage, 'download_bytes', 0),
+                    'reserved_download_bytes' => (int) data_get($usage, 'reserved_download_bytes', 0),
                     'failed' => (int) data_get($usage, 'failed_requests', 0),
                     'other' => (int) data_get($usage, 'other_requests', 0),
                     'unknown_downloads' => (int) data_get($usage, 'unknown_downloads', 0),
@@ -171,6 +173,7 @@ class AdminStorageController extends Controller
                     'failed' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'failed_requests', 0)),
                     'upload_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'upload_bytes', 0)),
                     'download_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'download_bytes', 0)),
+                    'reserved_download_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'reserved_download_bytes', 0)),
                     'unknown_downloads' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'unknown_downloads', 0)),
                 ],
                 'healthy' => $items->where('status', 'healthy')->count(),
