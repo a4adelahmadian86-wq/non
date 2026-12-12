@@ -13,6 +13,7 @@ The current implementation PR adds one HTML/CSS/JavaScript activity per existing
 The browser lab is not a separate LMS, account system, course catalog, payment system, or enrollment system. A lab belongs to an existing course lesson and uses the learner's existing authenticated account and active course enrollment.
 
 A practical activity must:
+- Declare its supported/minimum device profile so a learner without a personal computer can distinguish mobile-suitable work from tasks that need a larger device.
 - Open from the existing lesson/learning experience.
 - State its supported device/input requirements before the learner starts.
 - Run activities that are technically suitable for the current browser/device without requiring local software installation.
