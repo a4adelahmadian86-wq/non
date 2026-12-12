@@ -11,6 +11,8 @@ use App\Models\StoreCourseLiveSession;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\StoreCourseLiveSessionService;
@@ -41,11 +43,24 @@ class StoreCourseLiveSessionTest extends TestCase
         $order = Order::create([
             'user_id' => $user->id, 'document_id' => null, 'subtotal_rials' => 0,
             'discount_rials' => 0, 'tax_rials' => 0, 'total_rials' => 0,
-            'status' => 'paid', 'pricing_snapshot' => ['kind' => 'test'], 'paid_at' => now(),
+            'status' => 'paid', 'pricing_snapshot' => ['kind' => 'store'], 'paid_at' => now(),
+        ]);
+        $orderItem = StoreOrderItem::create([
+            'order_id' => $order->id, 'product_id' => $product->id,
+            'title_snapshot' => $product->title, 'sku_snapshot' => $product->sku,
+            'quantity' => 1, 'unit_price_rials' => 0, 'discount_rials' => 0,
+            'tax_rials' => 0, 'total_rials' => 0,
+            'product_snapshot' => ['title' => $product->title, 'sku' => $product->sku],
+        ]);
+        Payment::create([
+            'order_id' => $order->id, 'gateway' => 'test', 'amount_rials' => 0,
+            'status' => 'paid', 'transaction_id' => 'LIVE-TEST-'.$suffix,
+            'idempotency_key' => 'live-test-'.$suffix, 'paid_at' => now(),
         ]);
         $library = StoreLibraryItem::create([
             'user_id' => $user->id, 'product_id' => $product->id,
-            'order_id' => $order->id, 'product_file_id' => null, 'granted_at' => now(),
+            'order_id' => $order->id, 'order_item_id' => $orderItem->id,
+            'product_file_id' => null, 'granted_at' => now(),
         ]);
         $enrollment = StoreCourseEnrollment::create([
             'course_id' => $course->id, 'product_id' => $product->id, 'user_id' => $user->id,
