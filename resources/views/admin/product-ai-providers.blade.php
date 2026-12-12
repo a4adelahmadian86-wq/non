@@ -85,7 +85,9 @@
                         <label><input type="checkbox" name="zdr_confirmed" value="1" @checked($account->zdr_confirmed)> ZDR حساب Groq تأیید شده</label>
                         <button type="submit">ذخیره تنظیمات (حساب غیرفعال می‌شود تا دوباره تست شود)</button>
                     </form></details>
-                    <button type="button" onclick="fetch('{{ route('admin.product-ai-providers.test', $account) }}',{headers:{'Accept':'application/json'},credentials:'same-origin'}).then(r=>r.json()).then(j=>alert(j.message||'تست انجام شد')).catch(()=>alert('خطای شبکه'))">تست کلید و مدل</button>
+                    <form method="post" action="{{ route('admin.product-ai-providers.test', $account) }}">@csrf
+                        <button type="submit">تست کلید و مدل</button>
+                    </form>
                     <form method="post" action="{{ route('admin.product-ai-providers.toggle', $account) }}">@csrf @method('PATCH')
                         <button type="submit">{{ $account->enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button>
                     </form>
