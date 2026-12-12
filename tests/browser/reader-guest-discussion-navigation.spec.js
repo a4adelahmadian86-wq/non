@@ -272,19 +272,18 @@ test('authenticated readers retain discussion quote capture and form validation'
 });
 
 
-test('guest readers resolve continuous PDF anchors inside the requested page text layer', async ({ page }) => {
+test('guest readers wait for continuous PDF page text to render before resolving its anchor', async ({ page }) => {
   await page.goto('/');
   await page.setContent(`
     <section data-reader-root>
       <input id="reader-page-number" value="1">
       <article class="farast-reader-page-item is-active is-pdf" data-index="0">
-        <canvas class="farast-pdf-canvas" width="600" height="800"></canvas>
-        <section class="farast-pdf-cont-page" data-pdf-cont-page="1">
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="1" data-rendered="1">
           <div class="farast-pdf-cont-text"><span>متن صفحه نخست بدون نقل‌قول هدف</span></div>
         </section>
-        <section class="farast-pdf-cont-page" data-pdf-cont-page="2">
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="2" data-rendered="0">
           <div aria-hidden="true" style="height: 1400px"></div>
-          <div class="farast-pdf-cont-text"><span>متن صفحه دوم شامل عبارت هدف در PDF پیوسته</span></div>
+          <div class="farast-pdf-cont-text"></div>
         </section>
       </article>
       <button type="button" data-reader-jump data-section="0" data-page="2" data-start="" data-quote="عبارت هدف در PDF پیوسته">رفتن به محل دیدگاه</button>
@@ -294,10 +293,17 @@ test('guest readers resolve continuous PDF anchors inside the requested page tex
   await page.evaluate(() => {
     const root = document.querySelector('[data-reader-root]');
     const pageInput = root.querySelector('#reader-page-number');
+    const targetPage = root.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="2"]');
+    const textLayer = targetPage.querySelector('.farast-pdf-cont-text');
     pageInput.addEventListener('change', () => {
-      window.setTimeout(() => root.dispatchEvent(new CustomEvent('farast:reader-page-change', {
+      root.dispatchEvent(new CustomEvent('farast:reader-page-change', {
         detail: { page: Number(pageInput.value) }
-      })), 10);
+      }));
+      window.setTimeout(() => {
+        targetPage.dataset.rendered = '1';
+        textLayer.textContent = 'متن صفحه دوم شامل عبارت هدف در PDF پیوسته';
+        root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', { detail: { page: 2 } }));
+      }, 40);
     });
   });
 
@@ -306,6 +312,7 @@ test('guest readers resolve continuous PDF anchors inside the requested page tex
   await jump.click();
 
   await expect(pageInputLocator(page)).toHaveValue('2');
+  await expect(page.locator('.farast-pdf-cont-page[data-pdf-cont-page="2"]')).toHaveAttribute('data-rendered', '1');
   await expect.poll(() => page.evaluate(() => {
     const quote = document.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="2"] .farast-pdf-cont-text span');
     if (!quote) return false;
@@ -317,7 +324,6 @@ test('guest readers resolve continuous PDF anchors inside the requested page tex
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
   await expect(jump).toBeEnabled();
 });
-
 function pageInputLocator(page) {
   return page.locator('#reader-page-number');
 }
