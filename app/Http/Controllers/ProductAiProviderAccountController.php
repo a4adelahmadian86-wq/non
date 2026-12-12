@@ -63,6 +63,10 @@ class ProductAiProviderAccountController extends Controller
     {
         $data = $this->validated($request, true);
         $account->fill($this->accountFields($data));
+        $account->last_success_at = null;
+        $account->last_failure_at = null;
+        $account->last_latency_ms = null;
+        $account->last_failure_code = null;
 
         if (filled($data['api_key'] ?? null)) {
             $key = trim($data['api_key']);
