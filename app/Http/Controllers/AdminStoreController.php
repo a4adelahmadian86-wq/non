@@ -1756,7 +1756,14 @@ class AdminStoreController extends Controller
                     'updated_at' => now(),
                 ]);
 
-                $lockedIngestion->update(['status' => 'uploaded', 'confirmed_at' => now(), 'staging_path' => 'uploaded:'.$managed['managed_file_id']]);
+                $lockedIngestion->update([
+                    'status' => 'uploaded',
+                    'confirmed_at' => now(),
+                    'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+                    'antivirus_status' => $inspection['antivirus_status'] ?? 'not_configured',
+                    'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
+                    'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? null,
+                ]);
                 $this->audit('store.product.file_uploaded', $lockedProduct, [
                     'file_id' => $record->id,
                     'mime' => $record->mime,
