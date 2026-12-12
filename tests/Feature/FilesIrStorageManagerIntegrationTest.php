@@ -1,13 +1,13 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\StorageVolume;
-use App\\Services\\Storage\\FilesIrAdapter;
-use App\\Services\\Storage\\S3CompatibleAdapter;
-use App\\Services\\Storage\\StorageManager;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Models\StorageVolume;
+use App\Services\Storage\FilesIrAdapter;
+use App\Services\Storage\S3CompatibleAdapter;
+use App\Services\Storage\StorageManager;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class FilesIrStorageManagerIntegrationTest extends TestCase
 {
