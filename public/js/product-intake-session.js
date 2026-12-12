@@ -345,9 +345,14 @@
       if (detailsButton) detailsButton.hidden = true;
       editorStatus.textContent = 'فرم مشخصات در همین صفحه بارگذاری شد. فایل‌ها و گزارش بررسی در بالای همین فضای کاری باقی می‌مانند.';
       editorHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return true;
     } catch (error) {
-      if (targetOverride) editorLoaded = false;
+      if (targetOverride) {
+        editorLoaded = false;
+        if (detailsButton) detailsButton.hidden = false;
+      }
       editorStatus.textContent = error.message || 'بارگذاری فرم مشخصات ممکن نشد؛ می‌توانید دوباره تلاش کنید.';
+      return false;
     } finally {
       editorLoading = false;
       detailsButton.disabled = false;
@@ -388,7 +393,8 @@
       if (payload.created) {
         state.editorUrl = payload.edit_url;
         editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی در همین فضا…';
-        await loadProductEditor(payload.edit_url);
+        const mounted = await loadProductEditor(payload.edit_url);
+        if (!mounted) throw new Error('محصول ثبت شد، اما فرم مرحلهٔ بعد بارگذاری نشد؛ از دکمهٔ تلاش مجدد استفاده کنید.');
         editorStatus.textContent = payload.product_type === 'course'
           ? 'مشخصات دوره ذخیره شد. از همین فضای کاری می‌توانید رسانه‌ها را تکمیل و ساختار دوره را ادامه دهید.'
           : 'مشخصات محصول ذخیره شد. رسانه‌ها و فایل‌های محصول را در همین فضای کاری تکمیل کنید.';
