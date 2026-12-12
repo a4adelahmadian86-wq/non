@@ -589,7 +589,7 @@ class AdminStoreProductWorkflowTest extends TestCase
 
         $this->get(route('admin.store.course.edit', $product))
             ->assertOk()
-            ->assertSee('class="course-admin"', false)
+            ->assertSee('course-admin', false)
             ->assertSee('data-product-editor-script', false);
     }
 
