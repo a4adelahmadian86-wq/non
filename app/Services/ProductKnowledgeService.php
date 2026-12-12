@@ -56,6 +56,9 @@ class ProductKnowledgeService
             if (! $document || ! in_array($document->processing_status, ['completed', 'extracted', 'partial'], true)) {
                 continue;
             }
+            if (! $forReview && $useKnowledgeBundle && ! (bool) $document->getAttribute('_private_knowledge_bundle_available')) {
+                continue;
+            }
             if (! hash_equals((string) $file->sha256, (string) $document->source_sha256)) {
                 continue;
             }
@@ -591,11 +594,12 @@ class ProductKnowledgeService
                 // The supervisor may inspect historical approved bundles even when a
                 // newer metadata change makes their approval stale. New SQL staging is
                 // used only until its first verified private-bundle publication.
-                $this->bundleReader->hydrateDocument($document, null, true);
+                $document->setAttribute('_private_knowledge_bundle_available', $this->bundleReader->hydrateDocument($document, null, true));
                 continue;
             }
 
             $hydrated = $this->bundleReader->hydrateDocument($document, $validatedApproval);
+            $document->setAttribute('_private_knowledge_bundle_available', $hydrated);
             if (! $hydrated) {
                 // Never let an AI consumer fall back to document text that is still in
                 // SQL staging or to a bundle that failed checksum/approval validation.
