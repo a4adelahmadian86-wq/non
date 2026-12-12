@@ -1556,7 +1556,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                 account_lease = None
                 started = time.monotonic()
                 try:
-                    account_lease = await broker_lease("text", estimated_tokens=min(12000, max(1000, len(batch_text) // 3)))
+                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(6000, len(batch_text) // 2 + 4096)))
                     provider = str(account_lease["provider"])
                     model = str(account_lease["model"])
                     if not re.fullmatch(r"[@A-Za-z0-9._/-]{1,180}", model):
