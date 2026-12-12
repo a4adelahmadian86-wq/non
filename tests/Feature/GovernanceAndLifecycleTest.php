@@ -226,8 +226,6 @@ class GovernanceAndLifecycleTest extends TestCase
         }
     }
 
-}
-
 
     public function test_legacy_responsibilities_are_migrated_to_the_canonical_assignment_ledger(): void
     {
@@ -276,3 +274,4 @@ class GovernanceAndLifecycleTest extends TestCase
             $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('departments', $column), 'Missing departments.'.$column);
         }
     }
+}

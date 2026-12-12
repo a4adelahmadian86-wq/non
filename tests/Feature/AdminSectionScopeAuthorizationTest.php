@@ -961,7 +961,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         );
 
         $this->actingAs($actor)->postJson('/admin/access-control/users/'.$target->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'team',
             'organization_id' => $organization->id,
             'team_id' => $legacyManagedTeam->id,
