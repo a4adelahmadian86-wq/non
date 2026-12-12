@@ -172,6 +172,30 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertSee('بررسی امن فایل')
             ->assertSee('بررسی ساختار و امنیت');
     }
+    public function test_intake_product_editor_renders_the_six_steps_in_the_requested_order(): void
+    {
+        $admin = $this->admin();
+        $session = $this->readyIntakeSession($admin);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.intakes.details', $session))
+            ->assertOk()
+            ->assertSee('admin-store-product-wizard.js', false)
+            ->assertSee('sequential6', false)
+            ->assertSeeInOrder([
+                'href="#product-identity"',
+                'href="#product-pricing"',
+                'href="#product-content"',
+                'href="#product-upload-step"',
+                'href="#product-discovery"',
+                'href="#product-ai-supervisor"',
+            ])
+            ->assertSee('id="product-upload-step"', false)
+            ->assertSee('گام چهارم · فایل اصلی')
+            ->assertSee('گام پنجم')
+            ->assertSee('گام ششم · کنترل کیفیت هوشمند');
+    }
+
     public function test_product_index_filters_by_category_and_supports_whitelisted_sorting(): void
     {
         $admin = $this->admin();
