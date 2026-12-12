@@ -312,7 +312,13 @@ class ProcessProductDocument implements ShouldQueue
             }
 
             $inspection = is_array($payload['inspection'] ?? null) ? $payload['inspection'] : [];
-            $pageBuild = app(\App\Services\StoreProductDocumentPageBuilder::class)->build($chunks, $inspection);
+            $isPdfSource = strtolower((string) ($inspection['detected_type'] ?? '')) === 'pdf'
+                || $sourceExtension === 'pdf'
+                || strtolower((string) $file->mime) === 'application/pdf';
+            $pageBuild = app(\App\Services\StoreProductDocumentPageBuilder::class)->build(
+                $chunks,
+                array_merge($inspection, ['reader_source_is_pdf' => $isPdfSource])
+            );
             $locked->pages()->delete();
             foreach ($pageBuild['pages'] as $page) {
                 $locked->pages()->create($page);
@@ -388,9 +394,6 @@ class ProcessProductDocument implements ShouldQueue
             }
 
             $structure['inspection'] = $inspection;
-            $isPdfSource = strtolower((string) ($inspection['detected_type'] ?? '')) === 'pdf'
-                || $sourceExtension === 'pdf'
-                || strtolower((string) $file->mime) === 'application/pdf';
             $structure['reader'] = [
                 'ready' => $pageBuild['page_count'] > 0,
                 'page_count' => (int) $pageBuild['page_count'],
