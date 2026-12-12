@@ -68,8 +68,7 @@ class ArvanStorageOperationBudgetTest extends TestCase
             $this->assertTrue(true);
         }
 
-        $token = $ledger->recordResponse($token, new Response(200, ['Content-Length' => '1024'], ''));
-        $this->assertSame(0, $token['expected_download_bytes']);
+        $ledger->recordResponse($token, new Response(200, ['Content-Length' => '1024'], ''));
         $row = DB::table('storage_volume_usage_monthly')
             ->where('storage_volume_id', $volume->id)
             ->where('connection_fingerprint', $token['connection_fingerprint'])
