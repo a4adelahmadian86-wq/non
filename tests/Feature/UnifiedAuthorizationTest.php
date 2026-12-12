@@ -141,10 +141,17 @@ class UnifiedAuthorizationTest extends TestCase
         $authorization = app(AuthorizationService::class);
         $authorization->revokeRoleAssignment($root, $assignmentId);
         self::assertFalse($authorization->allows($limited, 'access.manage'));
-        self::assertFalse($authorization->allowsRecord(
+        // The surviving primary guest responsibility still grants own-document view;
+        // revoking the secondary scoped role must not remove the primary role's access.
+        self::assertTrue($authorization->allowsRecord(
             $limited,
             'documents.view',
             $this->record(['user_id' => $limited->id]),
+        ));
+        self::assertFalse($authorization->allowsRecord(
+            $limited,
+            'documents.view',
+            $this->record(['user_id' => $other->id]),
         ));
 
         $authorization->grantDirectPermission($root, $limited, 'access.manage', 'allow', 'own');
