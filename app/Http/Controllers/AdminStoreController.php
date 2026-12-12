@@ -642,7 +642,7 @@ class AdminStoreController extends Controller
                     );
                     $currentTagIds = $lockedProduct->tags()->pluck('store_tags.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
                     $submittedTagIds = collect($tagIds)->map(fn ($id) => (int) $id)->sort()->values()->all();
-                    if (! $snapshotMatches || $reviewInputsChanged || $currentTagIds !== $submittedTagIds || ($lastReview['verdict'] ?? null) !== 'approved') {
+                    if (! $snapshotMatches || $reviewInputsChanged || $saveMarketingDetails || $currentTagIds !== $submittedTagIds || ($lastReview['verdict'] ?? null) !== 'approved') {
                         throw ValidationException::withMessages([
                             'status' => 'برای انتشار در حالت تأییدمحور، ابتدا اطلاعات و رسانه‌ها را ذخیره کنید و پس از اجرای یک بررسی تازه با نتیجه تأیید، دوباره انتشار را انجام دهید.',
                         ]);
