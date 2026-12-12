@@ -1350,20 +1350,8 @@ def _bounded_transcription(raw_text: str) -> tuple[str, bool]:
 
 
 async def transcribe_audio_with_groq(data: bytes, filename: str) -> tuple[str, bool]:
-    key = _groq_api_key("audio")
-    if not key:
-        return "", False
-    model = os.getenv("GROQ_AUDIO_MODEL", "whisper-large-v3-turbo").strip()
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
-        response = await client.post(
-            "https://api.groq.com/openai/v1/audio/transcriptions",
-            headers={"Authorization": f"Bearer {key}"},
-            data={"model": model, "response_format": "json", "language": "fa"},
-            files={"file": ("upload.audio", data, "application/octet-stream")},
-        )
-        response.raise_for_status()
-        raw_text = str(response.json().get("text", ""))
-        return _bounded_transcription(raw_text)
+    """Compatibility alias; all Product Supervisor audio now uses the central broker."""
+    return await transcribe_audio_with_cloudflare(data, filename)
 
 
 
@@ -1693,5 +1681,6 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
         "failed_analysis_batches": len(batches) - len(results),
         "analysis_failure_categories": failure_categories,
         "analyzed_characters": analyzed_characters,
-        "analysis_provider": ",".join(sorted(providers_used)),
+        "analysis_provider": next(iter(providers_used)) if len(providers_used) == 1 else ("multi_provider" if providers_used else None),
+        "analysis_providers": sorted(providers_used),
     }
