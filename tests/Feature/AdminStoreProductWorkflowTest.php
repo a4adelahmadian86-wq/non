@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
+use App\Models\StoreProductAudience;
+use App\Models\StoreProductFaq;
 use App\Services\AuthorizationService;
 use App\Models\StoreProductFile;
 use App\Jobs\ProcessProductDocument;
@@ -473,6 +475,63 @@ class AdminStoreProductWorkflowTest extends TestCase
             'status' => 'submitted',
         ]);
     }
+    public function test_product_update_saves_faqs_and_audiences_and_deactivates_omitted_rows(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول با جزئیات بازاریابی',
+            'slug' => 'product-marketing-update',
+            'sku' => 'MARKETING-UPDATE-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+        ]);
+        $oldFaq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش قدیمی چیست؟',
+            'answer' => 'پاسخ قدیمی.',
+            'is_active' => true,
+        ]);
+        $oldAudience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب قدیمی',
+            'description' => 'توضیح قدیمی.',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->from(route('admin.store.edit', $product))
+            ->put(route('admin.store.update', $product), $this->payload($category, [
+                'title' => $product->title,
+                'sku' => $product->sku,
+                'faqs_present' => '1',
+                'audiences_present' => '1',
+                'faqs' => [
+                    ['question' => 'پرسش به‌روز چیست؟', 'answer' => 'پاسخ به‌روز و کامل.'],
+                ],
+                'audiences' => [],
+            ]))
+            ->assertRedirect(route('admin.store.edit', $product));
+
+        $this->assertDatabaseHas('store_product_faqs', [
+            'id' => $oldFaq->id,
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'id' => $oldAudience->id,
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('store_product_faqs', [
+            'product_id' => $product->id,
+            'question' => 'پرسش به‌روز چیست؟',
+            'is_active' => true,
+        ]);
+        $this->assertSame(1, $product->fresh()->faqs()->count());
+        $this->assertSame(0, $product->fresh()->audiences()->count());
+    }
+
     public function test_admin_can_create_a_tag_from_the_product_editor(): void
     {
         $this->actingAs($this->admin())
