@@ -73,7 +73,7 @@ async def lease(
     if not broker_configured():
         raise RuntimeError("product_ai_broker_not_configured")
     timeout = httpx.Timeout(12, connect=5)
-    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
         response = await client.post(
             f"{_base_url()}/lease",
             headers=_headers(),
@@ -128,7 +128,7 @@ async def report(
     }
     try:
         timeout = httpx.Timeout(8, connect=3)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
             response = await client.post(
                 f"{_base_url()}/report",
                 headers=_headers(),
@@ -172,7 +172,7 @@ async def status() -> dict[str, Any]:
         return {"configured": False, "ready_for_text": False, "ready_for_vision": False, "ready_for_audio": False}
     try:
         timeout = httpx.Timeout(8, connect=3)
-        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False, trust_env=False) as client:
             response = await client.get(f"{_base_url()}/status", headers=_headers())
             response.raise_for_status()
             payload = response.json()

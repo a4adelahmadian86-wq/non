@@ -206,13 +206,13 @@ class ProductAiProviderAccountController extends Controller
         try {
             $http = match ($account->provider) {
                 'gemini' => \Illuminate\Support\Facades\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
-                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(12)
                     ->get('https://generativelanguage.googleapis.com/v1beta/models'),
                 'groq' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(12)
                     ->get('https://api.groq.com/openai/v1/models'),
                 'cloudflare' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(12)
                     ->get('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/models/search'),
                 default => throw new \RuntimeException('unsupported_provider'),
             };
@@ -247,7 +247,7 @@ class ProductAiProviderAccountController extends Controller
                     'gemini' => \Illuminate\Support\Facades\Http::withHeaders([
                         'x-goog-api-key' => $key,
                         'Accept' => 'application/json',
-                    ])->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                    ])->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                         ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
                             'contents' => [[
                                 'role' => 'user',
@@ -256,7 +256,7 @@ class ProductAiProviderAccountController extends Controller
                             'generationConfig' => ['maxOutputTokens' => 8, 'temperature' => 0],
                         ]),
                     'groq' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                        ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                         ->post('https://api.groq.com/openai/v1/chat/completions', [
                             'model' => $model,
                             'messages' => [['role' => 'user', 'content' => 'Reply with exactly: FARAST_PROVIDER_OK']],
@@ -264,7 +264,7 @@ class ProductAiProviderAccountController extends Controller
                             'temperature' => 0,
                         ]),
                     'cloudflare' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                        ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                         ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/v1/chat/completions', [
                             'model' => $model,
                             'messages' => [['role' => 'user', 'content' => 'Reply with exactly: FARAST_PROVIDER_OK']],

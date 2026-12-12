@@ -1245,7 +1245,7 @@ async def _analyze_image_with_single_lease(
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
-        async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8, trust_env=False, follow_redirects=False), follow_redirects=False) as client:
             response = await client.post(url, headers=headers, json={
                 "task": "query",
                 "image": _cloudflare_image_data_uri(image_bytes, mime),
@@ -1358,7 +1358,7 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
                     retry_after_seconds=60, error_code="audio_duration_unavailable",
                 )
                 raise RuntimeError("provider_capacity_exhausted")
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10, trust_env=False, follow_redirects=False), follow_redirects=False) as client:
             if provider == "cloudflare":
                 account_id = str(account_lease.get("account_identifier") or "")
                 if not account_id or not model.startswith("@"):
@@ -1533,7 +1533,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
     def record_failure(category: str) -> None:
         failure_categories[category] = failure_categories.get(category, 0) + 1
 
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10, trust_env=False, follow_redirects=False)) as client:
         for batch_index, batch_text in enumerate(batches, start=1):
             prompt = {
                 "task": "بررسی دقیق محتوای فایل محصول از نظر کیفیت، ارتباط با محصول، صحت ادعاها و ریسک محتوایی",
