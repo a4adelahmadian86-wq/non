@@ -52,11 +52,13 @@ class ResolveAdminScope
 
         // Without an effective organization boundary, an organization-scoped actor fails closed to own.
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $assignedOrganizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
-            $hasOrganizationBoundary = $user->isAdmin()
-                ? ($assignedOrganizationIds === null ? (bool) $user->organization_id : $assignedOrganizationIds !== [])
+            // An explicit organization-scoped role assignment is a valid
+            // boundary for any staff member, even when legacy organization_id
+            // is intentionally empty. Fall back to the legacy field only when
+            // no assignment defines an organization scope.
+            $assignedOrganizationIds = $this->authorization->effectiveOrganizationIds($user);
+            $hasOrganizationBoundary = $assignedOrganizationIds !== null
+                ? $assignedOrganizationIds !== []
                 : (bool) $user->organization_id;
 
             if (! $hasOrganizationBoundary) {
