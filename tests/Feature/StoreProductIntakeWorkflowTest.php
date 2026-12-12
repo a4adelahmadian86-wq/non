@@ -222,7 +222,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
             'antivirus_status' => 'not_requested',
         ]);
 
-        $response = $this->actingAs($admin)->post(route('admin.store.intakes.submit', $session), [
+        $response = $this->actingAs($admin)->postJson(route('admin.store.intakes.submit', $session), [
             'category_id' => $category->id,
             'title' => 'محصول یکپارچه',
             'type' => 'digital_file',
@@ -237,7 +237,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
         ]);
 
         $product = StoreProduct::query()->where('title', 'محصول یکپارچه')->firstOrFail();
-        $response->assertRedirect(route('admin.store.edit', $product));
+        $response->assertCreated()->assertJsonPath('edit_url', route('admin.store.edit', $product));
         $this->assertDatabaseHas('store_product_faqs', [
             'product_id' => $product->id,
             'question' => 'این محصول چه چیزی ارائه می‌کند؟',
