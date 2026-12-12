@@ -55,12 +55,19 @@ class StoreCourseLearningController extends Controller
         })->filter(fn ($section) => $section->lessons->isNotEmpty())->values();
 
         $assessments = $enrollment->course->assessments()->where('is_published', true)->withCount('questions')->orderBy('sort_order')->get();
+        $bookmarkedLessons = StoreCourseLessonAnnotation::query()
+            ->with('lesson')
+            ->where('enrollment_id', $enrollment->id)
+            ->where('is_bookmarked', true)
+            ->get()
+            ->filter(fn ($annotation) => $annotation->lesson && $annotation->lesson->is_published && $courseProgress->lessonAvailable($enrollment, $annotation->lesson))
+            ->values();
         $summary = $courseProgress->summarize($enrollment);
         $total = $summary['total'];
         $completed = $summary['completed'];
         $progressPercent = $summary['progress_percent'];
 
-        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'assessments', 'total', 'completed', 'progressPercent'));
+        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
     }
 
     public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
