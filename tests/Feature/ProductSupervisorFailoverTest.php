@@ -108,7 +108,7 @@ class ProductSupervisorFailoverTest extends TestCase
             'services.product_supervisor.fallback_token' => null,
         ]);
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('product_supervisor_not_configured');
 
         app(ProductSupervisorClient::class)->review(['product_id' => '42']);
