@@ -136,6 +136,15 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertSee('data-intake-folder-picker', false)
             ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول')
             ->assertSee('ناظر هوشمند')
+            ->assertSeeInOrder([
+                'id="product-identity"',
+                'id="product-pricing"',
+                'id="product-content"',
+                'id="product-upload-step"',
+                'data-intake-file-picker',
+                'id="product-discovery"',
+                'id="product-ai-supervisor"',
+            ])
             ->assertDontSee('name="download_policy"', false);
 
         $this->assertStringNotContainsString('name="related_product_ids[]"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
