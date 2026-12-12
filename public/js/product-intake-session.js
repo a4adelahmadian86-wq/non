@@ -51,6 +51,78 @@
     return payload;
   };
 
+
+  const dropOverlay = root.querySelector('[data-intake-drop-overlay]');
+  let dragDepth = 0;
+  const collectEntry = (entry, parent = '') => new Promise((resolve) => {
+    if (entry.isFile) {
+      entry.file((file) => {
+        Object.defineProperty(file, 'relativePath', { value: parent + file.name, configurable: true });
+        resolve([file]);
+      }, () => resolve([]));
+      return;
+    }
+    if (!entry.isDirectory) { resolve([]); return; }
+    const reader = entry.createReader();
+    const readBatch = async (all = []) => {
+      reader.readEntries(async (batch) => {
+        if (!batch.length) { resolve(all); return; }
+        for (const child of batch) all.push(...await collectEntry(child, parent + entry.name + '/'));
+        readBatch(all);
+      }, () => resolve(all));
+    };
+    readBatch();
+  });
+  const extractDroppedFiles = async (dataTransfer) => {
+    const items = [...(dataTransfer?.items || [])];
+    if (!items.length) return [...(dataTransfer?.files || [])];
+    const collected = [];
+    for (const item of items) {
+      if (item.kind !== 'file') continue;
+      const entry = item.webkitGetAsEntry?.();
+      if (entry) collected.push(...await collectEntry(entry));
+      else {
+        const file = item.getAsFile?.();
+        if (file) collected.push(file);
+      }
+    }
+    return collected;
+  };
+  document.addEventListener('dragenter', (event) => {
+    if (!state.sessionId || state.processing || !event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dragDepth++;
+    dropOverlay.hidden = false;
+  });
+  document.addEventListener('dragover', (event) => {
+    if (!state.sessionId || state.processing || !event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+    dropOverlay.hidden = false;
+  });
+  document.addEventListener('dragleave', (event) => {
+    if (!state.sessionId || !event.dataTransfer?.types?.includes('Files')) return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0) dropOverlay.hidden = true;
+  });
+  document.addEventListener('drop', async (event) => {
+    if (!state.sessionId || !event.dataTransfer?.types?.includes('Files')) return;
+    event.preventDefault();
+    dragDepth = 0;
+    dropOverlay.hidden = true;
+    try {
+      const dropped = await extractDroppedFiles(event.dataTransfer);
+      addFiles(dropped);
+      if (dropped.length) {
+        uploadPanel.hidden = false;
+        uploadPanel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        message.textContent = dropped.length + ' فایل از دراپ‌و‌دراپ به فهرست انتخاب افزوده شد.';
+      }
+    } catch (error) {
+      message.textContent = error.message || 'خواندن فایل‌های رهاشده ممکن نشد.';
+    }
+  });
+
   const renderSelected = () => {
     const total = state.files.reduce((sum, file) => sum + file.size, 0);
     const dirs = new Set(state.files.map(file => (file.webkitRelativePath || '').split('/').slice(0, -1).join('/')).filter(Boolean));
@@ -60,7 +132,7 @@
     root.querySelector('[data-stat-archives]').textContent = String(archiveCount);
     root.querySelector('[data-stat-size]').textContent = bytes(total);
     fileList.innerHTML = state.files.map((file, index) => (
-      '<div><span>' + escapeHtml(file.webkitRelativePath || file.name) + '</span><small>' + bytes(file.size) +
+      '<div><span>' + escapeHtml(file.relativePath || file.webkitRelativePath || file.name) + '</span><small>' + bytes(file.size) +
       (state.type === 'digital_file' ? (index === state.primaryIndex ? ' · فایل اصلی' : '') : '') + '</small>' +
       (state.type === 'digital_file' ? '<label><input type="radio" name="intake-primary" data-primary-index="' + index + '"' +
         (index === state.primaryIndex ? ' checked' : '') + '> فایل اصلی</label>' : '') + '</div>'
@@ -70,9 +142,9 @@
 
   const addFiles = (files) => {
     const incoming = [...files].filter(file => file && file.size > 0);
-    const known = new Set(state.files.map(file => (file.webkitRelativePath || file.name) + ':' + file.size + ':' + file.lastModified));
+    const known = new Set(state.files.map(file => (file.relativePath || file.webkitRelativePath || file.name) + ':' + file.size + ':' + file.lastModified));
     for (const file of incoming) {
-      const key = (file.webkitRelativePath || file.name) + ':' + file.size + ':' + file.lastModified;
+      const key = (file.relativePath || file.webkitRelativePath || file.name) + ':' + file.size + ':' + file.lastModified;
       if (!known.has(key)) { state.files.push(file); known.add(key); }
     }
     renderSelected();
@@ -84,16 +156,31 @@
       ['نوع شناسایی‌شده', inspection.detected_type || 'نامشخص'],
       ['حجم واقعی', bytes(payload.file?.size_bytes || file.size)],
       ['نوع MIME', inspection.mime || payload.file?.mime || 'نامشخص'],
+      ['تعداد صفحات', inspection.page_count ?? '—'],
+      ['ابعاد', inspection.dimensions ? JSON.stringify(inspection.dimensions) : '—'],
       ['تعداد اعضای آرشیو', inspection.archive_entry_count ?? 0],
       ['حجم بازشده آرشیو', inspection.archive_expanded_bytes ? bytes(inspection.archive_expanded_bytes) : '—'],
       ['سطح ریسک ساختاری', inspection.risk_level || 'نامشخص'],
       ['SHA-256', payload.file?.sha256 || '—'],
       ['موتور بررسی', inspection.scan_label || 'بررسی ساختاری داخلی فراست'],
     ];
+    const entries = Array.isArray(inspection.archive_entries) ? inspection.archive_entries : [];
+    const entryRows = entries.slice(0, 200).map(entry => {
+      const metadata = entry.metadata && typeof entry.metadata === 'object'
+        ? Object.entries(entry.metadata).filter(([, value]) => value !== null && value !== '').map(([key, value]) => key + ': ' + value).join(' · ')
+        : '';
+      return '<tr><td>' + escapeHtml(entry.name || '—') + '</td><td>' +
+        escapeHtml(entry.type === 'directory' ? 'پوشه' : 'فایل') + '</td><td>' +
+        bytes(entry.size_bytes) + '</td><td>' + escapeHtml(metadata) + '</td></tr>';
+    }).join('');
+    const archiveTable = entries.length
+      ? '<h4>محتویات آرشیو (' + entries.length + ' مورد)</h4><div class="intake-archive-table-wrap"><table class="intake-archive-table"><thead><tr><th>نام و مسیر</th><th>نوع</th><th>حجم بازشده</th><th>فراداده شناسایی‌شده</th></tr></thead><tbody>' +
+        entryRows + '</tbody></table>' + (entries.length > 200 ? '<p>برای جلوگیری از سنگین‌شدن صفحه، ۲۰۰ مورد نخست نمایش داده شده‌اند.</p>' : '') + '</div>'
+      : '';
     modalTitle.textContent = file.webkitRelativePath || file.name;
     modalReport.innerHTML = '<div class="product-ingestion-report-grid">' + details.map(([label, value]) =>
       '<div><small>' + escapeHtml(label) + '</small><b>' + escapeHtml(value) + '</b></div>'
-    ).join('') + '</div>' +
+    ).join('') + '</div>' + archiveTable +
       (inspection.safe ? '<p>فایل از بررسی ساختاری عبور کرد. این نتیجه به‌معنی اسکن آنتی‌ویروس کامل نیست.</p>' : '<p class="product-ingestion-warning">فایل از بررسی ساختاری عبور نکرده و ذخیره نمی‌شود.</p>') +
       (Array.isArray(inspection.findings) ? inspection.findings.map(item => '<div class="product-ingestion-warning">' + escapeHtml(item) + '</div>').join('') : '') +
       (Array.isArray(inspection.warnings) ? inspection.warnings.map(item => '<div class="product-ingestion-warning">' + escapeHtml(item) + '</div>').join('') : '');
