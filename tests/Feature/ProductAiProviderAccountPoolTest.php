@@ -56,6 +56,25 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertArrayNotHasKey('api_key', $account->toArray());
     }
 
+    public function test_group_token_per_minute_limit_includes_reserved_tokens(): void
+    {
+        $this->account([
+            'account_label' => 'Minute quota account',
+            'tokens_per_minute' => 1000,
+            'max_concurrency' => 3,
+        ]);
+
+        $broker = app(ProductAiAccountBroker::class);
+        $broker->lease('text', 800);
+
+        try {
+            $broker->lease('text', 300);
+            $this->fail('A new reservation must not exceed the shared per-minute token limit.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+    }
+
     public function test_multiple_keys_in_one_quota_group_share_one_daily_request_limit(): void
     {
         $first = $this->account(['account_label' => 'Key one', 'quota_group' => 'shared-billing-account', 'requests_per_day' => 1]);

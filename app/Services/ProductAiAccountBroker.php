@@ -110,7 +110,7 @@ final class ProductAiAccountBroker
                     ->orderBy('id')
                     ->select([
                         'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
-                        'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+                        'tokens_per_minute', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
                     ])
                     ->lockForUpdate()
                     ->get();
@@ -153,6 +153,9 @@ final class ProductAiAccountBroker
                     ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
                 $monthRequests = (clone $monthQuery)->count();
 
+                $minuteTokens = (int) (clone $base)->where('ai_provider_usage_events.created_at', '>=', $minuteStart)
+                    ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])
+                    ->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
                 $dayTokens = (int) (clone $dayQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
                 $monthTokens = (int) (clone $monthQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
                 $dayProviderUnits = (int) (clone $base)
@@ -166,7 +169,8 @@ final class ProductAiAccountBroker
                     'requests_per_minute' => $groupAccounts->pluck('requests_per_minute')->filter(fn ($v) => $v !== null)->min(),
                     'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
                     'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
-                    'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+                    'tokens_per_minute' => $groupAccounts->pluck('tokens_per_minute')->filter(fn ($v) => $v !== null)->min(),
+                    'tokens_per_day => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
                     'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
                 ];
@@ -183,6 +187,7 @@ final class ProductAiAccountBroker
                 if (($limits['requests_per_minute'] !== null && $minuteRequests >= $limits['requests_per_minute'])
                     || ($limits['requests_per_day'] !== null && $dayRequests >= $limits['requests_per_day'])
                     || ($limits['requests_per_month'] !== null && $monthRequests >= $limits['requests_per_month'])
+                    || ($limits['tokens_per_minute'] !== null && $minuteTokens + $estimatedTokens > $limits['tokens_per_minute'])
                     || ($limits['tokens_per_day'] !== null && $dayTokens + $estimatedTokens > $limits['tokens_per_day'])
                     || ($limits['tokens_per_month'] !== null && $monthTokens + $estimatedTokens > $limits['tokens_per_month'])
                     || ($limits['daily_provider_units_limit'] !== null && $dayProviderUnits + $estimatedUnits > $limits['daily_provider_units_limit'])
@@ -355,7 +360,7 @@ final class ProductAiAccountBroker
             ->where('quota_group', $account->quota_group)
             ->select([
                 'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
-                'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+                'tokens_per_minute', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
             ])
             ->get();
         if ($groupAccounts->isEmpty()) {
@@ -387,7 +392,8 @@ final class ProductAiAccountBroker
             'requests_per_minute' => $groupAccounts->pluck('requests_per_minute')->filter(fn ($v) => $v !== null)->min(),
             'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
             'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
-            'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+            'tokens_per_minute' => $groupAccounts->pluck('tokens_per_minute')->filter(fn ($v) => $v !== null)->min(),
+            'tokens_per_day => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
             'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
             'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
         ];
@@ -400,8 +406,14 @@ final class ProductAiAccountBroker
         $estimatedUnits = $account->provider === 'cloudflare'
             ? max($estimatedProviderUnits, $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens))
             : 0;
+        $minuteTokens = (int) (clone $minute)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
         $dayTokens = (int) (clone $day)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
         $monthTokens = (int) (clone $month)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+        $tokensWouldExceedMinute = $limits['tokens_per_minute'] !== null && (
+            $estimatedTokens > 0
+                ? $minuteTokens + $estimatedTokens > $limits['tokens_per_minute']
+                : $minuteTokens >= $limits['tokens_per_minute']
+        );
         $tokensWouldExceedDay = $limits['tokens_per_day'] !== null && (
             $estimatedTokens > 0
                 ? $dayTokens + $estimatedTokens > $limits['tokens_per_day']
@@ -422,6 +434,7 @@ final class ProductAiAccountBroker
             ($limits['requests_per_minute'] !== null && (clone $minute)->count() >= $limits['requests_per_minute'])
             || ($limits['requests_per_day'] !== null && (clone $day)->count() >= $limits['requests_per_day'])
             || ($limits['requests_per_month'] !== null && (clone $month)->count() >= $limits['requests_per_month'])
+            || $tokensWouldExceedMinute
             || $tokensWouldExceedDay
             || $tokensWouldExceedMonth
             || $unitsWouldExceedDay

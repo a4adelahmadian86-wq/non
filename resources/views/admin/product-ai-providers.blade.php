@@ -78,10 +78,11 @@
         <label>درخواست در دقیقه<input type="number" name="requests_per_minute" min="1"></label>
         <label>درخواست در روز<input type="number" name="requests_per_day" min="1"></label>
         <label>درخواست در ماه<input type="number" name="requests_per_month" min="1"></label>
+        <label>توکن در دقیقه<input type="number" name="tokens_per_minute" min="1"></label>
         <label>توکن در روز<input type="number" name="tokens_per_day" min="1"></label>
         <label>توکن در ماه<input type="number" name="tokens_per_month" min="1"></label>
         <label>حداکثر درخواست هم‌زمان<input type="number" name="max_concurrency" min="1" max="1000" value="1" required></label>
-        <small>برای Groq Free، اگر سقف‌ها را خالی بگذاری، محدودیت محافظه‌کارانهٔ مشترک گروه به‌صورت خودکار ۲۵ درخواست در دقیقه، ۹۰۰ درخواست در روز و ۱۸۰٬۰۰۰ توکن در روز است.</small>
+        <small>برای Groq Free، سقف‌های پیش‌فرض محافظه‌کارانهٔ مشترک گروه: ۲۵ درخواست/دقیقه، ۸٬۰۰۰ توکن/دقیقه، ۹۰۰ درخواست/روز و ۱۸۰٬۰۰۰ توکن/روز است.</small>
         <label>اولویت (عدد کمتر = اولویت بیشتر)<input type="number" name="priority" min="1" value="100" required></label>
         <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
             <label><input type="checkbox" name="free_tier_confirmed" value="1" required> این حساب روی پلن رایگان است؛ ارتقای پولی، پرداخت به‌ازای مصرف یا مسیر صورتحساب پولی فعال نیست.</label>
@@ -142,6 +143,7 @@
                         <label>درخواست/دقیقه<input type="number" name="requests_per_minute" value="{{ $account->requests_per_minute }}"></label>
                         <label>درخواست/روز<input type="number" name="requests_per_day" value="{{ $account->requests_per_day }}"></label>
                         <label>درخواست/ماه<input type="number" name="requests_per_month" value="{{ $account->requests_per_month }}"></label>
+                        <label>توکن/دقیقه<input type="number" name="tokens_per_minute" value="{{ $account->tokens_per_minute }}"></label>
                         <label>توکن/روز<input type="number" name="tokens_per_day" value="{{ $account->tokens_per_day }}"></label>
                         <label>توکن/ماه<input type="number" name="tokens_per_month" value="{{ $account->tokens_per_month }}"></label>
                         <label>هم‌زمان<input type="number" name="max_concurrency" min="1" value="{{ $account->max_concurrency }}" required></label>
