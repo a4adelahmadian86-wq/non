@@ -1,0 +1,26 @@
+# Browser Lab — Phase A (HTML/CSS/JavaScript)
+
+## Scope
+This slice adds a browser-native practice activity to an existing published course lesson. It reuses the canonical course, lesson, enrollment, learner identity, access window, lesson-release policy, and audit event service. It does not create a separate LMS, account, grading engine, runtime service, or paid dependency.
+
+## Authoring and versioning
+- A store administrator configures one activity per lesson from the existing course editor.
+- Every content or activation change creates an immutable activity version.
+- Existing versions and learner submissions are retained; lessons with activities are archived rather than physically deleted.
+- Instructor-scoped authoring remains gated until the canonical instructor responsibility and authorization lifecycle is merged and integrated. No parallel instructor role is introduced.
+
+## Learner execution
+- The learner edits HTML/CSS/JavaScript in the existing lesson experience.
+- Preview executes locally in a sandboxed iframe with allow-scripts only; it does not receive allow-same-origin, top navigation, forms, popups, downloads, or parent DOM access.
+- The generated document applies a restrictive CSP: no network connections, external scripts/styles/fonts/images, forms, frames, objects, or base URL changes. Inline HTML/CSS/JS and data/blob images are allowed for the practice task.
+- This is appropriate for browser-compatible front-end activities, not arbitrary desktop software, operating systems, GPU workloads, raw networking, or multi-process environments.
+- No submitted code is executed on the Laravel server.
+
+## Submission record
+- Each save creates a new immutable revision linked to the activity version, enrollment, and authenticated learner.
+- Client-side output and code are untrusted learner submissions, not proof of identity or high-stakes assessment.
+- Assessment, grading, and certificates continue to use their existing server-side workflows; this phase does not infer a grade from browser output.
+
+## Cost and operations
+- Runtime is the learner's own browser; there is no new runtime service or paid infrastructure.
+- Large or advanced environments require a separate feasibility decision and a verified no-cost capacity plan.

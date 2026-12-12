@@ -1,0 +1,98 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\StoreCourse;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabActivityVersion;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreProduct;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class AdminCourseLabController extends Controller
+{
+    private function assertLesson(StoreProduct $product, StoreCourseLesson $lesson): StoreCourse
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+        $course = $product->course;
+        abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
+
+        return $course;
+    }
+
+    public function edit(StoreProduct $product, StoreCourseLesson $lesson)
+    {
+        $course = $this->assertLesson($product, $lesson);
+        $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->first();
+        $version = $activity?->currentVersionRecord();
+
+        return view('admin.store.course-lab', compact('product', 'course', 'lesson', 'activity', 'version'));
+    }
+
+    public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson)
+    {
+        $course = $this->assertLesson($product, $lesson);
+        $data = $request->validate([
+            'title' => 'required|string|max:180',
+            'instructions' => 'nullable|string|max:10000',
+            'starter_html' => 'required|string|max:50000',
+            'is_active' => 'nullable|boolean',
+        ]);
+        $active = $request->boolean('is_active');
+
+        $activity = DB::transaction(function () use ($data, $active, $course, $lesson, $request): StoreCourseLabActivity {
+            $activity = StoreCourseLabActivity::query()
+                ->where('lesson_id', $lesson->id)
+                ->lockForUpdate()
+                ->first();
+
+            if (! $activity) {
+                $activity = StoreCourseLabActivity::create([
+                    'course_id' => $course->id,
+                    'lesson_id' => $lesson->id,
+                    'current_version' => 1,
+                    'is_active' => $active,
+                ]);
+                $version = 1;
+            } else {
+                $current = $activity->currentVersionRecord();
+                $changed = ! $current
+                    || $current->title !== $data['title']
+                    || $current->instructions !== ($data['instructions'] ?? null)
+                    || $current->starter_html !== $data['starter_html']
+                    || $activity->is_active !== $active;
+
+                if (! $changed) {
+                    return $activity;
+                }
+
+                $version = (int) $activity->current_version + 1;
+                $activity->update(['current_version' => $version, 'is_active' => $active]);
+            }
+
+            StoreCourseLabActivityVersion::create([
+                'activity_id' => $activity->id,
+                'version' => $version,
+                'title' => $data['title'],
+                'instructions' => $data['instructions'] ?? null,
+                'starter_html' => $data['starter_html'],
+                'created_by' => $request->user()->id,
+            ]);
+
+            return $activity->fresh();
+        }, 3);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.lab_activity_saved',
+            $request->user()->id,
+            null,
+            'store_product',
+            $product->id,
+            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'is_active' => $activity->is_active],
+            'admin_console'
+        );
+
+        return redirect()->route('admin.store.course.labs.edit', [$product, $lesson])->with('status', 'تمرین مرورگری و نسخه آن ذخیره شد.');
+    }
+}
