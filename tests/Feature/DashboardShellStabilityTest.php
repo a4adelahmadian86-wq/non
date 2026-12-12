@@ -50,61 +50,57 @@ class DashboardShellStabilityTest extends TestCase
         $admin->save();
 
         $overview = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($overview->getContent());
-
             ->get('/admin')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات')
             ->assertSee('Shell QA Admin')
             ->assertDontSee('/css/finance.css', false);
+        $this->assertSingleSharedNavigation($overview->getContent());
 
         $users = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($users->getContent());
-
             ->get('/admin/users')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات')
             ->assertDontSee('/css/finance.css', false);
+        $this->assertSingleSharedNavigation($users->getContent());
 
         $finance = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($finance->getContent());
-
             ->get('/admin/finance')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('/css/finance.css', false);
+        $this->assertSingleSharedNavigation($finance->getContent());
 
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($users->getContent())
         );
         $social = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($social->getContent());
-
             ->get('/admin/social')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('/css/finance.css', false);
-        $emails = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($emails->getContent());
+        $this->assertSingleSharedNavigation($social->getContent());
 
+        $emails = $this->actingAs($admin)
             ->get(route('admin.emails'))
             ->assertOk()
             ->assertSee('farast-dashboard-nav');
-        $supportReport = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($supportReport->getContent());
+        $this->assertSingleSharedNavigation($emails->getContent());
 
+        $supportReport = $this->actingAs($admin)
             ->get(route('admin.support.report'))
             ->assertOk()
             ->assertSee('farast-dashboard-nav');
-        $supportSms = $this->actingAs($admin)
-        $this->assertSingleSharedNavigation($supportSms->getContent());
+        $this->assertSingleSharedNavigation($supportReport->getContent());
 
+        $supportSms = $this->actingAs($admin)
             ->get(route('admin.support.sms'))
             ->assertOk()
             ->assertSee('farast-dashboard-nav');
+        $this->assertSingleSharedNavigation($supportSms->getContent());
 
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
