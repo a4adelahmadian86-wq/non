@@ -49,7 +49,8 @@ class StoreCourseCertificate extends Model
             $dirty = array_keys($certificate->getDirty());
             if ($original === self::STATUS_ISSUED) {
                 $allowed = ['status', 'revoked_by', 'revoked_at', 'revocation_reason', 'updated_at'];
-                if (array_diff($dirty, $allowed) || $certificate->status !== self::STATUS_REVOKED) {
+                if (array_diff($dirty, $allowed) || $certificate->status !== self::STATUS_REVOKED
+                    || ! $certificate->revoked_by || ! $certificate->revoked_at) {
                     throw new LogicException('issued_course_certificate_can_only_be_revoked');
                 }
                 return;
