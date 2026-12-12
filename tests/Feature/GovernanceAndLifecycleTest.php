@@ -293,4 +293,43 @@ class GovernanceAndLifecycleTest extends TestCase
         }
     }
 
+
+    public function test_primary_senior_responsibility_grants_governance_but_secondary_or_expired_post_does_not(): void
+    {
+        $subject = User::factory()->create(['role' => 'employee']);
+        app(AuthorizationService::class)->syncDefaults();
+        $employeeRoleId = (int) DB::table('roles')->where('key', 'employee')->value('id');
+        $governance = app(GovernanceService::class);
+
+        $assignmentId = DB::table('role_assignments')->insertGetId([
+            'user_id' => $subject->id,
+            'role_id' => $employeeRoleId,
+            'scope' => 'own',
+            'assigned_by' => null,
+            'is_primary' => false,
+            'active_primary_user_id' => null,
+            'title' => 'مدیر ارشد واحد',
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'ended_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->assertFalse($governance->isSenior($subject));
+        $this->assertFalse($governance->requiresApproval($subject));
+
+        DB::table('role_assignments')->where('id', $assignmentId)->update([
+            'is_primary' => true,
+            'active_primary_user_id' => $subject->id,
+        ]);
+        $this->assertTrue($governance->isSenior($subject));
+        $this->assertTrue($governance->requiresApproval($subject));
+        $this->assertTrue($governance->canAccessPanel($subject));
+
+        DB::table('role_assignments')->where('id', $assignmentId)->update(['expires_at' => now()->subMinute()]);
+        $this->assertFalse($governance->isSenior($subject));
+        $this->assertFalse($governance->requiresApproval($subject));
+    }
+
 }

@@ -476,6 +476,7 @@ class StaffLifecycleService
 
         $existing = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+            ->where('roles.is_active', true)
             ->where('role_assignments.user_id', $subject->id)
             ->whereNull('role_assignments.ended_at')
             ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
