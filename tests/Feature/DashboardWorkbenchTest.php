@@ -210,8 +210,8 @@ class DashboardWorkbenchTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $customer = User::factory()->create(['role' => User::ROLE_USER]);
 
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Route::has('admin.store.index'));
-        $this->assertTrue(app(\\App\\Services\\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
+        $this->assertTrue(\Illuminate\Support\Facades\Route::has('admin.store.index'));
+        $this->assertTrue(app(\App\Services\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
         $authorizedAdminKeys = collect(app(DashboardNavigationService::class)->authorizedFor($admin))
             ->flatMap(fn (array $group) => $group['items'] ?? [])
             ->pluck('key')
