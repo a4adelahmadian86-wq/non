@@ -23,9 +23,12 @@
         <label>مدت کل (دقیقه)<input type="number" min="0" name="duration_minutes" value="{{ old('duration_minutes',$course->duration_minutes) }}" placeholder="مثلاً ۴۸۰"></label>
         <label>مدت اعتبار دسترسی (روز)<input type="number" min="1" name="access_duration_days" value="{{ old('access_duration_days',$course->access_duration_days) }}" placeholder="خالی = بدون انقضا"></label>
         <label>حداقل تکمیل برای گواهی (%)<input type="number" min="1" max="100" name="certificate_min_completion_percent" value="{{ old('certificate_min_completion_percent',$course->certificate_min_completion_percent) }}"></label>
+        <label>حداقل حضور در کلاس زنده برای گواهی (%)<input type="number" min="0" max="100" name="certificate_min_attendance_percent" value="{{ old('certificate_min_attendance_percent',$course->certificate_min_attendance_percent) }}"></label>
       </div>
       <div class="course-toggles">
         <label><input type="checkbox" name="certificate_enabled" value="1" @checked(old('certificate_enabled',$course->certificate_enabled))> صدور گواهی پایان دوره</label>
+        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس</label>
+        <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز سایر شروط در وضعیت انتظار می‌ماند تا اتصال نقش و هویت مدرس تکمیل شود.</small>
         <label><input type="checkbox" name="drip_enabled" value="1" @checked(old('drip_enabled',$course->drip_enabled))> انتشار تدریجی جلسات بر اساس زمان ثبت‌نام</label>
       </div>
       <button class="store-primary-btn" type="submit">ذخیره تنظیمات دوره</button>

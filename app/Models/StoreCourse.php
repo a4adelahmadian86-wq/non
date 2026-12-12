@@ -10,15 +10,17 @@ class StoreCourse extends Model
 {
     protected $fillable = [
         'product_id', 'subtitle', 'instructor_name', 'level', 'language',
-        'duration_minutes', 'access_duration_days', 'certificate_min_completion_percent',
-        'certificate_enabled', 'drip_enabled', 'settings',
+        'duration_minutes', 'access_duration_days', 'certificate_min_completion_percent', 'certificate_min_attendance_percent',
+        'certificate_enabled', 'certificate_requires_instructor_approval', 'drip_enabled', 'settings',
     ];
 
     protected $casts = [
         'duration_minutes' => 'integer',
         'access_duration_days' => 'integer',
         'certificate_min_completion_percent' => 'integer',
+        'certificate_min_attendance_percent' => 'integer',
         'certificate_enabled' => 'boolean',
+        'certificate_requires_instructor_approval' => 'boolean',
         'drip_enabled' => 'boolean',
         'settings' => 'array',
     ];
@@ -27,4 +29,5 @@ class StoreCourse extends Model
     public function sections(): HasMany { return $this->hasMany(StoreCourseSection::class, 'course_id')->orderBy('sort_order')->orderBy('id'); }
     public function assessments(): HasMany { return $this->hasMany(StoreCourseAssessment::class, 'course_id')->orderBy('sort_order')->orderBy('id'); }
     public function liveSessions(): HasMany { return $this->hasMany(StoreCourseLiveSession::class, 'course_id')->orderBy('starts_at')->orderBy('id'); }
+    public function certificates(): HasMany { return $this->hasMany(StoreCourseCertificate::class, 'course_id'); }
 }
