@@ -23,7 +23,8 @@ class StoreCourseLiveSessionTest extends TestCase
 
     private function courseFixture(string $suffix = 'live'): array
     {
-        $user = User::create(['name' => 'Live QA', 'mobile' => $suffix === 'live' ? '09123456789' : '09123456780', 'password' => 'secret']);
+        $mobile = ['live' => '09123456789', 'live-a' => '09123456780', 'live-b' => '09123456781'][$suffix] ?? '09123456782';
+        $user = User::create(['name' => 'Live QA', 'mobile' => $mobile, 'password' => 'secret']);
         $category = StoreCategory::create(['name' => 'Live '.$suffix, 'slug' => $suffix.'-category', 'is_active' => true]);
         $product = StoreProduct::create([
             'category_id' => $category->id, 'title' => 'Live course '.$suffix, 'slug' => $suffix,
