@@ -109,7 +109,7 @@ class AdminCourseLiveSessionController extends Controller
             $session, $enrollment, $data['status'], $request->user()->id,
             $data['note'] ?? null, $data['duration_seconds'] ?? null
         );
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.live_attendance_marked', $request->user()->id, null, 'store_course_live_attendance',
             $record->id, [
                 'course_id' => $course->id,
