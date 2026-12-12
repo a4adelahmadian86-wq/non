@@ -390,6 +390,7 @@ async def review_product_file(
                 warnings.append("تبدیل صوت به متن انجام نشد؛ محتوای صوتی بررسی‌نشده باقی ماند.")
             except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
                 provider_status[f"{audio_provider}_transcription"] = "unavailable"
+                provider_status["provider_broker_transcription"] = "unavailable"
                 warnings.append("تبدیل صوت به متن انجام نشد؛ محتوای صوتی بررسی‌نشده باقی ماند.")
         else:
             if offline_mode:
@@ -444,6 +445,7 @@ async def review_product_file(
             if exc.response.status_code >= 500:
                 raise HTTPException(status_code=503, detail="Workers AI is temporarily unavailable; retry later") from None
             provider_status["cloudflare_text"] = "unavailable"
+            provider_status["provider_broker_text"] = "unavailable"
             warnings.append("تحلیل محتوای فایل توسط مدل امن انجام نشد.")
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
             provider_status["cloudflare_text"] = "unavailable"
@@ -484,6 +486,11 @@ async def review_product_file(
     ]
     provider_status["cloudflare"] = summarize_provider_status(cloudflare_statuses)
     provider_status["groq"] = summarize_provider_status(groq_statuses)
+    provider_status["provider_broker"] = summarize_provider_status([
+        provider_status["provider_broker_text"],
+        provider_status["provider_broker_vision"],
+        provider_status["provider_broker_transcription"],
+    ])
 
     safe_findings = []
     raw_findings = model_review.get("findings", [])
