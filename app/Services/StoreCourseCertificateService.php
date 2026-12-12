@@ -6,6 +6,7 @@ use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseCertificate;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLiveSession;
+use App\Models\StoreCourseLesson;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
