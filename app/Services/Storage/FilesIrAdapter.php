@@ -38,6 +38,29 @@ class FilesIrAdapter
             throw new RuntimeException('فایل مبدأ برای ارسال به Files.ir قابل خواندن نیست.');
         }
 
+        // Stable object keys make retries idempotent. If the previous request
+        // reached Files.ir but its response was lost, verify and reuse that
+        // exact object instead of creating a duplicate entry.
+        $existing = $this->findEntry($volume, $key);
+        if ($existing) {
+            if ((int) ($existing['file_size'] ?? -1) !== (int) filesize($localPath)) {
+                throw new RuntimeException('کلید مقصد Files.ir قبلاً با اندازه متفاوت استفاده شده است.');
+            }
+            $temporary = tempnam(sys_get_temp_dir(), 'farast-files-ir-idempotency-');
+            if (! is_string($temporary)) throw new RuntimeException('ساخت فایل موقت برای بررسی آپلود تکراری ناموفق بود.');
+            try {
+                $this->downloadEntryTo($volume, $existing, $temporary);
+                $sourceHash = hash_file('sha256', $localPath);
+                $existingHash = hash_file('sha256', $temporary);
+                if (! is_string($sourceHash) || ! is_string($existingHash) || ! hash_equals($sourceHash, $existingHash)) {
+                    throw new RuntimeException('کلید مقصد Files.ir قبلاً با محتوای متفاوت استفاده شده است.');
+                }
+                return;
+            } finally {
+                @unlink($temporary);
+            }
+        }
+
         $stream = fopen($localPath, 'rb');
         if (! is_resource($stream)) {
             throw new RuntimeException('جریان فایل مبدأ برای Files.ir باز نشد.');
@@ -106,6 +129,11 @@ class FilesIrAdapter
             throw new RuntimeException('فایل موردنظر برای دریافت از Files.ir پیدا نشد.');
         }
 
+        $this->downloadEntryTo($volume, $entry, $target);
+    }
+
+    private function downloadEntryTo(StorageVolume $volume, array $entry, string $target): void
+    {
         $targetStream = fopen($target, 'wb');
         if (! is_resource($targetStream)) {
             throw new RuntimeException('فایل مقصد برای دریافت از Files.ir باز نشد.');
