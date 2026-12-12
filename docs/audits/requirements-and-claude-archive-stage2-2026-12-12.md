@@ -47,13 +47,13 @@
 3. پیاده‌سازی `DashboardNavigationService` در ZIP و main متفاوت است و ترتیب/ساختار بررسی مجوز و section در آن‌ها یکسان نیست. تا بازبینی کامل diff و تست منفی دسترسی، انتقال نسخه ZIP مجاز/ایمن تلقی نمی‌شود.
 4. ZIP در layout و routeها مسیرهایی برای Club/Referral و اعتبار هدیه اضافه می‌کند: `club.referral`، `club.show`، claim مأموریت باشگاه و اعمال/حذف gift credit از checkout.
 5. ZIP در `User` یک hook ساخت حساب برای اعمال کد معرفی ذخیره‌شده در session اضافه می‌کند.
-6. فایل‌های `ClubController.php`، `ClubMission.php`، migration با نام `2026_12_10_000001_create_gift_credit_and_customer_club.php` و viewهای Club در مسیرهای متناظر در main موجود نیستند. این مسیرها در آرشیو به‌عنوان کاندیدای افزودن دیده می‌شوند، اما منطق کامل و migration آن‌ها هنوز برای پذیرش بررسی نشده است.
+6. آرشیو علاوه بر مسیرهای فوق، این اجزای جدید را نیز دارد: `CustomerClubService.php`، `DashboardOverviewService.php`، `GiftCreditService.php`، `ReleaseStaleGiftCredit.php`، `config/club.php`، `GiftCreditAndClubTest.php`، `DashboardNavigationStructureTest.php`، `resources/views/club.blade.php` و `resources/views/dashboard/partials/overview-cards.blade.php`. مسیرهای متناظر این اجزا در main وجود ندارند. در مقابل، `GovernanceService.php`، `resources/views/dashboard/governance.blade.php` و تست مرورگر `dashboard-visual-experience.spec.js` در main وجود دارند؛ پس همه فایل‌های آرشیو جدید نیستند.
 
 ### 2.4 تصمیم درباره آرشیو
 
 این ZIP را نباید یک نسخه آماده جایگزینی یا merge تلقی کرد:
 - چند فایل با main متفاوت‌اند و حداقل یک تفاوت مشخص، fallback مقاوم‌تر main را از بین می‌برد.
-- بخشی از قابلیت Club در main حاضر نیست و برای بررسی کامل باید controller، migration، model، view، تست، مجوز، اثر مالی و مسیرهای بازگشت آن با هم بررسی شوند.
+- بخشی از قابلیت Club/Gift Credit و Dashboard Overview در main حاضر نیست و برای بررسی کامل باید service/controller، migration، model، view، test، scheduler/command، مجوز، اثر مالی و مسیرهای بازگشت آن با هم بررسی شوند.
 - وجود یک قابلیت جدید در ZIP به‌تنهایی دلیل کافی برای واردکردن آن نیست.
 - هیچ‌یک از فایل‌های ZIP در main جایگزین یا merge نشدند.
 
