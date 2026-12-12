@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\Feature;
+namespace Tests\\Feature;
 
-use App\Models\User;
-use Illuminate\Foundation\Testing\RefreshDatabase;
-use Tests\TestCase;
+use App\\Models\\User;
+use Illuminate\\Foundation\\Testing\\RefreshDatabase;
+use Tests\\TestCase;
 
 class DashboardShellStabilityTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_admin_navigation_shell_remains_present_on_admin_routes(): void
+    public function test_admin_navigation_items_remain_stable_between_admin_pages(): void
     {
         $admin = new User();
         $admin->name = 'Shell QA Admin';
@@ -20,14 +20,25 @@ class DashboardShellStabilityTest extends TestCase
         $admin->role = User::ROLE_ADMIN;
         $admin->save();
 
-        $this->actingAs($admin)
+        $overview = $this->actingAs($admin)
             ->get('/admin')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات');
+
+        $users = $this->actingAs($admin)
+            ->get('/admin/users')
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('مرکز عملیات');
+
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($users->getContent())
+        );
     }
 
-    public function test_customer_navigation_shell_remains_present_on_dashboard_route(): void
+    public function test_customer_navigation_items_remain_stable_between_dashboard_and_wallet(): void
     {
         $customer = new User();
         $customer->name = 'Shell QA Customer';
@@ -37,10 +48,42 @@ class DashboardShellStabilityTest extends TestCase
         $customer->role = 'user';
         $customer->save();
 
-        $this->actingAs($customer)
+        $dashboard = $this->actingAs($customer)
             ->get('/dashboard')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('فضای کاری');
+
+        $wallet = $this->actingAs($customer)
+            ->get('/wallet')
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('کیف پول فراست');
+
+        $this->assertSame(
+            $this->navigationLinks($dashboard->getContent()),
+            $this->navigationLinks($wallet->getContent())
+        );
+    }
+
+    private function navigationLinks(string $html): array
+    {
+        $this->assertMatchesRegularExpression(
+            '/<aside class="farast-dashboard-nav"[\\s\\S]*?<\\/aside>/',
+            $html
+        );
+
+        preg_match('/<aside class="farast-dashboard-nav"[\\s\\S]*?<\\/aside>/', $html, $navigation);
+        preg_match_all(
+            '/<a href="([^"]+)" class="[^"]*" aria-label="([^"]+)"/',
+            $navigation[0],
+            $matches,
+            PREG_SET_ORDER
+        );
+
+        return array_map(
+            static fn (array $match): array => [$match[1], html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8')],
+            $matches
+        );
     }
 }
