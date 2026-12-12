@@ -58,6 +58,7 @@ class AdminStorageController extends Controller
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
         $usageLedgerAvailable = Schema::hasTable('storage_volume_usage_monthly');
+        $reservedDownloadColumnAvailable = $usageLedgerAvailable && Schema::hasColumn('storage_volume_usage_monthly', 'reserved_download_bytes');
         $usageByVolume = collect();
         if ($usageLedgerAvailable) {
             $volumeIds = $volumes->flatten(1)->pluck('id')->all();
@@ -78,7 +79,9 @@ class AdminStorageController extends Controller
                     ->selectRaw('SUM(failed_requests) as failed_requests')
                     ->selectRaw('SUM(upload_bytes) as upload_bytes')
                     ->selectRaw('SUM(download_bytes) as download_bytes')
-                    ->selectRaw('SUM(reserved_download_bytes) as reserved_download_bytes')
+                    ->when($reservedDownloadColumnAvailable,
+                        fn ($query) => $query->selectRaw('SUM(reserved_download_bytes) as reserved_download_bytes'),
+                        fn ($query) => $query->selectRaw('0 as reserved_download_bytes'))
                     ->selectRaw('SUM(unknown_downloads) as unknown_downloads')
                     ->groupBy('storage_volume_id')
                     ->get()
