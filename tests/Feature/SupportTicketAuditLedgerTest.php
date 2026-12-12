@@ -19,7 +19,7 @@ class SupportTicketAuditLedgerTest extends TestCase
     public function test_status_metadata_and_assignment_changes_append_sanitized_audit_events(): void
     {
         $actor = $this->mainAdmin();
-        $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $agent = $this->supportAgent();
         $ticket = Ticket::create([
             'subject' => 'Audit ledger support ticket',
             'status' => 'open',
@@ -289,7 +289,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_noop_status_change_does_not_append_an_audit_event(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
         $ticket = Ticket::create([
             'subject' => 'No-op audit test',
             'status' => 'open',
@@ -308,7 +308,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_audit_ledger_failure_rolls_back_ticket_status_transition(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
         $ticket = Ticket::create([
             'subject' => 'Audit rollback test',
             'status' => 'open',
@@ -406,7 +406,7 @@ class SupportTicketAuditLedgerTest extends TestCase
     public function test_reassigning_ticket_to_the_same_agent_does_not_append_duplicate_history(): void
     {
         $admin = $this->mainAdmin();
-        $agent = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $agent = $this->supportAgent();
         $ticket = Ticket::create([
             'user_id' => null,
             'subject' => 'No-op assignment audit',
@@ -434,7 +434,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_reapplying_identical_ticket_metadata_does_not_append_duplicate_history(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $ticket = Ticket::create([
             'user_id' => null,
             'subject' => 'No-op metadata audit',
@@ -462,7 +462,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_invalid_status_values_are_rejected_without_persisting_ticket_changes(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $ticket = Ticket::create([
             'user_id' => null,
             'subject' => 'Invalid status validation',
@@ -500,7 +500,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_explicit_reopen_preserves_previous_close_and_resolution_times_in_audit(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $ticket = Ticket::create([
             'subject' => 'Explicit reopen lifecycle evidence',
             'status' => 'open',
@@ -541,7 +541,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_staff_reply_reopen_preserves_previous_close_and_resolution_times_in_audit(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $closedAt = now()->subMinutes(20)->startOfSecond();
         $resolvedAt = now()->subMinutes(18)->startOfSecond();
         $ticket = Ticket::create([

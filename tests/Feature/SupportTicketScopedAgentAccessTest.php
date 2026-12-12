@@ -156,18 +156,14 @@ class SupportTicketScopedAgentAccessTest extends TestCase
             'access_control_managed' => true,
             'updated_at' => now(),
         ]);
-        DB::table('role_assignments')->insert([
-            'user_id' => $candidate->id,
-            'role_id' => $roleId,
-            'scope' => 'team',
-            'organization_id' => $organization->id,
-            'team_id' => $team->id,
-            'assigned_by' => $root->id,
-            'starts_at' => now()->subMinute(),
-            'expires_at' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        app(AuthorizationService::class)->assignRole(
+            $root,
+            $candidate,
+            'admin_team_support_operator',
+            'team',
+            $organization->id,
+            $team->id,
+        );
 
         $insideTicket = Ticket::create([
             'user_id' => $customer->id,

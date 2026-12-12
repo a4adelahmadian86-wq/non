@@ -33,6 +33,26 @@ abstract class TestCase extends BaseTestCase
         });
     }
 
+    protected function supportAgent(array $attributes = []): User
+    {
+        app(\\App\\Services\\AuthorizationService::class)->syncDefaults();
+
+        $agent = User::factory()->create(array_merge($attributes, [
+            'role' => $attributes['role'] ?? User::ROLE_EMPLOYEE,
+            'is_blocked' => false,
+        ]));
+
+        app(\\App\\Services\\AuthorizationService::class)->grantDirectPermission(
+            $this->mainAdmin(),
+            $agent,
+            'support.manage',
+            'allow',
+            'global',
+        );
+
+        return $agent->fresh();
+    }
+
     protected function mainAdmin(array $attributes = []): User
     {
         $mobile = trim((string) config('farast_admin.master_admin_mobile', ''));
