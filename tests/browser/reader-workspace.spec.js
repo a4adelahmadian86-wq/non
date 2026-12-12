@@ -104,6 +104,20 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await hub.locator('[data-reader-hub-tab="audio"]').click();
   await expect.poll(() => requested.includes('/js/farast-reader-audio.js')).toBe(true);
   await expect(hub.locator('[data-reader-hub-panel="audio"] .farast-audio-dock')).toBeVisible();
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-reader-root]');
+    const dock = root.querySelector('.farast-audio-dock');
+    dock.classList.add('is-playing');
+    root.dispatchEvent(new CustomEvent('farast:reader-audio-state', { detail: { playing: true, dock } }));
+  });
+  await expect.poll(() => page.evaluate(() => document.querySelector('.farast-audio-dock')?.parentElement?.matches('[data-reader-root]'))).toBe(true);
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-reader-root]');
+    const dock = root.querySelector('.farast-audio-dock');
+    dock.classList.remove('is-playing');
+    root.dispatchEvent(new CustomEvent('farast:reader-audio-state', { detail: { playing: false, dock } }));
+  });
+  await expect.poll(() => page.evaluate(() => document.querySelector('.farast-audio-dock')?.parentElement?.dataset.readerHubPanel)).toBe('audio');
 
   await hub.locator('[data-reader-hub-tab="discussion"]').click();
   await expect.poll(() => requested.includes('/js/farast-reader-discussions.js')).toBe(true);
