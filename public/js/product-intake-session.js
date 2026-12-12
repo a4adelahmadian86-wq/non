@@ -258,8 +258,11 @@
       const retryButton = retryable
         ? '<button type="button" class="store-outline-btn" data-intake-retry="' + escapeHtml(file.id) + '">تلاش مجدد بازبینی</button>'
         : '';
+      const cancelButton = ['inspected', 'uploaded'].includes(file.status)
+        ? '<button type="button" class="product-danger" data-intake-cancel="' + escapeHtml(file.id) + '">حذف از این فرایند</button>'
+        : '';
       return '<div><span>' + escapeHtml(file.name) + '</span><small>' + bytes(file.size_bytes) + ' · ' +
-        escapeHtml(file.supervisor_status || file.status) + '</small>' + retryButton + '</div>';
+        escapeHtml(file.supervisor_status || file.status) + '</small>' + retryButton + cancelButton + '</div>';
     }).join('');
     const allDone = progress.file_count > 0
       && progress.uploaded_count === progress.file_count
@@ -313,6 +316,21 @@
   filePicker.addEventListener('change', () => addFiles(filePicker.files));
   folderPicker.addEventListener('change', () => addFiles(folderPicker.files));
   reviewList.addEventListener('click', async (event) => {
+    const cancelButton = event.target.closest('[data-intake-cancel]');
+    if (cancelButton && !cancelButton.disabled) {
+      cancelButton.disabled = true;
+      try {
+        const target = url(url(root.dataset.cancelUrlTemplate, '__SESSION__', state.sessionId), '__INGESTION__', cancelButton.dataset.intakeCancel);
+        await request(target, { method: 'POST' });
+        message.textContent = 'فایل از فرایند حذف شد؛ فایل‌های دیگر دست‌نخورده باقی ماندند.';
+        await pollProgress();
+      } catch (error) {
+        message.textContent = error.message || 'حذف فایل از فرایند ممکن نشد.';
+        cancelButton.disabled = false;
+      }
+      return;
+    }
+
     const button = event.target.closest('[data-intake-retry]');
     if (!button || button.disabled) return;
     button.disabled = true;
