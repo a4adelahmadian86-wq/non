@@ -4,7 +4,7 @@
   <div class="store-container" style="max-width:1080px">
     <div class="store-section-head">
       <div><span class="eyebrow">مدیریت ارزیابی</span><h1>آزمون‌های دوره</h1><p>{{ $product->title }}</p></div>
-      <a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}">بازگشت به مدیریت دوره</a>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.review',$product) }}">صف بررسی پاسخ‌های تشریحی</a><a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}">بازگشت به مدیریت دوره</a></div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
@@ -42,10 +42,10 @@
           @csrf
           <strong>افزودن سؤال</strong>
           <label>متن سؤال<textarea name="prompt" required rows="2" maxlength="5000"></textarea></label>
-          <label>نوع سؤال<select name="question_type"><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option></select></label>
+          <label>نوع سؤال<select name="question_type"><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option><option value="short_answer">پاسخ تشریحی (بررسی دستی)</option></select><small>برای سؤال تشریحی گزینه‌ها را خالی بگذارید؛ مدرس/مدیر پاسخ را دستی ارزیابی می‌کند.</small></label>
           <div class="course-assessment-grid">
             @for($i=0;$i<4;$i++)
-              <label>گزینه {{ $i+1 }}<input name="options[]" required maxlength="500"></label>
+              <label>گزینه {{ $i+1 }}<input name="options[]" maxlength="500"></label>
             @endfor
           </div>
           <fieldset><legend>گزینه یا گزینه‌های صحیح را انتخاب کنید</legend>
