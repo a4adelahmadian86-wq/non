@@ -48,7 +48,7 @@ class ProviderFailureHandlingTests(unittest.TestCase):
         self.assertEqual(result["analysis_failure_categories"], {"provider_network_error": 3})
         self.assertEqual(provider_request.await_count, 3)
 
-    def test_provider_rate_limit_is_recorded_as_failed_analysis_without_retrying_or_crashing(self):
+    def test_provider_rate_limit_retries_with_bounded_delay_and_records_failure(self):
         from file_pipeline import analyze_extracted_content
 
         provider_response = Response(
@@ -61,6 +61,9 @@ class ProviderFailureHandlingTests(unittest.TestCase):
         }, clear=False), patch(
             "file_pipeline.groq_provider_ready", return_value=True
         ), patch(
+            "file_pipeline.asyncio.sleep",
+            new_callable=AsyncMock,
+        ) as retry_sleep, patch(
             "file_pipeline.httpx.AsyncClient.post",
             new_callable=AsyncMock,
             return_value=provider_response,
@@ -71,6 +74,8 @@ class ProviderFailureHandlingTests(unittest.TestCase):
         self.assertEqual(result["failed_analysis_batches"], 1)
         self.assertEqual(result["analysis_failure_categories"], {"provider_rate_limited": 3})
         self.assertEqual(provider_request.await_count, 3)
+        self.assertEqual(retry_sleep.await_count, 2)
+        retry_sleep.assert_awaited_with(30)
 
 
 if __name__ == "__main__":
