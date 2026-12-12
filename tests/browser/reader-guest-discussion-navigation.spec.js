@@ -364,6 +364,56 @@ test('guest readers wait for the requested continuous PDF page to render after s
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
   await expect(jump).toBeEnabled();
 });
+
+test('authenticated readers capture selections from the active continuous PDF page', async ({ page }) => {
+  await page.goto('/');
+  await page.setContent(`
+    <section data-reader-root>
+      <input id="reader-page-number" value="2">
+      <article class="farast-reader-page-item is-active is-pdf" data-index="4">
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="1" data-rendered="1">
+          <div class="farast-pdf-cont-text"><span>متن صفحه نخست</span></div>
+        </section>
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="2" data-rendered="1">
+          <div class="farast-pdf-cont-text"><span>متن صفحه دوم شامل نقل‌قول احراز هویت</span></div>
+        </section>
+      </article>
+      <form id="reader-discussion-form">
+        <input id="reader-discussion-quote">
+        <input id="reader-discussion-page">
+        <input id="reader-discussion-section">
+        <input id="reader-discussion-start">
+        <input id="reader-discussion-end">
+        <input id="reader-discussion-context">
+        <textarea id="reader-discussion-body">دیدگاه معتبر</textarea>
+      </form>
+      <div id="reader-discussion-selection"></div>
+    </section>
+  `);
+
+  await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-discussions.js') });
+
+  const selectedQuote = 'نقل‌قول احراز هویت';
+  const expectedStart = await page.evaluate((quote) => {
+    const text = document.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="2"] .farast-pdf-cont-text span').firstChild;
+    const start = text.textContent.indexOf(quote);
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + quote.length);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return start;
+  }, selectedQuote);
+
+  await expect(page.locator('#reader-discussion-quote')).toHaveValue(selectedQuote);
+  await expect(page.locator('#reader-discussion-page')).toHaveValue('2');
+  await expect(page.locator('#reader-discussion-section')).toHaveValue('4');
+  await expect(page.locator('#reader-discussion-start')).toHaveValue(String(expectedStart));
+  await expect(page.locator('#reader-discussion-end')).toHaveValue(String(expectedStart + selectedQuote.length));
+  await expect(page.locator('#reader-discussion-context')).toContainText('متن صفحه دوم');
+});
 function pageInputLocator(page) {
   return page.locator('#reader-page-number');
 }
