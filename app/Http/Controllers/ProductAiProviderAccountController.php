@@ -249,9 +249,17 @@ class ProductAiProviderAccountController extends Controller
 
     public function toggle(Request $request, AiProviderAccount $account)
     {
-        if (! $account->enabled && (! $account->last_success_at || $account->getApiKey() === '')) {
+        if (! $account->enabled && (
+            ! $account->last_success_at
+            || $account->getApiKey() === ''
+            || ! $account->free_tier_confirmed
+            || ! $account->privacy_confirmed
+            || ! $account->provider_terms_confirmed
+            || ($account->provider === 'gemini' && ! $account->content_training_confirmed)
+            || ($account->provider === 'groq' && ! $account->zdr_confirmed)
+        )) {
             return back()->withErrors([
-                'provider_account' => 'ابتدا کلید و مدل را با موفقیت تست کن؛ حساب بدون تست موفق فعال نمی‌شود.',
+                'provider_account' => 'فعال‌سازی نیازمند تست موفق و تأییدهای معتبر پلن رایگان، شرایط ارائه‌دهنده و حریم خصوصی است؛ برای Gemini تأیید استفاده از داده و برای Groq تأیید ZDR نیز الزامی است.',
             ]);
         }
 
@@ -294,13 +302,17 @@ class ProductAiProviderAccountController extends Controller
             'audio_model' => ['nullable', 'string', 'max:180'],
             'capabilities' => ['required', 'array', 'min:1', 'max:3'],
             'capabilities.*' => ['required', Rule::in(['text', 'vision', 'audio'])],
-            'free_tier_confirmed' => ['required', 'accepted'],
-            'privacy_confirmed' => ['required', 'accepted'],
-            'content_training_confirmed' => ['required_if:provider,gemini', 'nullable', 'accepted'],
+            'free_tier_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
+            'privacy_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
+            'content_training_confirmed' => $updating
+                ? ['nullable', 'boolean']
+                : ['required_if:provider,gemini', 'nullable', 'accepted'],
             'vision_privacy_confirmed' => ['nullable', 'boolean'],
             'audio_privacy_confirmed' => ['nullable', 'boolean'],
-            'provider_terms_confirmed' => ['required', 'accepted'],
-            'zdr_confirmed' => ['required_if:provider,groq', 'nullable', 'accepted'],
+            'provider_terms_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
+            'zdr_confirmed' => $updating
+                ? ['nullable', 'boolean']
+                : ['required_if:provider,groq', 'nullable', 'accepted'],
             'requests_per_minute' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'requests_per_day' => ['nullable', 'integer', 'min:1', 'max:10000000'],
 
@@ -427,12 +439,12 @@ class ProductAiProviderAccountController extends Controller
             'models' => $this->modelsFor($data, $capabilities),
             'capabilities' => $capabilities,
             'enabled' => false,
-            'free_tier_confirmed' => true,
-            'privacy_confirmed' => true,
+            'free_tier_confirmed' => (bool) ($data['free_tier_confirmed'] ?? false),
+            'privacy_confirmed' => (bool) ($data['privacy_confirmed'] ?? false),
             'content_training_confirmed' => (bool) ($data['content_training_confirmed'] ?? false),
             'vision_privacy_confirmed' => in_array('vision', $capabilities, true) && (bool) ($data['vision_privacy_confirmed'] ?? false),
             'audio_privacy_confirmed' => in_array('audio', $capabilities, true) && (bool) ($data['audio_privacy_confirmed'] ?? false),
-            'provider_terms_confirmed' => true,
+            'provider_terms_confirmed' => (bool) ($data['provider_terms_confirmed'] ?? false),
             'zdr_confirmed' => (bool) ($data['zdr_confirmed'] ?? false),
             'requests_per_minute' => $data['requests_per_minute'] ?? null,
             'requests_per_day' => $data['requests_per_day'] ?? null,

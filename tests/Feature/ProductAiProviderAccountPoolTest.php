@@ -350,6 +350,42 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame(1, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
     }
 
+    public function test_admin_can_revoke_gemini_training_consent_and_account_is_disabled(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'capabilities' => ['text'],
+            'content_training_confirmed' => true,
+            'enabled' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.product-ai-providers.update', $account), [
+                'provider' => 'gemini',
+                'account_label' => $account->account_label,
+                'quota_group' => 'gemini-project',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => true,
+                'provider_terms_confirmed' => true,
+                'privacy_confirmed' => true,
+                'content_training_confirmed' => false,
+                'max_concurrency' => 2,
+                'priority' => 10,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $updated = $account->fresh();
+        $this->assertFalse($updated->content_training_confirmed);
+        $this->assertFalse($updated->enabled);
+        $this->assertNull($updated->last_success_at);
+        $this->assertFalse($updated->isEligibleFor('text', 'product_metadata'));
+    }
+
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);

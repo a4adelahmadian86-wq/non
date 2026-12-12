@@ -145,12 +145,19 @@
                         <label>توکن/ماه<input type="number" name="tokens_per_month" value="{{ $account->tokens_per_month }}"></label>
                         <label>هم‌زمان<input type="number" name="max_concurrency" min="1" value="{{ $account->max_concurrency }}" required></label>
                         <label>اولویت<input type="number" name="priority" min="1" value="{{ $account->priority }}" required></label>
-                        <label><input type="checkbox" name="free_tier_confirmed" value="1" checked required> طرح رایگان تأیید شده</label>
-                        <label><input type="checkbox" name="provider_terms_confirmed" value="1" checked required> شرایط استفاده تأیید شده</label>
-                        <label><input type="checkbox" name="privacy_confirmed" value="1" checked required> حریم خصوصی تأیید شده</label>
+                        <input type="hidden" name="free_tier_confirmed" value="0">
+                        <label><input type="checkbox" name="free_tier_confirmed" value="1" @checked($account->free_tier_confirmed)> طرح رایگان تأیید شده</label>
+                        <input type="hidden" name="provider_terms_confirmed" value="0">
+                        <label><input type="checkbox" name="provider_terms_confirmed" value="1" @checked($account->provider_terms_confirmed)> شرایط استفاده تأیید شده</label>
+                        <input type="hidden" name="privacy_confirmed" value="0">
+                        <label><input type="checkbox" name="privacy_confirmed" value="1" @checked($account->privacy_confirmed)> حریم خصوصی تأیید شده</label>
+                        <input type="hidden" name="content_training_confirmed" value="0">
                         <label><input type="checkbox" name="content_training_confirmed" value="1" @checked($account->content_training_confirmed)> استفاده از داده برای بهبود محصولات Google (Gemini Free)</label>
+                        <input type="hidden" name="vision_privacy_confirmed" value="0">
                         <label><input type="checkbox" name="vision_privacy_confirmed" value="1" @checked($account->vision_privacy_confirmed)> ارسال تصویر مجاز</label>
+                        <input type="hidden" name="audio_privacy_confirmed" value="0">
                         <label><input type="checkbox" name="audio_privacy_confirmed" value="1" @checked($account->audio_privacy_confirmed)> ارسال صوت مجاز</label>
+                        <input type="hidden" name="zdr_confirmed" value="0">
                         <label><input type="checkbox" name="zdr_confirmed" value="1" @checked($account->zdr_confirmed)> ZDR حساب Groq تأیید شده</label>
                         <button type="submit">ذخیره تنظیمات (حساب غیرفعال می‌شود تا دوباره تست شود)</button>
                     </form></details>
