@@ -69,7 +69,8 @@ class StorageBackupService
             ->whereIn('status', ['active', 'delete_pending'])
             ->whereNotNull('storage_volume_id')
             ->whereHas('volume', fn ($query) => $query->where('drive_key', 'iran_primary'))
-            ->exists();
+            ->exists()
+            || $this->hasRemoteStagingSources('iran_primary');
 
         if ($hasIranPrimarySources && ! (bool) config('storage_management.backup.allow_iran_primary_full_source_reads', false)) {
             StorageBackupRun::create([
@@ -95,13 +96,10 @@ class StorageBackupService
                         ->whereHas('volume', fn ($volume) => $volume
                             ->where('driver', 's3')
                             ->where('drive_key', '!=', 'iran_primary'));
-                })->orWhere(function ($staged): void {
-                    $staged->whereNull('storage_volume_id')
-                        ->whereIn('status', ['pending_transfer', 'transfer_error', 'delete_pending'])
-                        ->where('metadata->staging_disk', 'like', 'storage_volume:%');
                 });
             })
-            ->exists();
+            ->exists()
+            || $this->hasRemoteStagingSources('iran_primary', true);
 
         if ($hasOtherRemoteSources && ! (bool) config('storage_management.backup.allow_unbudgeted_remote_full_source_reads', false)) {
             StorageBackupRun::create([
@@ -193,8 +191,14 @@ class StorageBackupService
                     }
 
                     $writeAttempted = true;
-                    $this->storage->uploadBackup($target, $objectKey, $archivePath);
-                    $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize);
+                    app(StorageTransientRetry::class)->run(
+                        fn () => $this->storage->uploadBackup($target, $objectKey, $archivePath),
+                        'backup upload'
+                    );
+                    app(StorageTransientRetry::class)->run(
+                        fn () => $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize),
+                        'backup verification'
+                    );
                     $destinationVerified = true;
 
                     DB::transaction(function () use ($reservationKey, $target, $objectKey, $archiveSize, $checksum, $run): void {
@@ -243,6 +247,35 @@ class StorageBackupService
         } finally {
             $this->removeDirectory($work);
         }
+    }
+
+    /**
+     * Detect staging rows that point at a registered remote S3 volume.
+     * Resolve the exact volume IDs first so local storage_volume disks are not
+     * mistaken for metered S3 sources, and keep Iran staging under its own guard.
+     */
+    private function hasRemoteStagingSources(string $driveKey, bool $excludeDrive = false): bool
+    {
+        $volumes = StorageVolume::query()->where('driver', 's3');
+        if ($excludeDrive) {
+            $volumes->where('drive_key', '!=', $driveKey);
+        } else {
+            $volumes->where('drive_key', $driveKey);
+        }
+
+        $stagingDisks = $volumes->pluck('id')
+            ->map(fn ($id): string => 'storage_volume:'.$id)
+            ->all();
+
+        if ($stagingDisks === []) {
+            return false;
+        }
+
+        return StorageManagedFile::query()
+            ->whereNull('storage_volume_id')
+            ->whereIn('status', ['pending_transfer', 'transfer_error', 'delete_pending'])
+            ->whereIn('metadata->staging_disk', $stagingDisks)
+            ->exists();
     }
 
     private function availableBackupTargets()

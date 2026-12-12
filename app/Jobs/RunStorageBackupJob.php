@@ -14,6 +14,8 @@ class RunStorageBackupJob implements ShouldQueue
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
+    // Network retries happen inside StorageBackupService against the same archive and object key.
+    // Keep the queue attempt at one so a worker restart cannot rebuild and reread a full source snapshot.
     public int $tries = 1;
     public int $timeout = 14400;
 
