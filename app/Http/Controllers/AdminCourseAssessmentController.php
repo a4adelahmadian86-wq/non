@@ -52,7 +52,7 @@ class AdminCourseAssessmentController extends Controller
             );
         }
         $data['is_published'] = false;
-        $data['is_required_for_certificate'] = $request->boolean('is_required_for_certificate');
+        if ($request->has('is_required_for_certificate')) {\n            $data['is_required_for_certificate'] = $request->boolean('is_required_for_certificate');\n        }
         $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
 
         app(\App\Services\AuditEventService::class)->record(
