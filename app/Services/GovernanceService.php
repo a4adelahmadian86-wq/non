@@ -30,10 +30,6 @@ class GovernanceService
             return false;
         }
 
-        if (in_array((string) $user->role, (array) config('governance.senior_roles', []), true)) {
-            return true;
-        }
-
         // Once a primary responsibility exists, its senior-slot metadata becomes
         // authoritative. Before that migration point, legacy senior role names
         // continue to work; a secondary senior slot can also grant senior status.
