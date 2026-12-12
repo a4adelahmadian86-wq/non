@@ -9,6 +9,7 @@ use App\Models\StoreCourseEnrollment;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -122,4 +123,48 @@ class StoreCourseEnrollmentService
             ]);
         }, 3);
     }
+
+    /**
+     * Resolve the one active, paid course enrollment for this learner.
+     * Every learner-facing course surface must use this gate so a revoked
+     * library item cannot continue to authorize access through a stale enrollment.
+     */
+    public function resolveForUser(StoreProduct $product, User $user): StoreCourseEnrollment
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+
+        $items = StoreLibraryItem::query()
+            ->where('user_id', $user->id)
+            ->where('product_id', $product->id)
+            ->whereNull('revoked_at')
+            ->orderByDesc('granted_at')
+            ->orderByDesc('id')
+            ->get();
+
+        abort_if($items->isEmpty(), 404);
+
+        foreach ($items as $item) {
+            try {
+                $enrollment = $this->grant($item, $product);
+            } catch (RuntimeException $exception) {
+                report($exception);
+                continue;
+            }
+
+            if (! $enrollment || (int) $enrollment->user_id !== (int) $user->id) {
+                continue;
+            }
+            if ($enrollment->starts_at && $enrollment->starts_at->isFuture()) {
+                continue;
+            }
+            if ($enrollment->expires_at && $enrollment->expires_at->isPast()) {
+                continue;
+            }
+
+            return $enrollment;
+        }
+
+        abort(403, 'ثبت‌نام فعال برای این دوره پیدا نشد یا مدت دسترسی آن به پایان رسیده است.');
+    }
+
 }

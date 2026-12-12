@@ -7,6 +7,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonAnnotation;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseProgressService;
+use App\Services\StoreCourseEnrollmentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -22,13 +23,8 @@ class StoreCourseLessonAnnotationController extends Controller
         ]);
 
         DB::transaction(function () use ($request, $product, $lesson, $progress, $data): void {
-            $enrollment = StoreCourseEnrollment::query()
-                ->where('product_id', $product->id)
-                ->where('user_id', $request->user()->id)
-                ->where('starts_at', '<=', now())
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-                ->lockForUpdate()
-                ->firstOrFail();
+            $resolvedEnrollment = app(StoreCourseEnrollmentService::class)->resolveForUser($product, $request->user());
+            $enrollment = StoreCourseEnrollment::query()->whereKey($resolvedEnrollment->id)->lockForUpdate()->firstOrFail();
 
             abort_unless(
                 $lesson->section()->where('course_id', $enrollment->course_id)->exists()

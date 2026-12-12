@@ -15,15 +15,7 @@ class StoreCourseAssessmentController extends Controller
 {
     private function enrollment(Request $request, StoreProduct $product): StoreCourseEnrollment
     {
-        abort_unless($product->type === 'course' && $product->course, 404);
-
-        return StoreCourseEnrollment::query()
-            ->where('product_id', $product->id)
-            ->where('user_id', $request->user()->id)
-            ->where('starts_at', '<=', now())
-            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->latest('id')
-            ->firstOrFail();
+        return app(StoreCourseEnrollmentService::class)->resolveForUser($product, $request->user());
     }
 
     private function assessment(StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseEnrollment $enrollment): StoreCourseAssessment

@@ -12,27 +12,10 @@ use RuntimeException;
 
 class StoreCourseCertificateController extends Controller
 {
-    public function request(Request $request, StoreProduct $product, StoreCourseCertificateService $certificates)
+    public function request(Request $request, StoreProduct $product, StoreCourseCertificateService $certificates, StoreCourseEnrollmentService $enrollments)
     {
-        abort_unless($product->type === 'course' && $product->course, 404);
-        $items = StoreLibraryItem::query()
-            ->where('user_id', $request->user()->id)
-            ->where('product_id', $product->id)
-            ->whereNull('revoked_at')
-            ->orderByDesc('granted_at')
-            ->get();
-
-        foreach ($items as $item) {
-            try {
-                $enrollment = app(StoreCourseEnrollmentService::class)->grant($item, $product);
-            } catch (RuntimeException $exception) {
-                report($exception);
-                continue;
-            }
-
-            if ($enrollment && (int) $enrollment->user_id === (int) $request->user()->id
-                && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())) {
-                $certificate = $certificates->request($enrollment);
+        $enrollment = $enrollments->resolveForUser($product, $request->user());
+        $certificate = $certificates->request($enrollment);
                 $event = match ($certificate->status) {
                     StoreCourseCertificate::STATUS_ISSUED => 'store.course.certificate_issued',
                     StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'store.course.certificate_requested',
