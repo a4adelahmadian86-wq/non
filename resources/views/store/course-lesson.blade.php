@@ -17,7 +17,8 @@
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
           <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
           <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
-          <p class="course-muted">پیش‌نویس تا وقتی این زبانه باز است، فقط در نشست همین مرورگر نگهداری می‌شود. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
+          <p class="course-muted">پیش‌نویس در همین مرورگر و دستگاه، با تفکیک حساب و نسخه تمرین ذخیره می‌شود و پس از ثبت موفق ارسال پاک خواهد شد. پاک‌کردن داده‌های مرورگر یا استفاده از حالت خصوصی می‌تواند پیش‌نویس را از بین ببرد. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
+          <p class="course-muted" role="note">کد تمرین در محیط ایزوله اجرا می‌شود، اما حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند. دکمه بازنشانی فقط در صورت پاسخ‌گو بودن مرورگر عمل می‌کند؛ فقط کد محتوای آموزشی مورداعتماد را اجرا کنید.</p>
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">

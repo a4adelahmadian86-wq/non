@@ -936,7 +936,9 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('&lt;h1&gt;پاسخ دوم&lt;/h1&gt;', false)
             ->assertSee('data-submission-succeeded="1"', false)
             ->assertSee('localStorage.removeItem(storageKey)', false)
-            ->assertSee('localStorage.setItem(storageKey', false);
+            ->assertSee('localStorage.setItem(storageKey', false)
+            ->assertSee('پس از ثبت موفق ارسال پاک خواهد شد')
+            ->assertSee('حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند');
     }
 
 
