@@ -21,6 +21,7 @@ return new class extends Migration
                 $table->boolean('enabled')->default(false);
                 $table->boolean('free_tier_confirmed')->default(false);
                 $table->boolean('privacy_confirmed')->default(false);
+                $table->boolean('content_training_confirmed')->default(false);
                 $table->boolean('vision_privacy_confirmed')->default(false);
                 $table->boolean('audio_privacy_confirmed')->default(false);
                 $table->boolean('provider_terms_confirmed')->default(false);
