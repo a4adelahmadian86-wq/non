@@ -1200,6 +1200,30 @@ async def analyze_image_with_cloudflare(
     mime: str,
     context: dict[str, Any] | None = None,
 ) -> str:
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            return await _analyze_image_with_single_lease(image_bytes, mime, context)
+        except httpx.HTTPStatusError as exc:
+            last_error = exc
+            if exc.response.status_code not in {401, 403, 429} and exc.response.status_code < 500:
+                raise
+            if attempt == 2:
+                raise
+        except RuntimeError as exc:
+            last_error = exc
+            if "capacity" not in str(exc) or attempt == 2:
+                raise
+    if last_error:
+        raise last_error
+    return ""
+
+
+async def _analyze_image_with_single_lease(
+    image_bytes: bytes,
+    mime: str,
+    context: dict[str, Any] | None = None,
+) -> str:
     if not broker_configured():
         return ""
     safe_context, _ = redact_sensitive_content(json.dumps(context or {}, ensure_ascii=False))
@@ -1259,6 +1283,26 @@ async def analyze_image_with_cloudflare(
 
 
 async def transcribe_audio_with_cloudflare(data: bytes, filename: str) -> tuple[str, bool]:
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            return await _transcribe_audio_with_single_lease(data, filename)
+        except httpx.HTTPStatusError as exc:
+            last_error = exc
+            if exc.response.status_code not in {401, 403, 429} and exc.response.status_code < 500:
+                raise
+            if attempt == 2:
+                raise
+        except RuntimeError as exc:
+            last_error = exc
+            if "capacity" not in str(exc) or attempt == 2:
+                raise
+    if last_error:
+        raise last_error
+    return "", False
+
+
+async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tuple[str, bool]:
     if not broker_configured():
         return "", False
     if len(data) > 25 * 1024 * 1024:
