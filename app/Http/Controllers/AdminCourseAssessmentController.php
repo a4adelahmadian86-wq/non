@@ -189,7 +189,7 @@ class AdminCourseAssessmentController extends Controller
             $locked->update(['is_required_for_certificate' => (bool) $data['is_required_for_certificate']]);
         }, 3);
 
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.assessment_certificate_policy_updated',
             auth()->id(),
             null,
