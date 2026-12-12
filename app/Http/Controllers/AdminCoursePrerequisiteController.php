@@ -6,7 +6,7 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
-use RuntimeException;
+use Illuminate\Support\Facades\DB;
 
 class AdminCoursePrerequisiteController extends Controller
 {
@@ -27,30 +27,34 @@ class AdminCoursePrerequisiteController extends Controller
     public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson)
     {
         $course = $this->course($product);
-        abort_unless((int) $lesson->section()->value('course_id') === (int) $course->id, 404);
-
         $data = $request->validate([
             'prerequisite_lesson_id' => 'nullable|integer|exists:store_course_lessons,id',
         ]);
         $prerequisiteId = $data['prerequisite_lesson_id'] ?? null;
 
-        if ($prerequisiteId) {
-            $cursor = StoreCourseLesson::query()
-                ->whereKey($prerequisiteId)
-                ->whereHas('section', fn ($query) => $query->where('course_id', $course->id))
-                ->firstOrFail();
+        DB::transaction(function () use ($course, $lesson, $prerequisiteId): void {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $lockedLesson = StoreCourseLesson::query()->whereKey($lesson->id)->firstOrFail();
+            abort_unless((int) $lockedLesson->section()->value('course_id') === (int) $lockedCourse->id, 404);
 
-            $visited = [];
-            while ($cursor) {
-                if ((int) $cursor->id === (int) $lesson->id || in_array((int) $cursor->id, $visited, true)) {
-                    abort(422, 'این پیش‌نیاز باعث ایجاد چرخه در مسیر آموزشی می‌شود.');
+            if ($prerequisiteId) {
+                $cursor = StoreCourseLesson::query()
+                    ->whereKey($prerequisiteId)
+                    ->whereHas('section', fn ($query) => $query->where('course_id', $lockedCourse->id))
+                    ->firstOrFail();
+
+                $visited = [];
+                while ($cursor) {
+                    if ((int) $cursor->id === (int) $lockedLesson->id || in_array((int) $cursor->id, $visited, true)) {
+                        abort(422, 'این پیش‌نیاز باعث ایجاد چرخه در مسیر آموزشی می‌شود.');
+                    }
+                    $visited[] = (int) $cursor->id;
+                    $cursor = $cursor->prerequisite;
                 }
-                $visited[] = (int) $cursor->id;
-                $cursor = $cursor->prerequisite;
             }
-        }
 
-        $lesson->update(['prerequisite_lesson_id' => $prerequisiteId]);
+            $lockedLesson->update(['prerequisite_lesson_id' => $prerequisiteId]);
+        }, 3);
 
         app(\App\Services\AuditEventService::class)->record(
             'store.course.lesson_prerequisite_updated',
