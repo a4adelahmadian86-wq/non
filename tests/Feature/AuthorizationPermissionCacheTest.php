@@ -6,7 +6,7 @@ use App\Models\User;
 use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class AuthorizationPermissionCacheTest extends TestCase
@@ -158,8 +158,8 @@ class AuthorizationPermissionCacheTest extends TestCase
         try {
             $authorization->assignRole($admin, $customer, 'customer_secondary_role', 'own');
             $this->fail('Ordinary customers must not receive secondary role assignments.');
-        } catch (HttpException $exception) {
-            $this->assertSame(422, $exception->getStatusCode());
+        } catch (ValidationException $exception) {
+            $this->assertSame('مشتری عادی باید ابتدا مسئولیت اصلی پرسنلی دریافت کند؛ انتساب نقش فرعی مجاز نیست.', $exception->errors()['role'][0]);
         }
 
         $this->assertSame(0, DB::table('role_assignments')->where('user_id', $customer->id)->count());
