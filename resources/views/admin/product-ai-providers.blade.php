@@ -7,6 +7,10 @@
 .farast-control-page h2{font-size:1.15rem;margin:0 0 12px}
 .farast-control-page p,.farast-control-page small{color:var(--text-secondary,#64748b);line-height:1.8}
 .farast-control-page .eyebrow{font-size:.72rem;letter-spacing:.08em;color:#64748b}
+.farast-control-page .provider-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.farast-control-page .provider-summary-card{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--border,#dbe2ea);border-radius:12px;background:var(--surface,#fff)}
+.farast-control-page .provider-summary-card strong{font-size:1.6rem;color:var(--text-primary,#172033)}
+.farast-control-page .provider-summary-card span{font-size:.8rem;color:var(--text-secondary,#64748b)}
 .farast-control-page .control-card{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ea);border-radius:14px;padding:20px;margin:18px 0}
 .farast-control-page .control-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
 .farast-control-page label{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
@@ -40,6 +44,15 @@
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
     <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. کلیدهای Cloudflare با شناسه حساب خودکار گروه‌بندی می‌شوند؛ کلیدهای Groq و Gemini متعلق به یک سازمان/پروژه باید گروه سهمیه یکسان داشته باشند. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
+    <div class="provider-summary-grid">
+        @foreach(['cloudflare'=>'Cloudflare Workers AI','groq'=>'Groq','gemini'=>'Gemini'] as $provider=>$label)
+            <div class="provider-summary-card">
+                <small>{{ $label }}</small>
+                <strong>{{ (int) ($providerCounts[$provider] ?? 0) }}</strong>
+                <span>کلید ثبت‌شده</span>
+            </div>
+        @endforeach
+    </div>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
             <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
