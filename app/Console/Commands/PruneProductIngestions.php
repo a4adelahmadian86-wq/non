@@ -1,13 +1,13 @@
 <?php
 
-namespace App\\Console\\Commands;
+namespace App\Console\Commands;
 
-use App\\Models\\StoreProductIngestion;
-use App\\Models\\StoreProductIntakeSession;
-use App\\Services\\Storage\\StorageManager;
-use Illuminate\\Console\\Command;
-use Illuminate\\Support\\Facades\\Log;
-use Illuminate\\Support\\Facades\\Storage;
+use App\Models\StoreProductIngestion;
+use App\Models\StoreProductIntakeSession;
+use App\Services\Storage\StorageManager;
+use Illuminate\Console\Command;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 class PruneProductIngestions extends Command
@@ -35,7 +35,7 @@ class PruneProductIngestions extends Command
                     } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
                         $disk = Storage::disk($ingestion->staging_disk ?: 'private');
                         if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
-                            throw new \\RuntimeException('expired_intake_quarantine_delete_failed');
+                            throw new \RuntimeException('expired_intake_quarantine_delete_failed');
                         }
                     }
 
