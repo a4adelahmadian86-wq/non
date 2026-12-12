@@ -600,7 +600,7 @@ class StaffLifecycleServiceTest extends TestCase
         try {
             app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'responsibility', 'مسئولیت نمایشی');
             $this->fail('A non-authorizing secondary responsibility role cannot be used as a primary role.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
         }
     }
@@ -612,7 +612,7 @@ class StaffLifecycleServiceTest extends TestCase
         try {
             app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'مسئولیت فرعی');
             $this->fail('A customer must first be provisioned as staff with a primary responsibility.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (\Illuminate\Validation\ValidationException) {
             $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
         }
     }
