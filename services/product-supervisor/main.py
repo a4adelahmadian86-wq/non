@@ -975,6 +975,8 @@ async def review_product(snapshot: ProductSnapshot):
                     rate_limits=rate_limits,
                 )
             if quota_exhausted or status in {401, 403, 429} or status >= 500:
+                if not quota_exhausted and provider_attempt < 2 and (status == 429 or status >= 500):
+                    await asyncio.sleep(min(max(retry_after, 1), 15))
                 continue
             break
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
@@ -983,6 +985,8 @@ async def review_product(snapshot: ProductSnapshot):
                     account_lease, success=False, latency_ms=int((time.monotonic() - started) * 1000),
                     error_code="product_review_processing_error",
                 )
+            if provider_attempt < 2:
+                continue
             break
 
     if not isinstance(result, dict):
