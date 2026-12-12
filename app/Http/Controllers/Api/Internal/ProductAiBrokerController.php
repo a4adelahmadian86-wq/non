@@ -31,10 +31,15 @@ class ProductAiBrokerController extends Controller
         $data = $request->validate([
             'capability' => ['required', 'in:text,vision,audio'],
             'estimated_tokens' => ['nullable', 'integer', 'min:0', 'max:2000000'],
+            'estimated_provider_units' => ['nullable', 'integer', 'min:0', 'max:100000000'],
         ]);
 
         try {
-            $lease = $broker->lease($data['capability'], (int) ($data['estimated_tokens'] ?? 0));
+            $lease = $broker->lease(
+                $data['capability'],
+                (int) ($data['estimated_tokens'] ?? 0),
+                (int) ($data['estimated_provider_units'] ?? 0),
+            );
 
             return response()->json($lease)->header('Cache-Control', 'no-store, private');
         } catch (Throwable $exception) {
