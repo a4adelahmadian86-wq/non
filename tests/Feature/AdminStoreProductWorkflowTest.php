@@ -725,6 +725,11 @@ class AdminStoreProductWorkflowTest extends TestCase
             'product_id' => $product->id,
             'status' => 'submitted',
         ]);
+        $this->assertDatabaseHas('store_product_documents', [
+            'product_id' => $product->id,
+            'processing_status' => 'awaiting_security_scan',
+            'failure_code' => 'antivirus_scan_required',
+        ]);
     }
     public function test_product_update_saves_faqs_and_audiences_and_deactivates_omitted_rows(): void
     {
@@ -1864,7 +1869,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('saved-product-fingerprint', data_get($metadata, 'ai_content.source_fingerprints.product:content'));
     }
 
-    public function test_course_lesson_resource_is_saved_with_product_document_and_queued_for_knowledge_processing(): void
+    public function test_course_lesson_resource_waits_for_antivirus_before_knowledge_processing(): void
     {
         $admin = $this->admin();
         $category = $this->category();
@@ -1919,8 +1924,10 @@ class AdminStoreProductWorkflowTest extends TestCase
 
         $this->assertSame($product->id, $document->product_id);
         $this->assertSame($file->sha256, $document->source_sha256);
-        $this->assertSame('queued', $document->processing_status);
-        Queue::assertPushed(ProcessProductDocument::class, fn ($job) => $job->documentId === $document->id);
+        $this->assertSame('structural', $file->scan_status);
+        $this->assertSame('awaiting_security_scan', $document->processing_status);
+        $this->assertSame('antivirus_scan_required', $document->failure_code);
+        Queue::assertNotPushed(ProcessProductDocument::class);
     }
 
 }

@@ -88,6 +88,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $ingestion = StoreProductIngestion::query()->findOrFail($ingestionId);
         $this->assertNull($ingestion->product_id);
         $this->assertSame('uploaded', $ingestion->status);
+        $this->assertSame('not_configured', $ingestion->antivirus_status);
         $this->assertSame('module-01/guide.txt', data_get($ingestion->inspection_json, 'relative_path'));
         $this->assertNotNull($ingestion->managed_file_id);
         $this->assertTrue(app(StorageManager::class)->exists($ingestion->storage_disk, $ingestion->storage_path));
