@@ -217,7 +217,7 @@ class GlobalAssistantVoiceTest extends TestCase
         ]);
         $user = User::factory()->create();
         app(\App\Services\UserKnowledgeService::class)->rememberConfirmed($user, 'writing_style', 'پاسخ محاوره‌ای کوتاه');
-        $streamBody = 'data: '.json_encode(['choices' => [['delta' => ['content' => 'سلام از مدل محلی']]]], JSON_UNESCAPED_UNICODE)."\\n\\ndata: [DONE]\\n\\n";
+        $streamBody = 'data: '.json_encode(['choices' => [['delta' => ['content' => 'سلام از مدل محلی']]]], JSON_UNESCAPED_UNICODE)."\n\ndata: [DONE]\n\n";
         Http::fake([
             'http://127.0.0.1:7008/v1/chat/completions' => Http::response($streamBody, 200, ['Content-Type' => 'text/event-stream']),
         ]);
