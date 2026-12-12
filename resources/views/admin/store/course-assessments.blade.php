@@ -28,7 +28,7 @@
         <label>محدودیت زمان (دقیقه)<input type="number" name="time_limit_minutes" min="1" max="600" placeholder="بدون محدودیت"></label>
         <label>ترتیب<input type="number" name="sort_order" min="0" value="{{ $assessments->count() }}"></label>
       </div>
-      <label><input type="checkbox" name="is_required_for_certificate" value="1" checked> قبولی در این آزمون برای دریافت گواهی الزامی باشد</label>
+      <input type="hidden" name="is_required_for_certificate" value="0"><label><input type="checkbox" name="is_required_for_certificate" value="1" checked> قبولی در این آزمون برای دریافت گواهی الزامی باشد</label>
       <button class="store-primary-btn" type="submit">ایجاد آزمون</button>
     </form>
     @foreach($assessments as $assessment)
