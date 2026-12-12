@@ -27,7 +27,7 @@
         <p>این درخواست در انتظار تأیید مدرس است و هنوز مدرک قابل استعلامی صادر نشده است.</p>
         <span class="course-pill">در انتظار تأیید</span>
       @endif
-      <a class="store-outline-btn" href="{{ route('store.index') }}">بازگشت به فروشگاه</a>
+      <a class="store-outline-btn" href="{{ url('/') }}">بازگشت به فروشگاه</a>
     </article>
   </div>
 </section>
