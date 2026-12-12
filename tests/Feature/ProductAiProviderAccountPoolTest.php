@@ -131,7 +131,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
         $this->account();
 
-        $response = $this->withToken('broker-test-secret')->postJson('/api/internal/product-ai/lease', [
+        $response = $this->withHeader('Authorization', 'Bearer broker-test-secret')->postJson('/api/internal/product-ai/lease', [
             'capability' => 'text',
             'estimated_tokens' => 100,
         ]);
