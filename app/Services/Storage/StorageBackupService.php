@@ -84,6 +84,38 @@ class StorageBackupService
             throw new RuntimeException('بکاپ کامل از iran_primary غیرفعال است؛ هیچ فایل مبدأ خوانده نشد.');
         }
 
+        // Full snapshots can also read remote objects referenced by active managed rows or remote staging metadata.
+        // Block those reads before archive creation unless an administrator explicitly
+        // accepts the metered egress for this one-off/full-snapshot policy.
+        $hasOtherRemoteSources = StorageManagedFile::query()
+            ->where(function ($query): void {
+                $query->where(function ($managed): void {
+                    $managed->whereIn('status', ['active', 'delete_pending'])
+                        ->whereNotNull('storage_volume_id')
+                        ->whereHas('volume', fn ($volume) => $volume
+                            ->where('driver', 's3')
+                            ->where('drive_key', '!=', 'iran_primary'));
+                })->orWhere(function ($staged): void {
+                    $staged->whereNull('storage_volume_id')
+                        ->whereIn('status', ['pending_transfer', 'transfer_error', 'delete_pending'])
+                        ->where('metadata->staging_disk', 'like', 'storage_volume:%');
+                });
+            })
+            ->exists();
+
+        if ($hasOtherRemoteSources && ! (bool) config('storage_management.backup.allow_unbudgeted_remote_full_source_reads', false)) {
+            StorageBackupRun::create([
+                'backup_type' => $backupType,
+                'source_name' => 'application',
+                'status' => 'failed',
+                'error_message' => 'بکاپ کامل از منابع S3 خارجی به‌صورت پیش‌فرض غیرفعال است تا ترافیک و هزینهٔ خروجی کنترل‌نشده ایجاد نشود؛ ابتدا بکاپ افزایشی یا مجوز صریح لازم است.',
+                'completed_at' => now(),
+                'metadata' => ['archive_skipped' => true, 'reason' => 'unbudgeted_remote_source_read_disabled'],
+            ]);
+
+            throw new RuntimeException('بکاپ کامل از منابع S3 خارجی غیرفعال است؛ هیچ فایل مبدأ خوانده نشد.');
+        }
+
         $backupKey = (string) config('storage_management.backup.encryption_key', '');
         if ($backupKey === '') throw new RuntimeException('برای بکاپ رمزنگاری‌شده، FARAST_BACKUP_ENCRYPTION_KEY باید تنظیم شود.');
         if (! class_exists(ZipArchive::class)) throw new RuntimeException('افزونه ZipArchive برای ساخت بکاپ لازم است.');
