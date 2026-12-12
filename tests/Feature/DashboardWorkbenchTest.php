@@ -290,6 +290,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $organization = \App\Models\Organization::query()->create([
             'name' => 'Dashboard Scope Test',
             'slug' => 'dashboard-scope-test',
@@ -310,6 +311,24 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertNotContains('access.roles', $keys);
         $this->assertNotContains('settings.storage', $keys);
         $this->assertNotContains('ai.providers', $keys);
+
+        // A narrowly scoped marketing grant is explicit delegation, not an
+        // accidental side effect of merely being allowed to view users.
+        Permission::firstOrCreate(['key' => 'marketing.manage'], [
+            'label' => 'مدیریت بازاریابی و کمپین‌ها',
+            'group' => 'marketing',
+        ]);
+        app(\\App\\Services\\AuthorizationService::class)->grantDirectPermission(
+            $admin,
+            $manager,
+            'marketing.manage',
+            'allow',
+            'organization',
+            (int) $organization->id
+        );
+        $delegatedKeys = $this->navKeys($manager->fresh());
+        $this->assertContains('access.crm_marketing', $delegatedKeys);
+        $this->assertContains('access.store_coupons', $delegatedKeys);
     }
 
 
