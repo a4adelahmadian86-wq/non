@@ -24,7 +24,24 @@ class CheckStorageVolumes extends Command
             ->get()
             ->each(function (StorageVolume $volume) use ($connections, &$checked, &$failed, &$skipped): void {
                 $isArvanKnowledgeVolume = $volume->drive_key === 'iran_primary'
-                    && strtolower((string) $volume->provider) === 'arvan';
+                    && strtolower((string) $volume->provider) === 'arvan'
+                    && $volume->driver === 's3'
+                    && $volume->bucket === 'farast-knowledge-ir';
+                if ($isArvanKnowledgeVolume) {
+                    $metadata = (array) $volume->metadata;
+                    $inventoryVerified = in_array(data_get($metadata, 'inventory_source'), ['arvan_bucket_metrics', 's3_list_objects_v2'], true)
+                        && is_string(data_get($metadata, 'inventory_checked_at'))
+                        && data_get($metadata, 'inventory_checked_at') !== ''
+                        && is_numeric(data_get($metadata, 'inventory_snapshot_used_bytes'))
+                        && is_numeric(data_get($metadata, 'inventory_snapshot_object_count'))
+                        && empty(data_get($metadata, 'inventory_error'));
+                    if (! $inventoryVerified) {
+                        // Do not send even routine HEAD requests until an administrator
+                        // explicitly verifies the connection and obtains the first inventory.
+                        $skipped++;
+                        return;
+                    }
+                }
                 $defaultInterval = $isArvanKnowledgeVolume ? 1440 : 5;
                 $interval = filter_var(data_get($volume->metadata, 'health_check_interval_minutes', $defaultInterval), FILTER_VALIDATE_INT);
                 $interval = $interval === false ? $defaultInterval : max(5, min(1440, $interval));
