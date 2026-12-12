@@ -50,7 +50,7 @@ class AdminStorageController extends Controller
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::uniquePhysicalConnections(
-            StorageVolume::query()->where('driver', 's3')
+            StorageVolume::query()->whereIn('driver', ['s3', 'files_ir'])
                 ->orderBy('drive_key')->orderBy('priority')->get()
         )->groupBy('drive_key');
 
@@ -94,7 +94,7 @@ class AdminStorageController extends Controller
         if (Schema::hasTable('storage_volume_reservations')) {
             $reservationTotals = DB::table('storage_volume_reservations as r')
                 ->join('storage_volumes as v', 'v.id', '=', 'r.storage_volume_id')
-                ->where('v.driver', 's3')
+                ->whereIn('v.driver', ['s3', 'files_ir'])
                 ->where(function ($query): void {
                     $query->whereIn('r.status', ['cleanup_pending', 'cleaning'])
                         ->orWhere(function ($active): void {
@@ -253,8 +253,11 @@ class AdminStorageController extends Controller
         }
 
         $driver = (string) ($connection['driver'] ?? 's3');
+        if ($driver === 'files_ir') {
+            return $this->storeFilesIrVolume($request, $data, $connection, $connections);
+        }
         if ($driver !== 's3') {
-            return back()->withErrors(['connection_json' => 'هاست‌های قابل افزودن باید API سازگار با S3 داشته باشند؛ فضای محلی فقط staging داخلی FARAST است و به‌عنوان هاست ثبت نمی‌شود.'])->withInput($request->except('connection_json'));
+            return back()->withErrors(['connection_json' => 'درایور انتخاب‌شده پشتیبانی نمی‌شود؛ از S3 یا Files.ir استفاده کنید.'])->withInput($request->except('connection_json'));
         }
 
         $limits = [];
@@ -458,6 +461,106 @@ class AdminStorageController extends Controller
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
+        }
+    }
+
+    private function storeFilesIrVolume(Request $request, array $data, array $connection, StorageConnectionService $connections)
+    {
+        if (! in_array($data['drive_key'], ['foreign_primary', 'foreign_backup'], true)) {
+            return back()->withErrors(['connection_json' => 'Files.ir فقط برای مخزن عملیاتی یا بکاپ خارج از ایران قابل ثبت است.'])->withInput($request->except('connection_json'));
+        }
+
+        $endpoint = rtrim(trim((string) ($connection['endpoint'] ?? config('storage_management.files_ir.endpoint'))), '/');
+        $parsed = parse_url($endpoint);
+        $host = strtolower((string) ($parsed['host'] ?? ''));
+        if (! is_array($parsed)
+            || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
+            || ! ($host === 'files.ir' || str_ends_with($host, '.files.ir'))
+            || isset($parsed['user']) || isset($parsed['pass'])
+            || isset($parsed['query']) || isset($parsed['fragment'])) {
+            return back()->withErrors(['connection_json' => 'نشانی API فایلز باید HTTPS و متعلق به دامنه Files.ir باشد.'])->withInput($request->except('connection_json'));
+        }
+
+        $credentials = (array) ($connection['credentials'] ?? []);
+        $token = trim((string) ($credentials['token'] ?? $connection['token'] ?? ''));
+        $workspaceId = filter_var($credentials['workspace_id'] ?? $connection['workspace_id'] ?? null, FILTER_VALIDATE_INT);
+        $parentId = filter_var($credentials['parent_id'] ?? $connection['parent_id'] ?? 0, FILTER_VALIDATE_INT);
+        if ($token === '' || $workspaceId === false || $workspaceId === null || $workspaceId < 0
+            || $parentId === false || $parentId < 0) {
+            return back()->withErrors(['connection_json' => 'توکن Files.ir و شناسه عددی فضای کاری (workspace_id؛ برای فضای شخصی صفر) الزامی است؛ parent_id اختیاری و عددی است.'])->withInput($request->except('connection_json'));
+        }
+
+        $limits = [];
+        foreach (['capacity_bytes', 'file_limit', 'max_file_bytes'] as $field) {
+            $value = $connection[$field] ?? null;
+            if ($value === null || $value === '') {
+                $limits[$field] = null;
+                continue;
+            }
+            $validated = filter_var($value, FILTER_VALIDATE_INT);
+            if ($validated === false || $validated < 1) {
+                return back()->withErrors(['connection_json' => "مقدار {$field} باید عدد صحیح مثبت باشد."])->withInput($request->except('connection_json'));
+            }
+            $limits[$field] = $validated;
+        }
+
+        $healthCheckInterval = filter_var($connection['health_check_interval_minutes'] ?? 5, FILTER_VALIDATE_INT);
+        if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
+            return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
+        }
+
+        $existing = StorageVolume::query()
+            ->where('driver', 'files_ir')
+            ->where('drive_key', $data['drive_key'])
+            ->where('endpoint', $endpoint)
+            ->get()
+            ->first(fn (StorageVolume $volume): bool => (int) data_get($volume->credentials, 'workspace_id', -1) === $workspaceId
+                && (int) data_get($volume->credentials, 'parent_id', 0) === $parentId);
+
+        if ($existing && ! in_array($existing->status, ['error', 'unverified'], true)) {
+            return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً در همین درایو ثبت شده است؛ اتصال تکراری نسازید.'])->withInput($request->except('connection_json'));
+        }
+
+        $attributes = [
+            'drive_key' => $data['drive_key'],
+            'name' => mb_substr(trim((string) ($connection['name'] ?? 'Files.ir · '.$workspaceId)), 0, 120),
+            'provider' => 'files.ir',
+            'driver' => 'files_ir',
+            'region' => 'global',
+            'endpoint' => $endpoint,
+            'bucket' => null,
+            'credentials' => [
+                'token' => $token,
+                'workspace_id' => $workspaceId,
+                'parent_id' => $parentId,
+            ],
+            'capacity_bytes' => $limits['capacity_bytes'],
+            'file_limit' => $limits['file_limit'],
+            'max_file_bytes' => $limits['max_file_bytes'],
+            'status' => 'unverified',
+        ];
+
+        if ($existing) {
+            $metadata = (array) $existing->metadata;
+            $metadata['health_check_interval_minutes'] = $healthCheckInterval;
+            unset($metadata['last_error'], $metadata['health_check_failures'], $metadata['health_check_next_at']);
+            $existing->update($attributes + ['metadata' => $metadata]);
+            $volume = $existing->fresh();
+        } else {
+            $volume = StorageVolume::create($attributes + [
+                'used_bytes' => 0,
+                'object_count' => 0,
+                'priority' => ((int) StorageVolume::query()->where('drive_key', $data['drive_key'])->max('priority')) + 100,
+                'metadata' => ['health_check_interval_minutes' => $healthCheckInterval],
+            ]);
+        }
+
+        try {
+            $connections->verify($volume, false, true, true);
+            return redirect()->route('admin.storage.index')->with('status', 'اتصال Files.ir با آزمون واقعی نوشتن، دریافت، checksum، حذف و سهمیه تأیید شد.');
+        } catch (\\Throwable $exception) {
+            $this->recordVerificationFailure($volume, $exception);
+            return redirect()->route('admin.storage.index')->with('warning', 'اتصال Files.ir ثبت شد اما آزمون سلامت ناموفق بود؛ تا تأیید کامل در دسترس نوشتن قرار نمی‌گیرد.');
         }
     }
 
