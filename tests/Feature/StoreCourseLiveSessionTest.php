@@ -90,6 +90,26 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame($user->id, $second->fresh()->user_id);
     }
 
+    public function test_attendance_is_rejected_when_enrollment_expired_before_session(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
+        $enrollment->forceFill(['expires_at' => now()->subDay()])->saveQuietly();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه پس از انقضای دسترسی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'scheduled',
+        ]);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
+            $this->fail('Expired enrollment must not receive session attendance.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('enrollment', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+
     public function test_cancelled_live_session_rejects_attendance_marking(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
