@@ -719,9 +719,9 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
     raw_sources = knowledge.get("sources", [])
     raw_sources = raw_sources if isinstance(raw_sources, list) else []
     safe_sources: list[dict[str, Any]] = []
-    context_truncated = len(raw_sources) > 8
+    context_truncated = len(raw_sources) > 6
 
-    for source_index, source in enumerate(raw_sources[:8]):
+    for source_index, source in enumerate(raw_sources[:6]):
         if not isinstance(source, dict):
             context_truncated = True
             continue
@@ -824,9 +824,9 @@ async def review_product(snapshot: ProductSnapshot):
     safe_snapshot = snapshot.model_dump(exclude={"product_id", "sku"})
     review_context_truncated = False
     field_limits = {
-        "short_description": 500,
+        "short_description": 400,
         "description": 1500,
-        "instructions": 500,
+        "instructions": 350,
         "seo_title": 220,
         "seo_description": 320,
         "category_name": 160,
@@ -840,10 +840,10 @@ async def review_product(snapshot: ProductSnapshot):
             safe_snapshot[key] = redacted[:limit]
     safe_snapshot["title"] = redact_sensitive_content(str(safe_snapshot.get("title") or ""))[0][:220]
     safe_snapshot["tags"] = [
-        redact_sensitive_content(str(tag))[0][:60]
-        for tag in safe_snapshot.get("tags", [])[:8]
+        redact_sensitive_content(str(tag))[0][:50]
+        for tag in safe_snapshot.get("tags", [])[:6]
     ]
-    if len(snapshot.tags) > 8:
+    if len(snapshot.tags) > 6:
         review_context_truncated = True
     safe_snapshot["review_context_truncated"] = review_context_truncated
     knowledge = safe_snapshot.get("document_knowledge")
