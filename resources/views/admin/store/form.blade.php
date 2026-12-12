@@ -10,7 +10,7 @@
 <section class="store-page" dir="rtl">
   <div class="store-container product-editor">
     <div class="store-section-head">
-      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : ($intakeMode ? 'تکمیل مشخصات محصول' : 'ایجاد محصول جدید') }}</h1><p>{{ $intakeMode ? 'فایل‌ها در مرحله قبل ذخیره و بازبینی شده‌اند؛ اکنون اطلاعات واقعی محصول را ثبت کنید.' : 'اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.' }}</p></div>
+      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : ($intakeMode ? 'تکمیل مشخصات محصول' : 'ایجاد محصول جدید') }}</h1><p>{{ $intakeMode ? 'محصول را به‌ترتیب تکمیل کنید؛ فایل اصلی در گام چهارم در قرنطینه خصوصی بازرسی و ذخیره می‌شود.' : 'اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.' }}</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}" data-course-workspace-url="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a><a class="store-outline-btn" href="{{ route('admin.store.course.prerequisites.index',$product) }}">پیش‌نیاز جلسات</a>@endif @endif</div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
@@ -64,12 +64,12 @@
       <a href="#product-pricing"><span>۲</span><b>قیمت‌گذاری</b><small>قیمت و انتشار</small></a>
       <a href="#product-content"><span>۳</span><b>محتوا</b><small>معرفی و توضیحات</small></a>
       @if($isEdit)<a href="#product-media"><span>۴</span><b>رسانه</b><small>کاور و تصاویر</small></a>
-      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>بررسی‌شده</small></a>
+      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>انتخاب و بازرسی</small></a>
       @else<a href="#product-upload-step" data-product-upload-nav><span>۴</span><b>فایل اصلی</b><small>آپلود امن محصول</small></a>@endif
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
     </div>
-    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : ($intakeMode ? route('admin.store.intakes.submit',$intakeSession) : route('admin.store.store')) }}" class="store-panel product-editor-form" id="productEditorForm">
+    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : ($intakeMode ? ($intakeSession ? route('admin.store.intakes.submit',$intakeSession) : route('admin.store.store')) : route('admin.store.store')) }}" class="store-panel product-editor-form" id="productEditorForm">
       @csrf @if($isEdit) @method('PUT') @endif
       @if($isEdit)
         <input type="hidden" name="ai_content_source_fingerprints" data-ai-content-provenance>
@@ -247,8 +247,18 @@
 
       @if($intakeMode)
         <section class="product-upload-next-step" id="product-upload-step" aria-labelledby="product-upload-step-title">
-          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">تأیید فایل‌های محصول</h2></div><span class="product-editor-step">بررسی تکمیل شده</span></div>
-          <p>فایل‌های محصول در مرحله بازرسی خصوصی بررسی و تأیید شده‌اند. پیش از ادامه، فهرست فایل‌ها و گزارش بررسی را در بخش بالای همین صفحه مرور کنید.</p>
+          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">انتخاب، بازرسی و ذخیره فایل محصول</h2></div><span class="product-editor-step" data-intake-step-status>{{ $intakeSession ? 'بازرسی تکمیل شده' : 'پس از تکمیل سه گام نخست' }}</span></div>
+          @if($intakeSession)
+            <p>فایل‌های این جلسه قبلاً در قرنطینه خصوصی بررسی و ذخیره شده‌اند.</p>
+            <div class="product-ingestion-queue">
+              @foreach($intakeSession->ingestions()->where('status', 'uploaded')->get() as $ingestion)
+                <div><span><strong>{{ $ingestion->original_name }}</strong><small>{{ number_format($ingestion->size_bytes) }} بایت · {{ $ingestion->is_primary ? 'فایل اصلی' : 'فایل همراه' }}</small></span><span>{{ $ingestion->supervisor_status === 'completed' ? 'بررسی تکمیل شده' : 'در انتظار بررسی' }}</span></div>
+              @endforeach
+            </div>
+            <input type="hidden" name="intake_session_id" value="{{ $intakeSession->id }}">
+          @else
+            @include('admin.store.partials.intake-upload')
+          @endif
         </section>
       @endif
 
