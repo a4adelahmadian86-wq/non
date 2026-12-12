@@ -215,17 +215,70 @@ final class ProductAiAccountBroker
         });
     }
 
+    private function groupHasCapacity(AiProviderAccount $account): bool
+    {
+        $groupAccounts = AiProviderAccount::query()
+            ->where('provider', $account->provider)
+            ->where('quota_group', $account->quota_group)
+            ->get();
+        if ($groupAccounts->isEmpty()) {
+            return false;
+        }
+
+        $now = now();
+        $base = DB::table('ai_provider_usage_events')
+            ->join('ai_provider_accounts', 'ai_provider_accounts.id', '=', 'ai_provider_usage_events.ai_provider_account_id')
+            ->where('ai_provider_accounts.provider', $account->provider)
+            ->where('ai_provider_usage_events.quota_group', $account->quota_group);
+        $minute = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->subMinute())
+            ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+        $day = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfDay())
+            ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+        $month = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfMonth())
+            ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+
+        $limits = [
+            'requests_per_minute' => $groupAccounts->pluck('requests_per_minute')->filter(fn ($v) => $v !== null)->min(),
+            'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
+            'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
+            'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+            'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
+        ];
+
+        return ! (
+            ($limits['requests_per_minute'] !== null && (clone $minute)->count() >= $limits['requests_per_minute'])
+            || ($limits['requests_per_day'] !== null && (clone $day)->count() >= $limits['requests_per_day'])
+            || ($limits['requests_per_month'] !== null && (clone $month)->count() >= $limits['requests_per_month'])
+            || ($limits['tokens_per_day'] !== null && (int) (clone $day)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_day'])
+            || ($limits['tokens_per_month'] !== null && (int) (clone $month)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_month'])
+            || (clone $base)->where('ai_provider_usage_events.status', 'reserved')
+                ->where('ai_provider_usage_events.lease_expires_at', '>', $now)->count() >= max(1, (int) $groupAccounts->min('max_concurrency'))
+        );
+    }
+
     public function readinessSummary(): array
     {
         $accounts = AiProviderAccount::query()->get();
+        $capacity = [];
+        $ready = ['text' => false, 'vision' => false, 'audio' => false];
+
+        foreach ($accounts as $account) {
+            $groupKey = $account->provider.'|'.$account->quota_group;
+            $capacity[$groupKey] ??= $this->groupHasCapacity($account);
+            foreach (array_keys($ready) as $capability) {
+                if ($account->isEligibleFor($capability) && $capacity[$groupKey]) {
+                    $ready[$capability] = true;
+                }
+            }
+        }
 
         return [
             'configured' => true,
             'account_count' => $accounts->count(),
             'enabled_account_count' => $accounts->where('enabled', true)->count(),
-            'ready_for_text' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('text')),
-            'ready_for_vision' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('vision')),
-            'ready_for_audio' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('audio')),
+            'ready_for_text' => $ready['text'],
+            'ready_for_vision' => $ready['vision'],
+            'ready_for_audio' => $ready['audio'],
         ];
     }
 }
