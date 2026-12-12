@@ -208,14 +208,17 @@ final class ProductAiAccountBroker
             $providerUnits = $account
                 ? $this->estimateProviderUnits($account, $event->capability, $inputTokens, $outputTokens)
                 : 0;
-            $reservedProviderUnits = $providerUnits > 0 ? 0 : (int) $event->reserved_provider_units;
+            $rejectedWithoutInference = in_array($status, [400, 401, 402, 403, 404, 429], true);
+            $reservedProviderUnits = ($providerUnits > 0 || $rejectedWithoutInference)
+                ? 0
+                : (int) $event->reserved_provider_units;
 
             DB::table('ai_provider_usage_events')->where('id', $event->id)->update([
                 'status' => $success ? 'succeeded' : 'failed',
                 'input_tokens' => $inputTokens,
                 'output_tokens' => $outputTokens,
                 // Keep conservative reservations when a provider omits usage telemetry.
-                'reserved_tokens' => ($inputTokens + $outputTokens) > 0 ? 0 : (int) $event->reserved_tokens,
+                'reserved_tokens' => ($inputTokens + $outputTokens) > 0 || $rejectedWithoutInference ? 0 : (int) $event->reserved_tokens,
                 'provider_units' => $providerUnits,
                 'reserved_provider_units' => $reservedProviderUnits,
                 'http_status' => $status ?: null,
