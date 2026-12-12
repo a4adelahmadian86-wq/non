@@ -69,7 +69,8 @@ class StoreProductIntakeService
             'total_size_bytes' => (int) $ingestions->sum('size_bytes'),
             'files' => $ingestions->map(fn ($item) => [
                 'id' => $item->id,
-                'name' => $item->original_name,
+                'name' => data_get($item->inspection_json, 'relative_path', $item->original_name),
+                'original_name' => $item->original_name,
                 'mime' => $item->mime,
                 'size_bytes' => $item->size_bytes,
                 'status' => $item->status,
