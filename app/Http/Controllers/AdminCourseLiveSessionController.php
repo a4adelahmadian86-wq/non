@@ -49,7 +49,7 @@ class AdminCourseLiveSessionController extends Controller
         abort_unless($product->type === 'course' && $product->course, 404);
         $course = $product->course;
         $data = $request->validate([
-            'lesson_id' => ['nullable', 'integer', Rule::exists('store_course_lessons', 'id')->where(fn ($q) => $q->whereIn('section_id', $course->sections()->select('id')))],
+            'lesson_id' => ['nullable', 'integer', Rule::exists('store_course_lessons', 'id')->where(fn ($q) => $q->where('lesson_type', 'live')->whereIn('section_id', $course->sections()->select('id')))],
             'title' => 'required|string|max:180',
             'description' => 'nullable|string|max:4000',
             'starts_at' => 'required|date',
@@ -76,7 +76,7 @@ class AdminCourseLiveSessionController extends Controller
         $course = $product->course;
         abort_unless($product->type === 'course' && $course && $session->course_id === $course->id, 404);
         $data = $request->validate([
-            'lesson_id' => ['nullable', 'integer', Rule::exists('store_course_lessons', 'id')->where(fn ($q) => $q->whereIn('section_id', $course->sections()->select('id')))],
+            'lesson_id' => ['nullable', 'integer', Rule::exists('store_course_lessons', 'id')->where(fn ($q) => $q->where('lesson_type', 'live')->whereIn('section_id', $course->sections()->select('id')))],
             'title' => 'required|string|max:180',
             'description' => 'nullable|string|max:4000',
             'starts_at' => 'required|date',
