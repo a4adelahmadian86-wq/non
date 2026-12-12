@@ -1,0 +1,94 @@
+name: Stage 3 ZIP archive audit
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - .github/workflows/stage3-zip-audit.yml
+
+permissions:
+  contents: write
+
+jobs:
+  inspect-archive:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout runner branch
+        uses: actions/checkout@v4
+        with:
+          ref: review/stage3-zip-audit-runner
+          path: review
+      - name: Checkout Claude archive branch
+        uses: actions/checkout@v4
+        with:
+          repository: a4adelahmadian86-wq/non
+          ref: review/non-main-updated-20261212-110951
+          path: archive-repo
+          persist-credentials: false
+      - name: Checkout archive baseline
+        uses: actions/checkout@v4
+        with:
+          repository: a4adelahmadian86-wq/non
+          ref: a142ef10ea1888b2018fecc7366a874215ea3844
+          path: baseline
+          persist-credentials: false
+      - name: Safely compare archive with baseline
+        run: |
+          python - <<'PY'
+          import re, zipfile, hashlib, shutil
+          from pathlib import Path, PurePosixPath
+          root=Path("archive-repo")
+          zpath=root/"new-destination-folder/non-main-updated(1).zip"
+          dest=Path("/tmp/non-archive")
+          shutil.rmtree(dest,ignore_errors=True); dest.mkdir()
+          if not zpath.is_file(): raise SystemExit("Archive not found")
+          with zipfile.ZipFile(zpath) as z:
+              infos=z.infolist(); total=sum(i.file_size for i in infos)
+              if len(infos)>30000 or total>500_000_000: raise SystemExit("Archive exceeds safety limits")
+              for i in infos:
+                  p=PurePosixPath(i.filename)
+                  if p.is_absolute() or ".." in p.parts or (p.parts and ":" in p.parts[0]): raise SystemExit("Unsafe archive path: "+i.filename)
+                  if ((i.external_attr>>16)&0o170000)==0o120000: raise SystemExit("Symlink in archive: "+i.filename)
+              z.extractall(dest)
+          dirs=[p for p in dest.iterdir() if p.is_dir()]
+          source=dirs[0] if len(dirs)==1 else dest
+          baseline=Path("baseline")
+          skip={".git","node_modules","vendor"}
+          sensitive={".env",".env.local",".env.production","id_rsa","id_ed25519"}
+          def excluded(rel):
+              return bool(set(rel.parts)&skip) or any(x.lower() in sensitive for x in rel.parts) or any(x.lower().endswith((".pem",".key",".p12",".pfx")) for x in rel.parts)
+          def collect(base):
+              d={}
+              for p in base.rglob("*"):
+                  if p.is_file():
+                      rel=p.relative_to(base)
+                      if not excluded(rel): d[str(rel)]=p
+              return d
+          a=collect(source); b=collect(baseline)
+          added=sorted(set(a)-set(b)); deleted=sorted(set(b)-set(a))
+          changed=[n for n in sorted(set(a)&set(b)) if hashlib.sha256(a[n].read_bytes()).digest()!=hashlib.sha256(b[n].read_bytes()).digest()]
+          out=Path("review/stage3-zip-audit")
+          if out.exists(): shutil.rmtree(out)
+          out.mkdir(parents=True)
+          lines=["# Stage 3 — Claude ZIP comparison","",f"- ZIP entries: {len(infos)}",f"- Expanded bytes: {total}",f"- Comparable files: {len(a)}",f"- Added: {len(added)}",f"- Changed: {len(changed)}",f"- Missing from ZIP: {len(deleted)}","","Baseline: `a142ef10ea1888b2018fecc7366a874215ea3844` (parent of archive upload commit).",""]
+          for label,items in [("Added in ZIP",added),("Changed from baseline",changed),("Present in baseline but absent from ZIP",deleted)]:
+              lines += [f"## {label} ({len(items)})",""] + ([f"- `{x}`" for x in items] or ["- None"]) + [""]
+          (out/"ARCHIVE_COMPARISON.md").write_text("\n".join(lines),encoding="utf-8")
+          safe_ext={".php",".md",".json",".yml",".yaml",".js",".ts",".tsx",".jsx",".css",".scss",".html",".sql",".xml",".sh",".txt",".vue"}
+          snap=out/"changed-files"
+          for name in changed:
+              p=a[name]; rel=Path(name)
+              if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
+              raw=p.read_bytes()
+              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
+              target=snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
+          print("\n".join(lines))
+          PY
+      - name: Commit audit evidence to runner branch
+        run: |
+          cd review
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add stage3-zip-audit
+          git commit -m "review: compare Claude ZIP with archive baseline" || exit 0
+          git push origin HEAD:review/stage3-zip-audit-runner
