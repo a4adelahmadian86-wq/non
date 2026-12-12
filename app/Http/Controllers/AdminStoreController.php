@@ -486,7 +486,6 @@ class AdminStoreController extends Controller
 
             $review = data_get($metadata, 'ai_supervisor.last_review');
             abort_unless(is_array($review) && filled($review['review_id'] ?? null), 409, 'گزارش ناظر برای تأیید دستی موجود نیست.');
-            abort_unless(($review['verdict'] ?? null) === 'approved', 409, 'گزارش ناظر نتیجه تأیید ندارد؛ بازبینی مجدد لازم است.');
             $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
             $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($lockedProduct, $supervisorSettings);
             $currentSnapshotHash = $snapshotBuilder->fingerprint($currentSnapshot);
