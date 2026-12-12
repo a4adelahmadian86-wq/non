@@ -129,7 +129,17 @@
         readerPageInput.value=String(targetPage);readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));await changed;
       }
       const active=activePage(),range=findQuoteRange(getTextContainer(active),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
-      if(range){const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);range.startContainer.parentElement?.scrollIntoView({behavior:'smooth',block:'center'});}
+      if(range){
+        if(hasComposeForm){
+          const selection=window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        }else{
+          // Guests may navigate to a quote, but must not receive a selectable text range.
+          window.getSelection()?.removeAllRanges();
+        }
+        range.startContainer.parentElement?.scrollIntoView({behavior:'smooth',block:'center'});
+      }
       else{active?.scrollIntoView({behavior:'smooth',block:'start'});if(preview)preview.textContent='بخش مربوط باز شد، اما نقل‌قول در متن فعلی پیدا نشد.';}
     }finally{button.disabled=false;button.removeAttribute('aria-busy');}
   };

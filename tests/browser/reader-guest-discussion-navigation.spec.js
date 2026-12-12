@@ -11,6 +11,7 @@ test('guest readers can navigate public discussion anchors without a compose for
         <div class="farast-pdf-text-layer"><span>متن نمونه بخش اول</span></div>
       </article>
       <article class="farast-reader-page-item" data-index="1">
+        <div aria-hidden="true" style="height: 1400px"></div>
         <div class="farast-pdf-text-layer"><span>متن بخش دوم با عبارت مهم دوم</span></div>
       </article>
       <button type="button" data-reader-jump data-section="1" data-page="1" data-start="" data-quote="عبارت مهم دوم">رفتن به محل دیدگاه</button>
@@ -49,7 +50,13 @@ test('guest readers can navigate public discussion anchors without a compose for
   await expect.poll(() => page.evaluate(() => {
     return document.querySelector('.farast-reader-page-item.is-active')?.dataset.index;
   })).toBe('1');
-  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString())).toBe('عبارت مهم دوم');
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
+  await expect.poll(() => page.evaluate(() => {
+    const quote = document.querySelector('.farast-reader-page-item.is-active .farast-pdf-text-layer span');
+    if (!quote) return false;
+    const rect = quote.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
   await expect(jump).toBeEnabled();
   await expect(jump).not.toHaveAttribute('aria-busy', 'true');
 });
