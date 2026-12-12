@@ -74,7 +74,7 @@ class FilesIrAdapter
                 'headers' => ['Content-Type' => mime_content_type($localPath) ?: 'application/octet-stream'],
             ], [
                 'name' => 'relativePath',
-                'contents' => $key,
+                'contents' => '/'.$key,
             ]];
 
             if ($credentials['workspace_id'] > 0) {
@@ -234,7 +234,6 @@ class FilesIrAdapter
         $credentials = $this->credentials($volume);
         $response = $this->request($volume, 'GET', '/drive/file-entries', [
             'query' => [
-                'workspaceId' => $credentials['workspace_id'],
                 'perPage' => 1000,
             ],
         ]);
@@ -246,7 +245,10 @@ class FilesIrAdapter
         $bytes = 0;
         $count = 0;
         foreach ($entries as $entry) {
-            if (! is_array($entry) || ($entry['type'] ?? null) === 'folder') {
+            if (! is_array($entry)
+                || (int) ($entry['workspace_id'] ?? 0) !== $credentials['workspace_id']
+                || ($entry['type'] ?? null) === 'folder'
+                || ! empty($entry['deleted_at'])) {
                 continue;
             }
             $size = filter_var($entry['file_size'] ?? null, FILTER_VALIDATE_INT);
@@ -304,7 +306,6 @@ class FilesIrAdapter
         $credentials = $this->credentials($volume);
         $response = $this->request($volume, 'GET', '/drive/file-entries', [
             'query' => [
-                'workspaceId' => $credentials['workspace_id'],
                 'perPage' => 100,
                 'query' => basename($key),
                 'deletedOnly' => $includeDeleted,
