@@ -244,9 +244,36 @@ class AdminStoreController extends Controller
 
         $documentIds = [];
         try {
-            $product = DB::transaction(function () use ($request, $session, $data, $tagIds, $ingestions, $storage, &$documentIds) {
+            $product = DB::transaction(function () use ($request, $session, $data, $tagIds, $storage, &$documentIds) {
                 $lockedSession = StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
-                abort_unless($lockedSession->status === 'files_reviewed' && $lockedSession->product_id === null, 409, 'این فرایند قبلاً ثبت یا تغییر داده شده است.');
+                abort_unless(
+                    $lockedSession->status === 'files_reviewed'
+                        && $lockedSession->product_id === null
+                        && $lockedSession->expires_at !== null
+                        && $lockedSession->expires_at->isFuture(),
+                    409,
+                    'این فرایند قبلاً ثبت، تغییر یا منقضی شده است.'
+                );
+
+                // Re-read and lock the authoritative file set inside the same
+                // transaction. The pre-transaction collection is only a UI
+                // precheck and must never authorize a stale attachment.
+                $lockedIngestions = StoreProductIngestion::query()
+                    ->where('intake_session_id', $lockedSession->id)
+                    ->whereNull('product_id')
+                    ->where('status', 'uploaded')
+                    ->where('supervisor_status', 'completed')
+                    ->where('expires_at', '>', now())
+                    ->orderBy('created_at')
+                    ->lockForUpdate()
+                    ->get();
+
+                abort_unless($lockedIngestions->isNotEmpty(), 409, 'هیچ فایل بررسی‌شده و معتبری برای اتصال به محصول باقی نمانده است.');
+                abort_unless(
+                    $lockedSession->product_type !== 'digital_file' || $lockedIngestions->where('is_primary', true)->count() === 1,
+                    409,
+                    'برای محصول فایل‌محور باید دقیقاً یک فایل اصلی معتبر باقی مانده باشد.'
+                );
 
                 $product = StoreProduct::create($data);
                 if ($product->type === 'course') {
@@ -278,7 +305,7 @@ class AdminStoreController extends Controller
                 ];
                 $product->update(['metadata' => $metadata]);
 
-                foreach ($ingestions as $ingestion) {
+                foreach ($lockedIngestions as $ingestion) {
                     $disk = (string) ($ingestion->storage_disk ?: '');
                     $path = (string) ($ingestion->storage_path ?: '');
                     abort_if($disk === '' || $path === '' || ! $ingestion->managed_file_id, 409, 'مرجع فایل مدیریت‌شده ناقص است.');
@@ -342,7 +369,7 @@ class AdminStoreController extends Controller
                 $this->audit('store.product.created_from_intake', $product, [
                     'type' => $product->type,
                     'intake_session_id' => $lockedSession->id,
-                    'file_count' => $ingestions->count(),
+                    'file_count' => $lockedIngestions->count(),
                 ]);
 
                 return $product;
