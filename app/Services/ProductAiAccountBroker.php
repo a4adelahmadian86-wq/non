@@ -15,7 +15,31 @@ final class ProductAiAccountBroker
      * Reserve capacity atomically across every key in the same provider account group.
      * Keys sharing one billing account therefore never multiply that account's quota.
      */
-    public function lease(string $capability, int $estimatedTokens = 0): array
+    private function estimateProviderUnits(
+        AiProviderAccount $account,
+        string $capability,
+        int $inputTokens = 0,
+        int $outputTokens = 0,
+        int $minimumUnits = 0,
+    ): int {
+        if ($account->provider !== 'cloudflare') {
+            return 0;
+        }
+
+        $model = (string) data_get($account->models, $capability, '');
+        [$inputRate, $outputRate] = match (true) {
+            str_contains($model, 'gpt-oss-20b') => [18182, 27273],
+            str_contains($model, 'gpt-oss-120b') => [31818, 68182],
+            str_contains($model, 'moondream3.1-9B-A2B') => [27273, 90909],
+            default => [0, 0],
+        };
+
+        $calculated = (int) ceil(($inputTokens * $inputRate + $outputTokens * $outputRate) / 1000000);
+
+        return max($minimumUnits, $calculated);
+    }
+
+    public function lease(string $capability, int $estimatedTokens = 0, int $estimatedProviderUnits = 0): array
     {
         if (! in_array($capability, ['text', 'vision', 'audio'], true)) {
             throw new RuntimeException('unsupported_ai_capability');
@@ -56,7 +80,7 @@ final class ProductAiAccountBroker
                 continue;
             }
             $triedGroups[$groupKey] = true;
-            $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens) {
+            $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens, $estimatedProviderUnits) {
                 $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
                 if (! $account || ! $account->isEligibleFor($capability)) {
                     return null;
@@ -78,7 +102,7 @@ final class ProductAiAccountBroker
                     ->whereIn('ai_provider_account_id', $groupIds)
                     ->where('status', 'reserved')
                     ->where('lease_expires_at', '<=', $now)
-                    ->update(['status' => 'failed', 'reserved_tokens' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
+                    ->update(['status' => 'failed', 'reserved_tokens' => 0, 'reserved_provider_units' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
                 $minuteStart = $now->copy()->subMinute();
                 $dayStart = $now->copy()->startOfDay();
                 $monthStart = $now->copy()->startOfMonth();
@@ -99,6 +123,11 @@ final class ProductAiAccountBroker
 
                 $dayTokens = (int) (clone $dayQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
                 $monthTokens = (int) (clone $monthQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+                $unitsDayStart = $now->copy()->setTimezone('UTC')->startOfDay();
+                $dayProviderUnits = (int) (clone $base)
+                    ->where('ai_provider_usage_events.created_at', '>=', $unitsDayStart)
+                    ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])
+                    ->sum(DB::raw('provider_units + reserved_provider_units'));
                 $active = (clone $base)->where('ai_provider_usage_events.status', 'reserved')
                     ->where('ai_provider_usage_events.lease_expires_at', '>', $now)->count();
 
@@ -108,13 +137,19 @@ final class ProductAiAccountBroker
                     'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
                     'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
+                    'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
                 ];
+                $estimatedUnits = max(
+                    $estimatedProviderUnits,
+                    $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens),
+                );
 
                 if (($limits['requests_per_minute'] !== null && $minuteRequests >= $limits['requests_per_minute'])
                     || ($limits['requests_per_day'] !== null && $dayRequests >= $limits['requests_per_day'])
                     || ($limits['requests_per_month'] !== null && $monthRequests >= $limits['requests_per_month'])
                     || ($limits['tokens_per_day'] !== null && $dayTokens + $estimatedTokens > $limits['tokens_per_day'])
                     || ($limits['tokens_per_month'] !== null && $monthTokens + $estimatedTokens > $limits['tokens_per_month'])
+                    || ($limits['daily_provider_units_limit'] !== null && $dayProviderUnits + $estimatedUnits > $limits['daily_provider_units_limit'])
                     || $active >= max(1, (int) $groupAccounts->min('max_concurrency'))) {
                     return null;
                 }
@@ -128,6 +163,7 @@ final class ProductAiAccountBroker
                     'capability' => $capability,
                     'status' => 'reserved',
                     'reserved_tokens' => max(0, $estimatedTokens),
+                    'reserved_provider_units' => max(0, $estimatedUnits),
                     'lease_expires_at' => $now->copy()->addMinutes(15),
                     'created_at' => $now,
                     'updated_at' => $now,
@@ -140,6 +176,8 @@ final class ProductAiAccountBroker
                     'account_identifier' => $account->account_identifier,
                     'api_key' => $account->getApiKey(),
                     'model' => (string) data_get($account->models, $capability, ''),
+                    'estimated_provider_units' => max(0, $estimatedUnits),
+                    'provider_unit_type' => $account->provider === 'cloudflare' ? 'neurons' : 'tokens',
                     'capability' => $capability,
                 ];
             }, 3);
