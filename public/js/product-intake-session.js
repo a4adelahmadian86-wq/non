@@ -430,6 +430,11 @@
     if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
+    const existingEditor = editorHost.querySelector('.product-editor');
+    if (existingEditor) {
+      existingEditor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
     loadProductEditor(link.dataset.productWorkspaceUrl || link.href);
   });
 
