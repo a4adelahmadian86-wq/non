@@ -227,6 +227,7 @@ class GlobalAssistantVoiceTest extends TestCase
         $response = $this->actingAs($user)->post('/assistant/chat/stream', ['message' => 'سلام']);
         $response->assertOk();
         $this->assertStringContainsString('سلام از درگاه Render', $response->streamedContent());
+        $this->assertDatabaseHas('ai_interactions', ['user_id' => $user->id, 'operation' => 'assistant.chat', 'status' => 'completed']);
         Http::assertSentCount(1);
         Http::assertSent(fn (ClientRequest $request) =>
             $request->url() === 'https://voice.example.test/v1/chat/completions'
