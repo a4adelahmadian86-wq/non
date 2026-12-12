@@ -256,7 +256,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
-        $organization = \\App\\Models\\Organization::query()->create([
+        $organization = \App\Models\Organization::query()->create([
             'name' => 'Dashboard Scope Test',
             'slug' => 'dashboard-scope-test',
             'status' => 'active',
