@@ -63,7 +63,7 @@ class StorageConnectionService
                     if (! ($listed['complete'] ?? false)) {
                         $inventoryError = 'فهرست Files.ir بیش از سقف صفحه‌بندی دریافت می‌شود و موجودی کامل نیست.';
                     } else {
-                        $inventory = $listed;
+                        $inventory = array_merge($listed, ['used_bytes' => $usage['used_bytes']]);
                     }
                 } catch (\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
