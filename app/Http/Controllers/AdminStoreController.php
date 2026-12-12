@@ -827,6 +827,19 @@ class AdminStoreController extends Controller
         abort_unless(in_array($extension, $allowedExtensions, true), 422, 'این پسوند در فهرست فرمت‌های مجاز فراست نیست.');
 
         $safeName = mb_substr(basename(str_replace('\\', '/', $upload->getClientOriginalName())), 0, 255);
+        $relativePath = str_replace('\\', '/', trim((string) $request->input('relative_path', '')));
+        $relativePath = preg_replace('~/+~', '/', $relativePath) ?: '';
+        abort_if(
+            strlen($relativePath) > 1024
+                || str_starts_with($relativePath, '/')
+                || preg_match('/^[A-Za-z]:/', $relativePath) === 1
+                || str_contains($relativePath, "\0")
+                || preg_match('~(^|/)\\.\\.?(/|$)~', $relativePath) === 1
+                || preg_match('/[\\x00-\\x1F\\x7F]/', $relativePath) === 1,
+            422,
+            'مسیر نسبی فایل معتبر نیست.'
+        );
+        $relativePath = $relativePath !== '' ? $relativePath : $safeName;
         $path = $upload->storeAs(
             'store/quarantine/product-ingestions/'.$session->id,
             (string) Str::uuid().'.'.$extension,
@@ -839,6 +852,9 @@ class AdminStoreController extends Controller
         try {
             $inspection = $security->inspect($path, $upload->getMimeType(), $maxBytes);
             abort_unless($inspection['safe'] ?? false, 422, 'فایل از بررسی ساختاری و امنیتی عبور نکرده است.');
+            // Keep the browser-relative path for inspection and duplicate-name
+            // disambiguation; never persist the absolute local device path.
+            $inspection['relative_path'] = $relativePath;
 
             $isPrimary = $session->product_type === 'digital_file'
                 && $request->boolean('is_primary', ! $session->ingestions()->where('is_primary', true)->exists());
