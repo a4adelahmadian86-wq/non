@@ -13,6 +13,18 @@ services:
         generateValue: true
       - key: SUPERVISOR_OFFLINE_MODE
         value: "false"
+      - key: SUPERVISOR_EXTERNAL_AI_ENABLED
+        value: "false"
+      - key: CLOUDFLARE_FREE_PLAN_CONFIRMED
+        value: "false"
+      - key: GEMINI_FREE_PLAN_CONFIRMED
+        value: "false"
+      - key: GEMINI_PRIVACY_REVIEW_CONFIRMED
+        value: "false"
+      - key: GROQ_FREE_PLAN_CONFIRMED
+        value: "false"
+      - key: GROQ_ZDR_CONFIRMED
+        value: "false"
       - key: PYTHON_VERSION
         value: "3.12.11"
       - key: CLOUDFLARE_ACCOUNT_ID
