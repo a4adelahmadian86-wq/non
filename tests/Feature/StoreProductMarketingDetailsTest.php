@@ -211,12 +211,12 @@ class StoreProductMarketingDetailsTest extends TestCase
         try {
             $migration->down();
             $this->fail('A populated marketing-details migration must refuse destructive rollback.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('Cannot roll back populated', $exception->getMessage());
         }
 
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('store_product_faqs'));
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('store_product_audiences'));
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('store_product_faqs'));
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasTable('store_product_audiences'));
         $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'answer' => 'این داده نباید با rollback حذف شود.']);
         $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'name' => 'مخاطب ماندگار']);
     }
@@ -230,7 +230,7 @@ class StoreProductMarketingDetailsTest extends TestCase
             'answer' => 'بله.',
         ]);
 
-        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $this->expectException(\Illuminate\Database\QueryException::class);
         $product->delete();
     }
 
