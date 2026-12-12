@@ -109,6 +109,35 @@ class DashboardWorkbenchTest extends TestCase
         $this->actingAs($admin)->get(route('dashboard.workbench'))->assertOk()->assertSee('میزکار پیش‌فرض نقش‌ها');
     }
 
+
+    public function test_main_admin_sees_the_full_navigation_catalogue_including_unavailable_placeholders(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $expected = collect(config('dashboard.navigation'))
+            ->flatMap(fn ($group) => collect($group['items'])->pluck('key'))
+            ->values()
+            ->all();
+        $navigation = collect(app(DashboardNavigationService::class)->forUser($admin));
+        $actual = $navigation->flatMap(fn ($group) => collect($group['items'])->pluck('key'))->values()->all();
+
+        $this->assertSame($expected, $actual);
+        $this->assertTrue($navigation->flatMap(fn ($group) => $group['items'])->contains(
+            fn ($item) => ($item['disabled'] ?? false) === true
+        ));
+    }
+
+    public function test_admin_pages_render_the_same_dashboard_shell_without_legacy_sidebar(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)->get(route('admin.index'))
+            ->assertOk()
+            ->assertSee('data-dashboard-nav', false)
+            ->assertDontSee('farast-admin-nav', false)
+            ->assertDontSee('farast-admin-topbar', false);
+    }
+
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
