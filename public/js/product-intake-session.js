@@ -252,10 +252,15 @@
     root.querySelector('[data-progress-reviewed]').textContent = String(progress.review_completed_count || 0);
     root.querySelector('[data-progress-pending]').textContent = String(progress.review_pending_count || 0);
     root.querySelector('[data-progress-attention]').textContent = String(progress.review_blocked_count || 0);
-    reviewList.innerHTML = (progress.files || []).map(file =>
-      '<div><span>' + escapeHtml(file.name) + '</span><small>' + bytes(file.size_bytes) + ' · ' +
-      escapeHtml(file.supervisor_status || file.status) + '</small></div>'
-    ).join('');
+    reviewList.innerHTML = (progress.files || []).map(file => {
+      const retryable = ['failed', 'awaiting_supervisor'].includes(file.supervisor_status)
+        || (file.supervisor_status === 'manual_review_required' && file.review_reason === 'supervisor_dispatch_failed');
+      const retryButton = retryable
+        ? '<button type="button" class="store-outline-btn" data-intake-retry="' + escapeHtml(file.id) + '">تلاش مجدد بازبینی</button>'
+        : '';
+      return '<div><span>' + escapeHtml(file.name) + '</span><small>' + bytes(file.size_bytes) + ' · ' +
+        escapeHtml(file.supervisor_status || file.status) + '</small>' + retryButton + '</div>';
+    }).join('');
     const allDone = progress.file_count > 0
       && progress.uploaded_count === progress.file_count
       && progress.review_completed_count === progress.file_count
@@ -307,6 +312,21 @@
 
   filePicker.addEventListener('change', () => addFiles(filePicker.files));
   folderPicker.addEventListener('change', () => addFiles(folderPicker.files));
+  reviewList.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-intake-retry]');
+    if (!button || button.disabled) return;
+    button.disabled = true;
+    try {
+      const target = url(url(root.dataset.retryUrlTemplate, '__SESSION__', state.sessionId), '__INGESTION__', button.dataset.intakeRetry);
+      await request(target, { method: 'POST' });
+      message.textContent = 'بازبینی دوباره در صف قرار گرفت.';
+      await pollProgress();
+    } catch (error) {
+      message.textContent = error.message || 'ارسال مجدد بازبینی ممکن نشد.';
+      button.disabled = false;
+    }
+  });
+
   fileList.addEventListener('change', (event) => {
     const radio = event.target.closest('[data-primary-index]');
     if (!radio) return;
