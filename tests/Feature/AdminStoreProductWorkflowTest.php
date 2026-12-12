@@ -590,6 +590,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->get(route('admin.store.course.edit', $product))
             ->assertOk()
             ->assertSee('course-admin', false)
+            ->assertSee('data-product-workspace-url', false)
             ->assertSee('data-product-editor-script', false);
     }
 
