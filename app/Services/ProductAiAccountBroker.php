@@ -232,6 +232,14 @@ final class ProductAiAccountBroker
                 'last_success_at' => $account->last_success_at?->toIso8601String(),
                 'last_failure_at' => $account->last_failure_at?->toIso8601String(),
                 'last_failure_code' => $account->last_failure_code,
+                'last_used_at' => $account->last_used_at?->toIso8601String(),
+                'last_latency_ms' => $account->last_latency_ms,
+                'requests_per_minute' => $account->requests_per_minute,
+                'requests_per_day' => $account->requests_per_day,
+                'requests_per_month' => $account->requests_per_month,
+                'tokens_per_day' => $account->tokens_per_day,
+                'tokens_per_month' => $account->tokens_per_month,
+                'last_rate_limits' => data_get($account->metadata, 'last_rate_limits', []),
                 'priority' => $account->priority,
             ])->all();
     }
