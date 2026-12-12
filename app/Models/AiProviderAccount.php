@@ -63,12 +63,15 @@ class AiProviderAccount extends Model
         return $key === '' ? '' : substr(hash_hmac('sha256', $key, (string) config('app.key')), 0, 12);
     }
 
-    public function isEligibleFor(string $capability): bool
+    public function isEligibleFor(string $capability, string $purpose = 'file_analysis'): bool
     {
         if (! $this->enabled || ! $this->provider_terms_confirmed || ! $this->free_tier_confirmed || ! $this->privacy_confirmed) {
             return false;
         }
-        if ($this->provider === 'gemini' && ! $this->content_training_confirmed) {
+        if ($this->provider === 'gemini' && (
+            $purpose !== 'product_metadata'
+            || ! $this->content_training_confirmed
+        )) {
             return false;
         }
         if ($this->provider === 'groq' && ! $this->zdr_confirmed) {
