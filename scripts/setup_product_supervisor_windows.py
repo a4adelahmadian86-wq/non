@@ -145,13 +145,17 @@ def main() -> int:
             cwd=ROOT,
             check=True,
         )
+    print("۳/۶ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
+    subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
+    print("۴/۶ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
+    subprocess.run([php, "artisan", "farast:verify-knowledge-storage-roundtrip"], cwd=ROOT, check=True)
 
     venv = WORKER / ".venv-farast312"
     venv_python = venv / "Scripts" / "python.exe"
     if not venv_python.is_file():
-        print("۳/۴ ساخت محیط Python 3.12...")
+        print("۵/۶ ساخت محیط Python 3.12...")
         subprocess.run([sys.executable, "-m", "venv", str(venv)], cwd=WORKER, check=True)
-    print("۳/۴ بررسی و نصب وابستگی‌های قفل‌شده...")
+    print("۵/۶ بررسی و نصب وابستگی‌های قفل‌شده...")
     subprocess.run(
         [str(venv_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt"],
         cwd=WORKER,
@@ -167,7 +171,7 @@ def main() -> int:
     }
     environment = os.environ.copy()
     environment.update(worker_values)
-    print("۴/۴ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
+    print("۶/۶ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
     subprocess.run(
         [
