@@ -469,10 +469,14 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $response = $this->actingAs($admin)->get(route('admin.store.create'));
 
         $response->assertOk()
-            ->assertSee('data-intake-editor-host', false)
-            ->assertSee('data-intake-details', false)
-            ->assertSee('ادامه و تکمیل مشخصات در همین فضای کاری')
-            ->assertSee('product-intake-session.js', false);
+            ->assertSee('id="productEditorForm"', false)
+            ->assertSee('id="product-upload-step"', false)
+            ->assertSee('data-product-intake', false)
+            ->assertSee('data-intake-file-picker', false)
+            ->assertSee('admin-store-product-wizard.js', false)
+            ->assertSee('product-intake-session.js', false)
+            ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول')
+            ->assertSee('ناظر هوشمند');
     }
 
 
