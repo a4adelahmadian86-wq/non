@@ -22,7 +22,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'account_label' => 'Cloudflare test',
             'account_identifier' => '0123456789abcdef0123456789abcdef',
             'quota_group' => 'cf-test-account',
-            'model' => '@cf/openai/gpt-oss-20b',
+            'models' => ['text' => '@cf/openai/gpt-oss-20b'],
             'capabilities' => ['text'],
             'enabled' => true,
             'free_tier_confirmed' => true,
@@ -126,7 +126,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'provider' => 'groq',
             'account_identifier' => null,
             'quota_group' => 'groq-test',
-            'model' => 'openai/gpt-oss-20b',
+            'models' => ['text' => 'openai/gpt-oss-20b', 'audio' => 'whisper-large-v3-turbo'],
             'capabilities' => ['text', 'audio'],
             'zdr_confirmed' => false,
         ]);
