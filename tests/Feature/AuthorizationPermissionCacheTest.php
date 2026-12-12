@@ -63,6 +63,26 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertTrue($authorization->allows($user, 'documents.view'));
     }
 
+    public function test_ordinary_customer_cannot_receive_a_secondary_role_assignment(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+        $authorization->createRole($admin, 'customer_secondary_role', 'Customer secondary role', ['documents.view']);
+
+        try {
+            $authorization->assignRole($admin, $customer, 'customer_secondary_role', 'own');
+            $this->fail('Ordinary customers must not receive secondary role assignments.');
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertSame(0, DB::table('role_assignments')->where('user_id', $customer->id)->count());
+        $this->assertSame('user', $customer->fresh()->role);
+    }
+
     public function test_role_assignment_and_revocation_invalidate_cached_decisions(): void
     {
         $authorization = app(AuthorizationService::class);
