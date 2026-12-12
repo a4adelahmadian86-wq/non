@@ -433,7 +433,7 @@ class DashboardWorkbenchTest extends TestCase
         $keys = $this->navKeys($supervisor->fresh());
         $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('collaboration.teams', $keys);
-        $this->assertNotContains('access.users', $keys);
+        $this->assertContains('access.users', $keys);
         $this->assertNotContains('support.report', $keys);
         $this->assertNotContains('support.sms', $keys);
 
