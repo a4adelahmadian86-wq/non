@@ -13,7 +13,7 @@ class AiProviderAccount extends Model
 
     protected $fillable = [
         'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'model', 'capabilities',
-        'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'raw_media_privacy_confirmed',
+        'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
         'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
         'priority', 'consecutive_failures', 'cooldown_until', 'last_used_at', 'last_success_at',
@@ -30,7 +30,8 @@ class AiProviderAccount extends Model
             'enabled' => 'boolean',
             'free_tier_confirmed' => 'boolean',
             'privacy_confirmed' => 'boolean',
-            'raw_media_privacy_confirmed' => 'boolean',
+            'vision_privacy_confirmed' => 'boolean',
+            'audio_privacy_confirmed' => 'boolean',
             'provider_terms_confirmed' => 'boolean',
             'zdr_confirmed' => 'boolean',
             'cooldown_until' => 'datetime',
@@ -87,7 +88,10 @@ class AiProviderAccount extends Model
         if ($capability === 'audio' && ! in_array($this->provider, ['cloudflare', 'groq'], true)) {
             return false;
         }
-        if (in_array($capability, ['vision', 'audio'], true) && ! $this->raw_media_privacy_confirmed) {
+        if ($capability === 'vision' && ! $this->vision_privacy_confirmed) {
+            return false;
+        }
+        if ($capability === 'audio' && ! $this->audio_privacy_confirmed) {
             return false;
         }
 
