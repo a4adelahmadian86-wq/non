@@ -350,7 +350,7 @@ async def review_product_file(
     audio_provider = (
         None if offline_mode
         else "cloudflare" if cloudflare_provider_ready("audio")
-        else "groq" if groq_provider_ready()
+        else "groq" if groq_provider_ready("audio")
         else None
     )
     if inspection.audio_bytes:
@@ -659,6 +659,7 @@ async def health():
     from file_pipeline import groq_provider_ready
     groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
     groq_ready = groq_provider_ready()
+    groq_audio_ready = groq_provider_ready("audio")
     gemini_configured = _gemini_credentials_present()
     gemini_ready = _gemini_api_key_is_configured()
     cloudflare_configured = cloudflare_credentials_configured()
@@ -679,6 +680,9 @@ async def health():
             "groq_zdr_confirmed": _groq_zdr_is_confirmed(),
             "gemini_free_plan_confirmed": _env_enabled("GEMINI_FREE_PLAN_CONFIRMED"),
             "gemini_privacy_review_confirmed": _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED"),
+            "cloudflare_vision_privacy_confirmed": _env_enabled("CLOUDFLARE_VISION_PRIVACY_CONFIRMED"),
+            "cloudflare_audio_privacy_confirmed": _env_enabled("CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED"),
+            "groq_audio_privacy_confirmed": _env_enabled("GROQ_AUDIO_PRIVACY_CONFIRMED"),
         },
         "providers": {
             "cloudflare_workers_ai": {
@@ -703,8 +707,8 @@ async def health():
                 "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
                 "ready_for_file_review": groq_ready,
                 "text_review": groq_ready,
-                "vision": groq_ready,
-                "audio_transcription": groq_ready,
+                "vision": False,
+                "audio_transcription": groq_audio_ready,
             },
             "gladia": {"configured": False, "enabled": False},
         },
@@ -718,6 +722,7 @@ async def authenticated_readiness():
     gemini_ready = _gemini_api_key_is_configured()
     groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
     groq_ready = groq_provider_ready()
+    groq_audio_ready = groq_provider_ready("audio")
     cloudflare_configured = cloudflare_credentials_configured()
     return {
         "status": "ok",
@@ -732,6 +737,9 @@ async def authenticated_readiness():
             "groq_zdr_confirmed": _groq_zdr_is_confirmed(),
             "gemini_free_plan_confirmed": _env_enabled("GEMINI_FREE_PLAN_CONFIRMED"),
             "gemini_privacy_review_confirmed": _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED"),
+            "cloudflare_vision_privacy_confirmed": _env_enabled("CLOUDFLARE_VISION_PRIVACY_CONFIRMED"),
+            "cloudflare_audio_privacy_confirmed": _env_enabled("CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED"),
+            "groq_audio_privacy_confirmed": _env_enabled("GROQ_AUDIO_PRIVACY_CONFIRMED"),
         },
         "providers": {
             "cloudflare_workers_ai": {
@@ -752,6 +760,7 @@ async def authenticated_readiness():
                 "configured": groq_configured,
                 "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
                 "ready_for_file_review": groq_ready,
+                "audio_transcription": groq_audio_ready,
                 "text_model": os.getenv("GROQ_TEXT_MODEL", "openai/gpt-oss-20b"),
             },
             "gladia": {"configured": False, "enabled": False},
