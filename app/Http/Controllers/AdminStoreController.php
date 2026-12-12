@@ -1175,7 +1175,7 @@ class AdminStoreController extends Controller
     {
         $intake->assertOwnedAndActive($session, $request->user());
 
-        DB::transaction(function () use ($session, $ingestionId, $request, $storage) {
+        $ingestion = DB::transaction(function () use ($session, $ingestionId, $request) {
             $lockedSession = StoreProductIntakeSession::query()
                 ->whereKey($session->id)
                 ->lockForUpdate()
@@ -1198,11 +1198,38 @@ class AdminStoreController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($ingestion->status === 'uploaded' && $ingestion->managed_file_id) {
+            // Physical storage cannot participate in a database rollback.
+            // First make cancellation durable, then delete bytes after commit.
+            $ingestion->update([
+                'status' => 'cleanup_pending',
+                'supervisor_status' => 'cancelled',
+            ]);
+
+            $remainingStatuses = $lockedSession->ingestions()
+                ->whereNull('product_id')
+                ->whereNotIn('status', ['rejected', 'deleted', 'cleanup_pending'])
+                ->pluck('supervisor_status');
+
+            $nextSessionStatus = match (true) {
+                $remainingStatuses->isEmpty() => 'selecting_files',
+                $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
+                $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
+                default => 'review_pending',
+            };
+            $lockedSession->update(['status' => $nextSessionStatus]);
+
+            return $ingestion->fresh();
+        }, 3);
+
+        $cleanupPending = false;
+        try {
+            if ($ingestion->status === 'cleanup_pending' && filled($ingestion->storage_disk) && filled($ingestion->storage_path)) {
                 $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
-            } else {
-                $deleted = Storage::disk($ingestion->staging_disk ?: 'private')->delete($ingestion->staging_path);
-                abort_unless($deleted, 503, 'حذف فایل قرنطینه ممکن نشد؛ وضعیت فایل تغییر نکرده است.');
+            } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
+                $disk = Storage::disk($ingestion->staging_disk ?: 'private');
+                if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
+                    throw new \\RuntimeException('intake_file_cleanup_delete_failed');
+                }
             }
 
             $ingestion->update([
@@ -1213,25 +1240,20 @@ class AdminStoreController extends Controller
                 'managed_file_id' => null,
                 'supervisor_status' => 'cancelled',
             ]);
-
-            $remainingStatuses = $lockedSession->ingestions()
-                ->whereNull('product_id')
-                ->whereNotIn('status', ['rejected', 'deleted'])
-                ->pluck('supervisor_status');
-
-            $nextSessionStatus = match (true) {
-                $remainingStatuses->isEmpty() => 'selecting_files',
-                $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
-                $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
-                default => 'review_pending',
-            };
-            $lockedSession->update(['status' => $nextSessionStatus]);
-        }, 3);
+        } catch (Throwable $exception) {
+            $cleanupPending = true;
+            Log::warning('Cancelled product intake file cleanup is pending retry', [
+                'ingestion_id' => $ingestion->id,
+                'intake_session_id' => $session->id,
+                'exception' => class_basename($exception),
+            ]);
+        }
 
         $session->refresh();
 
         return response()->json([
             'success' => true,
+            'cleanup_pending' => $cleanupPending,
             'progress' => $intake->progress($session),
         ]);
     }
