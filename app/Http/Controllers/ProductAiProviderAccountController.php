@@ -25,6 +25,10 @@ class ProductAiProviderAccountController extends Controller
             ])
             ->orderBy('provider')->orderBy('priority')->paginate(50);
         $accountIds = $accounts->getCollection()->pluck('id');
+        $providerCounts = AiProviderAccount::query()
+            ->selectRaw('provider, COUNT(*) as total')
+            ->groupBy('provider')
+            ->pluck('total', 'provider');
         $usage = DB::table('ai_provider_usage_events')
             ->select('ai_provider_account_id')
             ->selectRaw('COUNT(*) as requests')
@@ -38,6 +42,7 @@ class ProductAiProviderAccountController extends Controller
         return view('admin.product-ai-providers', [
             'accounts' => $accounts,
             'usage' => $usage,
+            'providerCounts' => $providerCounts,
         ]);
     }
 
