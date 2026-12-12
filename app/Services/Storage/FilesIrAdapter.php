@@ -318,7 +318,7 @@ class FilesIrAdapter
         $credentials = $this->credentials($volume);
         $response = $this->request($volume, 'GET', '/drive/file-entries', [
             'query' => [
-                'perPage' => 100,
+                'perPage' => 1000,
                 'query' => basename($key),
                 'deletedOnly' => $includeDeleted,
             ],
