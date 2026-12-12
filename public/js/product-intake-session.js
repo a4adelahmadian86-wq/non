@@ -425,6 +425,14 @@
     loadCourseWorkspace(link.dataset.courseWorkspaceUrl || link.href);
   });
 
+  editorHost?.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-product-workspace-url]');
+    if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
+      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
+    event.preventDefault();
+    loadProductEditor(link.dataset.productWorkspaceUrl || link.href);
+  });
+
   editorHost?.addEventListener('submit', async (event) => {
     if (event.defaultPrevented) return;
     const form = event.target.closest('form');
