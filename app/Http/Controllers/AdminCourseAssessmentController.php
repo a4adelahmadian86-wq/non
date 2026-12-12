@@ -5,10 +5,13 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentQuestion;
+use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use App\Services\StoreCourseAssessmentService;
+use RuntimeException;
 
 class AdminCourseAssessmentController extends Controller
 {
@@ -72,31 +75,36 @@ class AdminCourseAssessmentController extends Controller
 
         $data = $request->validate([
             'prompt' => 'required|string|max:5000',
-            'question_type' => ['required', Rule::in(['single_choice', 'multiple_choice'])],
-            'options' => 'required|array|min:2|max:8',
-            'options.*' => 'required|string|max:500',
-            'correct_options' => 'required|array|min:1',
-            'correct_options.*' => 'required|integer|min:0|max:7',
+            'question_type' => ['required', Rule::in(['single_choice', 'multiple_choice', 'short_answer'])],
+            'options' => 'nullable|array|max:8',
+            'options.*' => 'nullable|string|max:500',
+            'correct_options' => 'nullable|array',
+            'correct_options.*' => 'integer|min:0|max:7',
             'points' => 'required|integer|min:1|max:1000',
             'sort_order' => 'nullable|integer|min:0|max:999999',
         ]);
 
-        $options = collect($data['options'])
-            ->values()
-            ->map(fn (string $text, int $index): array => ['id' => (string) ($index + 1), 'text' => trim($text)])
-            ->filter(fn (array $option): bool => $option['text'] !== '')
-            ->values();
+        $options = collect();
+        $correctIds = [];
+        if ($data['question_type'] !== 'short_answer') {
+            $options = collect($data['options'] ?? [])
+                ->values()
+                ->map(fn (?string $text, int $index): array => ['id' => (string) ($index + 1), 'text' => trim((string) $text)])
+                ->filter(fn (array $option): bool => $option['text'] !== '')
+                ->values();
 
-        abort_if($options->count() < 2, 422, 'حداقل دو گزینه غیرخالی برای سؤال لازم است.');
-        $correctIndexes = array_values(array_unique(array_map('intval', $data['correct_options'])));
-        if ($data['question_type'] === 'single_choice' && count($correctIndexes) !== 1) {
-            abort(422, 'برای سؤال تک‌گزینه‌ای دقیقاً یک پاسخ صحیح انتخاب کنید.');
+            abort_if($options->count() < 2, 422, 'حداقل دو گزینه غیرخالی برای سؤال لازم است.');
+            $correctIndexes = array_values(array_unique(array_map('intval', $data['correct_options'] ?? [])));
+            if ($data['question_type'] === 'single_choice' && count($correctIndexes) !== 1) {
+                abort(422, 'برای سؤال تک‌گزینه‌ای دقیقاً یک پاسخ صحیح انتخاب کنید.');
+            }
+            abort_if(count($correctIndexes) < 1, 422, 'حداقل یک گزینه صحیح انتخاب کنید.');
+
+            $correctIds = collect($correctIndexes)
+                ->map(fn (int $index): string => (string) ($index + 1))
+                ->all();
+            abort_if(array_diff($correctIds, $options->pluck('id')->all()), 422, 'گزینه صحیح انتخاب‌شده معتبر نیست.');
         }
-
-        $correctIds = collect($correctIndexes)
-            ->map(fn (int $index): string => (string) ($index + 1))
-            ->all();
-        abort_if(array_diff($correctIds, $options->pluck('id')->all()), 422, 'گزینه صحیح انتخاب‌شده معتبر نیست.');
 
         $assessment->questions()->create([
             'prompt' => $data['prompt'],
@@ -108,6 +116,55 @@ class AdminCourseAssessmentController extends Controller
         ]);
 
         return back()->with('status', 'سؤال به آزمون اضافه شد.');
+    }
+
+
+    public function reviewIndex(StoreProduct $product)
+    {
+        $course = $this->course($product);
+        $attempts = StoreCourseAssessmentAttempt::query()
+            ->where('review_status', 'pending_review')
+            ->whereHas('assessment', fn ($query) => $query->where('course_id', $course->id))
+            ->with(['assessment.questions', 'user'])
+            ->orderBy('submitted_at')
+            ->get();
+
+        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts'));
+    }
+
+    public function grade(Request $request, StoreProduct $product, StoreCourseAssessmentAttempt $attempt, StoreCourseAssessmentService $service)
+    {
+        $course = $this->course($product);
+        abort_unless($attempt->assessment()->where('course_id', $course->id)->exists(), 404);
+
+        $data = $request->validate([
+            'grades' => 'required|array|min:1',
+            'grades.*' => 'required|integer|min:0|max:1000',
+            'feedback' => 'nullable|string|max:5000',
+        ]);
+
+        try {
+            $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['review' => match ($exception->getMessage()) {
+                'assessment_manual_grade_incomplete' => 'برای تمام پاسخ‌های تشریحی باید نمره ثبت شود.',
+                'assessment_manual_grade_out_of_range' => 'نمره واردشده از سقف امتیاز سؤال بیشتر است.',
+                default => 'این پاسخ قبلاً بررسی شده یا دیگر در صف بررسی قرار ندارد.',
+            }]);
+        }
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.assessment_attempt_graded',
+            auth()->id(),
+            null,
+            'store_product',
+            $product->id,
+            ['attempt_id' => $attempt->id],
+            'admin_console'
+        );
+
+        return redirect()->route('admin.store.course.assessments.review', $product)
+            ->with('status', 'ارزیابی دستی ثبت شد و نتیجه نهایی برای فراگیر قابل مشاهده است.');
     }
 
     public function publish(StoreProduct $product, StoreCourseAssessment $assessment)
