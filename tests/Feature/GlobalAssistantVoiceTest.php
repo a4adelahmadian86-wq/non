@@ -206,6 +206,31 @@ class GlobalAssistantVoiceTest extends TestCase
         );
     }
 
+
+    public function test_private_local_gateway_receives_only_confirmed_user_knowledge_in_local_only_mode(): void
+    {
+        config([
+            'services.voice.local_only' => true,
+            'services.ai_gateway.url' => 'http://127.0.0.1:7008',
+            'services.ai_gateway.token' => 'private-local-token',
+            'services.ai_gateway.fallback_url' => '',
+        ]);
+        $user = User::factory()->create();
+        app(\App\Services\UserKnowledgeService::class)->rememberConfirmed($user, 'writing_style', 'پاسخ محاوره‌ای کوتاه');
+        $streamBody = 'data: '.json_encode(['choices' => [['delta' => ['content' => 'سلام از مدل محلی']]]], JSON_UNESCAPED_UNICODE)."\\n\\ndata: [DONE]\\n\\n";
+        Http::fake([
+            'http://127.0.0.1:7008/v1/chat/completions' => Http::response($streamBody, 200, ['Content-Type' => 'text/event-stream']),
+        ]);
+
+        $response = $this->actingAs($user)->post('/assistant/chat/stream', ['message' => 'سلام']);
+        $response->assertOk();
+        $this->assertStringContainsString('سلام از مدل محلی', $response->streamedContent());
+        Http::assertSent(fn (ClientRequest $request): bool =>
+            $request->url() === 'http://127.0.0.1:7008/v1/chat/completions'
+            && str_contains((string) data_get($request->data(), 'messages.0.content', ''), 'پاسخ محاوره‌ای کوتاه')
+        );
+    }
+
     public function test_render_chat_stream_does_not_require_site_settings_or_optional_history_tables(): void
     {
         config([
