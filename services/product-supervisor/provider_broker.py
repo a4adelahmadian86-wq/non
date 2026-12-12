@@ -158,17 +158,27 @@ def rate_limit_snapshot(headers: Any) -> dict[str, int]:
         value = source.get(header, "")
         if value.isdigit():
             result[field] = max(0, int(value))
-    reset = source.get("x-ratelimit-reset-requests") or source.get("retry-after") or ""
-    if reset:
+    reset_values = []
+    if result.get("requests_remaining") == 0:
+        reset_values.append(source.get("x-ratelimit-reset-requests", ""))
+    if result.get("tokens_remaining") == 0:
+        reset_values.append(source.get("x-ratelimit-reset-tokens", ""))
+    reset_values.append(source.get("retry-after", ""))
+    for reset in reset_values:
+        if not reset:
+            continue
         try:
-            result["reset_seconds"] = max(1, min(86400, int(float(reset))))
+            seconds = int(float(reset))
         except ValueError:
+            seconds = 0
             total = 0.0
             for amount, unit in re.findall(r"(\d+(?:\.\d+)?)(ms|s|m|h|d)", reset.lower()):
                 factor = {"ms": 0.001, "s": 1, "m": 60, "h": 3600, "d": 86400}[unit]
                 total += float(amount) * factor
             if total > 0:
-                result["reset_seconds"] = max(1, min(86400, int(total + 0.999)))
+                seconds = int(total + 0.999)
+        if seconds > 0:
+            result["reset_seconds"] = max(result.get("reset_seconds", 0), min(86400, seconds))
     return result
 
 
