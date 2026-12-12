@@ -1316,7 +1316,7 @@ async def transcribe_audio_with_cloudflare(data: bytes, filename: str) -> tuple[
 
 
 def _estimate_cloudflare_audio_neurons(data: bytes) -> int:
-    """Estimate Whisper neurons for WAV files; unknown containers rely on provider 429."""
+    """Estimate Whisper neurons for WAV files; unknown containers must not be sent to Cloudflare."""
     try:
         with wave.open(io.BytesIO(data), "rb") as audio:
             seconds = audio.getnframes() / max(1, audio.getframerate())
