@@ -135,7 +135,23 @@ class ProductSupervisorSnapshotBuilder
 
     public function buildReviewSnapshot(StoreProduct $product, array $settings, bool $useKnowledgeBundle = true): array
     {
+        $checks = [
+            'content' => true,
+            'pricing' => true,
+            'seo' => true,
+            'media' => true,
+            'policy' => true,
+            'course' => true,
+        ];
+        $settings['enabled'] = true;
+        $settings['mode'] = 'review_gate';
+        $settings['checks'] = array_replace($checks, (array) ($settings['checks'] ?? []));
+
         $snapshot = $this->build($product, $settings);
+        if (($snapshot['checks'] ?? []) === []) {
+            $settings['checks'] = array_fill_keys(array_keys($checks), true);
+            $snapshot = $this->build($product, $settings);
+        }
         $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true, $useKnowledgeBundle);
 
         return $snapshot;

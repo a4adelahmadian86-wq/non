@@ -819,6 +819,163 @@ class AdminStoreProductWorkflowTest extends TestCase
         ]);
     }
 
+
+    public function test_manual_publication_uses_the_canonical_store_products_publish_permission(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول برای آزمون مجوز تأیید دستی',
+            'slug' => 'manual-approval-permission-check',
+            'sku' => 'MANUAL-APPROVAL-PERMISSION-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'status' => 'draft',
+        ]);
+
+        $authorization = Mockery::mock(AuthorizationService::class)->makePartial();
+        $authorization->shouldReceive('allows')
+            ->andReturnUsing(fn ($user, string $permission): bool => $permission === 'store.manage');
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [])
+            ->assertForbidden();
+
+        $this->assertSame('draft', $product->fresh()->status);
+    }
+
+    public function test_manual_publication_rejects_a_stale_supervisor_snapshot_and_marks_workflow_stale(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول با گزارش ناظر',
+            'slug' => 'manual-approval-stale-review',
+            'sku' => 'MANUAL-APPROVAL-STALE-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح اولیه محصول',
+            'status' => 'draft',
+            'metadata' => [
+                'ai_supervisor' => [
+                    'enabled' => true,
+                    'mode' => 'review_gate',
+                    'checks' => ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true],
+                ],
+                'publication_workflow' => ['status' => 'awaiting_admin_approval'],
+            ],
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/manual-approval-stale.pdf',
+            'original_name' => 'manual-approval-stale.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $snapshotBuilder = app(\App\Services\ProductSupervisorSnapshotBuilder::class);
+        $snapshotHash = $snapshotBuilder->fingerprint($snapshotBuilder->buildReviewSnapshot($product, $settings));
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['last_review'] = [
+            'review_id' => 'review-stale-001',
+            'snapshot_hash' => $snapshotHash,
+            'verdict' => 'approved',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        // Any reviewed input change after the report makes the old approval stale.
+        $product->update(['title' => 'عنوان تغییرکرده پس از بازبینی']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'بازبینی دستی پس از تغییر محتوا',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('draft', $product->fresh()->status);
+        $this->assertSame('stale', data_get($product->fresh()->metadata, 'publication_workflow.status'));
+        $this->assertSame(
+            'manual_approval_rejected_stale_supervisor_snapshot',
+            data_get($product->fresh()->metadata, 'publication_workflow.last_error_code')
+        );
+    }
+
+    public function test_manual_publication_accepts_a_fresh_supervisor_snapshot(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول آماده انتشار با گزارش تازه',
+            'slug' => 'manual-approval-fresh-review',
+            'sku' => 'MANUAL-APPROVAL-FRESH-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح محصول',
+            'status' => 'draft',
+            'metadata' => [
+                'ai_supervisor' => [
+                    'enabled' => true,
+                    'mode' => 'review_gate',
+                    'checks' => ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true],
+                ],
+                'publication_workflow' => ['status' => 'awaiting_admin_approval', 'ai_verdict' => 'approved'],
+            ],
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/manual-approval-fresh.pdf',
+            'original_name' => 'manual-approval-fresh.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $snapshotBuilder = app(\App\Services\ProductSupervisorSnapshotBuilder::class);
+        $snapshotHash = $snapshotBuilder->fingerprint($snapshotBuilder->buildReviewSnapshot($product, $settings));
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['last_review'] = [
+            'review_id' => 'review-fresh-001',
+            'snapshot_hash' => $snapshotHash,
+            'verdict' => 'approved',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'تأیید نهایی پس از بررسی کامل',
+            ])
+            ->assertRedirect(route('admin.store.edit', $product));
+
+        $this->assertSame('published', $product->fresh()->status);
+        $this->assertSame('published_by_manager', data_get($product->fresh()->metadata, 'publication_workflow.status'));
+    }
+
     public function test_last_primary_file_cannot_be_deleted_while_product_is_published(): void
     {
         Storage::fake('private');

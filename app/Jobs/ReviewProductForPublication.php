@@ -76,10 +76,6 @@ class ReviewProductForPublication implements ShouldQueue
         ], (array) ($settings['checks'] ?? []));
 
         $snapshot = $snapshotBuilder->buildReviewSnapshot($product, $settings);
-        if (($snapshot['checks'] ?? []) === []) {
-            $settings['checks'] = array_fill_keys(['content', 'pricing', 'seo', 'media', 'policy', 'course'], true);
-            $snapshot = $snapshotBuilder->build($product, $settings);
-        }
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
 
         $review = $supervisor->review($snapshot);
