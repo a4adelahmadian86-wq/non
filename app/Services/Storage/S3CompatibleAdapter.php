@@ -460,11 +460,12 @@ class S3CompatibleAdapter
             throw new RuntimeException('ارتباط با فضای ذخیره‌سازی برقرار نشد: '.$exception->getMessage(), 0, $exception);
         }
         $status = $response->getStatusCode();
+        // Count response bytes for successful and failed GET attempts alike.
+        app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
         if ($status < 200 || $status >= 300) {
             app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new RuntimeException('پاسخ نامعتبر از فضای ذخیره‌سازی: HTTP '.$status);
         }
-        app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
         return $response;
     }
 }
