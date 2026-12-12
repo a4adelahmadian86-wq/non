@@ -1586,6 +1586,12 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                         "temperature": 0.1,
                         "max_tokens": 4096,
                     }
+                    # Groq documents JSON Object Mode for GPT-OSS. Cloudflare's
+                    # current JSON Mode supported-model list does not include
+                    # GPT-OSS-20B, so rely on its explicit JSON instruction and
+                    # strict local parsing instead of sending an unsupported flag.
+                    if provider == "groq":
+                        request_payload["response_format"] = {"type": "json_object"}
 
                     response = await client.post(url, headers=headers, json=request_payload, follow_redirects=False)
                     response.raise_for_status()
