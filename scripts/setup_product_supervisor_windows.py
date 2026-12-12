@@ -22,6 +22,7 @@ MIGRATIONS = [
     "database/migrations/2026_12_12_000001_set_conservative_arvan_knowledge_capacity.php",
     "database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php",
     "database/migrations/2026_12_12_000004_add_tokens_per_minute_to_ai_provider_accounts.php",
+    "database/migrations/2026_12_12_000005_enforce_free_ai_provider_quota_ceilings.php",
 ]
 SERVICE_URL = "http://127.0.0.1:8091"
 
