@@ -26,6 +26,7 @@ from provider_broker import (
     report as broker_report,
     chat_endpoint as broker_chat_endpoint,
     status as broker_status,
+    rate_limit_snapshot as broker_rate_limit_snapshot,
 )
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -980,6 +981,7 @@ async def review_product(snapshot: ProductSnapshot):
             account_lease, success=True, http_status=response.status_code,
             input_tokens=input_tokens, output_tokens=output_tokens,
             latency_ms=int((time.monotonic() - started) * 1000),
+            rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})),
         )
     except httpx.HTTPStatusError as exc:
         retry_after = int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60
@@ -988,6 +990,7 @@ async def review_product(snapshot: ProductSnapshot):
             retry_after_seconds=retry_after,
             latency_ms=int((time.monotonic() - started) * 1000),
             error_code="product_review_http_error",
+            rate_limits=broker_rate_limit_snapshot(exc.response.headers),
         )
         raise HTTPException(status_code=503, detail="Supervisor provider unavailable; retry later") from None
     except HTTPException:
