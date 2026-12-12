@@ -262,7 +262,7 @@ class DashboardWorkbenchTest extends TestCase
         request()->attributes->set('farast.scope', 'own');
         request()->attributes->set('farast.scope_user_id', (int) $manager->id);
 
-        $this->assertTrue(app(\\App\\Services\\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
+        $this->assertTrue(app(\App\Services\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
     }
 
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
