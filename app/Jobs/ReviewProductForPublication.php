@@ -69,16 +69,27 @@ class ReviewProductForPublication implements ShouldQueue
         $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
         $settings['enabled'] = true;
         $settings['mode'] = 'review_gate';
-        $settings['checks'] = array_replace([
+        $defaultChecks = [
             'content' => true,
             'pricing' => true,
             'seo' => true,
             'media' => true,
             'policy' => true,
             'course' => true,
-        ], (array) ($settings['checks'] ?? []));
+        ];
+        $configuredChecks = (array) ($settings['checks'] ?? []);
+        $settings['checks'] = $configuredChecks === [] ? $defaultChecks : $configuredChecks;
 
         $snapshot = $snapshotBuilder->buildReviewSnapshot($product, $settings);
+        if (($snapshot['checks'] ?? []) === []) {
+            $this->storeWorkflow($product, [
+                'status' => 'blocked',
+                'last_error_code' => 'no_supervisor_checks_enabled',
+                'publication_authorized' => false,
+                'automated_publication' => false,
+            ]);
+            return;
+        }
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
 
         $review = $supervisor->review($snapshot);
