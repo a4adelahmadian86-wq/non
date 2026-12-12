@@ -97,6 +97,7 @@ test.describe('Real admin product workflow', () => {
       return event.defaultPrevented;
     });
     expect(blockedSubmit).toBe(true);
+    await page.evaluate(() => { window.__wizardSubmitted = false; });
     await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
 
     await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
