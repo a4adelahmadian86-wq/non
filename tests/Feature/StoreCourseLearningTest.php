@@ -960,7 +960,6 @@ class StoreCourseLearningTest extends TestCase
     {
         $user = $this->makeUser();
         [$product, $course, , $lesson] = $this->makeCourse('browser-lab-preservation');
-        $this->grantCourse($user, $product);
 
         $activity = StoreCourseLabActivity::create([
             'course_id' => $course->id,
@@ -976,6 +975,7 @@ class StoreCourseLearningTest extends TestCase
             'created_by' => $user->id,
         ]);
 
+        $this->actingAs($user);
         app(\\App\\Http\\Controllers\\AdminCourseController::class)->deleteLesson($product, $lesson);
 
         $this->assertDatabaseHas('store_course_lessons', [
@@ -1022,6 +1022,52 @@ class StoreCourseLearningTest extends TestCase
         $this->assertDatabaseHas('store_course_lab_activity_versions', [
             'id' => $version->id,
             'starter_html' => '<p>نسخه اصلی</p>',
+        ]);
+    }
+
+
+    public function test_admin_course_lab_authoring_creates_new_immutable_versions(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-authoring');
+        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین HTML',
+            'instructions' => 'یک صفحه بسازید.',
+            'starter_html' => '<h1>نسخه اول</h1>',
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+
+        $response = app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+        $this->assertSame(302, $response->getStatusCode());
+
+        $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
+        $this->assertSame(1, (int) $activity->current_version);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'starter_html' => '<h1>نسخه اول</h1>',
+        ]);
+
+        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین HTML',
+            'instructions' => 'یک صفحه بسازید.',
+            'starter_html' => '<h1>نسخه دوم</h1>',
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+
+        $this->assertSame(2, (int) $activity->fresh()->current_version);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'starter_html' => '<h1>نسخه اول</h1>',
+        ]);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'starter_html' => '<h1>نسخه دوم</h1>',
         ]);
     }
 
