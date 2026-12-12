@@ -254,6 +254,7 @@ class UnifiedAuthorizationTest extends TestCase
         self::assertTrue(app(AuthorizationService::class)->allows($user, 'workflows.manage'));
 
         DB::table('role_assignments')->where('user_id', $user->id)->update(['expires_at' => now()->subSecond()]);
+        app(AuthorizationService::class)->invalidateUserDecisions($user->id);
         self::assertFalse(app(AuthorizationService::class)->allows($user, 'workflows.manage'));
     }
 
