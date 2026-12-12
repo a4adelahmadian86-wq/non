@@ -39,6 +39,7 @@ class AdminController extends Controller
         $globalScope = $scope === AdminConsoleService::SCOPE_GLOBAL;
         $visibleIds = $console->visibleUserIds($actor);
         $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
+        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
 
         // دسترسی‌های کنسول بر پایهٔ RBAC + Scope — همین‌جا منبع واحد ناوبری است.
         $allowedSections = $console->allowedSections($actor);
@@ -325,6 +326,7 @@ class AdminController extends Controller
             'userTotalForFilter' => $filteredUserTotal,
             'announcements' => $canManageAnnouncements ? Announcement::latest()->limit(20)->get() : collect(),
             'console' => $console,
+            'canEditCapabilities' => $canEditCapabilities,
             'canEditCapabilities' => $canEditCapabilities,
             'scope' => $scope,
             'scopeSummary' => $console->scopeSummary($actor),
