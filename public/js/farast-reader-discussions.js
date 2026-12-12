@@ -15,7 +15,14 @@
   const readerPageInput=root.querySelector('#reader-page-number');
   const clampText=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
   const activePage=()=>root.querySelector('.farast-reader-page-item.is-active');
-  const getTextContainer=page=>page?.querySelector('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer],.farast-reader-page-content');
+  const getTextContainer=(page,pageNumber=null)=>{
+    const targetPage=Number(pageNumber);
+    if(Number.isInteger(targetPage)&&targetPage>0){
+      const continuousText=page?.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"] .farast-pdf-cont-text');
+      if(continuousText)return continuousText;
+    }
+    return page?.querySelector('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer],.farast-reader-page-content');
+  };
   const clearAnchor=()=>{
     if(quoteInput)quoteInput.value='';
     if(startInput)startInput.value='';
@@ -138,7 +145,7 @@
           await changed;
         }
       }
-      const active=activePage(),range=findQuoteRange(getTextContainer(active),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
+      const active=activePage(),range=findQuoteRange(getTextContainer(active,targetPage),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
       if(range){
         if(hasComposeForm){
           const selection=window.getSelection();
