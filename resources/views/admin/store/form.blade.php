@@ -672,6 +672,8 @@
 .product-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--st-line)}
 .product-wizard-actions button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
 .product-wizard-next{background:var(--st-blue);color:#fff}.product-wizard-back{background:#eef2f7;color:#43566f}
+.product-workflow a[aria-disabled=true]{opacity:.48;pointer-events:none;cursor:not-allowed}
+.product-workflow a.is-complete>span{background:#e8f6ee;color:#18764a}
 .product-workflow a[aria-current=step]{border-color:var(--st-blue);background:#edf5ff;color:var(--st-blue)}
 .product-related-auto{padding:14px;border:1px solid var(--st-line);border-radius:12px;background:#fbfcfe}
 .product-related-auto>strong{font-size:.78rem}.product-related-auto>small{display:block;margin-top:8px;color:var(--st-muted);font-size:.66rem;line-height:1.8}
