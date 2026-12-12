@@ -117,8 +117,8 @@
                       <form method="post" action="{{ route('admin.store.course.resources.delete',[$product,$lesson,$resource]) }}" onsubmit="return confirm('منبع حذف شود؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف</button></form>
                     </div>
                   @empty <p>هنوز منبعی برای این جلسه ثبت نشده است.</p> @endforelse
-                  <form method="post" action="{{ route('admin.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"><button type="submit" class="store-outline-btn">بارگذاری منبع امن</button></form>
-                  <small>حداکثر بارگذاری ۲۵۶ مگابایت؛ بررسی هوشمند هر منبع تا ۲۵ مگابایت. فایل پس از اسکن اصلی در فضای خصوصی ثبت می‌شود.</small>
+                  <form method="post" action="{{ route('admin.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.tar,.gz,.bz2,.docx,.xlsx,.pptx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mov"><button type="submit" class="store-outline-btn">بارگذاری منبع</button></form>
+                  <small>حداکثر بارگذاری ۲۵۶ مگابایت؛ بررسی ساختاری داخلی پیش از ثبت انجام می‌شود و بررسی هوشمند هر منبع تا ۲۵ مگابایت اجرا می‌شود. بررسی ساختاری به‌معنای پاک‌بودن آنتی‌ویروس نیست.</small>
                 </div>
                 <form method="post" action="{{ route('admin.store.course.lessons.delete',[$product,$lesson]) }}" onsubmit="return confirm('جلسه و تمام منابع آن حذف شوند؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف جلسه</button></form>
               </div>
