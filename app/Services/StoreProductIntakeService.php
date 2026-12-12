@@ -43,7 +43,7 @@ class StoreProductIntakeService
         // Rejected/cancelled selections are retained for audit but are not
         // part of the active file set or readiness counts.
         $ingestions = $session->ingestions()
-            ->whereNotIn('status', ['rejected', 'deleted'])
+            ->whereNotIn('status', ['rejected', 'deleted', 'cleanup_pending'])
             ->get([
                 'id', 'status', 'original_name', 'mime', 'size_bytes', 'inspection_json',
                 'supervisor_status', 'supervisor_review_json', 'antivirus_status', 'is_primary',
