@@ -177,4 +177,17 @@ class StoreProductIntakeWorkflowTest extends TestCase
             ->getJson(route('admin.store.intakes.progress', $session))
             ->assertNotFound();
     }
+    public function test_product_details_are_loaded_into_the_existing_intake_workspace(): void
+    {
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)->get(route('admin.store.create'));
+
+        $response->assertOk()
+            ->assertSee('data-intake-editor-host', false)
+            ->assertSee('data-intake-details', false)
+            ->assertSee('ادامه و تکمیل مشخصات در همین فضای کاری')
+            ->assertSee('product-intake-session.js', false);
+    }
+
 }
