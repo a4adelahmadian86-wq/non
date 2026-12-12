@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
@@ -156,6 +158,60 @@ class DashboardWorkbenchTest extends TestCase
             'scope_type' => 'user',
             'scope_key' => (string) $employee->id,
         ]);
+    }
+
+    public function test_scoped_administrator_does_not_see_global_access_menu_from_own_scope_grant(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'access_control_managed' => true,
+        ]);
+        $permission = Permission::firstOrCreate(
+            ['key' => 'access.manage'],
+            ['label' => 'Manage access', 'group' => 'test'],
+        );
+
+        RolePermission::firstOrCreate([
+            'role' => 'dashboard_limited_admin',
+            'permission_id' => $permission->id,
+        ]);
+
+        $roleId = DB::table('roles')->insertGetId([
+            'key' => 'dashboard_limited_admin',
+            'name' => 'Dashboard limited administrator',
+            'is_system' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('role_assignments')->insert([
+            'user_id' => $admin->id,
+            'role_id' => $roleId,
+            'scope' => 'own',
+            'organization_id' => null,
+            'team_id' => null,
+            'assigned_by' => null,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $keys = $this->navKeys($admin);
+
+        $this->assertNotContains('access.roles', $keys);
+        $this->assertContains('workspace.overview', $keys);
+    }
+
+    public function test_blocked_administrator_receives_no_dashboard_navigation(): void
+    {
+        $admin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => true,
+        ]);
+
+        $this->assertSame([], app(DashboardNavigationService::class)->forUser($admin));
     }
 
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
