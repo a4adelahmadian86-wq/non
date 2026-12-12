@@ -128,6 +128,18 @@ class StoreProductMarketingDetailsTest extends TestCase
         ], []);
     }
 
+    public function test_whitespace_only_detail_text_is_rejected_after_normalization(): void
+    {
+        $product = $this->product('محصول اعتبارسنجی متن', 'marketing-product-whitespace', 'MARKETING-012');
+
+        $this->expectException(ValidationException::class);
+        app(StoreProductMarketingDetailsService::class)->save($product, [
+            ['question' => '   ', 'answer' => 'پاسخ معتبر'],
+        ], [
+            ['name' => '   ', 'description' => 'توضیح'],
+        ]);
+    }
+
     public function test_explicit_false_is_respected_and_duplicate_ids_are_rejected(): void
     {
         $product = $this->product('محصول ششم', 'marketing-product-six', 'MARKETING-007');
