@@ -109,6 +109,26 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($groq->isEligibleFor('vision'));
     }
 
+    public function test_image_and_audio_privacy_approvals_are_independent(): void
+    {
+        $account = $this->account([
+            'account_label' => 'Separate media consent',
+            'capabilities' => ['vision', 'audio'],
+            'vision_privacy_confirmed' => false,
+            'audio_privacy_confirmed' => true,
+        ]);
+
+        $this->assertFalse($account->isEligibleFor('vision'));
+        $this->assertTrue($account->isEligibleFor('audio'));
+
+        $account->vision_privacy_confirmed = true;
+        $account->audio_privacy_confirmed = false;
+        $account->save();
+
+        $this->assertTrue($account->isEligibleFor('vision'));
+        $this->assertFalse($account->isEligibleFor('audio'));
+    }
+
     public function test_admin_pool_page_does_not_render_provider_secrets(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
