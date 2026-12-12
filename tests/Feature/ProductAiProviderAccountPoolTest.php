@@ -741,6 +741,70 @@ class ProductAiProviderAccountPoolTest extends TestCase
             && data_get($request->data(), 'messages.0.content') === 'Reply with exactly: FARAST_PROVIDER_OK');
     }
 
+    public function test_cloudflare_vision_capability_requires_a_real_synthetic_image_probe(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'enabled' => false,
+            'last_success_at' => null,
+            'capabilities' => ['vision'],
+            'models' => ['vision' => '@cf/moondream/moondream3.1-9B-A2B'],
+            'vision_privacy_confirmed' => true,
+        ]);
+
+        Http::fake([
+            'https://api.cloudflare.com/client/v4/accounts/*/ai/models/search' => Http::response([
+                'success' => true,
+                'result' => [['name' => '@cf/moondream/moondream3.1-9B-A2B']],
+            ], 200),
+            'https://api.cloudflare.com/client/v4/accounts/*/ai/run/@cf/moondream/moondream3.1-9B-A2B' => Http::response([
+                'success' => true,
+                'result' => ['answer' => 'A red square.'],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertNotNull($account->fresh()->last_success_at);
+        Http::assertSent(fn ($request) => str_contains($request->url(), '/ai/run/@cf/moondream/moondream3.1-9B-A2B')
+            && $request['task'] === 'query'
+            && str_starts_with((string) $request['image'], 'data:image/png;base64,'));
+    }
+
+    public function test_cloudflare_vision_account_is_not_verified_when_image_inference_fails(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'enabled' => false,
+            'last_success_at' => null,
+            'capabilities' => ['vision'],
+            'models' => ['vision' => '@cf/moondream/moondream3.1-9B-A2B'],
+            'vision_privacy_confirmed' => true,
+        ]);
+
+        Http::fake([
+            'https://api.cloudflare.com/client/v4/accounts/*/ai/models/search' => Http::response([
+                'success' => true,
+                'result' => [['name' => '@cf/moondream/moondream3.1-9B-A2B']],
+            ], 200),
+            'https://api.cloudflare.com/client/v4/accounts/*/ai/run/@cf/moondream/moondream3.1-9B-A2B' => Http::response([
+                'success' => false,
+                'errors' => [['message' => 'Unauthorized']],
+            ], 401),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_test');
+
+        $this->assertNull($account->fresh()->last_success_at);
+        $this->assertFalse($account->fresh()->enabled);
+    }
+
     public function test_provider_account_is_not_verified_when_inference_probe_fails_after_model_catalog_succeeds(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);

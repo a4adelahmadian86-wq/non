@@ -284,6 +284,74 @@ class ProductAiProviderAccountController extends Controller
                 }
             }
 
+            $capabilities = (array) $account->capabilities;
+
+            if ($probeSucceeded && in_array('vision', $capabilities, true)) {
+                if ($account->provider !== 'cloudflare') {
+                    throw new \\RuntimeException('vision_provider_not_supported');
+                }
+
+                // A tiny synthetic image verifies the selected vision model without
+                // sending any product, user, or private content during account setup.
+                $visionProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
+                    ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.(string) data_get($account->models, 'vision'), [
+                        'task' => 'query',
+                        'image' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGNgIAP8JxqNahjVMNAaSAIAy7HDPardu7cAAAAASUVORK5CYII=',
+                        'question' => 'Describe this simple test image in a few words.',
+                        'reasoning' => false,
+                        'temperature' => 0,
+                        'max_tokens' => 16,
+                        'stream' => false,
+                    ]);
+                $visionAnswer = $visionProbe->json('result.answer');
+                $probeSucceeded = $visionProbe->successful()
+                    && is_string($visionAnswer)
+                    && trim($visionAnswer) !== '';
+                if (! $probeSucceeded) {
+                    $failureResponse = $visionProbe;
+                    $failureCode = 'http_'.$visionProbe->status().'_vision_probe_failed';
+                }
+            }
+
+            if ($probeSucceeded && in_array('audio', $capabilities, true)) {
+                $sampleRate = 16000;
+                $pcm = str_repeat("\\0", 1600);
+                $wav = 'RIFF'.pack('V', 36 + strlen($pcm))
+                    .'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, $sampleRate, $sampleRate * 2, 2, 16)
+                    .'data'.pack('V', strlen($pcm)).$pcm;
+                $audioModel = (string) data_get($account->models, 'audio', '');
+
+                if ($account->provider === 'cloudflare') {
+                    $audioProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(30)
+                        ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.$audioModel, [
+                            'audio' => base64_encode($wav),
+                            'language' => 'fa',
+                            'task' => 'transcribe',
+                        ]);
+                    $audioText = $audioProbe->json('result.text');
+                } elseif ($account->provider === 'groq') {
+                    $audioProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(30)
+                        ->attach('file', $wav, 'farast-audio-probe.wav', 'audio/wav')
+                        ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
+                            'model' => $audioModel,
+                            'response_format' => 'json',
+                            'language' => 'fa',
+                        ]);
+                    $audioText = $audioProbe->json('text');
+                } else {
+                    throw new \\RuntimeException('audio_provider_not_supported');
+                }
+
+                $probeSucceeded = $audioProbe->successful() && is_string($audioText);
+                if (! $probeSucceeded) {
+                    $failureResponse = $audioProbe;
+                    $failureCode = 'http_'.$audioProbe->status().'_audio_probe_failed';
+                }
+            }
+
             $latency = (int) round((microtime(true) - $started) * 1000);
             if ($probeSucceeded) {
                 $account->forceFill([
@@ -295,9 +363,7 @@ class ProductAiProviderAccountController extends Controller
                     'cooldown_until' => null,
                 ])->save();
 
-                return back()->with('status', $hasTextCapability
-                    ? 'تست واقعی تولید متن موفق بود؛ کلید و مدل قابل استفاده‌اند و حساب آماده فعال‌سازی است.'
-                    : 'کلید و مدل‌های انتخاب‌شده در فهرست ارائه‌دهنده تأیید شدند؛ چون قابلیت متن فعال نیست، آزمون تولید متن اجرا نشد.');
+                return back()->with('status', 'آزمون واقعی تمام قابلیت‌های انتخاب‌شده موفق بود؛ کلید و مدل‌ها قابل استفاده‌اند و حساب آماده فعال‌سازی است.');
             }
 
             $status = $failureResponse->status();
