@@ -660,6 +660,14 @@
 
 .product-wizard-panel{display:grid;gap:18px;padding:18px;border:1px solid var(--st-line);border-radius:16px;background:#fff}
 .product-wizard-panel[hidden]{display:none!important}
+.product-wizard-panel{min-width:0;scroll-margin-top:24px}
+.product-wizard-panel[hidden]{display:none!important}
+.product-workflow a[aria-disabled=true]{opacity:.48;pointer-events:none;cursor:not-allowed}
+.product-workflow a.is-complete>span{background:#e8f6ee;color:#18764a}
+.product-wizard-count{font-size:.72rem;color:var(--st-muted);text-align:center}
+.product-wizard-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.product-wizard-actions{position:sticky;bottom:8px;z-index:4;background:#fff;padding:10px;border-radius:12px;box-shadow:0 4px 18px rgba(15,35,70,.12)}}
+
 .product-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--st-line)}
 .product-wizard-actions button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
 .product-wizard-next{background:var(--st-blue);color:#fff}.product-wizard-back{background:#eef2f7;color:#43566f}
@@ -783,6 +791,118 @@
       finally { if (button) { button.disabled = false; button.textContent = button.dataset.originalText || 'ثبت'; } }
     });
   });
+
+  // Progressive product wizard: only one validated section is visible at a time.
+  const workflow = document.querySelector('.product-workflow');
+  const stepMarkers = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-media','product-ai-supervisor']
+    .map(id => document.getElementById(id)).filter(node => node && form.contains(node));
+  const uniqueMarkers = stepMarkers.filter((node,index) => stepMarkers.indexOf(node) === index)
+    .sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  const steps = [];
+  uniqueMarkers.forEach((marker,index) => {
+    const panel = document.createElement('section');
+    panel.className = 'product-wizard-panel';
+    panel.dataset.wizardPanel = String(index);
+    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\\s+/g,' '));
+    marker.parentNode.insertBefore(panel, marker);
+    let node = marker;
+    while (node) {
+      const next = node.nextElementSibling;
+      if (next && uniqueMarkers.includes(next)) break;
+      panel.appendChild(node);
+      node = next;
+    }
+    steps.push(panel);
+  });
+  // Keep the hidden CSRF/method/provenance fields outside the panels.
+  if (steps.length > 1) {
+    const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
+    const panelIds = uniqueMarkers.map(node => node.id);
+    navItems.forEach((link,index) => {
+      const target = (link.getAttribute('href') || '').slice(1);
+      const stepIndex = panelIds.indexOf(target);
+      if (stepIndex < 0) {
+        link.hidden = true;
+        return;
+      }
+      link.dataset.wizardStep = String(stepIndex);
+      link.removeAttribute('href');
+      link.setAttribute('role','tab');
+      link.setAttribute('aria-controls',steps[stepIndex].id || (steps[stepIndex].id = 'product-wizard-panel-'+stepIndex));
+      link.setAttribute('aria-selected','false');
+      link.setAttribute('tabindex','-1');
+    });
+    const usableNav = navItems.filter(link => !link.hidden);
+    let current = 0;
+    const actions = document.createElement('div');
+    actions.className = 'product-wizard-actions';
+    actions.innerHTML = '<button type="button" class="product-wizard-back" data-wizard-back>مرحله قبل</button><span class="product-wizard-count" aria-live="polite"></span><button type="button" class="product-wizard-next" data-wizard-next>مرحله بعد</button>';
+    steps[steps.length-1].appendChild(actions);
+    const count = actions.querySelector('.product-wizard-count');
+    const back = actions.querySelector('[data-wizard-back]');
+    const next = actions.querySelector('[data-wizard-next]');
+    const render = () => {
+      steps.forEach((panel,index) => {
+        panel.hidden = index !== current;
+        panel.setAttribute('aria-hidden',index === current ? 'false' : 'true');
+      });
+      usableNav.forEach(link => {
+        const index = Number(link.dataset.wizardStep);
+        const active = index === current;
+        const complete = index < current;
+        link.setAttribute('aria-current',active ? 'step' : 'false');
+        link.setAttribute('aria-selected',active ? 'true' : 'false');
+        link.setAttribute('aria-disabled',index > current ? 'true' : 'false');
+        link.tabIndex = active || complete ? 0 : -1;
+        link.classList.toggle('is-complete',complete);
+        const badge = link.querySelector('span');
+        if (badge) badge.textContent = complete ? '✓' : String(index+1);
+      });
+      back.disabled = current === 0;
+      next.textContent = current === steps.length-1 ? 'ذخیره محصول' : 'مرحله بعد';
+      count.textContent = 'مرحله '+(current+1)+' از '+steps.length;
+    };
+    const validateCurrent = () => {
+      const fields = Array.from(steps[current].querySelectorAll('input,select,textarea'))
+        .filter(field => !field.disabled && field.willValidate);
+      for (const field of fields) {
+        if (!field.checkValidity()) {
+          field.reportValidity();
+          field.focus({preventScroll:false});
+          return false;
+        }
+      }
+      return true;
+    };
+    back.addEventListener('click',() => {
+      if (current > 0) { current--; render(); steps[current].scrollIntoView({behavior:'smooth',block:'start'}); }
+    });
+    next.addEventListener('click',() => {
+      if (!validateCurrent()) return;
+      if (current < steps.length-1) {
+        current++;
+        render();
+        steps[current].scrollIntoView({behavior:'smooth',block:'start'});
+        const first = steps[current].querySelector('input:not([type=hidden]),select,textarea,button');
+        first?.focus({preventScroll:true});
+        return;
+      }
+      form.dataset.wizardReady = '1';
+      steps.forEach(panel => panel.hidden = false);
+      form.requestSubmit();
+    });
+    usableNav.forEach(link => link.addEventListener('click',event => {
+      event.preventDefault();
+      const target = Number(link.dataset.wizardStep);
+      if (target <= current && target >= 0) {
+        current = target;
+        render();
+        steps[current].scrollIntoView({behavior:'smooth',block:'start'});
+      }
+    }));
+    render();
+  }
+
   form.addEventListener('submit', event => {
     const button = document.getElementById('productSaveButton');
     if (button?.dataset.submitting === '1') {
