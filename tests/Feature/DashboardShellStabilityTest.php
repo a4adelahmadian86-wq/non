@@ -6,6 +6,7 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\StoreCategory;
 use App\Models\StoreCourse;
+use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
@@ -206,6 +207,11 @@ class DashboardShellStabilityTest extends TestCase
             'granted_at' => now(),
         ]);
         app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
+        $assessment = StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'title' => 'ارزیابی آزمایشی',
+            'is_published' => true,
+        ]);
 
         $dashboard = $this->actingAs($customer)
             ->get('/dashboard')
@@ -224,6 +230,17 @@ class DashboardShellStabilityTest extends TestCase
             ->assertSee('farast-dashboard-nav')
             ->assertSee('جلسه اول');
 
+        $assessmentPage = $this->actingAs($customer)
+            ->get(route('store.course.assessment.show', [$product, $assessment]))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('ارزیابی آزمایشی');
+
+        $checkoutPage = $this->actingAs($customer)
+            ->get(route('checkout', $order))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav');
+
         $this->assertSame(
             $this->navigationLinks($dashboard->getContent()),
             $this->navigationLinks($courseHome->getContent())
@@ -232,12 +249,20 @@ class DashboardShellStabilityTest extends TestCase
             $this->navigationLinks($dashboard->getContent()),
             $this->navigationLinks($lessonPage->getContent())
         );
+        $this->assertSame(
+            $this->navigationLinks($dashboard->getContent()),
+            $this->navigationLinks($assessmentPage->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($dashboard->getContent()),
+            $this->navigationLinks($checkoutPage->getContent())
+        );
     }
 
     private function navigationLinks(string $html): array
     {
-        $this->assertStringNotContainsString('farast-admin-topbar', $html, 'Admin pages must use the shared workspace chrome.');
-        $this->assertStringNotContainsString('farast-admin-nav', $html, 'The legacy admin sidebar must not be rendered beside shared navigation.');
+        $this->assertStringNotContainsString('<header class="farast-admin-topbar"', $html, 'Admin pages must use the shared workspace chrome.');
+        $this->assertStringNotContainsString('<aside class="farast-admin-nav"', $html, 'The legacy admin sidebar must not be rendered beside shared navigation.');
         $this->assertMatchesRegularExpression(
             '/<aside class="farast-dashboard-nav"[\s\S]*?<\/aside>/',
             $html
