@@ -310,7 +310,7 @@ class StorageBackupPreflightTest extends TestCase
             (new StorageBackupService($storage))->runWeekly('weekly');
             $this->fail('A full backup must not read other remote S3 volumes without explicit approval.');
         } catch (RuntimeException $exception) {
-            $this->assertStringContainsString('بکاپ کامل از منابع S3 خارجی غیرفعال است', $exception->getMessage());
+            $this->assertStringContainsString('بکاپ کامل از منابع راه دور خارج از ایران غیرفعال است', $exception->getMessage());
         }
 
         $run = StorageBackupRun::query()
