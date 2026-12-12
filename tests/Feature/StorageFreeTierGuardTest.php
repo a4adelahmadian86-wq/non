@@ -679,6 +679,7 @@ class StorageFreeTierGuardTest extends TestCase
         $this->artisan('storage:check-volumes')->assertExitCode(0);
 
         $this->assertSame('unverified', $volume->fresh()->status);
+        $this->assertNull($volume->fresh()->last_checked_at);
         $this->assertArrayNotHasKey('last_checked_at', (array) $volume->fresh()->metadata);
     }
 
