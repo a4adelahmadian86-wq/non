@@ -54,7 +54,7 @@ jobs:
       - name: Run service tests
         run: pytest -q
       - name: Compile provider modules
-        run: python -m py_compile main.py file_pipeline.py cloudflare_provider.py
+        run: python -m py_compile main.py file_pipeline.py provider_broker.py
       - name: Build stateless Product Supervisor container
         run: docker build -t farast-product-supervisor .
       - name: Smoke-test container at Back4App free resource limits
