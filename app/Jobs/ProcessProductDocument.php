@@ -49,13 +49,24 @@ class ProcessProductDocument implements ShouldQueue
             return;
         }
 
+        $file = $document->file;
+        $product = $document->product;
+        if ((int) $document->product_file_id !== (int) $file->id
+            || (int) $file->product_id !== (int) $product->id
+            || ! $file->is_active
+            || $file->scan_status !== 'clean') {
+            $document->update([
+                'processing_status' => 'stale',
+                'failure_code' => 'source_file_not_active_or_clean',
+            ]);
+
+            return;
+        }
+
         if (! $supervisor->configured()) {
             $document->update(['processing_status' => 'awaiting_provider', 'failure_code' => 'supervisor_not_configured']);
             return;
         }
-
-        $file = $document->file;
-        $product = $document->product;
         $sourceDisk = $file->disk ?: 'private';
         $sourcePath = (string) $file->path;
         $sourceTemporaryPath = tempnam(sys_get_temp_dir(), 'farast-product-source-');
@@ -237,6 +248,9 @@ class ProcessProductDocument implements ShouldQueue
             // Revalidate the source after the external provider call and while both
             // the document and file rows are locked, before deleting published data.
             $sourceStillCurrent = (int) $locked->product_file_id === (int) $file->id
+                && (int) $locked->product_id === (int) $file->product_id
+                && (bool) $file->is_active
+                && $file->scan_status === 'clean'
                 && (string) ($file->disk ?: 'private') === $sourceDisk
                 && (string) $file->path === $sourcePath
                 && hash_equals((string) $locked->source_sha256, $currentHash)

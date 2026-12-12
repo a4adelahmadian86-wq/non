@@ -203,4 +203,66 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
         $this->assertStringStartsWith('RIFF', app(StorageManager::class)->get($artifact->disk, $artifact->path));
         Http::assertSentCount(1);
     }
+
+    public function test_audio_job_refuses_inactive_source_before_hydration_or_provider_access(): void
+    {
+        $category = StoreCategory::create([
+            'name' => 'دسته صوت غیرفعال',
+            'slug' => 'inactive-audio-source-tests',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول صوت غیرفعال',
+            'slug' => 'inactive-audio-source-product',
+            'sku' => 'INACTIVE-AUDIO-SOURCE',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'published',
+            'published_at' => now(),
+            'version' => '1.0',
+        ]);
+        $sourceHash = hash('sha256', 'inactive source');
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'legacy/inactive-source.pdf',
+            'original_name' => 'inactive-source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 15,
+            'sha256' => $sourceHash,
+            'is_primary' => true,
+            'is_active' => false,
+            'scan_status' => 'clean',
+        ]);
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $file->id,
+            'source_sha256' => $sourceHash,
+            'processing_status' => 'completed',
+            'structure_json' => [],
+        ]);
+
+        $audioService = \Mockery::mock(ProductDocumentAudioService::class);
+        $audioService->shouldNotReceive('configured');
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldNotReceive('hydrateDocument');
+        $storage = \Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('exists');
+        $storage->shouldNotReceive('storeContents');
+
+        (new GenerateProductDocumentAudio($document->id))->handle($audioService, $storage, $bundleReader);
+
+        $this->assertSame(
+            'failed',
+            data_get($document->fresh()->structure_json, 'audio.status')
+        );
+        $this->assertSame(
+            'source_file_not_active_or_clean',
+            data_get($document->fresh()->structure_json, 'audio.reason')
+        );
+    }
+
 }
