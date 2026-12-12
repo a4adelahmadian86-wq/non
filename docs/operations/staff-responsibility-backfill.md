@@ -45,3 +45,8 @@ This schema migration intentionally refuses automatic rollback. Dropping its tab
 - نقش `responsibility` صرفاً برای ثبت عنوان مسئولیت فرعی است و هیچ مجوز مستقلی ندارد؛ از مسیر انتساب نقش اصلی یا اعطای مجوز قابل واگذاری نیست.
 - جدول `departments` یک ساختار مشترک دارد: سلسله‌مراتب و تأیید حاکمیتی در کنار کلید، سازمان و وضعیت عضویت. migrationها ستون‌های موجود را حفظ و فقط ستون‌های مفقود را اضافه می‌کنند.
 - عضویت یا انتساب جدید فقط به دپارتمان فعال و تأییدشده مجاز است. پیشنهاد مدیر ارشد تا تأیید مدیر اصلی قابل استفاده نیست.
+
+
+## Team membership history
+- Dismissal from staff to ordinary customer archives every active team_user membership in team_membership_history before removing the current membership link.
+- The archive retains source pivot ID, team/user identifiers, team role, original join timestamp, departure timestamp, actor, and reason. If the archive schema is unavailable, dismissal fails atomically rather than deleting the current membership without history.

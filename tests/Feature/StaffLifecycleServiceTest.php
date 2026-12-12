@@ -968,4 +968,53 @@ class StaffLifecycleServiceTest extends TestCase
     }
 
 
+
+    public function test_dismissal_archives_team_membership_before_removing_current_membership(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $organizationId = DB::table('organizations')->insertGetId([
+            'name' => 'سازمان تیمی',
+            'slug' => 'team-membership-history-org',
+            'status' => 'active',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $teamId = DB::table('teams')->insertGetId([
+            'organization_id' => $organizationId,
+            'name' => 'تیم عملیاتی',
+            'slug' => 'team-membership-history-team',
+            'supervisor_id' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        app(\App\Services\StaffLifecycleService::class)->setPrimaryResponsibility(
+            $actor,
+            $subject,
+            'employee',
+            'کارشناس تیم',
+            'team',
+            $organizationId,
+            $teamId,
+        );
+        $membership = DB::table('team_user')->where('team_id', $teamId)->where('user_id', $subject->id)->first();
+        $this->assertNotNull($membership);
+
+        app(\App\Services\StaffLifecycleService::class)->dismissToCustomer($actor, $subject);
+
+        $this->assertDatabaseMissing('team_user', ['team_id' => $teamId, 'user_id' => $subject->id]);
+        $history = DB::table('team_membership_history')
+            ->where('team_id', $teamId)
+            ->where('user_id', $subject->id)
+            ->first();
+        $this->assertNotNull($history);
+        $this->assertSame((int) $membership->id, (int) $history->source_membership_id);
+        $this->assertSame('employee', $history->team_role);
+        $this->assertSame((int) $actor->id, (int) $history->ended_by);
+        $this->assertSame('staff_dismissed_to_customer', $history->reason);
+        $this->assertSame($membership->created_at, $history->joined_at);
+        $this->assertNotNull($history->left_at);
+    }
+
 }

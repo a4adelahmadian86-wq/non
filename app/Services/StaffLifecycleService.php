@@ -366,7 +366,30 @@ class StaffLifecycleService
                 DB::table('department_user')->where('user_id', $subject->id)->whereNull('left_at')->update(['left_at' => now(), 'updated_at' => now()]);
             }
             if (DB::getSchemaBuilder()->hasTable('team_user')) {
-                DB::table('team_user')->where('user_id', $subject->id)->delete();
+                $teamMemberships = DB::table('team_user')
+                    ->where('user_id', $subject->id)
+                    ->lockForUpdate()
+                    ->get();
+                if ($teamMemberships->isNotEmpty()) {
+                    if (! DB::getSchemaBuilder()->hasTable('team_membership_history')) {
+                        throw new \RuntimeException('team_membership_history_schema_required_before_staff_dismissal');
+                    }
+                    foreach ($teamMemberships as $membership) {
+                        DB::table('team_membership_history')->insert([
+                            'source_membership_id' => (int) $membership->id,
+                            'team_id' => (int) $membership->team_id,
+                            'user_id' => (int) $membership->user_id,
+                            'team_role' => (string) $membership->team_role,
+                            'joined_at' => $membership->created_at,
+                            'left_at' => now(),
+                            'ended_by' => $actor->id,
+                            'reason' => 'staff_dismissed_to_customer',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
+                    DB::table('team_user')->where('user_id', $subject->id)->delete();
+                }
             }
             if (DB::getSchemaBuilder()->hasTable('teams')) {
                 DB::table('teams')->where('supervisor_id', $subject->id)->update(['supervisor_id' => null, 'updated_at' => now()]);
