@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Services\AccountLifecycleService;
+use App\Services\AuthorizationService;
 use App\Services\GovernanceService;
 use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
@@ -64,7 +65,7 @@ class GovernanceController extends Controller
             }
             $subject = $this->governance->findUserByMobile($mobile);
             abort_if($subject->isAdmin(), 403, 'نقش مدیر اصلی قابل تغییر نیست.');
-            abort_if($subject->role === User::ROLE_USER, 422, 'مشتری عادی از مسیر پیشنهاد نقش فرعی ارتقا نمی‌یابد؛ مسئولیت اصلی باید توسط مدیر اصلی تعیین شود.');
+            abort_if(app(AuthorizationService::class)->isOrdinaryCustomer($subject), 422, 'مشتری عادی از مسیر پیشنهاد نقش فرعی ارتقا نمی‌یابد؛ ابتدا مسئولیت اصلی پرسنلی لازم است.');
             $payload = [
                 'role_key' => $data['role_key'],
                 'scope' => $data['scope'],
