@@ -20,6 +20,19 @@ class DashboardShellStabilityTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_guest_storefront_keeps_public_chrome_instead_of_workspace_shell(): void
+    {
+        $response = $this->get('/store')
+            ->assertOk()
+            ->assertSee('premium-header')
+            ->assertSee('farastGlobalSearchForm')
+            ->assertSee('/css/farast-public-chrome.css', false)
+            ->assertSee('/css/farast-search.css', false)
+            ->assertDontSee('farast-dashboard-nav');
+
+        $this->assertStringNotContainsString('dashboard-shell', $response->getContent());
+    }
+
     public function test_admin_navigation_items_remain_stable_between_admin_pages(): void
     {
         $admin = new User();
