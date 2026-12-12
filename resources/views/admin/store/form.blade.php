@@ -478,9 +478,9 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ asset('js/product-ingestion.js') }}" defer></script>
-<script src="{{ asset('js/admin-store-product-wizard.js') }}" defer></script>
-@if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer></script>@endif
+<script src="{{ asset('js/product-ingestion.js') }}" defer data-product-editor-asset></script>
+<script src="{{ asset('js/admin-store-product-wizard.js') }}" defer data-product-editor-asset></script>
+@if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer data-product-editor-asset></script>@endif
 @endpush
 @push('styles')
 <style>
