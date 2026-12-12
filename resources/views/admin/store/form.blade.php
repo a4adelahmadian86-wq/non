@@ -96,10 +96,17 @@
         </label>
         @if($isEdit)
           @php($statusOptions = ['draft'=>'پیش‌نویس','archived'=>'بایگانی'])
-          @if($product->status === 'published' || ($canPublish ?? false))
+          @php($primaryProductFileForStatus = $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary))
+          @if($product->status === 'published' || ($canPublishProducts ?? false))
             @php($statusOptions = ['draft'=>'پیش‌نویس','published'=>'منتشرشده','archived'=>'بایگانی'])
           @endif
           <label class="product-field">وضعیت انتشار *<select name="status" required>@foreach($statusOptions as $value=>$label)<option value="{{ $value }}" @selected(old('status',$product->status)===$value)>{{ $label }}</option>@endforeach</select><small>انتشار نیازمند مجوز مستقل، تکمیل الزامات محصول و بررسی فایل اصلی یا جلسات دوره است.</small></label>
+          @if($primaryProductFileForStatus?->scan_status === 'structural')
+            <div class="store-alert warning">فایل اصلی فقط بررسی ساختاری شده است؛ این وضعیت معادل پاک‌بودن آنتی‌ویروس نیست. انتشار دستی نیازمند دلیل ثبت‌شده و مجوز انتشار است.</div>
+            @if($product->status !== 'published' && ($canPublishProducts ?? false))
+              <label class="product-field">دلیل انتشار دستی بدون تأیید آنتی‌ویروس<input name="manual_publication_reason" value="{{ old('manual_publication_reason') }}" maxlength="1000" placeholder="دلیل تصمیم مدیر را ثبت کنید."><small>اگر وضعیت را «منتشرشده» انتخاب کنید، ثبت این دلیل الزامی است.</small></label>
+            @endif
+          @endif
         @else
           <input type="hidden" name="status" value="draft"><div class="product-draft-note"><i class="fa-solid fa-shield-halved"></i><span><b>شروع امن با پیش‌نویس</b><small>محصول ابتدا خصوصی ساخته می‌شود؛ پس از بارگذاری محتوا و بررسی نهایی می‌توانید آن را منتشر کنید.</small></span></div>
         @endif
