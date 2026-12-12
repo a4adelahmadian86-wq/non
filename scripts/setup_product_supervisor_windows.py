@@ -65,12 +65,12 @@ def local_app_base(app_url: str) -> str:
 
 
 def find_php() -> str:
-    found = shutil.which("php")
-    if found:
-        return found
     xampp = Path(r"C:\xampp\php\php.exe")
     if xampp.is_file():
         return str(xampp)
+    found = shutil.which("php")
+    if found:
+        return found
     raise RuntimeError("PHP پیدا نشد. XAMPP را نصب/اجرا کن یا PHP را به PATH ویندوز اضافه کن.")
 
 
