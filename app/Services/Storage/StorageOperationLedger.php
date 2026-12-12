@@ -165,9 +165,9 @@ class StorageOperationLedger
         return $write();
     }
 
-    public function recordResponse(array $token, ResponseInterface $response): array
+    public function recordResponse(array $token, ResponseInterface $response): void
     {
-        if (($token['method'] ?? null) !== 'GET') return $token;
+        if (($token['method'] ?? null) !== 'GET') return;
 
         if (($token['arvan_budgeted'] ?? false) === true) {
             $expected = max(0, (int) ($token['expected_download_bytes'] ?? 0));
@@ -198,7 +198,7 @@ class StorageOperationLedger
                     'updated_at' => now(),
                 ]);
 
-                return array_merge($token, ['expected_download_bytes' => 0]);
+                return;
             } catch (StorageOperationBudgetExceededException $exception) {
                 throw $exception;
             } catch (Throwable $exception) {
@@ -224,7 +224,7 @@ class StorageOperationLedger
             report($exception);
         }
 
-        return $token;
+        return;
     }
 
     public function recordFailure(array $token): void
