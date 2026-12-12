@@ -6,6 +6,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
@@ -101,6 +102,59 @@ def verify_local_broker(base_url: str, token: str) -> None:
         raise RuntimeError(
             "اتصال به مسیر داخلی Product AI برقرار نشد؛ XAMPP و APP_URL محلی را بررسی کن."
         ) from exception
+
+
+def run_supervisor(venv_python: Path, environment: dict[str, str]) -> int:
+    command = [
+        str(venv_python), "-m", "uvicorn", "main:app",
+        "--host", "127.0.0.1", "--port", "8091", "--workers", "1",
+        "--limit-concurrency", "2", "--timeout-keep-alive", "5",
+    ]
+    process = subprocess.Popen(command, cwd=WORKER, env=environment)
+    try:
+        deadline = time.monotonic() + 25
+        while time.monotonic() < deadline:
+            return_code = process.poll()
+            if return_code is not None:
+                raise RuntimeError(f"سرویس ناظر پیش از تأیید سلامت متوقف شد (exit={return_code}).")
+            try:
+                request = Request("http://127.0.0.1:8091/health", headers={"Accept": "application/json"})
+                with urlopen(request, timeout=2) as response:
+                    payload = json.load(response)
+                    if (
+                        response.status == 200
+                        and isinstance(payload, dict)
+                        and payload.get("status") == "ok"
+                        and payload.get("service") == "product-supervisor"
+                    ):
+                        print("سلامت سرویس ناظر و ارتباط داخلی Laravel تأیید شد.")
+                        break
+            except (HTTPError, URLError, TimeoutError, OSError, ValueError):
+                time.sleep(0.5)
+        else:
+            raise RuntimeError("سرویس ناظر در مهلت مقرر به وضعیت سالم نرسید؛ پنجرهٔ خطا را باز نگه دار.")
+
+        return_code = process.wait()
+        if return_code != 0:
+            raise RuntimeError(f"سرویس ناظر با کد {return_code} متوقف شد.")
+        return return_code
+    except KeyboardInterrupt:
+        process.terminate()
+        try:
+            process.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+        raise
+    except Exception:
+        if process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        raise
 
 
 def find_php() -> str:
@@ -213,16 +267,7 @@ def main() -> int:
     environment.update(worker_values)
     print("۸/۸ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
-    subprocess.run(
-        [
-            str(venv_python), "-m", "uvicorn", "main:app",
-            "--host", "127.0.0.1", "--port", "8091", "--workers", "1",
-            "--limit-concurrency", "2", "--timeout-keep-alive", "5",
-        ],
-        cwd=WORKER,
-        env=environment,
-        check=True,
-    )
+    run_supervisor(venv_python, environment)
     return 0
 
 
