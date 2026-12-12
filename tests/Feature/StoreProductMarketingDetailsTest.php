@@ -141,7 +141,7 @@ class StoreProductMarketingDetailsTest extends TestCase
                 'id' => $faq->id,
                 'question' => 'آیا این مورد فعال است؟',
                 'answer' => 'خیر.',
-                'is_active' => false,
+                'is_active' => 'false',
             ],
         ], []);
 
