@@ -96,6 +96,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
                 'ai_review' => [
                     'summary' => 'A reviewed factual summary',
                     'findings' => ['A source-grounded finding'],
+                    'warnings' => ['No unsupported claims detected.'],
+                    'media_reports' => ['visual' => 'A verified visual report.'],
                     'analysis_batch_count' => 1,
                     'successful_analysis_batches' => 1,
                     'provider_status' => ['gemini' => 'completed'],
@@ -123,6 +125,27 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'content_text' => $chunkText,
             'content_sha256' => hash('sha256', $chunkText),
             'metadata_json' => [],
+        ]);
+        $document->facts()->create([
+            'source_sha256' => $sourceHash,
+            'fact_type' => 'specification',
+            'fact_key' => 'reviewed_value',
+            'fact_value' => 'verified',
+            'evidence_text' => $chunkText,
+            'locator_json' => ['page' => 1],
+            'verification_status' => 'evidence_backed',
+        ]);
+        $document->pages()->create([
+            'page_number' => 1,
+            'page_kind' => 'pdf_page',
+            'locator_key' => 'page:1',
+            'locator_json' => ['page' => 1, 'reader_page' => 1, 'content_blocks' => [
+                ['type' => 'paragraph', 'text' => 'Page evidence.'],
+            ]],
+            'content_text' => 'Page evidence.',
+            'content_html' => '<section><p>Page evidence.</p></section>',
+            'content_sha256' => hash('sha256', 'Page evidence.'),
+            'has_extracted_text' => true,
         ]);
 
         $job = new PublishProductKnowledgeBundle((int) $document->id);
@@ -235,12 +258,27 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame('Knowledge test product', $bundlePayload['product_metadata']['title']);
         $this->assertSame('test-review-'.$product->id, $bundlePayload['review']['product_supervisor_review_id']);
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $bundlePayload['review']['product_supervisor_snapshot_sha256']);
+        $this->assertSame('A verified visual report.', $bundlePayload['review']['media_reports']['visual']);
+        $this->assertSame('No unsupported claims detected.', $bundlePayload['review']['warnings'][0]);
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
+        $this->assertSame('verified', $bundlePayload['facts'][0]['value']);
+        $this->assertSame('Page evidence.', $bundlePayload['pages'][0]['content']);
+        $this->assertSame(0, $document->chunks()->count());
+        $this->assertSame(0, $document->facts()->count());
+        $this->assertSame(0, $document->pages()->count());
+        $this->assertTrue((bool) data_get($document->fresh()->structure_json, 'knowledge_bundle.sql_staging_cleared'));
+        $persistedReview = (array) data_get($document->fresh()->structure_json, 'ai_review', []);
+        $this->assertArrayNotHasKey('summary', $persistedReview);
+        $this->assertArrayNotHasKey('findings', $persistedReview);
+        $this->assertArrayNotHasKey('media_reports', $persistedReview);
         $this->assertSame(1, (int) data_get(StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->metadata, 'knowledge_bundle_encryption_version'));
         $hydratedDocument = $document->fresh(['file', 'product']);
         $bundleReader = app(ProductKnowledgeBundleReader::class);
         $this->assertTrue($bundleReader->hydrateDocument($hydratedDocument));
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
+        $this->assertSame('verified', $hydratedDocument->facts->first()->fact_value);
+        $this->assertSame('Page evidence.', $hydratedDocument->pages->first()->content_text);
+        $this->assertSame('A verified visual report.', data_get($hydratedDocument->structure_json, 'ai_review.media_reports.visual'));
 
         // A second read must use the checksum-verified encrypted local cache,
         // not fetch the same object again from the authoritative storage volume.
@@ -256,6 +294,26 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame(strlen($bundleBytes), file_put_contents($localObjectPath, $bundleBytes));
         $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
 
+        $firstManagedId = (int) $bundleReference['managed_file_id'];
+        $firstVersion = (int) $bundleReference['version'];
+        $firstFingerprint = (string) $bundleReference['content_sha256'];
+
+        // Re-review after metadata changes must read the old approved bundle from Arvan,
+        // not depend on the SQL staging rows that were pruned after publication.
+        $product->update(['description' => 'Updated product description requiring a fresh review.']);
+        $this->assertFalse($metadataReviewGate->checkKnowledge($product->fresh())['approved']);
+        $reviewSettings = (array) data_get($product->fresh()->metadata, 'ai_supervisor', []);
+        $reReviewSnapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product->fresh(), $reviewSettings);
+        $this->assertSame($chunkText, data_get($reReviewSnapshot, 'document_knowledge.sources.0.chunks.0.content'));
+        $this->approveKnowledgeSnapshot($product);
+        $this->assertTrue($metadataReviewGate->checkKnowledge($product->fresh())['approved']);
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $document->refresh();
+        $bundleReference = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+        $this->assertGreaterThan($firstVersion, (int) $bundleReference['version']);
+        $this->assertSame(0, $document->chunks()->count());
+        $this->assertSame(0, $document->facts()->count());
+        $this->assertSame(0, $document->pages()->count());
         $firstManagedId = (int) $bundleReference['managed_file_id'];
         $firstVersion = (int) $bundleReference['version'];
         $firstFingerprint = (string) $bundleReference['content_sha256'];
