@@ -805,6 +805,39 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($account->fresh()->enabled);
     }
 
+    public function test_groq_audio_capability_requires_a_real_synthetic_audio_probe(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'provider' => 'groq',
+            'account_identifier' => null,
+            'quota_group' => 'groq-test-organization',
+            'enabled' => false,
+            'last_success_at' => null,
+            'capabilities' => ['audio'],
+            'models' => ['audio' => 'whisper-large-v3-turbo'],
+            'audio_privacy_confirmed' => true,
+            'zdr_confirmed' => true,
+        ]);
+
+        Http::fake([
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'whisper-large-v3-turbo']],
+            ], 200),
+            'https://api.groq.com/openai/v1/audio/transcriptions' => Http::response([
+                'text' => '',
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertNotNull($account->fresh()->last_success_at);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/audio/transcriptions'));
+    }
+
     public function test_provider_account_is_not_verified_when_inference_probe_fails_after_model_catalog_succeeds(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
