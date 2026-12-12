@@ -110,9 +110,9 @@ class AdminConsoleService
             return null;
         }
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $organizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
+            // Explicit organization assignments define the boundary for any
+            // staff identity; legacy organization_id is only the fallback.
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
             if ($organizationIds === null) {
                 $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
             }
@@ -156,9 +156,9 @@ class AdminConsoleService
             return null;
         }
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $organizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
+            // Explicit organization assignments define the boundary for any
+            // staff identity; legacy organization_id is only the fallback.
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
             if ($organizationIds === null) {
                 $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
             }
