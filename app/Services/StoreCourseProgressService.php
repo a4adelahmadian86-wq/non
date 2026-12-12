@@ -10,6 +10,18 @@ class StoreCourseProgressService
 {
     public function lessonAvailable(StoreCourseEnrollment $enrollment, StoreCourseLesson $lesson): bool
     {
+        if ($lesson->prerequisite_lesson_id) {
+            $prerequisite = $lesson->prerequisite;
+            if (
+                ! $prerequisite
+                || ! $prerequisite->is_published
+                || (int) $prerequisite->section()->value('course_id') !== (int) $enrollment->course_id
+                || ! $enrollment->progress()->where('lesson_id', $prerequisite->id)->whereNotNull('completed_at')->exists()
+            ) {
+                return false;
+            }
+        }
+
         if (! $enrollment->course?->drip_enabled || $lesson->drip_after_days === null) {
             return true;
         }
