@@ -201,6 +201,29 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertTrue($gemini->isEligibleFor('text', 'product_metadata'));
     }
 
+    public function test_gemini_is_only_leased_for_product_metadata_not_file_analysis(): void
+    {
+        $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'content_training_confirmed' => true,
+        ]);
+        $broker = app(ProductAiAccountBroker::class);
+
+        try {
+            $broker->lease('text', 100, 0, 'file_analysis');
+            $this->fail('Gemini must never receive extracted file text.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+
+        $lease = $broker->lease('text', 100, 0, 'product_metadata');
+        $this->assertSame('gemini', $lease['provider']);
+        $this->assertSame('product_metadata', $lease['purpose']);
+    }
+
     public function test_image_and_audio_privacy_approvals_are_independent(): void
     {
         $account = $this->account([
