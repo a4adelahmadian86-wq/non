@@ -9,7 +9,12 @@ use RuntimeException;
 
 class StorageConnectionService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    private readonly FilesIrAdapter $filesIr;
+
+    public function __construct(private readonly S3CompatibleAdapter $s3, ?FilesIrAdapter $filesIr = null)
+    {
+        $this->filesIr = $filesIr ?? new FilesIrAdapter();
+    }
 
     /**
      * Verify a volume. Scheduled callers can set $skipInventory to avoid
@@ -39,6 +44,32 @@ class StorageConnectionService
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
                 }
             }
+        } elseif ($volume->driver === 'files_ir') {
+            $result = $this->filesIr->probe($volume);
+            // Files.ir exposes an authoritative account quota endpoint. This is
+            // required for health/capacity; the optional file listing supplies
+            // object counts and must not be mistaken for a complete inventory
+            // when the provider truncates its response.
+            $usage = $this->filesIr->spaceUsage($volume);
+            $inventory = [
+                'used_bytes' => $usage['used_bytes'],
+                'object_count' => $volume->object_count,
+                'source' => 'files_ir_space_usage',
+                'complete' => true,
+            ];
+            if ($shouldRefreshInventory) {
+                try {
+                    $listed = $this->filesIr->inventory($volume);
+                    if (! ($listed['complete'] ?? false)) {
+                        $inventoryError = 'فهرست Files.ir بیش از سقف صفحه‌بندی دریافت می‌شود و موجودی کامل نیست.';
+                    } else {
+                        $inventory = $listed;
+                    }
+                } catch (\\Throwable $exception) {
+                    $inventoryError = mb_substr($exception->getMessage(), 0, 400);
+                }
+            }
+            $volume->capacity_bytes = $usage['capacity_bytes'];
         } elseif ($volume->driver === 'local') {
             $root = storage_path('app/storage-volumes/'.$volume->id);
             if (is_link($root)) {
@@ -67,13 +98,20 @@ class StorageConnectionService
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             if ($inventory !== null) {
                 $source = $inventory['source'] ?? 's3_list_objects_v2';
-                $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true);
+                $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true)
+                    || ($source === 'files_ir_file_entries' && (bool) ($inventory['complete'] ?? false));
                 $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
                 $metadata['inventory_checked_at'] = now()->toIso8601String();
                 $metadata['inventory_source'] = $source;
                 $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
-                $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
-                unset($metadata['inventory_error']);
+                if (isset($inventory['object_count'])) {
+                    $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
+                }
+                if ($inventoryError !== null) {
+                    $metadata['inventory_error'] = $inventoryError;
+                } else {
+                    unset($metadata['inventory_error']);
+                }
             } else {
                 $capabilities['list'] = false;
                 $capabilities['bucket_metrics'] = false;
