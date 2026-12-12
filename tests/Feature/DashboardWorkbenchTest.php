@@ -85,6 +85,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_admin_user_directory_uses_the_shared_shell_and_keeps_staff_lifecycle_controls(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
 
         $response = $this->actingAs($admin)->get(route('admin.users'))->assertOk();
 
