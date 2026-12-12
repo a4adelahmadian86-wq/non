@@ -326,6 +326,37 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->assertDontSee('Cloudflare only account');
     }
 
+    public function test_admin_can_add_multiple_keys_for_the_same_cloudflare_account_group(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->account([
+            'account_label' => 'First Cloudflare key',
+            'quota_group' => 'cloudflare-0123456789abcdef0123456789abcdef',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'cloudflare',
+                'account_label' => 'Second Cloudflare key',
+                'account_identifier' => '0123456789abcdef0123456789abcdef',
+                'api_key' => 'second-key-same-cloudflare-account',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => true,
+                'provider_terms_confirmed' => true,
+                'privacy_confirmed' => true,
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame(2, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
+        $this->assertSame(
+            1,
+            AiProviderAccount::query()->where('provider', 'cloudflare')->distinct('quota_group')->count('quota_group')
+        );
+    }
+
     public function test_admin_cannot_add_a_second_free_quota_group_for_the_same_provider(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
