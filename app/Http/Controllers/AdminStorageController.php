@@ -58,6 +58,7 @@ class AdminStorageController extends Controller
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
         $usageLedgerAvailable = Schema::hasTable('storage_volume_usage_monthly');
+        $reservedDownloadColumnAvailable = $usageLedgerAvailable && Schema::hasColumn('storage_volume_usage_monthly', 'reserved_download_bytes');
         $usageByVolume = collect();
         if ($usageLedgerAvailable) {
             $volumeIds = $volumes->flatten(1)->pluck('id')->all();
@@ -78,6 +79,9 @@ class AdminStorageController extends Controller
                     ->selectRaw('SUM(failed_requests) as failed_requests')
                     ->selectRaw('SUM(upload_bytes) as upload_bytes')
                     ->selectRaw('SUM(download_bytes) as download_bytes')
+                    ->when($reservedDownloadColumnAvailable,
+                        fn ($query) => $query->selectRaw('SUM(reserved_download_bytes) as reserved_download_bytes'),
+                        fn ($query) => $query->selectRaw('0 as reserved_download_bytes'))
                     ->selectRaw('SUM(unknown_downloads) as unknown_downloads')
                     ->groupBy('storage_volume_id')
                     ->get()
@@ -120,6 +124,7 @@ class AdminStorageController extends Controller
                     'requests' => (int) data_get($usage, 'request_count', 0),
                     'upload_bytes' => (int) data_get($usage, 'upload_bytes', 0),
                     'download_bytes' => (int) data_get($usage, 'download_bytes', 0),
+                    'reserved_download_bytes' => (int) data_get($usage, 'reserved_download_bytes', 0),
                     'failed' => (int) data_get($usage, 'failed_requests', 0),
                     'other' => (int) data_get($usage, 'other_requests', 0),
                     'unknown_downloads' => (int) data_get($usage, 'unknown_downloads', 0),
@@ -171,6 +176,7 @@ class AdminStorageController extends Controller
                     'failed' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'failed_requests', 0)),
                     'upload_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'upload_bytes', 0)),
                     'download_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'download_bytes', 0)),
+                    'reserved_download_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'reserved_download_bytes', 0)),
                     'unknown_downloads' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'unknown_downloads', 0)),
                 ],
                 'healthy' => $items->where('status', 'healthy')->count(),
