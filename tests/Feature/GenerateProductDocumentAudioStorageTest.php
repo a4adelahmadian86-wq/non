@@ -127,7 +127,36 @@ class GenerateProductDocumentAudioStorageTest extends TestCase
         ]);
 
         $job = new GenerateProductDocumentAudio($document->id);
-        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), app(ProductKnowledgeBundleReader::class));
+        $bundleReader = \\Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->twice()->andReturnUsing(function (StoreProductDocument $hydratedDocument): bool {
+            $chunkText = 'متن آماده برای تولید صوت.';
+            $hydratedDocument->setRelation('chunks', collect([
+                new StoreProductDocumentChunk([
+                    'document_id' => $hydratedDocument->id,
+                    'chunk_index' => 0,
+                    'chunk_type' => 'page_text',
+                    'locator_json' => ['page' => 1],
+                    'content_text' => $chunkText,
+                    'content_sha256' => hash('sha256', $chunkText),
+                    'metadata_json' => [],
+                ]),
+            ]));
+
+            return true;
+        });
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        $connection->flushQueryLog();
+        $job->handle(app(ProductDocumentAudioService::class), app(StorageManager::class), $bundleReader);
+        $audioQueries = $connection->getQueryLog();
+        $connection->disableQueryLog();
+        $this->assertDoesNotMatchRegularExpression(
+            '/store_product_document_chunks/i',
+            collect($audioQueries)->pluck('query')->implode("\\n"),
+            'Audio generation must use the already-hydrated bundle relation rather than eagerly reading SQL chunks.'
+        );
 
         $artifact = $document->fresh()->artifacts()
             ->where('artifact_type', 'audio_full_wav')
