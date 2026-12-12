@@ -313,6 +313,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $this->assertSame((int) $admin->id, data_get($published->metadata, 'publication_workflow.manual_approved_by'));
         $this->assertFalse(data_get($published->metadata, 'publication_workflow.automated_publication'));
         $this->assertTrue(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override'));
+        $this->assertFalse(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override_available'));
     }
 
     public function test_manual_publication_approval_rejects_a_stale_supervisor_snapshot(): void
