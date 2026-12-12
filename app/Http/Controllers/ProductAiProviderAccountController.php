@@ -19,6 +19,7 @@ class ProductAiProviderAccountController extends Controller
             ->select('ai_provider_account_id')
             ->selectRaw('COUNT(*) as requests')
             ->selectRaw('SUM(input_tokens + output_tokens + reserved_tokens) as tokens')
+            ->selectRaw('SUM(provider_units + reserved_provider_units) as provider_units')
             ->whereIn('ai_provider_account_id', $accountIds)
             ->where('created_at', '>=', now()->startOfDay())
             ->groupBy('ai_provider_account_id')
