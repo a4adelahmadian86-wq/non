@@ -49,8 +49,8 @@ class FilesIrAdapterTest extends TestCase
         $this->assertSame('Bearer unit-test-token', $request->getHeaderLine('Authorization'));
         $this->assertSame('/api/v1/drive/file-entries', $request->getUri()->getPath());
         parse_str($request->getUri()->getQuery(), $query);
+        $this->assertSame('12', $query['workspaceId']);
         $this->assertSame('1000', $query['perPage']);
-        $this->assertArrayNotHasKey('workspaceId', $query);
         $this->assertSame('unique-report.pdf', $query['query']);
     }
 
@@ -81,8 +81,8 @@ class FilesIrAdapterTest extends TestCase
         ], $adapter->inventory($this->volume()));
         $this->assertCount(2, $history);
         parse_str($history[1]['request']->getUri()->getQuery(), $query);
+        $this->assertSame('12', $query['workspaceId']);
         $this->assertSame('1000', $query['perPage']);
-        $this->assertArrayNotHasKey('workspaceId', $query);
     }
 
     public function test_upload_uses_multipart_and_rejects_mismatched_provider_size(): void
