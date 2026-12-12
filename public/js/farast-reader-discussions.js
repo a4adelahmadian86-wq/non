@@ -117,11 +117,10 @@
     try{
       if(currentSection!==targetSection){
         const sectionChanged=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
-        const pageChanged=waitForReaderEvent('farast:reader-page-change',()=>true);
         const sectionThumb=root.querySelector('.farast-reader-thumb[data-goto="'+targetSection+'"]');
         if(!sectionThumb)throw new Error('Reader section control is unavailable');
         sectionThumb.click();
-        await sectionChanged;await pageChanged;
+        await sectionChanged;
       }
       const page=activePage();
       if(page?.classList.contains('is-pdf')&&readerPageInput&&Number(readerPageInput.value)!==targetPage){
