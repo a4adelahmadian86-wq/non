@@ -9,6 +9,8 @@ use App\Models\TypingDocument;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\NotificationService;
+use App\Services\AuthorizationService;
+use App\Services\DashboardNavigationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -186,4 +188,53 @@ class UserDashboardDataIntegrationTest extends TestCase
             ->assertDontSee('Non-draft workspace document')
             ->assertDontSee('اسناد فضای کاری');
     }
+
+    public function test_dashboard_hides_document_data_when_the_view_permission_is_denied(): void
+    {
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        TypingDocument::create([
+            'user_id' => $user->id,
+            'title' => 'Private editor document',
+            'content' => '',
+            'page_count' => 1,
+            'word_count' => 0,
+            'status' => 'draft',
+            'price_rials' => 0,
+        ]);
+        FarastDocument::create([
+            'user_id' => $user->id,
+            'title' => 'Private workspace document',
+            'content' => '<p>private</p>',
+            'status' => 'active',
+            'is_favorite' => false,
+        ]);
+
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+        $authorization->grantDirectPermission($admin, $user, 'documents.view', 'deny', 'own');
+
+        $this->actingAs($user)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertViewHas('canViewDocuments', false)
+            ->assertViewHas('documents', fn ($documents) => $documents->total() === 0)
+            ->assertViewHas('workspaceDocuments', fn ($documents) => $documents->isEmpty())
+            ->assertViewHas('documentTotal', 0)
+            ->assertDontSee('Private editor document')
+            ->assertDontSee('Private workspace document')
+            ->assertDontSee(route('platform.documents'), false);
+
+        $navigationKeys = collect(app(DashboardNavigationService::class)->authorizedFor($user))
+            ->flatMap(fn (array $group) => $group['items'] ?? [])
+            ->pluck('key')
+            ->all();
+        $this->assertNotContains('workspace.recent', $navigationKeys);
+        $this->assertNotContains('documents.shared', $navigationKeys);
+        $this->assertNotContains('documents.deleted', $navigationKeys);
+
+        $this->get('/workspace/documents')->assertForbidden();
+    }
+
 }
