@@ -162,12 +162,28 @@ class StoreProductMarketingDetailsTest extends TestCase
         }
     }
 
-    public function test_marketing_details_service_does_not_accept_course_products(): void
+    public function test_course_faqs_and_target_audiences_use_the_same_structured_product_details(): void
     {
         $course = $this->product('دوره آزمایشی', 'marketing-course-one', 'MARKETING-005', 'course');
 
-        $this->expectException(InvalidArgumentException::class);
-        app(StoreProductMarketingDetailsService::class)->save($course, [], []);
+        app(StoreProductMarketingDetailsService::class)->save($course, [
+            ['question' => 'پیش‌نیاز این دوره چیست؟', 'answer' => 'آشنایی مقدماتی با موضوع دوره.'],
+        ], [
+            ['name' => 'دانشجویان', 'description' => 'افراد در حال یادگیری.'],
+        ]);
+
+        $this->assertDatabaseHas('store_product_faqs', [
+            'product_id' => $course->id,
+            'question' => 'پیش‌نیاز این دوره چیست؟',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'product_id' => $course->id,
+            'name' => 'دانشجویان',
+            'is_active' => true,
+        ]);
+        $this->assertSame(1, $course->faqs()->count());
+        $this->assertSame(1, $course->audiences()->count());
     }
 
     public function test_invalid_or_excessive_marketing_details_are_rejected(): void
