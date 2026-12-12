@@ -889,6 +889,9 @@ async def review_product(snapshot: ProductSnapshot):
                     "contents": [{"role": "user", "parts": [{"text": json.dumps(prompt, ensure_ascii=False)}]}],
                     "generationConfig": {"temperature": 0.15, "responseMimeType": "application/json", "maxOutputTokens": 2200},
                 }
+                # Groq documents JSON Object Mode for GPT-OSS. Cloudflare JSON Mode does not currently list GPT-OSS-20B, so validate its JSON response locally without that API flag.
+                if provider == "groq":
+                    payload["response_format"] = {"type": "json_object"}
                 async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0), follow_redirects=False, trust_env=False) as client:
                     response = await client.post(url, headers=headers, json=payload)
                     response.raise_for_status()
@@ -902,7 +905,6 @@ async def review_product(snapshot: ProductSnapshot):
                         {"role": "system", "content": system_message},
                         {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
                     ],
-                    "response_format": {"type": "json_object"},
                     "max_tokens": 2200,
                     "temperature": 0.15,
                 }
