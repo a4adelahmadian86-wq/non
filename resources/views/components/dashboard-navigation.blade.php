@@ -3,9 +3,11 @@
     // provide only the request user resolver. Support both without null access.
     $navUser = auth()->user() ?? request()->user();
     $navigation = app(\App\Services\DashboardNavigationService::class)->forUser($navUser);
-    $canViewDocumentsForNavigation = isset($canViewDocuments)
-        ? (bool) $canViewDocuments
-        : app(\App\Services\AuthorizationService::class)->allows($navUser, 'documents.view');
+    $canViewDocumentsForNavigation = $navUser
+        ? (isset($canViewDocuments)
+            ? (bool) $canViewDocuments
+            : app(\App\Services\AuthorizationService::class)->allows($navUser, 'documents.view'))
+        : false;
     if (! $canViewDocumentsForNavigation) {
         $documentsPath = parse_url(route('platform.documents'), PHP_URL_PATH);
         $navigation = collect($navigation)->map(function (array $group) use ($documentsPath) {
@@ -61,7 +63,7 @@
     </div>
     <div class="farast-dashboard-nav__footer">
         <a href="{{ route('dashboard.workbench') }}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>{{ $isAdminNavigation ? 'مدیریت میزکارها' : 'میزکار من' }}</span></a>
-        @if(app(\App\Services\GovernanceService::class)->canAccessPanel($navUser))
+        @if($navUser && app(\App\Services\GovernanceService::class)->canAccessPanel($navUser))
         <a href="{{ route('governance.show') }}"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>حاکمیت و دسترسی</span></a>
         @endif
         <a href="{{ route('platform.security') }}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>امنیت حساب</span></a>
