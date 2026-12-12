@@ -226,4 +226,48 @@ class GovernanceAndLifecycleTest extends TestCase
         }
     }
 
+
+    public function test_senior_responsibility_slot_grants_and_revokes_governance_status(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $person = User::factory()->create(['role' => 'user']);
+        $governance = app(GovernanceService::class);
+
+        $responsibilityId = $governance->addSecondary($admin, $person, 'مدیر ارشد عملیات', null, true);
+
+        $this->assertTrue($governance->isSenior($person));
+        $this->assertTrue($governance->requiresApproval($person));
+        $this->assertTrue($governance->canAccessPanel($person));
+
+        $governance->removeSecondary($admin, $responsibilityId);
+
+        $this->assertFalse($governance->isSenior($person->fresh()));
+        $this->assertFalse($governance->requiresApproval($person->fresh()));
+        $this->assertFalse($governance->canAccessPanel($person->fresh()));
+    }
+
+    public function test_replacing_primary_responsibility_updates_senior_governance_status(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $person = User::factory()->create(['role' => 'user']);
+        $governance = app(GovernanceService::class);
+
+        $governance->setPrimary($admin, $person, 'مدیر ارشد واحد', null, true);
+        $this->assertTrue($governance->isSenior($person));
+
+        $governance->setPrimary($admin, $person, 'کارشناس واحد', null, false);
+        $this->assertFalse($governance->isSenior($person->fresh()));
+    }
+
+    public function test_main_admin_never_becomes_a_senior_manager_from_responsibility_metadata(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $governance = app(GovernanceService::class);
+
+        $governance->setPrimary($admin, $admin, 'مدیر ارشد', null, true);
+
+        $this->assertFalse($governance->isSenior($admin->fresh()));
+        $this->assertFalse($governance->requiresApproval($admin->fresh()));
+    }
+
 }

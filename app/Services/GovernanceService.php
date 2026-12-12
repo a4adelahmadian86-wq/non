@@ -26,7 +26,21 @@ class GovernanceService
 
     public function isSenior(User $user): bool
     {
-        return ! $user->isAdmin() && in_array((string) $user->role, (array) config('governance.senior_roles', []), true);
+        if ($user->isAdmin()) {
+            return false;
+        }
+
+        if (in_array((string) $user->role, (array) config('governance.senior_roles', []), true)) {
+            return true;
+        }
+
+        // The responsibility's senior slot is the canonical governance signal;
+        // legacy role names remain supported during the transition.
+        return Schema::hasTable('user_responsibilities')
+            && DB::table('user_responsibilities')
+                ->where('user_id', $user->id)
+                ->where('senior_slot', 1)
+                ->exists();
     }
 
     /** مدیر ارشد مستقیماً مجوز نهایی نمی‌دهد/نمی‌گیرد؛ فقط پیشنهاد ثبت می‌کند. */
