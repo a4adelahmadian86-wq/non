@@ -153,10 +153,9 @@ final class ProductAiAccountBroker
                     'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
                 ];
-                $estimatedUnits = max(
-                    $estimatedProviderUnits,
-                    $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens),
-                );
+                $estimatedUnits = $account->provider === 'cloudflare'
+                    ? max($estimatedProviderUnits, $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens))
+                    : 0;
 
                 if (($limits['requests_per_minute'] !== null && $minuteRequests >= $limits['requests_per_minute'])
                     || ($limits['requests_per_day'] !== null && $dayRequests >= $limits['requests_per_day'])
