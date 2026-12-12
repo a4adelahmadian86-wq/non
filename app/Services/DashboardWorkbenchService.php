@@ -272,6 +272,14 @@ class DashboardWorkbenchService
      */
     public function visibleKeys(User $user, array $authorizedKeys): array
     {
+        // The main administrator's console is the complete inventory of every
+        // destination they are actually authorized to use. Personal hide/show
+        // preferences must never make administrative capabilities disappear.
+        // Authorization has already been applied before this method is called.
+        if ($user->isAdmin()) {
+            return $authorizedKeys;
+        }
+
         if (! $this->ready()) {
             return $authorizedKeys;
         }
