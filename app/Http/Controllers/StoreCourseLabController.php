@@ -26,6 +26,7 @@ class StoreCourseLabController extends Controller
 
         $data = $request->validate([
             'source_html' => 'required|string|max:50000',
+            'activity_version' => 'required|integer|min:1',
         ]);
 
         [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress): array {
@@ -74,6 +75,11 @@ class StoreCourseLabController extends Controller
                 ->firstOrFail();
 
             abort_unless($activity->is_active && $activity->currentVersionRecord(), 404);
+            if ((int) $data['activity_version'] !== (int) $activity->current_version) {
+                throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                    'activity_version' => 'نسخه تمرین تغییر کرده است؛ صفحه را تازه‌سازی کنید و سپس پاسخ را دوباره ثبت کنید.',
+                ]);
+            }
 
             $revision = ((int) StoreCourseLabSubmission::query()
                 ->where('activity_id', $activity->id)

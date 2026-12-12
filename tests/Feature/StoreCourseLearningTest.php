@@ -884,7 +884,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ من</h1>'])
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ من</h1>', 'activity_version' => 1])
             ->assertRedirect()
             ->assertSessionHas('status');
 
@@ -919,7 +919,7 @@ class StoreCourseLearningTest extends TestCase
             'created_by' => $user->id,
         ]);
 
-        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ دوم</h1>'])
+        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ دوم</h1>', 'activity_version' => 2])
             ->assertRedirect();
 
         $this->assertDatabaseHas('store_course_lab_submissions', [
@@ -933,6 +933,46 @@ class StoreCourseLearningTest extends TestCase
         $this->get(route('store.course.lesson', [$product, $lesson]))
             ->assertOk()
             ->assertSee('&lt;h1&gt;پاسخ دوم&lt;/h1&gt;', false);
+    }
+
+
+    public function test_browser_lab_rejects_submission_from_a_stale_activity_version(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-stale-version');
+        $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'نسخه اول',
+            'starter_html' => '<p>نسخه اول</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $activity->update(['current_version' => 2]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'title' => 'نسخه دوم',
+            'starter_html' => '<p>نسخه دوم</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => '<p>پاسخ بر اساس نسخه قدیمی</p>',
+                'activity_version' => 1,
+            ])
+            ->assertSessionHasErrors('activity_version');
+
+        $this->assertDatabaseCount('store_course_lab_submissions', 0);
     }
 
     public function test_browser_lab_submission_requires_active_enrollment_and_active_activity(): void
@@ -954,13 +994,13 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user)
-            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>بدون دسترسی</p>'])
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>بدون دسترسی</p>', 'activity_version' => 1])
             ->assertNotFound();
 
         $this->grantCourse($user, $product);
         $activity->update(['is_active' => false]);
 
-        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>تمرین غیرفعال</p>'])
+        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>تمرین غیرفعال</p>', 'activity_version' => 1])
             ->assertNotFound();
 
         $this->assertDatabaseCount('store_course_lab_submissions', 0);
@@ -1110,7 +1150,8 @@ class StoreCourseLearningTest extends TestCase
         $libraryItem->forceFill(['revoked_at' => now()])->save();
 
         $this->actingAs($user)
-            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>نباید ثبت شود</p>'])
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>نباید ثبت شود</p>',
+                'activity_version' => 1, 'activity_version' => 1])
             ->assertNotFound();
 
         $this->assertDatabaseCount('store_course_lab_submissions', 0);

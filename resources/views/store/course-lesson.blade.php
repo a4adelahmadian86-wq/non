@@ -20,6 +20,7 @@
           <p class="course-muted">پیش‌نویس تا وقتی این زبانه باز است، فقط در نشست همین مرورگر نگهداری می‌شود. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
+            <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
             <label for="courseLabSource">کد تمرین</label>
             <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
