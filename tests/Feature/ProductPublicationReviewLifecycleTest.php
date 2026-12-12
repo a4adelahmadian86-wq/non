@@ -235,6 +235,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $lesson = StoreCourseLesson::create([
             'section_id' => $section->id,
             'title' => 'جلسه اول',
+            'slug' => 'publication-review-first-lesson',
             'lesson_type' => 'text',
             'content' => 'محتوای جلسه برای انتشار دوره.',
             'is_published' => true,
