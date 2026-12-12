@@ -99,7 +99,7 @@ class ProductAiProviderAccountController extends Controller
     {
         $key = $account->getApiKey();
         if ($key === '') {
-            return response()->json(['ok' => false, 'message' => 'کلید قابل رمزگشایی نیست؛ آن را جایگزین کنید.'], 422);
+            return back()->withErrors(['api_key' => 'کلید قابل رمزگشایی نیست؛ آن را جایگزین کنید.']);
         }
 
         $started = microtime(true);
@@ -142,7 +142,7 @@ class ProductAiProviderAccountController extends Controller
                     'cooldown_until' => null,
                 ])->save();
 
-                return response()->json(['ok' => true, 'model_available' => true, 'latency_ms' => $latency, 'message' => 'اتصال و دسترسی مدل تأیید شد.']);
+                return back()->with('status', 'تست اتصال موفق بود؛ مدل قابل دسترسی است. حساب اکنون آماده فعال‌سازی است.');
             }
 
             $status = $http->status();
@@ -161,13 +161,11 @@ class ProductAiProviderAccountController extends Controller
                     ->update(['cooldown_until' => now()->addSeconds($retry), 'updated_at' => now()]);
             }
 
-            return response()->json([
-                'ok' => false,
-                'http_status' => $status,
-                'message' => $status === 429
+            return back()->withErrors([
+                'provider_test' => $status === 429
                     ? 'ارائه‌دهنده محدودیت سهمیه یا نرخ اعلام کرد؛ تمام کلیدهای همین گروه سهمیه موقتاً متوقف شدند.'
                     : ($http->successful() ? 'API در دسترس است اما مدل انتخاب‌شده تأیید نشد.' : 'اتصال یا اعتبار کلید تأیید نشد.'),
-            ], $status === 429 ? 429 : 502);
+            ]);
         } catch (\Throwable $exception) {
             $account->forceFill([
                 'last_failure_at' => now(),
@@ -176,7 +174,7 @@ class ProductAiProviderAccountController extends Controller
                 'cooldown_until' => now()->addSeconds(60),
             ])->save();
 
-            return response()->json(['ok' => false, 'message' => 'تست اتصال انجام نشد؛ جزئیات فنی و کلید از پاسخ حذف شده‌اند.'], 502);
+            return back()->withErrors(['provider_test' => 'تست اتصال انجام نشد؛ جزئیات فنی و کلید از پاسخ حذف شده‌اند.']);
         }
     }
 
