@@ -25,7 +25,7 @@ class ProductKnowledgeService
         $includeProductMetadata = $forReview || $metadataReview['approved'];
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
-        $product->loadMissing(['files.document.chunks', 'files.document.artifacts', 'files.document.facts']);
+        $product->loadMissing(['files.document.artifacts']);
         $this->hydrateProductDocuments($product, $useKnowledgeBundle);
 
         $sources = [];
@@ -206,9 +206,9 @@ class ProductKnowledgeService
         $product->loadMissing([
             'category',
             'tags',
-            'files.document.facts',
+            'files.document',
             'course.sections.lessons.section',
-            'course.sections.lessons.resources.document.facts',
+            'course.sections.lessons.resources.document',
         ]);
         $this->hydrateProductDocuments($product);
 
