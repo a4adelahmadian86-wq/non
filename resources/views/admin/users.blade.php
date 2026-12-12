@@ -12,9 +12,7 @@
         \App\Models\User::ROLE_GUEST => 'مهمان',
     ];
 @endphp
-<div class="farast-admin farast-admin-workspace" dir="rtl">
-    <main class="farast-admin-main">
-        @if(session('status'))
+@if(session('status'))
             <div class="farast-admin-toast"><i class="fa-solid fa-circle-check"></i><span>{{ session('status') }}</span></div>
         @endif
 
@@ -85,6 +83,4 @@
 
             {{ $users->links() }}
         </section>
-    </main>
-</div>
 @endsection
