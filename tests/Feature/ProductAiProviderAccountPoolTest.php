@@ -110,6 +110,27 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($broker->readinessSummary()['ready_for_text']);
     }
 
+    public function test_cloudflare_daily_quota_exhaustion_cools_group_without_disabling_key(): void
+    {
+        $account = $this->account();
+        $broker = app(ProductAiAccountBroker::class);
+        $lease = $broker->lease('text', 100);
+
+        $broker->report($lease['request_id'], [
+            'success' => false,
+            'http_status' => 400,
+            'retry_after_seconds' => 86400,
+            'error_code' => 'provider_quota_exhausted',
+            'rate_limits' => ['reset_seconds' => 86400],
+        ]);
+
+        $fresh = $account->fresh();
+        $this->assertTrue($fresh->enabled);
+        $this->assertNotNull($fresh->last_success_at);
+        $this->assertTrue($fresh->cooldown_until?->isFuture());
+        $this->assertFalse($fresh->isEligibleFor('text'));
+    }
+
     public function test_invalid_provider_credentials_are_disabled_after_report(): void
     {
         $account = $this->account();
