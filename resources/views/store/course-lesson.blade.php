@@ -14,6 +14,7 @@
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
           @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
+          @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
           <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
           <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
@@ -23,7 +24,7 @@
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
             <label for="courseLabSource">کد تمرین</label>
-            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
+            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? $latestLabSubmission->source_html : $labVersion->starter_html) }}</textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
               <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
               <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
