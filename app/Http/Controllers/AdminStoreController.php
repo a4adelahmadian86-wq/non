@@ -1556,7 +1556,7 @@ class AdminStoreController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::NON_CRITICAL
+                $ingestion->is_primary ? StorageManager::CRITICAL : StorageManager::NON_CRITICAL
             );
         } catch (Throwable $exception) {
             $disk->delete($finalPath);
