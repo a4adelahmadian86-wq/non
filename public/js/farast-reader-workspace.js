@@ -235,7 +235,7 @@
     }
     selectedRange = range.cloneRange();
     selectedLayer = startLayer;
-    selectedText = text;
+    selectedText = range.toString();
     selectionActions.hidden = false;
     const bar = selectionActions.getBoundingClientRect();
     const width = document.documentElement.clientWidth || window.innerWidth;
