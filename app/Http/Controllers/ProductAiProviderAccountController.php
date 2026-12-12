@@ -86,8 +86,19 @@ class ProductAiProviderAccountController extends Controller
             return back()->withErrors(['api_key' => 'این کلید قبلاً برای همین ارائه‌دهنده ثبت شده است.'])->withInput($request->except('api_key'));
         }
 
+        $accountFields = $this->accountFields($data);
+        $otherQuotaGroupExists = AiProviderAccount::query()
+            ->where('provider', $data['provider'])
+            ->where('quota_group', '!=', $accountFields['quota_group'])
+            ->exists();
+        if ($otherQuotaGroupExists) {
+            return back()->withErrors([
+                'quota_group' => 'برای جلوگیری از تجمیع سهمیهٔ چند حساب رایگان، هر ارائه‌دهنده فقط یک گروه حساب/سهمیه در فراست دارد. کلیدهای بیشتر را از همان حساب/سازمان و با همان گروه اضافه کن.',
+            ])->withInput($request->except('api_key'));
+        }
+
         $account = new AiProviderAccount();
-        $account->fill($this->accountFields($data));
+        $account->fill($accountFields);
         $account->api_key = $key;
         $account->metadata = ['key_fingerprint' => $fingerprint, 'created_by' => $request->user()->id];
         $account->save();
@@ -107,7 +118,18 @@ class ProductAiProviderAccountController extends Controller
         if ($data['provider'] !== $account->provider) {
             return back()->withErrors(['provider' => 'ارائه‌دهندهٔ یک حساب پس از ثبت قابل تغییر نیست؛ برای ارائه‌دهنده جدید حساب جداگانه بسازید.']);
         }
-        $account->fill($this->accountFields($data));
+        $accountFields = $this->accountFields($data);
+        $otherQuotaGroupExists = AiProviderAccount::query()
+            ->where('provider', $account->provider)
+            ->where('id', '!=', $account->id)
+            ->where('quota_group', '!=', $accountFields['quota_group'])
+            ->exists();
+        if ($otherQuotaGroupExists) {
+            return back()->withErrors([
+                'quota_group' => 'گروه سهمیهٔ یک ارائه‌دهنده قابل تفکیک به چند حساب رایگان نیست؛ همه کلیدها باید در همان گروه مشترک بمانند.',
+            ]);
+        }
+        $account->fill($accountFields);
         $account->last_success_at = null;
         $account->last_failure_at = null;
         $account->last_latency_ms = null;
