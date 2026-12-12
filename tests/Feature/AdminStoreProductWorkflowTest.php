@@ -581,6 +581,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $lesson = StoreCourseLesson::create([
             'section_id' => $section->id,
             'title' => 'جلسه اول',
+            'slug' => 'lesson-one',
             'lesson_type' => 'text',
             'content' => 'محتوای قابل انتشار',
             'is_published' => true,
