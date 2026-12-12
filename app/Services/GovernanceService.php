@@ -269,12 +269,14 @@ class GovernanceService
     {
         abort_unless($admin->isAdmin(), 403);
         $this->assertDepartment($departmentId);
-        if ($subject->isAdmin() || in_array((string) $subject->role, [User::ROLE_USER, 'unassigned', 'responsibility'], true)) {
-            throw ValidationException::withMessages(['responsibility' => 'برای تعیین مسئولیت اصلی، ابتدا حساب نیروی اجرایی و نقش پایه آن را مشخص کنید.']);
+        $authorization = app(AuthorizationService::class);
+        $roleKey = $authorization->primaryRoleKeyFor($subject) ?? (string) $subject->role;
+        if ($subject->isAdmin() || $authorization->isOrdinaryCustomer($subject) || in_array($roleKey, [User::ROLE_USER, 'unassigned', 'responsibility'], true)) {
+            throw ValidationException::withMessages(['responsibility' => 'برای تعیین مسئولیت اصلی، ابتدا حساب نیروی اجرایی و نقش پایه معتبر آن را مشخص کنید.']);
         }
         [$scope, $organizationId, $teamId] = $this->responsibilityScopeContext($subject);
         $assignment = $this->staffLifecycle->setPrimaryResponsibility(
-            $admin, $subject, (string) $subject->role, $this->seniorTitle($title, $seniorPost),
+            $admin, $subject, $roleKey, $this->seniorTitle($title, $seniorPost),
             $scope, $organizationId, $teamId, $departmentId,
         );
         $this->auditGovernance('governance.responsibility.primary_set', $admin, 'role_assignment', (int) $assignment->id, ['user_id' => $subject->id, 'senior' => $seniorPost]);
@@ -285,6 +287,7 @@ class GovernanceService
     {
         abort_unless($admin->isAdmin(), 403);
         $this->assertDepartment($departmentId);
+        abort_if(app(AuthorizationService::class)->isOrdinaryCustomer($subject), 422, 'مشتری عادی نمی‌تواند مسئولیت ثانویه دریافت کند.');
         [$scope, $organizationId, $teamId] = $this->responsibilityScopeContext($subject);
         $assignment = $this->staffLifecycle->addSecondaryResponsibility(
             $admin, $subject, 'responsibility', $this->seniorTitle($title, $seniorPost),
