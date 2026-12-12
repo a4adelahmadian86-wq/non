@@ -184,7 +184,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($account->fresh()->isEligibleFor('text'));
     }
 
-    public function test_rate_limit_cools_down_all_keys_in_the_same_account_group(): void
+    public function test_rate_limit_cools_down_all_keys_and_never_switches_to_a_second_free_account_group(): void
     {
         $first = $this->account(['account_label' => 'Key one', 'quota_group' => 'same-account']);
         $second = $this->account(['account_label' => 'Key two', 'quota_group' => 'same-account']);
@@ -197,8 +197,13 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertTrue($first->fresh()->cooldown_until?->isFuture());
         $this->assertTrue($second->fresh()->cooldown_until?->isFuture());
 
-        $next = $broker->lease('text', 100);
-        $this->assertSame($other->id, $next['account_id']);
+        try {
+            $broker->lease('text', 100);
+            $this->fail('A second free account group must not be used to multiply the provider quota.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+        $this->assertFalse($other->fresh()->last_used_at !== null);
     }
 
     public function test_groq_requires_account_zdr_and_media_requires_explicit_privacy_confirmation(): void
