@@ -63,6 +63,41 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertTrue($authorization->allows($user, 'documents.view'));
     }
 
+    public function test_customer_with_a_real_staff_primary_role_can_receive_secondary_roles(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'access_control_managed' => true,
+        ]);
+        $authorization->createRole($admin, 'promoted_customer_primary', 'Promoted customer primary', []);
+        $authorization->createRole($admin, 'promoted_customer_secondary', 'Promoted customer secondary', ['documents.view']);
+
+        $primaryRoleId = (int) DB::table('roles')->where('key', 'promoted_customer_primary')->value('id');
+        $now = now();
+        DB::table('role_assignments')->insert([
+            'user_id' => $customer->id,
+            'role_id' => $primaryRoleId,
+            'scope' => 'own',
+            'is_primary' => true,
+            'active_primary_user_id' => $customer->id,
+            'starts_at' => $now->copy()->subMinute(),
+            'expires_at' => null,
+            'ended_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $assignment = $authorization->assignRole($admin, $customer, 'promoted_customer_secondary', 'own');
+
+        $this->assertFalse($authorization->isOrdinaryCustomer($customer));
+        $this->assertFalse((bool) $assignment->is_primary);
+        $this->assertTrue($authorization->allows($customer, 'documents.view'));
+    }
+
     public function test_legacy_secondary_assignment_cannot_grant_staff_permissions_to_customer_primary_user(): void
     {
         $authorization = app(AuthorizationService::class);
