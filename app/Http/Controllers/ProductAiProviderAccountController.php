@@ -613,6 +613,18 @@ class ProductAiProviderAccountController extends Controller
             throw new \RuntimeException('provider_quota_group_required');
         }
 
+        // Enforce conservative Free-plan ceilings server-side. Admin-entered
+        // values may lower these limits, never raise them above the provider's
+        // published free allocation. Groq Whisper has a lower RPM ceiling.
+        $groqRequestsPerMinuteCeiling = in_array('audio', $capabilities, true) ? 20 : 25;
+        $groqRequestsPerMinute = min(
+            (int) ($data['requests_per_minute'] ?? $groqRequestsPerMinuteCeiling),
+            $groqRequestsPerMinuteCeiling
+        );
+        $groqRequestsPerDay = min((int) ($data['requests_per_day'] ?? 900), 900);
+        $groqTokensPerMinute = min((int) ($data['tokens_per_minute'] ?? 8000), 8000);
+        $groqTokensPerDay = min((int) ($data['tokens_per_day'] ?? 180000), 180000);
+
         return [
             'provider' => $data['provider'],
             'account_label' => trim($data['account_label']),
@@ -630,11 +642,11 @@ class ProductAiProviderAccountController extends Controller
             'zdr_confirmed' => (bool) ($data['zdr_confirmed'] ?? false),
             // Conservative defaults below the published Groq Free base limits.
             // Values are group-wide and shared by every key in the same organization.
-            'requests_per_minute' => $data['requests_per_minute'] ?? ($isGroq ? 25 : null),
-            'requests_per_day' => $data['requests_per_day'] ?? ($isGroq ? 900 : null),
+            'requests_per_minute' => $isGroq ? $groqRequestsPerMinute : ($data['requests_per_minute'] ?? null),
+            'requests_per_day' => $isGroq ? $groqRequestsPerDay : ($data['requests_per_day'] ?? null),
             'requests_per_month' => $data['requests_per_month'] ?? null,
-            'tokens_per_minute' => $data['tokens_per_minute'] ?? ($isGroq ? 8000 : null),
-            'tokens_per_day' => $data['tokens_per_day'] ?? ($isGroq ? 180000 : null),
+            'tokens_per_minute' => $isGroq ? $groqTokensPerMinute : ($data['tokens_per_minute'] ?? null),
+            'tokens_per_day' => $isGroq ? $groqTokensPerDay : ($data['tokens_per_day'] ?? null),
             'tokens_per_month' => $data['tokens_per_month'] ?? null,
             'daily_provider_units_limit' => $data['provider'] === 'cloudflare' ? 10000 : null,
             'max_concurrency' => $data['max_concurrency'],
