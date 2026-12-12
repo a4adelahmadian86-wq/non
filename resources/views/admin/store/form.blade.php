@@ -193,7 +193,7 @@
       <label class="product-field product-field-wide">معرفی کوتاه<textarea name="short_description" data-product-short-description rows="2" maxlength="2000" placeholder="در یک یا دو جمله بگویید این محصول چه ارزشی برای مشتری ایجاد می‌کند.">{{ old('short_description',$product->short_description) }}</textarea></label>
       <label class="product-field product-field-wide">توضیحات کامل<textarea name="description" rows="6" maxlength="20000" placeholder="شرح کامل محتوا، کاربردها، پیش‌نیازها و آنچه خریدار دریافت می‌کند.">{{ old('description',$product->description) }}</textarea></label>
 
-      @if($intakeMode || $isEdit)
+      @if(($intakeMode || $isEdit) && $product->type === 'digital_file')
         <section class="store-panel product-marketing-details" data-product-marketing-details aria-labelledby="product-marketing-details-title">
           <div class="product-editor-heading">
             <div><span>مشخصات تکمیلی در همین فرایند</span><h2 id="product-marketing-details-title">پرسش‌های متداول و مخاطبان</h2><p>این اطلاعات همراه محصول و فایل‌های بررسی‌شده، در یک تراکنش ذخیره و به ناظر محصول ارسال می‌شوند.</p></div>
