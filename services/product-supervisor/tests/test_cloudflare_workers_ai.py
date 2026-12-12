@@ -267,6 +267,18 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["successful_analysis_batches"], 0)
 
+    def test_cloudflare_daily_neuron_quota_error_is_detected_without_logging_body(self):
+        import httpx
+        from provider_broker import is_cloudflare_daily_quota_error
+
+        response = httpx.Response(
+            400,
+            json={"errors": [{"message": "Daily Neuron quota exceeded"}]},
+            request=httpx.Request("POST", "https://provider.test"),
+        )
+        self.assertTrue(is_cloudflare_daily_quota_error({"provider": "cloudflare"}, response))
+        self.assertFalse(is_cloudflare_daily_quota_error({"provider": "groq"}, response))
+
     def test_provider_rate_limit_headers_are_reduced_to_safe_numeric_metadata(self):
         from provider_broker import rate_limit_snapshot
 
