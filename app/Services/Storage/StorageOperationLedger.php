@@ -241,7 +241,10 @@ class StorageOperationLedger
             ];
             $reserved = max(0, (int) ($token['expected_download_bytes'] ?? 0));
             if (($token['arvan_budgeted'] ?? false) === true && $reserved > 0) {
+                // A failed stream may already have transferred data; charge the
+                // full reservation rather than assuming zero egress.
                 $updates['reserved_download_bytes'] = DB::raw('CASE WHEN reserved_download_bytes >= '.$reserved.' THEN reserved_download_bytes - '.$reserved.' ELSE 0 END');
+                $updates['download_bytes'] = DB::raw('download_bytes + '.$reserved);
             }
             DB::table(self::TABLE)->where($identity)->update($updates);
         } catch (Throwable $exception) {
