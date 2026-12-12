@@ -420,6 +420,7 @@ class AdminStoreController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
+                'created' => true,
                 'product_id' => $product->id,
                 'product_type' => $product->type,
                 'edit_url' => route('admin.store.edit', $product),
@@ -759,6 +760,7 @@ class AdminStoreController extends Controller
         if ($request->expectsJson()) {
             return response()->json([
                 'success' => true,
+                'created' => false,
                 'product_id' => $product->id,
                 'edit_url' => route('admin.store.edit', $product),
             ]);
