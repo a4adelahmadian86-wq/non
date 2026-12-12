@@ -502,8 +502,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->from(route('admin.store.edit', $product))
-            ->put(route('admin.store.update', $product), $this->payload($category, [
+            ->putJson(route('admin.store.update', $product), $this->payload($category, [
                 'title' => $product->title,
                 'sku' => $product->sku,
                 'faqs_present' => '1',
@@ -513,7 +512,8 @@ class AdminStoreProductWorkflowTest extends TestCase
                 ],
                 'audiences' => [],
             ]))
-            ->assertRedirect(route('admin.store.edit', $product));
+            ->assertOk()
+            ->assertJsonPath('edit_url', route('admin.store.edit', $product));
 
         $this->assertDatabaseHas('store_product_faqs', [
             'id' => $oldFaq->id,
