@@ -266,7 +266,7 @@ class ProductSupervisorFailoverTest extends TestCase
             'https://online-primary.example/v1/ready' => Http::response([
                 'processing_mode' => 'provider_assisted',
                 'providers' => [
-                    'cloudflare_workers_ai' => ['ready_for_file_text' => true],
+                    'product_ai_broker' => ['ready_for_text' => true],
                 ],
             ]),
         ]);
