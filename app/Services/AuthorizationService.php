@@ -126,6 +126,26 @@ class AuthorizationService
         })->filter()->unique()->values()->all();
     }
 
+    /**
+     * Permission decisions are cached per user for the current service lifetime.
+     * Every role/grant mutation must invalidate the affected user's decisions
+     * immediately so revocations take effect in the same request.
+     */
+    public function invalidateUserDecisions(int $userId): void
+    {
+        $prefix = $userId.':';
+        foreach (array_keys($this->decisionCache) as $cacheKey) {
+            if (str_starts_with($cacheKey, $prefix)) {
+                unset($this->decisionCache[$cacheKey]);
+            }
+        }
+    }
+
+    public function invalidateAllDecisions(): void
+    {
+        $this->decisionCache = [];
+    }
+
     public function allows(?User $user, string $permission): bool
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
@@ -514,7 +534,7 @@ class AuthorizationService
             $permissionIds[] = $permissionId;
         }
 
-        return DB::transaction(function () use ($actor, $role, $key, $name, $permissionIds, $permissionKeys, $previousPermissionKeys, $isActive, $request): object {
+        $result = DB::transaction(function () use ($actor, $role, $key, $name, $permissionIds, $permissionKeys, $previousPermissionKeys, $isActive, $request): object {
             DB::table('roles')->where('id', $role->id)->update([
                 'name' => $name,
                 'is_active' => $isActive,
@@ -535,6 +555,8 @@ class AuthorizationService
 
             return DB::table('roles')->where('id', $role->id)->first();
         });
+        $this->invalidateAllDecisions();
+        return $result;
     }
 
     public function updateRolePermissions(User $actor, string $role, array $permissionKeys, ?Request $request = null): void
@@ -568,6 +590,7 @@ class AuthorizationService
                 'permissions' => $permissionKeys,
             ], $request);
         });
+        $this->invalidateAllDecisions();
     }
 
     public function assignRole(
@@ -587,7 +610,7 @@ class AuthorizationService
         abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
-        return DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+        $assignment = DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
             User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
@@ -654,6 +677,8 @@ class AuthorizationService
 
             return DB::table('role_assignments')->where('id', $id)->first();
         });
+        $this->invalidateUserDecisions((int) $subject->id);
+        return $assignment;
     }
 
     public function grantDirectPermission(
@@ -677,7 +702,7 @@ class AuthorizationService
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
         abort_if($subject->isAdmin(), 422, 'مدیر اصلی به مجوز مستقیم نیاز ندارد و هویت سیستمی او قابل محدودسازی نیست.');
 
-        return DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+        $grant = DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
 
             $id = DB::table('user_permission_grants')->insertGetId([
                 'user_id' => $subject->id,
@@ -703,6 +728,8 @@ class AuthorizationService
 
             return DB::table('user_permission_grants')->where('id', $id)->first();
         });
+        $this->invalidateUserDecisions((int) $subject->id);
+        return $grant;
     }
 
     public function revokeRoleAssignment(User $actor, int $assignmentId, ?Request $request = null): void
@@ -725,6 +752,7 @@ class AuthorizationService
                 'assignment_id' => $assignment->id,
                 'role_id' => $assignment->role_id,
             ], $request);
+            $this->invalidateUserDecisions((int) $subject->id);
         }, 3);
     }
 
@@ -746,6 +774,7 @@ class AuthorizationService
                 'effect' => $grant->effect,
             ], $request);
         });
+        $this->invalidateUserDecisions((int) $subject->id);
     }
 
     private function validScopeContext(string $scope, ?int $organizationId, ?int $teamId): bool
