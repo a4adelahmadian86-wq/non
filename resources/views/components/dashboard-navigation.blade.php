@@ -15,18 +15,19 @@
     <nav id="farast-dashboard-groups" class="farast-dashboard-nav__groups">
         @foreach($navigation as $group)
             @php $hasActive = collect($group['items'])->contains(fn ($item) => !empty($item['active'])); @endphp
-            <details class="farast-dashboard-nav__group" @if($hasActive) open @endif>
-                <summary aria-label="{{ $group['label'] }}" title="{{ $group['label'] }}"><span><i class="fa-solid {{ $group['icon'] }}" aria-hidden="true"></i><b>{{ $group['label'] }}</b></span><i class="fa-solid fa-chevron-down farast-dashboard-nav__chevron" aria-hidden="true"></i></summary>
+            <details class="farast-dashboard-nav__group" data-dashboard-nav-group @if($hasActive) open @endif>
+                <summary aria-label="{{ $group['label'] }}" title="{{ $group['label'] }}" aria-expanded="{{ $hasActive ? 'true' : 'false' }}"><span><i class="fa-solid {{ $group['icon'] }}" aria-hidden="true"></i><b>{{ $group['label'] }}</b><em class="farast-dashboard-nav__count">{{ count($group['items']) }}</em></span><i class="fa-solid fa-chevron-down farast-dashboard-nav__chevron" aria-hidden="true"></i></summary>
                 <div class="farast-dashboard-nav__items">
                     @foreach($group['items'] as $item)
                         @if(!empty($item['href']) && empty($item['disabled']))
                             <a href="{{ $item['href'] }}" class="{{ !empty($item['active']) ? 'is-active' : '' }}" aria-label="{{ $item['label'] }}" title="{{ $item['label'] }}" @if(!empty($item['active'])) aria-current="page" @endif>
-                                <i class="fa-solid {{ $item['icon'] }}" aria-hidden="true"></i>
-                                <span>{{ $item['label'] }}</span>
-                                @if(!empty($item['badge']) && (int)$item['badge'] > 0)
-                                    <em class="farast-nav-badge" aria-label="{{ (int)$item['badge'] }} مورد">{{ (int)$item['badge'] > 99 ? '99+' : (int)$item['badge'] }}</em>
-                                @endif
+                                <i class="fa-solid {{ $item['icon'] }}" aria-hidden="true"></i><span>{{ $item['label'] }}</span>
+                                @if(!empty($item['badge']) && (int)$item['badge'] > 0)<em class="farast-nav-badge" aria-label="{{ (int)$item['badge'] }} مورد">{{ (int)$item['badge'] > 99 ? '99+' : (int)$item['badge'] }}</em>@endif
                             </a>
+                        @else
+                            <span class="farast-dashboard-nav__placeholder" aria-disabled="true" title="این بخش هنوز مسیر عملیاتی ندارد">
+                                <i class="fa-solid {{ $item['icon'] }}" aria-hidden="true"></i><span>{{ $item['label'] }}</span><small>در حال توسعه</small>
+                            </span>
                         @endif
                     @endforeach
                 </div>
@@ -75,6 +76,20 @@
     };
     syncFragmentActive();
     window.addEventListener('hashchange', syncFragmentActive);
+
+    // Keep the navigation compact: only one top-level branch may be expanded.
+    const groups = [...nav.querySelectorAll('[data-dashboard-nav-group]')];
+    groups.forEach((group) => {
+        group.querySelector('summary')?.setAttribute('aria-expanded', String(group.open));
+        group.addEventListener('toggle', () => {
+            if (group.open) {
+                groups.forEach((other) => {
+                    if (other !== group && other.open) other.open = false;
+                });
+            }
+            group.querySelector('summary')?.setAttribute('aria-expanded', String(group.open));
+        });
+    });
 
     toggle.addEventListener('click', () => {
         const collapsed = !nav.classList.contains('is-collapsed');
