@@ -12,7 +12,6 @@ use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use RuntimeException;
 
 class StoreCourseLabController extends Controller
 {
@@ -44,7 +43,7 @@ class StoreCourseLabController extends Controller
                     // The nested transaction keeps its row locks until this outer
                     // submission transaction commits.
                     $candidate = app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-                } catch (RuntimeException $exception) {
+                } catch (\RuntimeException $exception) {
                     report($exception);
 
                     continue;
