@@ -13,7 +13,16 @@ class ProductAiProviderAccountController extends Controller
 {
     public function index()
     {
-        $accounts = AiProviderAccount::query()
+        $selectedProvider = request()->query('provider');
+        if (! in_array($selectedProvider, ['cloudflare', 'groq', 'gemini'], true)) {
+            $selectedProvider = null;
+        }
+
+        $accountsQuery = AiProviderAccount::query();
+        if ($selectedProvider !== null) {
+            $accountsQuery->where('provider', $selectedProvider);
+        }
+        $accounts = $accountsQuery
             ->select([
                 'id', 'provider', 'account_label', 'account_identifier', 'quota_group', 'models', 'capabilities',
                 'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed',
@@ -59,6 +68,7 @@ class ProductAiProviderAccountController extends Controller
             'accounts' => $accounts,
             'usage' => $usage,
             'providerCounts' => $providerCounts,
+            'selectedProvider' => $selectedProvider,
         ]);
     }
 
