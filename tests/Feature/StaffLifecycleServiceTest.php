@@ -896,4 +896,60 @@ class StaffLifecycleServiceTest extends TestCase
         }
     }
 
+
+    public function test_legacy_secondary_senior_slot_is_upgraded_to_the_designation_role_without_deleting_history(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
+        $seniorRoleId = (int) DB::table('roles')->where('key', 'senior_manager')->value('id');
+        $createdAt = now()->subDay();
+
+        $legacyId = DB::table('user_responsibilities')->insertGetId([
+            'user_id' => $employee->id,
+            'department_id' => null,
+            'title' => 'مدیر ارشد عملیات',
+            'kind' => 'secondary',
+            'primary_slot' => null,
+            'senior_slot' => 1,
+            'assigned_by' => $root->id,
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+            'archived_at' => now(),
+        ]);
+
+        $assignmentId = DB::table('role_assignments')->insertGetId([
+            'user_id' => $employee->id,
+            'role_id' => $responsibilityRoleId,
+            'scope' => 'own',
+            'organization_id' => null,
+            'team_id' => null,
+            'assigned_by' => $root->id,
+            'starts_at' => $createdAt,
+            'expires_at' => null,
+            'is_primary' => false,
+            'active_primary_user_id' => null,
+            'title' => 'مدیر ارشد عملیات',
+            'department_id' => null,
+            'ended_at' => null,
+            'created_at' => $createdAt,
+            'updated_at' => $createdAt,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000009_upgrade_legacy_senior_designation_roles.php');
+        $migration->up();
+
+        $this->assertSame($seniorRoleId, (int) DB::table('role_assignments')->where('id', $assignmentId)->value('role_id'));
+        $this->assertTrue($authorization->isSeniorManager($employee->fresh()));
+        $this->assertDatabaseHas('user_responsibilities', [
+            'id' => $legacyId,
+            'user_id' => $employee->id,
+            'archived_at' => $createdAt->copy()->addDay()->toDateTimeString(),
+        ]);
+    }
+
+
 }
