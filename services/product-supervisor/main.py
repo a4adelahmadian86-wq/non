@@ -666,7 +666,7 @@ def _gemini_api_key_is_configured() -> bool:
 
 
 def _file_provider_assisted_mode_enabled() -> bool:
-    return not _offline_mode_enabled()
+    return not _offline_mode_enabled() and broker_configured()
 
 
 def _product_provider_assisted_mode_enabled() -> bool:
