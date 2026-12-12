@@ -121,9 +121,10 @@
     panel.appendChild(actions);
   });
   stepLinks.forEach(link => link.addEventListener('click',event => {
-    event.preventDefault();
     const step = linkToPanel.get(link);
-    if(step !== undefined && step <= current) show(step);
+    if(step === undefined) return;
+    event.preventDefault();
+    if(step <= current) show(step);
   }));
 
   form.noValidate = true;
