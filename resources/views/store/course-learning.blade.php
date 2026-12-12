@@ -4,6 +4,26 @@
   <div class="store-container course-student">
     <div class="store-section-head"><div><span class="eyebrow">کتابخانه آموزشی شما</span><h1>{{ $product->title }}</h1><p>{{ $enrollment->course->subtitle ?: 'مسیر یادگیری شما، جلسه به جلسه' }}</p></div><a class="store-outline-btn" href="{{ route('library') }}">بازگشت به کتابخانه</a></div>
     <div class="store-panel course-progress-card"><div><strong>پیشرفت یادگیری</strong><span>{{ $completed }} از {{ $total }} جلسه تکمیل شده</span></div><b>{{ $progressPercent }}٪</b><div class="course-progress-track"><i style="width:{{ $progressPercent }}%"></i></div></div>
+    @if($enrollment->course->certificate_enabled)
+      <section class="store-panel" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
+        <div><strong>گواهی پایان دوره</strong>
+          @if($enrollment->certificate?->status === 'issued')
+            <p>گواهی شما صادر شده است · {{ $enrollment->certificate->certificate_number }}</p>
+          @elseif($enrollment->certificate?->status === 'pending_approval')
+            <p>شرایط آموزشی احراز شده و درخواست گواهی در انتظار تأیید مدرس است.</p>
+          @elseif($enrollment->certificate?->status === 'revoked')
+            <p>گواهی قبلی این ثبت‌نام باطل شده است؛ برای صدور مجدد با پشتیبانی آموزشی تماس بگیرید.</p>
+          @else
+            <p>پس از احراز تکمیل دوره، آزمون‌های الزامی و حدنصاب حضور می‌توانید درخواست گواهی دهید.</p>
+          @endif
+        </div>
+        @if($enrollment->certificate?->status === 'issued')
+          <a class="store-primary-btn" href="{{ route('store.course.certificate.verify',$enrollment->certificate->verification_code) }}">استعلام گواهی</a>
+        @elseif(!$enrollment->certificate)
+          <form method="post" action="{{ route('store.course.certificate.request',$product) }}">@csrf<button class="store-primary-btn" type="submit">درخواست صدور گواهی</button></form>
+        @endif
+      </section>
+    @endif
     <div class="course-student-layout">
       <main class="store-panel"><h2>برنامه آموزشی</h2>
         @if($bookmarkedLessons->isNotEmpty())
