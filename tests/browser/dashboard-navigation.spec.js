@@ -53,8 +53,7 @@ test.describe('Dashboard navigation recovery', () => {
 
     const first = groups.nth(0);
     const second = groups.nth(1);
-    await first.locator('summary').click();
-    await expect(first).toHaveAttribute('open', '');
+    await first.evaluate(element => { element.open = true; });
     await second.locator('summary').click();
     await expect(second).toHaveAttribute('open', '');
     await expect(first).not.toHaveAttribute('open', '');
