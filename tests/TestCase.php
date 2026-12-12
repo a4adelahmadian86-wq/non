@@ -37,16 +37,34 @@ abstract class TestCase extends BaseTestCase
     {
         app(\\App\\Services\\AuthorizationService::class)->syncDefaults();
 
+        $root = $this->mainAdmin();
         $agent = User::factory()->create(array_merge($attributes, [
             'role' => $attributes['role'] ?? User::ROLE_EMPLOYEE,
             'is_blocked' => false,
         ]));
 
-        app(\\App\\Services\\AuthorizationService::class)->grantDirectPermission(
-            $this->mainAdmin(),
+        $permission = \\App\\Models\\Permission::firstOrCreate(
+            ['key' => 'support.manage'],
+            ['label' => 'Support management', 'group' => 'support'],
+        );
+        $roleKey = 'support_operator_test_'.$agent->id;
+        DB::table('roles')->insert([
+            'key' => $roleKey,
+            'name' => 'Support operator test '.$agent->id,
+            'is_system' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        \\App\\Models\\RolePermission::firstOrCreate([
+            'role' => $roleKey,
+            'permission_id' => $permission->id,
+        ]);
+
+        app(\\App\\Services\\AuthorizationService::class)->assignRole(
+            $root,
             $agent,
-            'support.manage',
-            'allow',
+            $roleKey,
             'global',
         );
 
