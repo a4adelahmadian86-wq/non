@@ -12,13 +12,6 @@ from datetime import datetime, timezone
 from typing import Any, Literal
 
 import httpx
-from cloudflare_provider import (
-    cloudflare_chat_completion,
-    cloudflare_credentials_configured,
-    cloudflare_model,
-    cloudflare_provider_ready,
-    external_ai_enabled,
-)
 from provider_broker import (
     broker_configured,
     extract_usage as broker_extract_usage,
@@ -45,7 +38,6 @@ MAX_BODY_BYTES = 52 * 1024 * 1024
 MAX_FINDINGS = 12
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 GEMINI_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models"
-GEMINI_MODEL = "gemini-2.5-flash"
 
 
 class ProductSnapshot(BaseModel):
@@ -644,27 +636,6 @@ def _offline_mode_enabled() -> bool:
     return _env_enabled("SUPERVISOR_OFFLINE_MODE")
 
 
-def _groq_zdr_is_confirmed() -> bool:
-    return _env_enabled("GROQ_ZDR_CONFIRMED")
-
-
-def _gemini_credentials_present() -> bool:
-    key = os.getenv("GEMINI_API_KEY", "").strip()
-    model = GEMINI_MODEL
-    # Guard against accidentally pasting the model identifier into the API-key field.
-    return bool(key and key != model and not key.lower().startswith("gemini-"))
-
-
-def _gemini_api_key_is_configured() -> bool:
-    # Gemini is never an implicit fallback: both free-tier and privacy review must be explicit.
-    return bool(
-        external_ai_enabled()
-        and _env_enabled("GEMINI_FREE_PLAN_CONFIRMED")
-        and _env_enabled("GEMINI_PRIVACY_REVIEW_CONFIRMED")
-        and _gemini_credentials_present()
-    )
-
-
 def _file_provider_assisted_mode_enabled() -> bool:
     return not _offline_mode_enabled() and broker_configured()
 
@@ -682,18 +653,6 @@ def _processing_mode() -> str:
 @app.get("/health")
 async def health():
     broker = await broker_status()
-    from file_pipeline import groq_provider_ready
-    groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
-    groq_ready = groq_provider_ready()
-    groq_audio_ready = groq_provider_ready("audio")
-    gemini_configured = _gemini_credentials_present()
-    gemini_ready = _gemini_api_key_is_configured()
-    cloudflare_configured = cloudflare_credentials_configured()
-    cloudflare_ready = {
-        "text": cloudflare_provider_ready("text"),
-        "vision": cloudflare_provider_ready("vision"),
-        "audio": cloudflare_provider_ready("audio"),
-    }
     return {
         "status": "ok",
         "service": "product-supervisor",
@@ -707,40 +666,17 @@ async def health():
             "raw_media_consent_per_account": True,
             "groq_zdr_required_per_account": True,
             "shared_billing_quota_groups_enforced": True,
+            "legacy_direct_env_routing": False,
         },
         "providers": {
             "product_ai_broker": {
                 "configured": broker.get("configured", False),
                 "ready_for_text": broker.get("ready_for_text", False),
+                "ready_for_file_text": broker.get("ready_for_file_text", broker.get("ready_for_text", False)),
+                "ready_for_product_metadata": broker.get("ready_for_product_metadata", False),
                 "ready_for_vision": broker.get("ready_for_vision", False),
                 "ready_for_audio": broker.get("ready_for_audio", False),
             },
-            "cloudflare_workers_ai": {
-                "configured": cloudflare_configured,
-                "ready_for_product_review": cloudflare_ready["text"],
-                "text_review": cloudflare_ready["text"],
-                "vision": cloudflare_ready["vision"],
-                "audio_transcription": cloudflare_ready["audio"],
-                "models": {
-                    "text": os.getenv("CLOUDFLARE_TEXT_MODEL", "@cf/openai/gpt-oss-20b"),
-                    "vision": os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/moondream/moondream3.1-9B-A2B"),
-                    "audio": os.getenv("CLOUDFLARE_AUDIO_MODEL", "@cf/openai/whisper-large-v3-turbo"),
-                },
-            },
-            "gemini": {
-                "configured": gemini_configured,
-                "ready_for_product_review": gemini_ready,
-                "role": "product_snapshot_and_database_report_review",
-            },
-            "groq": {
-                "configured": groq_configured,
-                "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
-                "ready_for_file_review": groq_ready,
-                "text_review": groq_ready,
-                "vision": False,
-                "audio_transcription": groq_audio_ready,
-            },
-            "gladia": {"configured": False, "enabled": False},
         },
     }
 
@@ -748,13 +684,6 @@ async def health():
 @app.get("/v1/ready", dependencies=[Depends(authenticate)])
 async def authenticated_readiness():
     broker = await broker_status()
-    from file_pipeline import groq_provider_ready
-    gemini_configured = _gemini_credentials_present()
-    gemini_ready = _gemini_api_key_is_configured()
-    groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
-    groq_ready = groq_provider_ready()
-    groq_audio_ready = groq_provider_ready("audio")
-    cloudflare_configured = cloudflare_credentials_configured()
     return {
         "status": "ok",
         "service": "product-supervisor",
@@ -769,6 +698,7 @@ async def authenticated_readiness():
             "raw_media_consent_per_account": True,
             "groq_zdr_required_per_account": True,
             "shared_billing_quota_groups_enforced": True,
+            "legacy_direct_env_routing": False,
         },
         "providers": {
             "product_ai_broker": {
@@ -779,28 +709,6 @@ async def authenticated_readiness():
                 "ready_for_vision": broker.get("ready_for_vision", False),
                 "ready_for_audio": broker.get("ready_for_audio", False),
             },
-            "cloudflare_workers_ai": {
-                "configured": cloudflare_configured,
-                "ready_for_product_review": cloudflare_provider_ready("text"),
-                "ready_for_file_text": cloudflare_provider_ready("text"),
-                "ready_for_file_vision": cloudflare_provider_ready("vision"),
-                "ready_for_audio_transcription": cloudflare_provider_ready("audio"),
-                "text_model": os.getenv("CLOUDFLARE_TEXT_MODEL", "@cf/openai/gpt-oss-20b"),
-                "vision_model": os.getenv("CLOUDFLARE_VISION_MODEL", "@cf/moondream/moondream3.1-9B-A2B"),
-                "audio_model": os.getenv("CLOUDFLARE_AUDIO_MODEL", "@cf/openai/whisper-large-v3-turbo"),
-            },
-            "gemini": {
-                "configured": gemini_configured,
-                "ready_for_product_review": gemini_ready,
-            },
-            "groq": {
-                "configured": groq_configured,
-                "privacy_gate_confirmed": _groq_zdr_is_confirmed(),
-                "ready_for_file_review": groq_ready,
-                "audio_transcription": groq_audio_ready,
-                "text_model": os.getenv("GROQ_TEXT_MODEL", "openai/gpt-oss-20b"),
-            },
-            "gladia": {"configured": False, "enabled": False},
         },
     }
 
