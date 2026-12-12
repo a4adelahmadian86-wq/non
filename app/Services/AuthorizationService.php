@@ -1349,10 +1349,9 @@ class AuthorizationService
             }
 
             if (! $isDeny) {
-                if ($user->isAdmin()) {
-                    $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
-                    if ($effectiveOrganizationIds !== null
-                        && ! in_array((int) $organizationId, $effectiveOrganizationIds, true)) {
+                $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
+                if ($effectiveOrganizationIds !== null) {
+                    if (! in_array((int) $organizationId, $effectiveOrganizationIds, true)) {
                         return false;
                     }
                 } elseif ($user->organization_id === null
@@ -1384,20 +1383,20 @@ class AuthorizationService
             }
 
             if (! $isDeny) {
-                if ($user->isAdmin()) {
-                    $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
-                    if ($effectiveOrganizationIds !== null
-                        && ! in_array((int) $team->organization_id, $effectiveOrganizationIds, true)) {
+                $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
+                if ($effectiveOrganizationIds !== null
+                    && ! in_array((int) $team->organization_id, $effectiveOrganizationIds, true)) {
+                    return false;
+                }
+
+                $effectiveTeamIds = $this->effectiveTeamIds($user);
+                if ($effectiveTeamIds !== null) {
+                    if (! in_array((int) $teamId, $effectiveTeamIds, true)) {
                         return false;
                     }
                 } elseif (($user->organization_id !== null
                     && (int) $team->organization_id !== (int) $user->organization_id)
                     || ! $this->userHasTeamAccess($user, (int) $teamId)) {
-                    return false;
-                }
-
-                $effectiveTeamIds = $this->effectiveTeamIds($user);
-                if ($effectiveTeamIds !== null && ! in_array((int) $teamId, $effectiveTeamIds, true)) {
                     return false;
                 }
             }
