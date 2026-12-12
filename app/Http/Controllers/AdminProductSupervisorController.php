@@ -9,6 +9,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductImage;
+use App\Models\StoreProductPreview;
 use App\Models\StorageManagedFile;
 use App\Services\Storage\StorageManager;
 use App\Services\AuditEventService;
@@ -89,7 +90,7 @@ class AdminProductSupervisorController extends Controller
         return back()->with('status', 'بررسی ناظر هوشمند تکمیل شد؛ نتیجه برای بازبینی مدیر ذخیره شد.');
     }
 
-    public function reviewFile(StoreProduct $product, StoreProductFile $file, ProductSupervisorClient $supervisor)
+    public function reviewFile(StoreProduct $product, StoreProductFile $file, ProductSupervisorClient $supervisor, StorageManager $storage)
     {
         abort_unless((int) $file->product_id === (int) $product->id && $file->purpose === 'product_download' && $file->is_active, 404);
         abort_unless(in_array($file->scan_status, ['clean', 'structural'], true), 409, 'فایل باید ابتدا از اسکنر اصلی فروشگاه وضعیت سالم دریافت کند.');
@@ -101,16 +102,43 @@ class AdminProductSupervisorController extends Controller
             $file->path,
             $file->original_name ?: basename($file->path),
             'file:'.$file->id,
-            $file->sha256
+            $file->sha256,
+            $storage
         );
     }
 
+
+    public function reviewPreview(
+        StoreProduct $product,
+        StoreProductPreview $preview,
+        ProductSupervisorClient $supervisor,
+        StorageManager $storage
+    ) {
+        abort_unless(
+            (int) $preview->product_id === (int) $product->id
+                && $preview->is_active
+                && $preview->access_level === 'sample',
+            404
+        );
+
+        return $this->reviewStoredAsset(
+            $product,
+            $supervisor,
+            $preview->disk ?: 'private',
+            $preview->path,
+            basename($preview->path),
+            'preview:'.$preview->id,
+            null,
+            $storage
+        );
+    }
 
     public function reviewCourseResource(
         StoreProduct $product,
         StoreCourseLesson $lesson,
         StoreProductFile $file,
-        ProductSupervisorClient $supervisor
+        ProductSupervisorClient $supervisor,
+        StorageManager $storage
     ) {
         abort_unless($product->type === 'course', 404);
         $course = StoreCourse::query()->where('product_id', $product->id)->firstOrFail();
@@ -131,7 +159,8 @@ class AdminProductSupervisorController extends Controller
             $file->path,
             $file->original_name ?: basename($file->path),
             'lesson-resource:'.$file->id,
-            $file->sha256
+            $file->sha256,
+            $storage
         );
     }
 
