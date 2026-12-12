@@ -374,7 +374,9 @@ class AdminStoreController extends Controller
 
                     $storage->bindReference((int) $ingestion->managed_file_id, StoreProductFile::class, (int) $file->id, (int) $product->id);
 
-                    $processingStatus = (int) $file->size_bytes <= 25 * 1024 * 1024 ? 'pending' : 'awaiting_provider';
+                    $processingStatus = $scanStatus !== 'clean'
+                        ? 'awaiting_security_scan'
+                        : ((int) $file->size_bytes <= 25 * 1024 * 1024 ? 'pending' : 'awaiting_provider');
                     $documentIds[] = [
                         'id' => DB::table('store_product_documents')->insertGetId([
                             'product_id' => $product->id,
@@ -385,12 +387,13 @@ class AdminStoreController extends Controller
                             'page_count' => data_get($ingestion->inspection_json, 'page_count'),
                             'character_count' => 0,
                             'word_count' => 0,
-                            'failure_code' => $processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null,
+                            'failure_code' => $processingStatus === 'awaiting_security_scan' ? 'antivirus_scan_required' : ($processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null),
                             'structure_json' => json_encode(['preflight' => $ingestion->inspection_json, 'intake_session_id' => $lockedSession->id], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
                             'created_at' => now(),
                             'updated_at' => now(),
                         ]),
                         'size_bytes' => (int) $file->size_bytes,
+                        'processing_status' => $processingStatus,
                     ];
 
                     $ingestion->update([
@@ -427,7 +430,7 @@ class AdminStoreController extends Controller
         }
 
         foreach ($documentIds as $document) {
-            if ($document['size_bytes'] <= 25 * 1024 * 1024) {
+            if ($document['processing_status'] === 'pending') {
                 ProcessProductDocument::dispatch((int) $document['id']);
             }
         }
@@ -1698,8 +1701,8 @@ class AdminStoreController extends Controller
                     'sha256' => $inspection['checksum'],
                     'is_primary' => $lockedIngestion->is_primary,
                     'is_active' => true,
-                    'scan_status' => ($inspection['risk_level'] ?? 'low') === 'warning' ? 'warning' : 'structural',
-                    'scan_engine' => 'farast_static_v1',
+                    'scan_status' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? 'clean' : ((($inspection['risk_level'] ?? 'low') === 'warning') ? 'warning' : 'structural'),
+                    'scan_engine' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? ($inspection['antivirus_engine'] ?? 'clamav') : 'farast_static_v1',
                     'scanned_at' => now(),
                 ]);
 
@@ -1707,7 +1710,8 @@ class AdminStoreController extends Controller
                     'product_id' => $lockedProduct->id,
                     'product_file_id' => $record->id,
                     'source_sha256' => $inspection['checksum'],
-                    'processing_status' => 'pending',
+                    'processing_status' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? 'pending' : 'awaiting_security_scan',
+                    'failure_code' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? null : 'antivirus_scan_required',
                     'detected_type' => $inspection['detected_type'] ?? null,
                     'page_count' => $inspection['page_count'] ?? null,
                     'character_count' => 0,
@@ -1749,14 +1753,17 @@ class AdminStoreController extends Controller
             ->value('id');
 
         try {
-            if ($documentId > 0 && $fileRecord->size_bytes <= 25 * 1024 * 1024) {
-                ProcessProductDocument::dispatch($documentId);
-            } elseif ($documentId > 0) {
-                DB::table('store_product_documents')->where('id', $documentId)->update([
-                    'processing_status' => 'awaiting_provider',
-                    'failure_code' => 'ai_processing_size_limit',
-                    'updated_at' => now(),
-                ]);
+            if ($documentId > 0) {
+                $documentStatus = (string) DB::table('store_product_documents')->where('id', $documentId)->value('processing_status');
+                if ($documentStatus === 'pending' && $fileRecord->size_bytes <= 25 * 1024 * 1024) {
+                    ProcessProductDocument::dispatch($documentId);
+                } elseif ($documentStatus === 'pending') {
+                    DB::table('store_product_documents')->where('id', $documentId)->update([
+                        'processing_status' => 'awaiting_provider',
+                        'failure_code' => 'ai_processing_size_limit',
+                        'updated_at' => now(),
+                    ]);
+                }
             }
         } catch (Throwable $exception) {
             DB::table('store_product_documents')->where('id', $documentId)->update([

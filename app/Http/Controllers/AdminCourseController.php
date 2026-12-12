@@ -198,7 +198,11 @@ class AdminCourseController extends Controller
             );
             $documentId = null;
             $resourceRecord = null;
-            $processingStatus = ((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider';
+            $antivirusClean = ($inspection['antivirus_status'] ?? null) === 'clean';
+            $scanStatus = $antivirusClean && ($inspection['risk_level'] ?? 'low') !== 'warning' ? 'clean' : (($inspection['risk_level'] ?? 'low') === 'warning' ? 'warning' : 'structural');
+            $processingStatus = $scanStatus !== 'clean'
+                ? 'awaiting_security_scan'
+                : (((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider');
             DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus) {
                 $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
                 $resource = StoreProductFile::create([
@@ -214,8 +218,8 @@ class AdminCourseController extends Controller
                     'sha256' => $inspection['checksum'],
                     'is_primary' => false,
                     'is_active' => true,
-                    'scan_status' => 'structural',
-                    'scan_engine' => $inspection['scan'],
+                    'scan_status' => $scanStatus,
+                    'scan_engine' => $scanStatus === 'clean' ? ($inspection['antivirus_engine'] ?? 'clamav') : ($inspection['scan'] ?? 'farast_static_v1'),
                     'scanned_at' => now(),
                 ]);
                 $resourceRecord = $resource;
@@ -224,6 +228,7 @@ class AdminCourseController extends Controller
                     'product_file_id' => $resource->id,
                     'source_sha256' => $resource->sha256,
                     'processing_status' => $processingStatus,
+                    'failure_code' => $processingStatus === 'awaiting_security_scan' ? 'antivirus_scan_required' : ($processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null),
                     'detected_type' => null,
                     'page_count' => null,
                     'character_count' => 0,
@@ -274,8 +279,10 @@ class AdminCourseController extends Controller
         return back()->with('status', $dispatchFailed
             ? 'منبع آموزشی ذخیره شد، اما صف پردازش در دسترس نبود؛ وضعیت پردازش برای بررسی ثبت شده است.'
             : ($processingStatus === 'queued'
-                ? 'منبع آموزشی پس از اسکن امنیتی ذخیره شد و پردازش دانش آن در صف قرار گرفت.'
-                : 'منبع آموزشی ذخیره شد؛ به دلیل عبور از سقف پردازش فعلی، تحلیل کامل تا فراهم‌شدن مسیر مناسب فعال نیست.'));
+                ? 'منبع آموزشی پس از تأیید آنتی‌ویروس ذخیره شد و پردازش دانش آن در صف قرار گرفت.'
+                : ($processingStatus === 'awaiting_security_scan'
+                    ? 'منبع آموزشی ذخیره شد، اما تا تأیید واقعی آنتی‌ویروس برای فراگیر قابل تحویل یا پردازش نیست.'
+                    : 'منبع آموزشی ذخیره شد؛ به دلیل عبور از سقف پردازش فعلی، تحلیل کامل تا فراهم‌شدن مسیر مناسب فعال نیست.')));
     }
 
     public function attachIntakeResource(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file)
