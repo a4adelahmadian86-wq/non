@@ -15,7 +15,6 @@ final class StorageTransientRetry
 
     private const MAX_RETRY_AFTER_SECONDS = 60;
 
-    private const RETRYABLE_HTTP_STATUSES = [408, 425, 429, 500, 502, 503, 504];
 
     public function __construct(private readonly ?Closure $sleeper = null)
     {
@@ -60,19 +59,26 @@ final class StorageTransientRetry
     {
         for ($current = $exception; $current !== null; $current = $current->getPrevious()) {
             if ($current instanceof StorageHttpException) {
-                return in_array($current->statusCode(), self::RETRYABLE_HTTP_STATUSES, true);
+                return $this->isRetryableStatus($current->statusCode());
             }
 
             if ($current instanceof ConnectException) {
                 return true;
             }
 
-            if ($current instanceof RequestException && ! $current->hasResponse()) {
-                return true;
+            if ($current instanceof RequestException) {
+                return ! $current->hasResponse()
+                    || $this->isRetryableStatus($current->getResponse()->getStatusCode());
             }
         }
 
         return false;
+    }
+
+    private function isRetryableStatus(int $statusCode): bool
+    {
+        return in_array($statusCode, [408, 425, 429], true)
+            || ($statusCode >= 500 && $statusCode <= 599);
     }
 
     private function retryAfterSeconds(Throwable $exception): ?int
