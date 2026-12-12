@@ -60,6 +60,7 @@ class FilesIrAdapterTest extends TestCase
         file_put_contents($temporary, 'sample');
         try {
             $adapter = $this->adapter([
+                new Response(200, ['Content-Type' => 'application/json'], '[]'),
                 new Response(201, ['Content-Type' => 'application/json'], json_encode([
                     'status' => 'success',
                     'fileEntry' => ['id' => 55, 'file_size' => 6],
@@ -67,7 +68,7 @@ class FilesIrAdapterTest extends TestCase
             ], $history);
 
             $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
-            $request = $history[0]['request'];
+            $request = $history[1]['request'];
             $this->assertStringContainsString('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
             $body = (string) $request->getBody();
             $this->assertStringContainsString('name="relativePath"', $body);
@@ -80,6 +81,7 @@ class FilesIrAdapterTest extends TestCase
         file_put_contents($temporary, 'sample');
         try {
             $adapter = $this->adapter([
+                new Response(200, ['Content-Type' => 'application/json'], '[]'),
                 new Response(201, ['Content-Type' => 'application/json'], json_encode([
                     'status' => 'success',
                     'fileEntry' => ['id' => 55, 'file_size' => 5],
@@ -88,6 +90,31 @@ class FilesIrAdapterTest extends TestCase
             $this->expectException(RuntimeException::class);
             $this->expectExceptionMessage('پاسخ ثبت فایل Files.ir ناقص است یا اندازه فایل مطابقت ندارد.');
             $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    public function test_upload_retry_reuses_existing_object_only_when_sha256_matches(): void
+    {
+        $history = [];
+        $temporary = tempnam(sys_get_temp_dir(), 'files-ir-idempotent-');
+        file_put_contents($temporary, 'sample');
+        try {
+            $adapter = $this->adapter([
+                new Response(200, ['Content-Type' => 'application/json'], json_encode([[
+                    'id' => 99,
+                    'name' => 'unique-file.txt',
+                    'file_size' => 6,
+                    'workspace_id' => 12,
+                    'deleted_at' => null,
+                ]], JSON_THROW_ON_ERROR)),
+                new Response(200, ['Content-Type' => 'application/octet-stream'], 'sample'),
+            ], $history);
+
+            $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
+            $this->assertCount(2, $history);
+            $this->assertSame('GET', $history[1]['request']->getMethod());
         } finally {
             @unlink($temporary);
         }
