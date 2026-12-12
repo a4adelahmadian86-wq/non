@@ -111,6 +111,18 @@ class AdminStorageController extends Controller
             $items = $volumes->get($key, collect());
             if ($items->isEmpty()) return null;
 
+            $items->each(function (StorageVolume $volume) use ($usageByVolume, $usageLedgerAvailable): void {
+                $usage = $usageByVolume->get($volume->id);
+                $volume->setAttribute('monthly_usage', [
+                    'available' => $usageLedgerAvailable,
+                    'requests' => (int) data_get($usage, 'request_count', 0),
+                    'upload_bytes' => (int) data_get($usage, 'upload_bytes', 0),
+                    'download_bytes' => (int) data_get($usage, 'download_bytes', 0),
+                    'failed' => (int) data_get($usage, 'failed_requests', 0),
+                    'unknown_downloads' => (int) data_get($usage, 'unknown_downloads', 0),
+                ]);
+            });
+
             $files = $inventory->get($key);
             $reservations = $reservationTotals->get($key);
             $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
