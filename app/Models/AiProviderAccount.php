@@ -102,6 +102,6 @@ class AiProviderAccount extends Model
             return false;
         }
 
-        return $this->getApiKey() !== '';
+        return true;
     }
 }
