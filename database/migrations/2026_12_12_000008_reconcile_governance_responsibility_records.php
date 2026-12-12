@@ -42,8 +42,9 @@ return new class extends Migration {
         }
 
         $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
-        if ($responsibilityRoleId <= 0) {
-            throw new RuntimeException('The non-authorizing responsibility role could not be initialized.');
+        $seniorManagerRoleId = (int) DB::table('roles')->where('key', 'senior_manager')->value('id');
+        if ($responsibilityRoleId <= 0 || $seniorManagerRoleId <= 0) {
+            throw new RuntimeException('The responsibility designation roles could not be initialized.');
         }
 
         DB::transaction(function () use ($responsibilityRoleId): void {
@@ -156,10 +157,14 @@ return new class extends Migration {
                         ->when($departmentId === null, fn ($query) => $query->whereNull('department_id'), fn ($query) => $query->where('department_id', $departmentId))
                         ->exists();
 
+                    $secondaryRoleId = (int) ($row->senior_slot ?? 0) === 1
+                        ? $seniorManagerRoleId
+                        : $responsibilityRoleId;
+
                     if (! $duplicate) {
                         DB::table('role_assignments')->insert([
                             'user_id' => $row->user_id,
-                            'role_id' => $responsibilityRoleId,
+                            'role_id' => $secondaryRoleId,
                             'scope' => $scope,
                             'organization_id' => $organizationId,
                             'team_id' => $teamId,
