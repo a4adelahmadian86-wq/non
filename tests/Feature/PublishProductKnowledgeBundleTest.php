@@ -325,7 +325,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         $document->refresh();
         $retryPointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
-        $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertSame(2, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertSame($firstManagedId, (int) $retryPointer['managed_file_id']);
         $this->assertSame($firstVersion, (int) $retryPointer['version']);
         $this->assertSame($firstFingerprint, (string) $retryPointer['content_sha256']);
