@@ -1,0 +1,180 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Jobs\ReviewProductIntakeFile;
+use App\Models\StoreProduct;
+use App\Models\StoreProductIngestion;
+use App\Models\StoreProductIntakeSession;
+use App\Models\User;
+use App\Services\Storage\StorageManager;
+use App\Services\ProductSupervisorClient;
+use App\Services\UploadSecurityService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
+
+class StoreProductIntakeWorkflowTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function admin(): User
+    {
+        return User::create([
+            'name' => 'Intake Admin',
+            'mobile' => '09123456789',
+            'password' => 'secret',
+            'role' => User::ROLE_ADMIN,
+        ]);
+    }
+
+    public function test_file_is_staged_inspected_and_adopted_before_any_catalog_product_exists(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $contents = "این فایل پیش از ثبت مشخصات محصول بررسی می‌شود.";
+        $checksum = hash('sha256', $contents);
+        $size = strlen($contents);
+
+        $sessionResponse = $this->actingAs($admin)->postJson(route('admin.store.intakes.start'), [
+            'product_type' => 'digital_file',
+        ])->assertCreated();
+        $sessionId = $sessionResponse->json('intake_session_id');
+
+        $this->mock(UploadSecurityService::class, function ($mock) use ($checksum, $size) {
+            $mock->shouldReceive('inspect')->twice()->andReturn([
+                'safe' => true,
+                'mime' => 'text/plain',
+                'size' => $size,
+                'checksum' => $checksum,
+                'scan' => 'farast_static_v1',
+                'scan_label' => 'بررسی ساختاری داخلی فراست',
+                'risk_level' => 'low',
+                'detected_type' => 'text',
+                'archive_entry_count' => 0,
+                'archive_expanded_bytes' => 0,
+                'findings' => [],
+                'warnings' => [],
+            ]);
+        });
+
+        $preflight = $this->actingAs($admin)->post(
+            route('admin.store.intakes.files.preflight', $sessionId),
+            ['file' => UploadedFile::fake()->createWithContent('guide.txt', $contents), 'is_primary' => '1', 'relative_path' => 'module-01/guide.txt'],
+            ['Accept' => 'application/json']
+        )->assertCreated();
+
+        $ingestionId = $preflight->json('ingestion_id');
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestionId,
+            'product_id' => null,
+            'intake_session_id' => $sessionId,
+            'status' => 'inspected',
+        ]);
+        $this->assertDatabaseCount('store_products', 0);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.store.intakes.files.confirm', [$sessionId, $ingestionId]))
+            ->assertOk()
+            ->assertJsonPath('session.status', 'review_pending')
+            ->assertJsonPath('file.supervisor_status', 'queued');
+
+        $ingestion = StoreProductIngestion::query()->findOrFail($ingestionId);
+        $this->assertNull($ingestion->product_id);
+        $this->assertSame('uploaded', $ingestion->status);
+        $this->assertSame('module-01/guide.txt', data_get($ingestion->inspection_json, 'relative_path'));
+        $this->assertNotNull($ingestion->managed_file_id);
+        $this->assertTrue(app(StorageManager::class)->exists($ingestion->storage_disk, $ingestion->storage_path));
+        $this->assertDatabaseCount('store_products', 0);
+        Queue::assertPushed(ReviewProductIntakeFile::class);
+    }
+
+    public function test_failed_intake_review_can_be_retried_without_reuploading_the_file(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'review_attention',
+            'expires_at' => now()->addHours(2),
+        ]);
+        $contents = 'retained private file bytes';
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('retry.txt', $contents),
+            StorageManager::CRITICAL,
+            'products'
+        );
+        $ingestion = StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'staging_disk' => 'private',
+            'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'retry.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'inspection_json' => ['safe' => true, 'detected_type' => 'text'],
+            'is_primary' => true,
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'failed',
+            'supervisor_review_json' => ['status' => 'failed', 'reason' => 'provider_timeout'],
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $this->mock(ProductSupervisorClient::class, function ($mock) {
+            $mock->shouldReceive('configured')->once()->andReturn(true);
+        });
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.store.intakes.files.retry-review', [$session, $ingestion->id]))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'status' => 'uploaded',
+            'supervisor_status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'status' => 'review_pending',
+        ]);
+        Queue::assertPushed(ReviewProductIntakeFile::class);
+    }
+
+    public function test_intake_session_cannot_be_read_or_modified_by_another_admin(): void
+    {
+        $owner = $this->admin();
+        $otherAdmin = User::create([
+            'name' => 'Other Admin',
+            'mobile' => '09123456780',
+            'password' => 'secret',
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $owner->id,
+            'product_type' => 'course',
+            'status' => 'selecting_files',
+            'expires_at' => now()->addHours(2),
+        ]);
+
+        $this->actingAs($otherAdmin)
+            ->getJson(route('admin.store.intakes.progress', $session))
+            ->assertNotFound();
+    }
+}
