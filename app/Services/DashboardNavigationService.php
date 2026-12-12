@@ -50,7 +50,7 @@ class DashboardNavigationService
                         && is_string($item['route'] ?? null)
                         && Route::has($item['route'])
                         && ! in_array($item['key'] ?? null, $existingKeys, true))
-                    ->map(function (array $item): array {
+                    ->map(function (array $item) use ($user): array {
                         $routeName = (string) $item['route'];
                         return [
                             'key' => $item['key'] ?? null,
@@ -62,7 +62,7 @@ class DashboardNavigationService
                             'planned' => false,
                             'permission' => null,
                             'scope' => null,
-                            'badge' => $this->itemBadge($item['key'] ?? null, request()->user()),
+                            'badge' => $this->itemBadge($item['key'] ?? null, $user),
                         ];
                     })
                     ->values()
