@@ -91,7 +91,7 @@ return [
         [
             'key' => 'reports', 'label' => 'گزارش‌ها و تحلیل‌ها', 'icon' => 'fa-chart-line',
             'items' => [
-                ['key' => 'reports.admin_overview', 'label' => 'نمای کلی عملیات', 'icon' => 'fa-grid-2', 'route' => 'admin.index', 'admin_section' => 'overview'],
+                ['key' => 'reports.admin_overview', 'label' => 'نمای کلی عملیات', 'icon' => 'fa-grid-2', 'route' => 'admin.index', 'admin_only' => true, 'admin_section' => 'overview'],
                 ['key' => 'reports.overview', 'label' => 'نمای گزارش‌ها', 'icon' => 'fa-chart-pie', 'route' => 'admin.analytics', 'admin_section' => 'analytics'],
                 ['key' => 'reports.usage', 'label' => 'مصرف منابع', 'icon' => 'fa-gauge-high', 'planned' => true, 'permission' => 'reports.team', 'scope' => 'team'],
                 ['key' => 'reports.finance', 'label' => 'گزارش مالی', 'icon' => 'fa-coins', 'route' => 'admin.finance', 'admin_section' => 'finance'],
