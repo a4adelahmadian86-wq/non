@@ -761,4 +761,40 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_lesson_prerequisite_is_enforced_until_the_required_lesson_is_completed(): void
+    {
+        $user = $this->makeUser();
+        [$product, , $section, $firstLesson] = $this->makeCourse('lesson-prerequisite-flow', 10000);
+        $secondLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'prerequisite_lesson_id' => $firstLesson->id,
+            'title' => 'جلسه دوم وابسته',
+            'slug' => 'lesson-prerequisite-flow-second',
+            'lesson_type' => 'article',
+            'content' => 'محتوای جلسه دوم',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->get(route('store.course.lesson', [$product, $secondLesson]))
+            ->assertForbidden();
+
+        $this->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee($firstLesson->title)
+            ->assertDontSee($secondLesson->title);
+
+        $this->postJson(route('store.course.progress', [$product, $firstLesson]), ['completed' => true])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => true]);
+
+        $this->get(route('store.course.lesson', [$product, $secondLesson]))
+            ->assertOk()
+            ->assertSee($secondLesson->title);
+    }
+
+
 }
