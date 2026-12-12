@@ -249,7 +249,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_replacing_primary_responsibility_updates_senior_governance_status(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $person = User::factory()->create(['role' => 'user']);
+        $person = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
         $governance = app(GovernanceService::class);
 
         $governance->setPrimary($admin, $person, 'مدیر ارشد واحد', null, true);

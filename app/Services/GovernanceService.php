@@ -34,13 +34,28 @@ class GovernanceService
             return true;
         }
 
-        // The responsibility's senior slot is the canonical governance signal;
-        // legacy role names remain supported during the transition.
-        return Schema::hasTable('user_responsibilities')
-            && DB::table('user_responsibilities')
+        // Once a primary responsibility exists, its senior-slot metadata becomes
+        // authoritative. Before that migration point, legacy senior role names
+        // continue to work; a secondary senior slot can also grant senior status.
+        if (Schema::hasTable('user_responsibilities')) {
+            $hasPrimary = DB::table('user_responsibilities')
+                ->where('user_id', $user->id)
+                ->where('kind', 'primary')
+                ->exists();
+            $hasSeniorSlot = DB::table('user_responsibilities')
                 ->where('user_id', $user->id)
                 ->where('senior_slot', 1)
                 ->exists();
+
+            if ($hasPrimary) {
+                return $hasSeniorSlot;
+            }
+            if ($hasSeniorSlot) {
+                return true;
+            }
+        }
+
+        return in_array((string) $user->role, (array) config('governance.senior_roles', []), true);
     }
 
     /** مدیر ارشد مستقیماً مجوز نهایی نمی‌دهد/نمی‌گیرد؛ فقط پیشنهاد ثبت می‌کند. */
