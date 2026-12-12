@@ -293,7 +293,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_reassignment_notifies_the_previous_and_new_assignee_once(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
         $formerAgent = $this->supportAgent();
         $nextAgent = $this->supportAgent();
         $ticket = Ticket::create([
