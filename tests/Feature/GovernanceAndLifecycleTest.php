@@ -332,4 +332,60 @@ class GovernanceAndLifecycleTest extends TestCase
         $this->assertFalse($governance->requiresApproval($subject));
     }
 
+
+    public function test_senior_can_submit_role_change_proposal_and_main_admin_can_approve_it(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+        $senior = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
+        $subject = User::factory()->create(['role' => 'employee']);
+        $roleId = (int) DB::table('roles')->where('key', 'employee')->value('id');
+
+        $this->actingAs($senior)
+            ->from(route('governance.show'))
+            ->post(route('governance.access.propose'), [
+                'action' => 'assign_role',
+                'mobile' => $subject->mobile,
+                'role_key' => 'employee',
+                'scope' => 'own',
+                'note' => 'درخواست نقش برای پوشش مسئولیت مشخص',
+            ])
+            ->assertRedirect(route('governance.show'))
+            ->assertSessionHas('status');
+
+        $proposal = DB::table('access_change_proposals')->where('proposed_by', $senior->id)->where('action', 'assign_role')->first();
+        $this->assertNotNull($proposal);
+        $this->assertSame('pending', $proposal->status);
+        $this->assertSame($subject->id, (int) $proposal->subject_user_id);
+        $this->assertDatabaseMissing('role_assignments', [
+            'user_id' => $subject->id,
+            'role_id' => $roleId,
+        ]);
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        app(GovernanceService::class)->approveProposal($admin, (int) $proposal->id, 'تأیید شد');
+
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $subject->id,
+            'role_id' => $roleId,
+            'scope' => 'own',
+        ]);
+        $this->assertDatabaseHas('access_change_proposals', ['id' => $proposal->id, 'status' => 'approved']);
+    }
+
+    public function test_non_senior_cannot_submit_access_change_proposal(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+        $employee = User::factory()->create(['role' => 'employee']);
+        $subject = User::factory()->create(['role' => 'employee']);
+
+        $this->actingAs($employee)->post(route('governance.access.propose'), [
+            'action' => 'assign_role',
+            'mobile' => $subject->mobile,
+            'role_key' => 'employee',
+            'scope' => 'own',
+        ])->assertForbidden();
+
+        $this->assertDatabaseMissing('access_change_proposals', ['proposed_by' => $employee->id]);
+    }
+
 }
