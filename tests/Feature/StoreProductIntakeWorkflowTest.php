@@ -63,7 +63,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
 
         $preflight = $this->actingAs($admin)->post(
             route('admin.store.intakes.files.preflight', $sessionId),
-            ['file' => UploadedFile::fake()->createWithContent('guide.txt', $contents), 'is_primary' => '1'],
+            ['file' => UploadedFile::fake()->createWithContent('guide.txt', $contents), 'is_primary' => '1', 'relative_path' => 'module-01/guide.txt'],
             ['Accept' => 'application/json']
         )->assertCreated();
 
@@ -85,6 +85,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $ingestion = StoreProductIngestion::query()->findOrFail($ingestionId);
         $this->assertNull($ingestion->product_id);
         $this->assertSame('uploaded', $ingestion->status);
+        $this->assertSame('module-01/guide.txt', data_get($ingestion->inspection_json, 'relative_path'));
         $this->assertNotNull($ingestion->managed_file_id);
         $this->assertTrue(app(StorageManager::class)->exists($ingestion->storage_disk, $ingestion->storage_path));
         $this->assertDatabaseCount('store_products', 0);
