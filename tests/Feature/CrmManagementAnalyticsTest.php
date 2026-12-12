@@ -36,7 +36,7 @@ class CrmManagementAnalyticsTest extends TestCase
     {
         $orgA = \App\Models\Organization::create(['name' => 'Analytics A', 'slug' => 'analytics-a', 'status' => 'active']);
         $orgB = \App\Models\Organization::create(['name' => 'Analytics B', 'slug' => 'analytics-b', 'status' => 'active']);
-        $admin = $this->user('09153330001', User::ROLE_ADMIN);
+        $admin = $this->user('09153330001', User::ROLE_ORGANIZATION_MANAGER);
         $admin->organization_id = $orgA->id;
         $admin->save();
         $inside = $this->user('09153330002');

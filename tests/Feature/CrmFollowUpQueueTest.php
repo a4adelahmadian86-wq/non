@@ -33,7 +33,7 @@ class CrmFollowUpQueueTest extends TestCase
     {
         $orgA = Organization::create(['name' => 'Queue A', 'slug' => 'queue-a', 'status' => 'active']);
         $orgB = Organization::create(['name' => 'Queue B', 'slug' => 'queue-b', 'status' => 'active']);
-        $admin = $this->user('09154440001', User::ROLE_ADMIN);
+        $admin = $this->user('09154440001', User::ROLE_ORGANIZATION_MANAGER);
         $admin->organization_id = $orgA->id;
         $admin->save();
         $inside = $this->user('09154440002');

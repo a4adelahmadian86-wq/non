@@ -35,7 +35,7 @@ class CrmProjectWorkspaceTest extends TestCase
 
     public function test_admin_can_list_and_inspect_customer_projects_with_documents_and_payments(): void
     {
-        $admin = $this->makeUser('09123330001', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123330001', User::ROLE_ORGANIZATION_MANAGER);
         $customer = $this->makeUser('09123330002');
 
         $project = FarastProject::create([
@@ -104,7 +104,7 @@ class CrmProjectWorkspaceTest extends TestCase
 
     public function test_admin_can_assign_project_human_task_to_an_in_scope_specialist(): void
     {
-        $admin = $this->makeUser('09123330005', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123330005', User::ROLE_ORGANIZATION_MANAGER);
         $customer = $this->makeUser('09123330006');
         $specialist = $this->makeUser('09123330007');
 
@@ -144,7 +144,7 @@ class CrmProjectWorkspaceTest extends TestCase
     {
         $organizationA = \App\Models\Organization::create(['name' => 'Project Scope A', 'slug' => 'project-scope-a', 'status' => 'active']);
         $organizationB = \App\Models\Organization::create(['name' => 'Project Scope B', 'slug' => 'project-scope-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123330008', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123330008', User::ROLE_ORGANIZATION_MANAGER);
         $admin->organization_id = $organizationA->id;
         $admin->save();
         $customer = $this->makeUser('09123330009');
@@ -203,7 +203,7 @@ class CrmProjectWorkspaceTest extends TestCase
     }
     public function test_project_workspace_has_html_pages_for_admin_navigation(): void
     {
-        $admin = $this->makeUser('09123330111', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123330111', User::ROLE_ORGANIZATION_MANAGER);
         $customer = $this->makeUser('09123330112');
         $project = FarastProject::create([
             'user_id' => $customer->id,
