@@ -69,7 +69,7 @@ class ProductAiProviderAccountController extends Controller
             $fingerprint = hash_hmac('sha256', $key, (string) config('app.key'));
             $duplicate = AiProviderAccount::query()
                 ->where('provider', $data['provider'])
-                ->whereKeyNot($account->id)
+                ->where('id', '!=', $account->id)
                 ->where('metadata->key_fingerprint', $fingerprint)
                 ->exists();
             if ($duplicate) {
