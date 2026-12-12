@@ -3,11 +3,13 @@
 namespace Tests\Feature;
 
 use App\Models\StorageVolume;
+use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageOperationLedger;
 use GuzzleHttp\Psr7\Response;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Mockery;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -91,6 +93,39 @@ class StorageOperationLedgerTest extends TestCase
         $this->expectException(RuntimeException::class);
         $this->expectExceptionMessage('دفتر ثبت مصرف S3 نصب نشده است');
         app(StorageOperationLedger::class)->recordRequest($volume, 'HEAD', '', [], null, []);
+    }
+
+    public function test_it_counts_each_multipart_request_including_part_uploads(): void
+    {
+        $volume = $this->volume();
+        $ledger = app(StorageOperationLedger::class);
+        $ledger->recordRequest($volume, 'POST', 'backup.zip', ['uploads' => ''], null, []);
+        $ledger->recordRequest($volume, 'PUT', 'backup.zip', ['partNumber' => '1', 'uploadId' => 'upload-1'], 'part', []);
+        $ledger->recordRequest($volume, 'POST', 'backup.zip', ['uploadId' => 'upload-1'], '<Complete/>', []);
+        $ledger->recordRequest($volume, 'DELETE', 'backup.zip', ['uploadId' => 'upload-1'], null, []);
+
+        $this->assertDatabaseHas('storage_volume_usage_monthly', [
+            'storage_volume_id' => $volume->id,
+            'usage_month' => now()->utc()->format('Y-m'),
+            'request_count' => 4,
+            'put_requests' => 1,
+            'post_requests' => 2,
+            'delete_requests' => 1,
+            'multipart_requests' => 4,
+            'upload_bytes' => 15,
+        ]);
+    }
+
+    public function test_s3_adapter_stops_before_network_io_when_the_ledger_cannot_record_an_attempt(): void
+    {
+        $volume = $this->volume();
+        $ledger = Mockery::mock(StorageOperationLedger::class);
+        $ledger->shouldReceive('recordRequest')->once()->andThrow(new RuntimeException('ledger unavailable'));
+        $this->app->instance(StorageOperationLedger::class, $ledger);
+
+        $this->expectException(RuntimeException::class);
+        $this->expectExceptionMessage('ledger unavailable');
+        (new S3CompatibleAdapter())->probe($volume);
     }
 
     private function volume(): StorageVolume
