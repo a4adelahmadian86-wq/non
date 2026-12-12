@@ -119,6 +119,25 @@ The service never needs a frontend key. Keep all provider keys and the dedicated
 
 Both review endpoints require `Authorization: Bearer <SUPERVISOR_API_TOKEN>`. File review returns detected type, extraction counts, provider status, warnings, antivirus status, and structured findings. It never authorizes publication.
 
+## Local Windows setup
+
+For the current local FARAST development environment, run `setup-product-supervisor.cmd` from the repository root after starting the existing XAMPP MySQL/Apache services. The helper:
+
+- requires Python 3.12 and creates the service virtual environment using the pinned requirements;
+- checks the Laravel APP_KEY and local APP_URL, then configures the private local endpoint at 127.0.0.1:8091;
+- generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config cache and runs only the Product AI provider-pool migration;
+- starts the supervisor bound to 127.0.0.1 only. Keep its console window open while using the local site.
+
+The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. The service remains local-only and no public hosting provider is selected by this setup.
+
+If the helper reports that APP_URL is not a loopback address, do not force it: the public deployment requires a separate reviewed HTTPS configuration and exact broker hostname allowlist.
+
+## Provider account creation
+
+- **Cloudflare Workers AI (preferred first account):** create a Workers AI API token using the dashboard's Workers AI → Use REST API flow. Keep both the token and the Cloudflare Account ID; the admin form needs both. Use the dedicated Workers Free account and do not attach paid billing. Free allocation is 10,000 Neurons/day shared by the entire Cloudflare account.
+- **Groq (optional text/audio fallback):** create a project API key, then enable Global Zero Data Retention in Console → Settings → Data Controls before adding it. FARAST requires ZDR and treats all keys in the same organization as one quota group.
+- **Gemini (not recommended for confidential file content):** create a key in Google AI Studio. Free-tier submitted content may be used to improve Google's products, so FARAST restricts it to redacted metadata/review reports and requires a separate explicit acknowledgement. Do not send original files or extracted raw chunks to Gemini Free.
+
 ## Local run
 
 The Docker image and local development use Python 3.12; `.python-version` pins the local interpreter for prebuilt Pydantic Core wheels.
