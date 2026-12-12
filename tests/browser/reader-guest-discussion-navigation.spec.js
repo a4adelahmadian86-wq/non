@@ -205,3 +205,68 @@ test('guest readers wait for PDF rendering before requesting an anchored destina
   await expect(jump).toBeEnabled();
   await expect(jump).not.toHaveAttribute('aria-busy', 'true');
 });
+
+
+test('authenticated readers retain discussion quote capture and form validation', async ({ page }) => {
+  await page.goto('/');
+  await page.setContent(`
+    <section data-reader-root>
+      <input id="reader-page-number" value="3">
+      <article class="farast-reader-page-item is-active" data-index="4">
+        <div class="farast-reader-page-content"><p>متن آغازین برای نقل‌قول احراز هویت‌شده و آزمون اعتبارسنجی دیدگاه</p></div>
+      </article>
+      <form id="reader-discussion-form">
+        <input id="reader-discussion-quote">
+        <input id="reader-discussion-page">
+        <input id="reader-discussion-section">
+        <input id="reader-discussion-start">
+        <input id="reader-discussion-end">
+        <input id="reader-discussion-context">
+        <textarea id="reader-discussion-body">دیدگاه معتبر آزمایشی</textarea>
+      </form>
+      <div id="reader-discussion-selection"></div>
+    </section>
+  `);
+
+  await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-discussions.js') });
+
+  const selectedQuote = 'نقل‌قول احراز هویت‌شده';
+  const expectedStart = await page.evaluate(quote => {
+    const text = document.querySelector('.farast-reader-page-content p').firstChild;
+    const start = text.textContent.indexOf(quote);
+    const range = document.createRange();
+    range.setStart(text, start);
+    range.setEnd(text, start + quote.length);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event('selectionchange'));
+    return start;
+  }, selectedQuote);
+
+  await expect(page.locator('#reader-discussion-quote')).toHaveValue(selectedQuote);
+  await expect(page.locator('#reader-discussion-page')).toHaveValue('3');
+  await expect(page.locator('#reader-discussion-section')).toHaveValue('4');
+  await expect(page.locator('#reader-discussion-start')).toHaveValue(String(expectedStart));
+  await expect(page.locator('#reader-discussion-end')).toHaveValue(String(expectedStart + selectedQuote.length));
+  await expect(page.locator('#reader-discussion-context')).toHaveValue(/.*نقل‌قول احراز هویت‌شده.*/);
+
+  await page.locator('#reader-discussion-quote').fill('');
+  const missingQuotePrevented = await page.locator('#reader-discussion-form').evaluate(form => {
+    const event = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(missingQuotePrevented).toBe(true);
+  await expect(page.locator('#reader-discussion-selection')).toContainText('ابتدا بخشی از متن');
+
+  await page.locator('#reader-discussion-quote').fill(selectedQuote);
+  await page.locator('#reader-discussion-body').fill('');
+  const missingBodyPrevented = await page.locator('#reader-discussion-form').evaluate(form => {
+    const event = new Event('submit', { bubbles: true, cancelable: true });
+    form.dispatchEvent(event);
+    return event.defaultPrevented;
+  });
+  expect(missingBodyPrevented).toBe(true);
+  await expect(page.locator('#reader-discussion-body')).toBeFocused();
+});
