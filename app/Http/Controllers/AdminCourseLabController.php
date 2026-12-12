@@ -9,6 +9,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 class AdminCourseLabController extends Controller
 {
@@ -35,6 +36,7 @@ class AdminCourseLabController extends Controller
         $course = $this->assertLesson($product, $lesson);
         $data = $request->validate([
             'title' => 'required|string|max:180',
+            'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
             'is_active' => 'nullable|boolean',
@@ -59,6 +61,7 @@ class AdminCourseLabController extends Controller
                 $current = $activity->currentVersionRecord();
                 $changed = ! $current
                     || $current->title !== $data['title']
+                    || $current->device_requirement !== $data['device_requirement']
                     || $current->instructions !== ($data['instructions'] ?? null)
                     || $current->starter_html !== $data['starter_html']
                     || $activity->is_active !== $active;
@@ -75,6 +78,7 @@ class AdminCourseLabController extends Controller
                 'activity_id' => $activity->id,
                 'version' => $version,
                 'title' => $data['title'],
+                'device_requirement' => $data['device_requirement'],
                 'instructions' => $data['instructions'] ?? null,
                 'starter_html' => $data['starter_html'],
                 'created_by' => $request->user()->id,
