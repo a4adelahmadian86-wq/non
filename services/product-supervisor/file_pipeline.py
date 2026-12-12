@@ -1520,9 +1520,10 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
             if segment.strip()
         )
 
-    # Keep each request below Groq Free's shared 8K TPM ceiling while
-    # allowing the full 120K-character extraction cap to fit its daily token budget.
-    batch_size = 5_000
+    # A 9K-character batch with a 2.8K output cap fits below Groq Free's
+    # shared 8K TPM ceiling. The 120K extraction cap needs at most 14 leases,
+    # keeping the conservative daily reservation below Groq's 180K TPD ceiling.
+    batch_size = 9_000
     batches = [source_content[offset:offset + batch_size] for offset in range(0, len(source_content), batch_size)]
     if not batches:
         return {"analysis_status": "no_content", "analysis_batch_count": 0}
@@ -1563,7 +1564,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                 account_lease = None
                 started = time.monotonic()
                 try:
-                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(7000, len(batch_text) // 2 + 4096)))
+                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(7800, len(batch_text) // 2 + 2800)))
                     provider = str(account_lease["provider"])
                     model = str(account_lease["model"])
                     if provider == "gemini":
@@ -1586,7 +1587,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
                         ],
                         "temperature": 0.1,
-                        "max_tokens": 4096,
+                        "max_tokens": 2800,
                     }
                     # Groq documents JSON Object Mode for GPT-OSS. Cloudflare's
                     # current JSON Mode supported-model list does not include
