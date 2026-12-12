@@ -27,6 +27,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'enabled' => true,
             'free_tier_confirmed' => true,
             'privacy_confirmed' => true,
+            'content_training_confirmed' => false,
             'vision_privacy_confirmed' => false,
             'audio_privacy_confirmed' => false,
             'provider_terms_confirmed' => true,
@@ -141,6 +142,22 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $groq->save();
         $this->assertTrue($groq->isEligibleFor('audio'));
         $this->assertFalse($groq->isEligibleFor('vision'));
+    }
+
+    public function test_gemini_free_requires_explicit_data_training_consent(): void
+    {
+        $gemini = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-free',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'content_training_confirmed' => false,
+        ]);
+
+        $this->assertFalse($gemini->isEligibleFor('text'));
+        $gemini->content_training_confirmed = true;
+        $gemini->save();
+        $this->assertTrue($gemini->isEligibleFor('text'));
     }
 
     public function test_image_and_audio_privacy_approvals_are_independent(): void
