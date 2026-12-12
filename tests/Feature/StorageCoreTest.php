@@ -1229,10 +1229,11 @@ class StorageCoreTest extends TestCase
         $target = StorageVolume::create([
             'drive_key' => 'iran_primary',
             'name' => 'S3 race-test target',
+            'provider' => 'arvan',
             'driver' => 's3',
-            'bucket' => 'test-bucket',
-            'endpoint' => 'https://s3.example.invalid',
-            'region' => 'test-region',
+            'bucket' => 'farast-knowledge-ir',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
             'credentials' => [],
             'capacity_bytes' => 10485760,
             'used_bytes' => 0,
@@ -1240,6 +1241,12 @@ class StorageCoreTest extends TestCase
             'status' => 'healthy',
             'is_active' => true,
             'priority' => 1,
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_source' => 'arvan_bucket_metrics',
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+            ],
         ]);
 
         $adapter = new class extends S3CompatibleAdapter {

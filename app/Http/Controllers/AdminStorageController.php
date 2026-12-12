@@ -133,13 +133,20 @@ class AdminStorageController extends Controller
                     && is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
                     && ! filled(data_get($volume->metadata, 'inventory_error'));
             });
-            $hasInternalCaps = $items->every(fn (StorageVolume $volume) => $volume->capacity_bytes !== null);
+            $hasInternalCaps = $items->every(fn (StorageVolume $volume) => $volume->capacity_bytes !== null
+                || ($key === 'iran_primary' && $volume->driver === 's3'
+                    && strtolower((string) $volume->provider) === 'arvan'
+                    && $volume->bucket === 'farast-knowledge-ir'));
 
             return [
                 'key' => $key, 'title' => $definition['title'], 'region' => $definition['region'],
                 'kind' => $definition['kind'], 'purpose' => $definition['purpose'], 'volumes' => $items,
-                // Optional FARAST safety cap; this is never provider quota.
-                'internal_cap' => $hasInternalCaps ? $items->sum('capacity_bytes') : null,
+                // The Arvan ceiling remains effective even when no optional cap was submitted.
+                'internal_cap' => $hasInternalCaps ? $items->sum(fn (StorageVolume $volume) => (
+                    $key === 'iran_primary' && $volume->driver === 's3'
+                    && strtolower((string) $volume->provider) === 'arvan'
+                    && $volume->bucket === 'farast-knowledge-ir'
+                ) ? min((int) ($volume->capacity_bytes ?? 4_500_000_000), 4_500_000_000) : (int) $volume->capacity_bytes) : null,
                 'used' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_used_bytes')) : null,
                 'objects' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_object_count')) : null,
                 'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : 'اندازه اشیای فهرست‌شده',
@@ -386,6 +393,7 @@ class AdminStorageController extends Controller
             $connection['region'] = $region;
             $credentials['region'] = $region;
             $credentials['use_path_style_endpoint'] = true;
+            $limits['capacity_bytes'] = min($limits['capacity_bytes'] ?? 4_500_000_000, 4_500_000_000);
         }
 
         foreach (['key', 'secret', 'bucket', 'region', 'endpoint', 'use_path_style_endpoint'] as $key) {
