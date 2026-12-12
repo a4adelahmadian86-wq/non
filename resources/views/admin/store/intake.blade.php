@@ -7,7 +7,8 @@
     data-preflight-url-template="{{ route('admin.store.intakes.files.preflight', ['session' => '__SESSION__']) }}"
     data-confirm-url-template="{{ route('admin.store.intakes.files.confirm', ['session' => '__SESSION__', 'ingestionId' => '__INGESTION__']) }}"
     data-cancel-url-template="{{ route('admin.store.intakes.files.cancel', ['session' => '__SESSION__', 'ingestionId' => '__INGESTION__']) }}"
-    data-details-url-template="{{ route('admin.store.intakes.details', '__SESSION__') }}">
+    data-details-url-template="{{ route('admin.store.intakes.details', '__SESSION__') }}"
+    data-retry-url-template="{{ route('admin.store.intakes.files.retry-review', ['session' => '__SESSION__', 'ingestionId' => '__INGESTION__']) }}">
     <div class="store-container">
         <div class="intake-drop-overlay" data-intake-drop-overlay hidden aria-hidden="true">
             <div><strong>فایل یا پوشه را اینجا رها کنید</strong><span>فایل‌ها به فهرست انتخاب‌شده اضافه می‌شوند.</span></div>
