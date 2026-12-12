@@ -27,7 +27,8 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'enabled' => true,
             'free_tier_confirmed' => true,
             'privacy_confirmed' => true,
-            'raw_media_privacy_confirmed' => false,
+            'vision_privacy_confirmed' => false,
+            'audio_privacy_confirmed' => false,
             'provider_terms_confirmed' => true,
             'zdr_confirmed' => false,
             'requests_per_day' => 10,
@@ -98,11 +99,11 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
         $this->assertFalse($groq->isEligibleFor('text'));
         $groq->zdr_confirmed = true;
-        $groq->raw_media_privacy_confirmed = false;
+        $groq->audio_privacy_confirmed = false;
         $groq->save();
         $this->assertTrue($groq->isEligibleFor('text'));
         $this->assertFalse($groq->isEligibleFor('audio'));
-        $groq->raw_media_privacy_confirmed = true;
+        $groq->audio_privacy_confirmed = true;
         $groq->save();
         $this->assertTrue($groq->isEligibleFor('audio'));
         $this->assertFalse($groq->isEligibleFor('vision'));
