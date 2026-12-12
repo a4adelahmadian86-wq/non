@@ -24,7 +24,7 @@
               <button type="submit" class="store-primary-btn">ثبت نسخه تمرین</button>
             </div>
           </form>
-          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
+          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
           @if($labSubmissions->isNotEmpty())
             <div class="course-lesson-resources"><h3>سوابق ارسال شما</h3>
               @foreach($labSubmissions as $submission)
