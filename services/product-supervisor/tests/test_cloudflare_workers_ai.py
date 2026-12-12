@@ -216,7 +216,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
 
         self.assertEqual(result["analysis_status"], "completed")
         self.assertEqual(result["analysis_provider"], "cloudflare")
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if call["url"].endswith("/ai/v1/chat/completions")][-1]
         self.assertEqual(request["json"]["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(request["headers"]["Authorization"], "Bearer token-test-only")
 
@@ -231,7 +231,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         ))
 
         self.assertIn("تصویر شامل", result)
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if "/ai/run/@cf/moondream/" in call["url"]][-1]
         self.assertIn("/ai/run/@cf/moondream/moondream3.1-9B-A2B", request["url"])
         self.assertEqual(request["headers"]["cf-aig-gateway-id"], "default")
         self.assertEqual(request["headers"]["cf-aig-collect-log-payload"], "false")
@@ -247,7 +247,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
 
         self.assertEqual(text, "متن صوت فارسی")
         self.assertFalse(truncated)
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if "/ai/run/@cf/openai/whisper-large-v3-turbo" in call["url"]][-1]
         self.assertIn("/ai/run/@cf/openai/whisper-large-v3-turbo", request["url"])
         self.assertEqual(request["headers"]["cf-aig-gateway-id"], "default")
         self.assertEqual(request["headers"]["cf-aig-collect-log-payload"], "false")
