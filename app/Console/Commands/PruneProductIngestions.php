@@ -49,7 +49,7 @@ class PruneProductIngestions extends Command
                     } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
                         $disk = Storage::disk($ingestion->staging_disk ?: 'private');
                         if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
-                            throw new \\RuntimeException('expired_intake_quarantine_delete_failed');
+                            throw new \RuntimeException('expired_intake_quarantine_delete_failed');
                         }
                     }
 
