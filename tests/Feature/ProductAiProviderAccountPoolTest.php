@@ -107,7 +107,11 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
     public function test_cloudflare_free_neuron_budget_is_reserved_before_concurrent_requests(): void
     {
-        $this->account(['requests_per_day' => 10, 'daily_provider_units_limit' => 10000]);
+        $this->account([
+            'requests_per_day' => 10,
+            'tokens_per_day' => 1000000,
+            'daily_provider_units_limit' => 10000,
+        ]);
         $broker = app(ProductAiAccountBroker::class);
 
         $lease = $broker->lease('text', 200000);
