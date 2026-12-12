@@ -61,6 +61,7 @@ async def lease(
     capability: str,
     estimated_tokens: int = 0,
     estimated_provider_units: int = 0,
+    purpose: str = "file_analysis",
 ) -> dict[str, Any]:
     if not broker_configured():
         raise RuntimeError("product_ai_broker_not_configured")
@@ -73,6 +74,7 @@ async def lease(
                 "capability": capability,
                 "estimated_tokens": max(0, estimated_tokens),
                 "estimated_provider_units": max(0, estimated_provider_units),
+                "purpose": purpose,
             },
         )
         response.raise_for_status()
