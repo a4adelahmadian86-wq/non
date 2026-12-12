@@ -1333,13 +1333,20 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
     account_lease = None
     started = time.monotonic()
     try:
+        estimated_neurons = _estimate_cloudflare_audio_neurons(data)
         account_lease = await broker_lease(
             "audio",
             estimated_tokens=0,
-            estimated_provider_units=_estimate_cloudflare_audio_neurons(data),
+            estimated_provider_units=estimated_neurons,
         )
         provider = str(account_lease["provider"])
         model = str(account_lease["model"])
+        if provider == "cloudflare" and estimated_neurons <= 0:
+            await broker_report(
+                account_lease, success=False, http_status=0,
+                retry_after_seconds=60, error_code="audio_duration_unavailable",
+            )
+            raise RuntimeError("provider_capacity_exhausted")
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
             if provider == "cloudflare":
                 account_id = str(account_lease.get("account_identifier") or "")
