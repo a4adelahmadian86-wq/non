@@ -417,6 +417,16 @@ class AdminStoreController extends Controller
             ]);
         }
 
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'product_id' => $product->id,
+                'product_type' => $product->type,
+                'edit_url' => route('admin.store.edit', $product),
+                'course_url' => $product->type === 'course' ? route('admin.store.course.edit', $product) : null,
+            ], 201);
+        }
+
         return $product->type === 'course'
             ? redirect()->route('admin.store.course.edit', $product)->with('status', 'دوره و منابع اولیه ثبت شدند؛ اکنون فصل‌ها و جلسات را تکمیل کنید. محصول تا پایان بررسی نهایی در صف انتشار خصوصی می‌ماند.')
             : redirect()->to(route('admin.store.edit', $product).'#product-files')->with('status', 'محصول و فایل‌های بررسی‌شده ثبت شدند؛ انتشار فقط پس از بررسی ناظر و مجوز لازم انجام می‌شود.');
@@ -745,6 +755,14 @@ class AdminStoreController extends Controller
                 'approval_action' => $eventType === 'store.product.published',
             ]);
         });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'product_id' => $product->id,
+                'edit_url' => route('admin.store.edit', $product),
+            ]);
+        }
 
         return back()->with('status', 'محصول به‌روزرسانی شد.');
     }
