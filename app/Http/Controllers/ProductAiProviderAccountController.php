@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\AiProviderAccount;
 use App\Services\AuditLogService;
-use App\Services\ProductAiAccountBroker;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -12,7 +11,7 @@ use Illuminate\Validation\Rule;
 
 class ProductAiProviderAccountController extends Controller
 {
-    public function index(ProductAiAccountBroker $broker)
+    public function index()
     {
         $accounts = AiProviderAccount::query()->orderBy('provider')->orderBy('priority')->paginate(50);
         $accountIds = $accounts->getCollection()->pluck('id');
