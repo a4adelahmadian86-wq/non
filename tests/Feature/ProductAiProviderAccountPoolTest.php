@@ -918,6 +918,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $account = AiProviderAccount::query()->where('provider', 'groq')->firstOrFail();
         $this->assertSame(25, $account->requests_per_minute);
         $this->assertSame(900, $account->requests_per_day);
+        $this->assertSame(8000, $account->tokens_per_minute);
         $this->assertSame(180000, $account->tokens_per_day);
         $this->assertFalse($account->enabled);
     }
