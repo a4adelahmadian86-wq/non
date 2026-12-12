@@ -668,6 +668,9 @@ class AdminStoreController extends Controller
             || array_key_exists('faqs', $marketingPayload) || array_key_exists('audiences', $marketingPayload));
         $faqs = $marketingPayload['faqs'] ?? [];
         $audiences = $marketingPayload['audiences'] ?? [];
+        $manualPublicationReason = $request->validate([
+            'manual_publication_reason' => 'nullable|string|max:1000',
+        ])['manual_publication_reason'] ?? null;
         $tagIds = $data['tag_ids'] ?? [];
         $aiTagNames = $request->validate([
             'ai_content_tag_names' => 'nullable|array|max:10',
@@ -689,7 +692,7 @@ class AdminStoreController extends Controller
             $data['slug'] = $this->uniqueSlug($data['title'], $data['slug'], $product->id);
         }
 
-        DB::transaction(function () use ($product, $data, $tagIds, $aiTagNames, $snapshotBuilder, $publicationReadiness, $contentGenerator, $marketingDetails, $saveMarketingDetails, $faqs, $audiences, $provenance, $submittedFingerprints, $submittedSignature, $submittedFieldEvidence) {
+        DB::transaction(function () use ($product, $data, $tagIds, $aiTagNames, $snapshotBuilder, $publicationReadiness, $contentGenerator, $marketingDetails, $saveMarketingDetails, $faqs, $audiences, $provenance, $submittedFingerprints, $submittedSignature, $submittedFieldEvidence, $manualPublicationReason) {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             if ($provenance !== null && $lockedProduct->type === 'course') {
                 $course = $lockedProduct->course()->lockForUpdate()->first();
@@ -911,11 +914,34 @@ class AdminStoreController extends Controller
                 $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
                 $publicationWorkflow['manual_structural_scan_override'] = $structuralOnlyOverride;
                 if ($structuralOnlyOverride) {
+                    if ($lockedProduct->status !== 'published' && ! filled($manualPublicationReason)) {
+                        throw ValidationException::withMessages([
+                            'manual_publication_reason' => 'برای انتشار دستی بدون وضعیت پاک آنتی‌ویروس، ثبت دلیل تأیید مدیر الزامی است.',
+                        ]);
+                    }
                     $publicationWorkflow['manual_structural_scan_override_by'] = (int) request()->user()->id;
                     $publicationWorkflow['manual_structural_scan_override_at'] = now()->toISOString();
+                    if (filled($manualPublicationReason)) {
+                        $publicationWorkflow['manual_structural_scan_override_reason'] = trim((string) $manualPublicationReason);
+                    }
                 } else {
-                    unset($publicationWorkflow['manual_structural_scan_override_by'], $publicationWorkflow['manual_structural_scan_override_at']);
+                    unset(
+                        $publicationWorkflow['manual_structural_scan_override_by'],
+                        $publicationWorkflow['manual_structural_scan_override_at'],
+                        $publicationWorkflow['manual_structural_scan_override_reason']
+                    );
                 }
+                $publicationMetadata['publication_workflow'] = $publicationWorkflow;
+                $data['metadata'] = $publicationMetadata;
+            } elseif (array_key_exists('status', $data)) {
+                $publicationMetadata = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
+                $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
+                $publicationWorkflow['manual_structural_scan_override'] = false;
+                unset(
+                    $publicationWorkflow['manual_structural_scan_override_by'],
+                    $publicationWorkflow['manual_structural_scan_override_at'],
+                    $publicationWorkflow['manual_structural_scan_override_reason']
+                );
                 $publicationMetadata['publication_workflow'] = $publicationWorkflow;
                 $data['metadata'] = $publicationMetadata;
             }
@@ -948,6 +974,7 @@ class AdminStoreController extends Controller
                 'audience_count' => $marketingDetailsChanged ? count($audiences) : null,
                 'approval_action' => $eventType === 'store.product.published',
                 'structural_only_scan_override' => $eventType === 'store.product.published' && $structuralOnlyOverride,
+                'manual_publication_reason' => $eventType === 'store.product.published' && $structuralOnlyOverride ? trim((string) $manualPublicationReason) : null,
             ]);
         });
 
