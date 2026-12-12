@@ -1486,6 +1486,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             'sku' => $product->sku,
             'status' => 'published',
             'download_policy' => 'reader_only',
+            'manual_publication_reason' => 'تأیید مدیر پس از بررسی ساختاری و آماده‌شدن کامل خوانشگر.',
         ]);
 
         $this->actingAs($admin)
