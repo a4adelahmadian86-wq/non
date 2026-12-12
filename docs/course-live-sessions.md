@@ -13,7 +13,7 @@ This phase adds live-session scheduling and a durable manual attendance ledger t
 
 ## Authorization boundary
 
-The current management endpoints reuse the existing store-admin authorization. Teacher-scoped management is intentionally not implemented here until the in-flight account/responsibility lifecycle work is integrated; no parallel teacher-role model is introduced.
+The current management endpoints reuse the existing store-admin authorization. Teacher-scoped management is intentionally not implemented here until the in-flight account/responsibility lifecycle work is integrated; no parallel teacher-role model is introduced. Session records currently belong to a course and optional live lesson; a teacher user identity is not assigned yet because the course catalog has no canonical teacher-user relation. That relation must be integrated with the existing account/responsibility model rather than guessed or duplicated.
 
 ## Explicit boundary
 The application stores meeting and replay links; it does not host audio/video, record meetings, create breakout rooms, or automatically observe join/leave events. Those require a separately evaluated free/self-hosted conferencing integration. Attendance in this phase is manually marked by authorized store administrators and must not be represented as automatically verified presence.
