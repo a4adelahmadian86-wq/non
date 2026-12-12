@@ -769,7 +769,7 @@ class AuthorizationService
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
         if ($effect === 'allow' && $permission === 'access.manage' && $this->isOrdinaryCustomer($subject)) {
-            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+            throw \Illuminate\Validation\ValidationException::withMessages([
                 'permission' => 'مشتری عادی پیش از دریافت مسئولیت اصلی پرسنلی نمی‌تواند مجوز مدیریت دسترسی بگیرد.',
             ]);
         }
