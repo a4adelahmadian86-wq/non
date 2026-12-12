@@ -429,6 +429,12 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'title' => 'محصول ثبت‌شده پس از بررسی',
                 'sku' => 'TEST-PRODUCT-001',
                 'tag_ids' => [$tag->id],
+                'faqs' => [
+                    ['question' => 'محتوای این محصول چیست؟', 'answer' => 'فایل اصلی بررسی‌شده به همراه توضیحات محصول.'],
+                ],
+                'audiences' => [
+                    ['name' => 'دانشجویان', 'description' => 'برای یادگیری و تمرین.'],
+                ],
             ])
         );
 
@@ -439,6 +445,16 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertDatabaseHas('store_product_tag', [
             'product_id' => $product->id,
             'tag_id' => $tag->id,
+        ]);
+        $this->assertDatabaseHas('store_product_faqs', [
+            'product_id' => $product->id,
+            'question' => 'محتوای این محصول چیست؟',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'product_id' => $product->id,
+            'name' => 'دانشجویان',
+            'is_active' => true,
         ]);
         $this->assertDatabaseHas('store_product_files', [
             'product_id' => $product->id,
