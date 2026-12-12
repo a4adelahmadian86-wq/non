@@ -201,6 +201,11 @@ class AuthorizationService
         if (! $this->activeUser($user) || trim($permission) === '') {
             return false;
         }
+        // Senior managers may submit governance proposals, but never exercise
+        // access-management permissions directly through legacy/admin routes.
+        if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
+            return false;
+        }
 
         $cacheKey = implode(':', [
             (string) $user->id,
@@ -487,6 +492,9 @@ class AuthorizationService
     public function allowsRecord(?User $user, string $permission, Model $record): bool
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
+            return false;
+        }
+        if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
             return false;
         }
 
