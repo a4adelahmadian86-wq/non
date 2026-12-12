@@ -93,6 +93,7 @@ class FilesIrAdapterTest extends TestCase
         try {
             $adapter = $this->adapter([
                 new Response(200, ['Content-Type' => 'application/json'], '[]'),
+                new Response(200, ['Content-Type' => 'application/json'], '[]'),
                 new Response(201, ['Content-Type' => 'application/json'], json_encode([
                     'status' => 'success',
                     'fileEntry' => ['id' => 55, 'file_size' => 6],
@@ -100,7 +101,7 @@ class FilesIrAdapterTest extends TestCase
             ], $history);
 
             $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
-            $request = $history[1]['request'];
+            $request = $history[2]['request'];
             $this->assertStringContainsString('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
             $body = (string) $request->getBody();
             $this->assertStringContainsString('name="relativePath"', $body);
@@ -113,6 +114,7 @@ class FilesIrAdapterTest extends TestCase
         file_put_contents($temporary, 'sample');
         try {
             $adapter = $this->adapter([
+                new Response(200, ['Content-Type' => 'application/json'], '[]'),
                 new Response(200, ['Content-Type' => 'application/json'], '[]'),
                 new Response(201, ['Content-Type' => 'application/json'], json_encode([
                     'status' => 'success',
