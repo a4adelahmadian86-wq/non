@@ -36,6 +36,24 @@ class StoreProductDocumentPageBuilderTest extends TestCase
         $this->assertFalse($result['pages'][2]['has_extracted_text']);
     }
 
+    public function test_word_reader_pages_keep_their_html_representation(): void
+    {
+        $result = app(StoreProductDocumentPageBuilder::class)->build([
+            [
+                'chunk_type' => 'docx_paragraph',
+                'locator' => ['page' => 1],
+                'content_text' => 'متن سند Word',
+            ],
+        ], [
+            'detected_type' => 'docx',
+            'page_count' => 1,
+        ]);
+
+        $this->assertSame(1, $result['page_count']);
+        $this->assertStringContainsString('farast-document-html-page', $result['pages'][0]['content_html']);
+        $this->assertStringContainsString('متن سند Word', $result['pages'][0]['content_html']);
+    }
+
     public function test_spreadsheet_sheets_become_separate_reader_sections(): void
     {
         $result = app(StoreProductDocumentPageBuilder::class)->build([
