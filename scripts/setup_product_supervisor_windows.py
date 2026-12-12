@@ -85,13 +85,13 @@ def verify_local_broker(base_url: str, token: str) -> None:
             if response.status != 200:
                 raise RuntimeError(f"پاسخ مسیر داخلی Laravel نامعتبر بود: HTTP {response.status}")
             payload = json.load(response)
-            if not isinstance(payload, dict):
-                raise RuntimeError("پاسخ مسیر داخلی Laravel قالب JSON مورد انتظار را ندارد.")
+            if not isinstance(payload, dict) or payload.get("ok") is not True:
+                raise RuntimeError("پاسخ مسیر داخلی Laravel تأیید سلامت معتبر ندارد.")
     except HTTPError as exception:
         raise RuntimeError(
             f"مسیر داخلی Product AI در APP_URL پاسخ HTTP {exception.code} داد؛ نشانی محلی و تنظیمات Laravel را بررسی کن."
         ) from exception
-    except (URLError, TimeoutError, OSError) as exception:
+    except (URLError, TimeoutError, OSError, ValueError) as exception:
         raise RuntimeError(
             "اتصال به مسیر داخلی Product AI برقرار نشد؛ XAMPP و APP_URL محلی را بررسی کن."
         ) from exception
