@@ -44,6 +44,9 @@
                                 <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست اشیای فعلی') . ' · دریافت ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
                                 <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                             </a>
+                            @if(data_get($volume->monthly_usage, 'available'))
+                                <div class="storage-muted">مصرف همین باکت در ماه جاری: {{ number_format(data_get($volume->monthly_usage, 'requests', 0)) }} درخواست · ارسال {{ \\Illuminate\\Support\\Number::fileSize(data_get($volume->monthly_usage, 'upload_bytes', 0)) }} · دریافت {{ \\Illuminate\\Support\\Number::fileSize(data_get($volume->monthly_usage, 'download_bytes', 0)) }} · ناموفق {{ number_format(data_get($volume->monthly_usage, 'failed', 0)) }}@if(data_get($volume->monthly_usage, 'unknown_downloads', 0) > 0) · دریافت با اندازه نامشخص {{ number_format(data_get($volume->monthly_usage, 'unknown_downloads', 0)) }}@endif</div>
+                            @endif
                             @if($volume->provider === 'arvan' && $volume->drive_key === 'iran_primary')
                                 @php($usageReports = (array) data_get($volume->metadata, 'arvan_usage_reports', []))
                                 @if(!empty($usageReports['checked_at']))
