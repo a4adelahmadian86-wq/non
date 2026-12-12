@@ -180,11 +180,13 @@ class ReviewProductForPublication implements ShouldQueue
             }
 
             $blockers = $readiness->publicationBlockers($locked);
+            $manualBlockers = $readiness->publicationBlockers($locked, true);
+            $structuralOnlyManualApproval = $blockers !== [] && $manualBlockers === [];
             $submitterId = (int) data_get($locked->metadata, 'publication_workflow.submitted_by', 0);
             $submitter = $submitterId > 0 ? User::query()->find($submitterId) : null;
 
             if ($blockers !== []) {
-                $status = 'blocked';
+                $status = $structuralOnlyManualApproval ? 'awaiting_manual_approval' : 'blocked';
             } elseif ($verdict === 'approved') {
                 $status = $submitter && $authorization->allows($submitter, 'store.products.publish')
                     ? 'published'
@@ -209,6 +211,7 @@ class ReviewProductForPublication implements ShouldQueue
             $workflow['review_findings'] = array_slice((array) ($review['findings'] ?? []), 0, 12);
             $workflow['reviewed_at'] = now()->toISOString();
             $workflow['publication_blockers'] = $blockers;
+            $workflow['manual_structural_scan_override_available'] = $structuralOnlyManualApproval;
             $workflow['publication_authorized'] = false;
             $workflow['automated_publication'] = false;
             $workflow['last_error_code'] = null;
@@ -240,6 +243,7 @@ class ReviewProductForPublication implements ShouldQueue
                     'workflow_status' => $status,
                     'publication_authorized' => $workflow['publication_authorized'],
                     'publication_blockers' => $blockers,
+                    'manual_structural_scan_override_available' => $structuralOnlyManualApproval,
                 ],
                 'system'
             );
