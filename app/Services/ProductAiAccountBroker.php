@@ -25,6 +25,7 @@ final class ProductAiAccountBroker
             ->whereIn('provider', self::PROVIDERS)
             ->where('enabled', true)
             ->orderBy('priority')
+            ->orderBy('last_used_at')
             ->orderBy('last_latency_ms')
             ->orderBy('id')
             ->get()
@@ -95,6 +96,7 @@ final class ProductAiAccountBroker
                 }
 
                 $requestId = (string) Str::uuid();
+                $account->forceFill(['last_used_at' => $now])->save();
                 DB::table('ai_provider_usage_events')->insert([
                     'ai_provider_account_id' => $account->id,
                     'request_id' => $requestId,
