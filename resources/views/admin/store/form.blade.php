@@ -64,7 +64,7 @@
       <a href="#product-pricing"><span>۲</span><b>قیمت‌گذاری</b><small>قیمت و انتشار</small></a>
       <a href="#product-content"><span>۳</span><b>محتوا</b><small>معرفی و توضیحات</small></a>
       @if($isEdit)<a href="#product-media"><span>۴</span><b>رسانه</b><small>کاور و تصاویر</small></a>
-      @elseif($intakeMode)<a href="#product-identity"><span>۴</span><b>فایل‌ها</b><small>بررسی‌شده</small></a>
+      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>بررسی‌شده</small></a>
       @else<a href="#product-upload-step" data-product-upload-nav><span>۴</span><b>فایل اصلی</b><small>آپلود امن محصول</small></a>@endif
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
@@ -242,6 +242,13 @@
       @endif
 
 
+
+      @if($intakeMode)
+        <section class="product-upload-next-step" id="product-upload-step" aria-labelledby="product-upload-step-title">
+          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">تأیید فایل‌های محصول</h2></div><span class="product-editor-step">بررسی تکمیل شده</span></div>
+          <p>فایل‌های محصول در مرحله بازرسی خصوصی بررسی و تأیید شده‌اند. پیش از ادامه، فهرست فایل‌ها و گزارش بررسی را در بخش بالای همین صفحه مرور کنید.</p>
+        </section>
+      @endif
 
       <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
@@ -578,6 +585,16 @@
 .product-workflow a:hover,.product-workflow a:focus-visible{border-color:#9bb9e7;box-shadow:0 5px 18px rgba(35,91,170,.08);outline:none}
 .product-workflow a>span{grid-row:span 2;width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#edf4ff;color:#2868c8;font-weight:900}
 .product-workflow b{font-size:.75rem}.product-workflow small{font-size:.64rem;color:var(--st-muted)}
+.product-wizard-panel{display:grid;gap:18px;padding:18px;border:1px solid var(--st-line);border-radius:16px;background:#fff;min-width:0;scroll-margin-top:24px}
+.product-wizard-panel[hidden]{display:none!important}
+.product-workflow a[aria-disabled=true]{opacity:.48;pointer-events:none;cursor:not-allowed}
+.product-workflow a.is-complete>span{background:#e8f6ee;color:#18764a}
+.product-wizard-count{font-size:.72rem;color:var(--st-muted);text-align:center}
+.product-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--st-line)}
+.product-wizard-actions button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
+.product-wizard-next{background:var(--st-blue);color:#fff}.product-wizard-back{background:#eef2f7;color:#43566f}
+.product-wizard-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.product-wizard-actions{position:sticky;bottom:8px;z-index:4;background:#fff;padding:10px;border-radius:12px;box-shadow:0 4px 18px rgba(15,35,70,.12)}}
 .product-editor-subhead{grid-column:1/-1;display:grid;gap:3px;padding:12px 14px;margin-top:4px;border:1px solid #e5edf7;border-radius:12px;background:linear-gradient(100deg,#f7faff,#fff)}
 .product-editor-subhead span{color:var(--st-blue);font-size:.65rem;font-weight:900}
 .product-editor-subhead strong{font-size:.83rem;color:var(--st-ink)}
@@ -783,6 +800,90 @@
       finally { if (button) { button.disabled = false; button.textContent = button.dataset.originalText || 'ثبت'; } }
     });
   });
+
+  // Progressive product wizard: only one validated section is visible at a time.
+  const editorRoot = form.closest('.product-editor');
+  const workflow = editorRoot?.querySelector('.product-workflow');
+  const markerIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-ai-supervisor'];
+  const markers = markerIds.map(id => document.getElementById(id)).filter(node => node && form.contains(node));
+  const orderedMarkers = markers.slice().sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  const panels = [];
+  orderedMarkers.forEach((marker,index) => {
+    const panel = document.createElement('section');
+    panel.className = 'product-wizard-panel';
+    panel.dataset.wizardPanel = String(index);
+    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\s+/g,' '));
+    marker.parentNode.insertBefore(panel,marker);
+    let node = marker;
+    while (node) {
+      const next = node.nextElementSibling;
+      if (next && orderedMarkers.includes(next)) break;
+      panel.appendChild(node);
+      node = next;
+    }
+    panels.push(panel);
+  });
+  if (panels.length > 1) {
+    const panelById = new Map(orderedMarkers.map((marker,index) => [marker.id,panels[index]]));
+    const sequenceIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-ai-supervisor'].filter(id => panelById.has(id));
+    const sequence = sequenceIds.map(id => panelById.get(id));
+    sequence.forEach(panel => form.appendChild(panel));
+    const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
+    const seenNavTargets = new Set();
+    navItems.forEach(link => {
+      const target = (link.getAttribute('href') || '').slice(1);
+      const stepIndex = sequenceIds.indexOf(target);
+      if (stepIndex < 0 || seenNavTargets.has(target)) { link.hidden = true; return; }
+      seenNavTargets.add(target);
+      link.dataset.wizardStep = String(stepIndex);
+      link.removeAttribute('href');
+      link.setAttribute('role','tab');
+      link.setAttribute('aria-controls',sequence[stepIndex].id || (sequence[stepIndex].id = 'product-wizard-panel-'+stepIndex));
+      link.setAttribute('aria-selected','false');
+      link.setAttribute('tabindex','-1');
+    });
+    let current = 0;
+    const actions = document.createElement('div');
+    actions.className = 'product-wizard-actions';
+    actions.innerHTML = '<button type="button" class="product-wizard-back" data-wizard-back>مرحله قبل</button><span class="product-wizard-count" aria-live="polite"></span><button type="button" class="product-wizard-next" data-wizard-next>مرحله بعد</button>';
+    sequence[sequence.length-1].appendChild(actions);
+    const back = actions.querySelector('[data-wizard-back]');
+    const next = actions.querySelector('[data-wizard-next]');
+    const count = actions.querySelector('.product-wizard-count');
+    const render = () => {
+      sequence.forEach((panel,index) => { panel.hidden = index !== current; panel.setAttribute('aria-hidden',index === current ? 'false' : 'true'); });
+      navItems.forEach(link => {
+        const index = Number(link.dataset.wizardStep);
+        if (!Number.isInteger(index)) return;
+        const active = index === current, complete = index < current;
+        link.setAttribute('aria-current',active ? 'step' : 'false');
+        link.setAttribute('aria-selected',active ? 'true' : 'false');
+        link.setAttribute('aria-disabled',index > current ? 'true' : 'false');
+        link.tabIndex = index <= current ? 0 : -1;
+        link.classList.toggle('is-complete',complete);
+        const badge = link.querySelector('span'); if (badge) badge.textContent = complete ? '✓' : String(index+1);
+      });
+      back.disabled = current === 0;
+      next.textContent = current === sequence.length-1 ? 'ذخیره محصول' : 'مرحله بعد';
+      count.textContent = 'مرحله '+(current+1)+' از '+sequence.length;
+    };
+    const validateCurrent = () => {
+      for (const field of sequence[current].querySelectorAll('input,select,textarea')) {
+        if (field.disabled || !field.willValidate) continue;
+        if (!field.checkValidity()) { field.reportValidity(); field.focus(); return false; }
+      }
+      return true;
+    };
+    back.addEventListener('click',() => { if (current > 0) { current--; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); } });
+    next.addEventListener('click',() => {
+      if (!validateCurrent()) return;
+      if (current < sequence.length-1) { current++; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); sequence[current].querySelector('input:not([type=hidden]),select,textarea,button')?.focus({preventScroll:true}); return; }
+      form.dataset.wizardReady = '1'; sequence.forEach(panel => panel.hidden = false); form.requestSubmit();
+    });
+    navItems.forEach(link => link.addEventListener('click',event => { event.preventDefault(); const target = Number(link.dataset.wizardStep); if (Number.isInteger(target) && target <= current) { current = target; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); } }));
+    render();
+  }
+
   form.addEventListener('submit', event => {
     const button = document.getElementById('productSaveButton');
     if (button?.dataset.submitting === '1') {
