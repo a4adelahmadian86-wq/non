@@ -412,7 +412,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["score"], 0)
         self.assertEqual(body["model"], "offline-structural-only")
         self.assertFalse(body["automated_publication"])
-        self.assertIn("حالت آفلاین", body["summary"])
+        self.assertIn("بازبینی انسانی", body["summary"])
         model.assert_not_awaited()
 
     def test_offline_mode_file_review_extracts_without_calling_external_models(self):
