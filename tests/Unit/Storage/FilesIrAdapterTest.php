@@ -4,6 +4,7 @@ namespace Tests\Unit\Storage;
 
 use App\Models\StorageVolume;
 use App\Services\Storage\FilesIrAdapter;
+use App\Services\Storage\StorageHttpException;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
