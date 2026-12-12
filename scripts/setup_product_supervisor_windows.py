@@ -181,7 +181,7 @@ def main() -> int:
             cwd=ROOT,
             check=True,
         )
-    print("۳/۸ تازه‌سازی موجودی واقعی باکت آروان؛ فقط درخواست خواندنی به API مدیریت...")
+    print("۳/۸ تأیید اتصال و موجودی باکت آروان؛ فقط درخواست‌های خواندنی S3 و metrics...")
     subprocess.run([php, "artisan", "storage:verify-arvan-knowledge-volume"], cwd=ROOT, check=True)
     print("۴/۸ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
     subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
