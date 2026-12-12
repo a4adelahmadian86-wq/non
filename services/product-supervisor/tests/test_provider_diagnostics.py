@@ -137,6 +137,7 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
             "category": "person@example.com",
         }
         _FakeAsyncClient.responses = [_FakeResponse(200, {"success": True, "result": {"answer": "تصویر آزمایشی"}})]
+        self.broker_lease_mock.side_effect = None
         self.broker_lease_mock.return_value = {
             "request_id": "00000000-0000-4000-8000-000000000002",
             "provider": "cloudflare",
