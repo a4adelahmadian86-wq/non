@@ -7,8 +7,9 @@ use InvalidArgumentException;
 class StoreProductDocumentPageBuilder
 {
     /**
-     * Build reader-ready HTML once during ingestion. The original document is never
-     * needed by the browser for this representation.
+     * Build reader page metadata and extracted text once during ingestion.
+     * Non-PDF text documents may use generated HTML; PDFs retain their original
+     * visual representation and are rendered by the bundled PDF.js engine.
      */
     public function build(array $chunks, array $inspection = []): array
     {
@@ -159,29 +160,35 @@ class StoreProductDocumentPageBuilder
                 }
                 $contentBlocks[] = $block;
             }
-            $htmlLines = [];
-            foreach (preg_split('/\R/u', $contentText) ?: [] as $line) {
-                $sentenceHtml = [];
-                $sentences = preg_split('/(?<=[.!؟۔؛])\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-                foreach ($sentences as $sentence) {
-                    $safeSentence = htmlspecialchars(trim($sentence), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-                    if ($safeSentence !== '') {
-                        $sentenceHtml[] = '<span class="reader-document-sentence" role="button" tabindex="0">'.$safeSentence.'</span>';
+            // A PDF page is a visual PDF page, not an HTML reconstruction of extracted text.
+            // Keep extracted text as a separate search/accessibility aid; PDF.js renders the source PDF.
+            $isPdfDocument = $detectedType === 'pdf' || (bool) ($inspection['reader_source_is_pdf'] ?? false);
+            $contentHtml = '';
+            if (! $isPdfDocument) {
+                $htmlLines = [];
+                foreach (preg_split('/\R/u', $contentText) ?: [] as $line) {
+                    $sentenceHtml = [];
+                    $sentences = preg_split('/(?<=[.!؟۔؛])\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    foreach ($sentences as $sentence) {
+                        $safeSentence = htmlspecialchars(trim($sentence), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                        if ($safeSentence !== '') {
+                            $sentenceHtml[] = '<span class="reader-document-sentence" role="button" tabindex="0">'.$safeSentence.'</span>';
+                        }
                     }
+                    $htmlLines[] = '<p class="reader-document-line reader-document-paragraph" tabindex="0" role="group" style="position:relative;display:block;color:#1f2937;white-space:pre-wrap;line-height:1.95;unicode-bidi:plaintext;margin:0 0 10px;">'.($sentenceHtml === [] ? '&nbsp;' : implode(' ', $sentenceHtml)).'</p>';
                 }
-                $htmlLines[] = '<p class="reader-document-line reader-document-paragraph" tabindex="0" role="group" style="position:relative;display:block;color:#1f2937;white-space:pre-wrap;line-height:1.95;unicode-bidi:plaintext;margin:0 0 10px;">'.($sentenceHtml === [] ? '&nbsp;' : implode(' ', $sentenceHtml)).'</p>';
-            }
 
-            if ($htmlLines === []) {
-                $htmlLines[] = '<p class="reader-document-empty">متن قابل استخراجی برای این بخش موجود نیست؛ محتوای بصری آن هنوز در نسخه خوانش متنی آماده نشده است.</p>';
-            }
+                if ($htmlLines === []) {
+                    $htmlLines[] = '<p class="reader-document-empty">متن قابل استخراجی برای این بخش موجود نیست؛ محتوای بصری آن هنوز در نسخه خوانش متنی آماده نشده است.</p>';
+                }
 
-            $safeLabel = htmlspecialchars((string) $group['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
-            $contentHtml = '<section class="farast-document-html-page" dir="auto">'
-                .'<div class="farast-document-html-heading">'.$safeLabel.'</div>'
-                .'<div class="farast-pdf-text-layer" style="position:relative;display:block;inset:auto;overflow:visible;opacity:1;line-height:1.95;user-select:text;-webkit-user-select:text;">'
-                .implode("\n", $htmlLines)
-                .'</div></section>';
+                $safeLabel = htmlspecialchars((string) $group['label'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+                $contentHtml = '<section class="farast-document-html-page" dir="auto">'
+                    .'<div class="farast-document-html-heading">'.$safeLabel.'</div>'
+                    .'<div class="farast-pdf-text-layer" style="position:relative;display:block;inset:auto;overflow:visible;opacity:1;line-height:1.95;user-select:text;-webkit-user-select:text;">'
+                    .implode("\n", $htmlLines)
+                    .'</div></section>';
+            }
 
             $pages[] = [
                 'page_number' => $pageNumber,
