@@ -22,8 +22,15 @@ class PruneProductIngestions extends Command
         $failed = 0;
 
         StoreProductIngestion::query()
-            ->whereNull('product_id')
-            ->whereIn('status', ['inspected', 'uploaded'])
+            ->where(function ($query): void {
+                // Existing-product uploads still use the original preflight
+                // flow and have a non-null product_id. Intake uploads are
+                // product-less until the catalog record is committed.
+                $query->where('status', 'inspected')
+                    ->orWhere(function ($intake): void {
+                        $intake->whereNull('product_id')->where('status', 'uploaded');
+                    });
+            })
             ->where('expires_at', '<=', now())
             ->orderBy('expires_at')
             ->limit($limit)

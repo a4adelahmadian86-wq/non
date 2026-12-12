@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ReviewProductIntakeFile;
+use App\Models\StoreCategory;
 use App\Models\StoreProduct;
 use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
@@ -177,4 +178,50 @@ class StoreProductIntakeWorkflowTest extends TestCase
             ->getJson(route('admin.store.intakes.progress', $session))
             ->assertNotFound();
     }
+
+    public function test_prune_command_still_cleans_expired_preflight_uploads_attached_to_existing_products(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $category = StoreCategory::create(['name' => 'دسته آزمایشی', 'slug' => 'intake-prune-category']);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'seller_id' => $admin->id,
+            'title' => 'محصول آزمایشی',
+            'slug' => 'intake-prune-product',
+            'sku' => 'INTAKE-PRUNE-001',
+            'type' => 'digital_file',
+            'price_rials' => 0,
+            'status' => 'draft',
+        ]);
+        $path = 'store/quarantine/product-ingestions/'.$product->id.'/expired.txt';
+        Storage::disk('private')->put($path, 'expired preflight bytes');
+        $ingestion = StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => $product->id,
+            'intake_session_id' => null,
+            'user_id' => $admin->id,
+            'status' => 'inspected',
+            'staging_disk' => 'private',
+            'staging_path' => $path,
+            'original_name' => 'expired.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen('expired preflight bytes'),
+            'sha256' => hash('sha256', 'expired preflight bytes'),
+            'inspection_json' => ['safe' => true],
+            'is_primary' => true,
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $this->artisan('farast:prune-product-ingestions')->assertExitCode(0);
+
+        $this->assertFalse(Storage::disk('private')->exists($path));
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'product_id' => $product->id,
+            'status' => 'expired',
+            'staging_path' => 'expired',
+        ]);
+    }
+
 }
