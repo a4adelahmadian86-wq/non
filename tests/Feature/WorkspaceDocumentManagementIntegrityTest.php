@@ -169,7 +169,7 @@ class WorkspaceDocumentManagementIntegrityTest extends TestCase
         $this->assertArrayHasKey('collaboration.members', $managerItems->all());
         $this->assertArrayHasKey('reports.overview', $managerItems->all());
         $this->assertArrayNotHasKey('organization.profile', $managerItems->all());
-        $this->assertArrayHasKey('access.users', $managerItems->all());
+        $this->assertArrayNotHasKey('access.users', $managerItems->all());
 
         $admin = $this->makeUser(User::ROLE_ADMIN);
         $adminItems = collect(app(DashboardNavigationService::class)->forUser($admin))
