@@ -162,3 +162,6 @@ Run unit tests with `pytest -q`.
 ## Durable product AI knowledge storage
 
 The supervisor may use extracted chunks, facts, pages and review reports in SQL only as temporary staging while a file is being reviewed. Once an approved knowledge bundle has been written, read back, checksum-verified and marked active on the private Arvan `iran_primary` volume, the publisher removes those content rows and the summary/findings/warnings/media reports from SQL. MySQL retains document and processing metadata plus the encrypted-bundle pointer. AI consumer contexts fail closed if the approved Arvan bundle is missing or invalid; they never fall back to SQL staging. Historical bundles may be loaded for supervisor re-review or the authenticated purchased-document reader, but not as unapproved AI context.
+
+
+The Arvan knowledge volume has a 4.5 GB default capacity ceiling to stay below the 5 GB free allocation with headroom. It is intentionally not raised automatically. Only after upgrading the Arvan plan and checking the account's actual quota should `FARAST_ARVAN_KNOWLEDGE_CAPACITY_BYTES` and the volume capacity be increased together.

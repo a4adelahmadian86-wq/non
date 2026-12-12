@@ -52,8 +52,13 @@ class VerifyKnowledgeStorageRoundTrip extends Command
             return self::FAILURE;
         }
 
-        if ((int) $volume->used_bytes >= 4_500_000_000) {
-            $this->error('فضای امن ۴٫۵ گیگابایتی برای دانش آروان پر شده است؛ برای جلوگیری از هزینهٔ ناخواسته، آزمون نوشتن متوقف شد.');
+        $capacityLimit = min(
+            max(1, (int) config('storage_management.arvan.knowledge_capacity_bytes', 4_500_000_000)),
+            $volume->capacity_bytes === null ? PHP_INT_MAX : max(0, (int) $volume->capacity_bytes)
+        );
+        $nextBundleBytes = max(1, (int) config('storage_management.knowledge.publication_budget.max_bundle_bytes', 8 * 1024 * 1024));
+        if (((int) $volume->used_bytes + $nextBundleBytes) > $capacityLimit) {
+            $this->error('فضای امن ذخیره‌سازی دانش آروان برای حداقل یک بستهٔ جدید کافی نیست؛ برای جلوگیری از هزینهٔ ناخواسته، آزمون نوشتن متوقف شد.');
             return self::FAILURE;
         }
 

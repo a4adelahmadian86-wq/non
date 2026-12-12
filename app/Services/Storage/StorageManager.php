@@ -16,7 +16,7 @@ class StorageManager
     public const CRITICAL = 'critical';
     public const NON_CRITICAL = 'non_critical';
 
-    private const ARVAN_KNOWLEDGE_CAPACITY_BYTES = 4_500_000_000;
+    private const DEFAULT_ARVAN_KNOWLEDGE_CAPACITY_BYTES = 4_500_000_000;
 
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
@@ -837,9 +837,11 @@ class StorageManager
             return $configured;
         }
 
+        $safetyLimit = max(1, (int) config('storage_management.arvan.knowledge_capacity_bytes', self::DEFAULT_ARVAN_KNOWLEDGE_CAPACITY_BYTES));
+
         return $configured === null
-            ? self::ARVAN_KNOWLEDGE_CAPACITY_BYTES
-            : min($configured, self::ARVAN_KNOWLEDGE_CAPACITY_BYTES);
+            ? $safetyLimit
+            : min($configured, $safetyLimit);
     }
 
     private function reservationConnectionFingerprint(StorageVolume $volume): string
