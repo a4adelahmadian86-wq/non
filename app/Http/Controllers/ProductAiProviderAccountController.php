@@ -19,7 +19,7 @@ class ProductAiProviderAccountController extends Controller
         $usage = DB::table('ai_provider_usage_events')
             ->select('ai_provider_account_id')
             ->selectRaw('COUNT(*) as requests')
-            ->selectRaw('SUM(input_tokens + output_tokens) as tokens')
+            ->selectRaw('SUM(input_tokens + output_tokens + reserved_tokens) as tokens')
             ->whereIn('ai_provider_account_id', $accountIds)
             ->where('created_at', '>=', now()->startOfDay())
             ->groupBy('ai_provider_account_id')
