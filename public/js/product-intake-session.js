@@ -427,7 +427,7 @@
   editorHost?.addEventListener('submit', async (event) => {
     if (event.defaultPrevented) return;
     const form = event.target.closest('form');
-    if (!form || !editorHost.contains(form) || form.target) return;
+    if (!form || !editorHost.contains(form) || form.target || form.method.toLowerCase() !== 'post' || form.dataset.noAjax !== undefined) return;
     if (!form.closest('.product-editor, .course-admin')) return;
     event.preventDefault();
     const isProductForm = form.id === 'productEditorForm';
