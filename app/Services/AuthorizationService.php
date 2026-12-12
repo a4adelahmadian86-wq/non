@@ -158,6 +158,30 @@ class AuthorizationService
         return $primary?->role_key;
     }
 
+    /**
+     * Single source of truth for senior-manager restrictions across governance
+     * and direct personnel-management entry points.
+     */
+    public function isSeniorManager(User $user): bool
+    {
+        if ($user->isAdmin()) {
+            return false;
+        }
+
+        $seniorRoles = (array) config('governance.senior_roles', []);
+        if (in_array((string) $user->role, $seniorRoles, true)) {
+            return true;
+        }
+
+        $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
+
+        return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
+            (bool) $assignment->is_primary
+            && (in_array((string) $assignment->role_key, $seniorRoles, true)
+                || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد')))
+        );
+    }
+
     public function isOrdinaryCustomer(User $user): bool
     {
         if ($user->role !== User::ROLE_USER) {
