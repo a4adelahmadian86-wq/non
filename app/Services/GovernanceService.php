@@ -287,8 +287,9 @@ class GovernanceService
             ->join('users as u', 'u.id', '=', 'r.user_id')
             ->join('roles as ro', 'ro.id', '=', 'r.role_id')
             ->leftJoin('departments as d', 'd.id', '=', 'r.department_id')
+            ->whereNull('r.ended_at')->whereNotIn('ro.key', ['user', 'admin', 'unassigned'])
             ->orderByDesc('r.id')->limit(50)
-            ->get(['r.id', 'r.is_primary', 'r.title', 'r.ended_at', 'u.name as user_name', 'u.mobile', 'd.name as department', 'ro.key as role_key'])
+            ->get(['r.id', 'r.is_primary', 'r.title', 'r.ended_at', 'r.created_at', 'u.name as user_name', 'u.mobile', 'd.name as department', 'ro.key as role_key'])
             ->map(function ($row) {
                 $row->kind = $row->is_primary ? 'primary' : 'secondary';
                 $row->senior_slot = str_starts_with(trim((string) $row->title), 'مدیر ارشد') ? 1 : null;
