@@ -48,6 +48,15 @@
                                 <div class="storage-muted">مصرف همین باکت در ماه جاری: {{ number_format(data_get($volume->monthly_usage, 'requests', 0)) }} درخواست · ارسال {{ \Illuminate\Support\Number::fileSize(data_get($volume->monthly_usage, 'upload_bytes', 0)) }} · دریافت {{ \Illuminate\Support\Number::fileSize(data_get($volume->monthly_usage, 'download_bytes', 0)) }} · ناموفق {{ number_format(data_get($volume->monthly_usage, 'failed', 0)) }} · سایر {{ number_format(data_get($volume->monthly_usage, 'other', 0)) }}@if(data_get($volume->monthly_usage, 'unknown_downloads', 0) > 0) · دریافت با اندازه نامشخص {{ number_format(data_get($volume->monthly_usage, 'unknown_downloads', 0)) }}@endif</div>
                             @endif
                             @if($volume->provider === 'arvan' && $volume->drive_key === 'iran_primary')
+                                @if(
+                                    ! filled(data_get($volume->metadata, 'inventory_checked_at'))
+                                    || ! is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
+                                    || ! is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
+                                    || ! in_array(data_get($volume->metadata, 'inventory_source'), ['arvan_bucket_metrics', 's3_list_objects_v2'], true)
+                                    || filled(data_get($volume->metadata, 'inventory_error'))
+                                )
+                                    <div class="storage-alert">موجودی اولیه این باکت هنوز تأیید نشده است؛ تا ثبت موجودی معتبر، نوشتن بسته دانش جدید روی آروان متوقف می‌ماند.</div>
+                                @endif
                                 @php($usageReports = (array) data_get($volume->metadata, 'arvan_usage_reports', []))
                                 @if(!empty($usageReports['checked_at']))
                                     <div class="storage-muted">
