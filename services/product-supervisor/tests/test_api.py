@@ -402,6 +402,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["authenticated"])
+        self.assertIn("product_ai_broker", response.json()["providers"])
+        self.assertFalse(response.json()["providers"]["product_ai_broker"]["ready_for_text"])
         self.assertFalse(response.json()["providers"]["gemini"]["ready_for_product_review"])
         self.assertFalse(response.json()["providers"]["groq"]["ready_for_file_review"])
 
