@@ -127,6 +127,26 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame(0, StoreCourseCertificate::query()->count());
     }
 
+    public function test_learner_can_request_and_see_issued_certificate_from_course_dashboard(): void
+    {
+        [$user, $product, , $lesson, $enrollment] = $this->fixture('certificate-route');
+        $this->completeLesson($enrollment, $lesson);
+
+        $this->actingAs($user)
+            ->post(route('store.course.certificate.request', $product))
+            ->assertRedirect(route('store.course.learn', $product))
+            ->assertSessionHas('status');
+
+        $this->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('گواهی شما صادر شده است')
+            ->assertSee('استعلام گواهی');
+        $this->assertDatabaseHas('store_course_certificates', [
+            'enrollment_id' => $enrollment->id,
+            'status' => StoreCourseCertificate::STATUS_ISSUED,
+        ]);
+    }
+
     public function test_required_assessment_must_be_passed_before_certificate_issue(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->fixture('certificate-assessment');
