@@ -136,18 +136,12 @@ def run_supervisor(
             "--sleep=3", "--timeout=900", "--tries=3",
             "--max-time=900", "--memory=256",
         ]
-        worker = subprocess.Popen(
+        return subprocess.Popen(
             worker_command,
             cwd=ROOT,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
-        time.sleep(1)
-        if worker.poll() is not None:
-            raise RuntimeError(
-                f"کارگر صف اسناد با کد {worker.returncode} متوقف شد؛ اتصال پایگاه داده و جدول jobs را بررسی کن."
-            )
-        return worker
 
     try:
         deadline = time.monotonic() + 25
@@ -186,7 +180,7 @@ def run_supervisor(
             if queue_worker is not None and queue_worker.poll() is not None:
                 if queue_worker.returncode != 0:
                     raise RuntimeError(
-                        f"کارگر صف اسناد با کد {queue_worker.returncode} متوقف شد؛ storage/logs/laravel.log را بررسی کن."
+                        f"کارگر صف اسناد با کد {queue_worker.returncode} متوقف شد؛ اتصال پایگاه داده، جدول jobs و storage/logs/laravel.log را بررسی کن."
                     )
                 queue_worker = start_queue_worker()
                 print("کارگر صف پس از چرخهٔ نگهداری خودکار دوباره راه‌اندازی شد.")
