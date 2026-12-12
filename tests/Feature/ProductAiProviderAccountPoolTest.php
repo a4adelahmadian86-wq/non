@@ -341,9 +341,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 'account_identifier' => '0123456789abcdef0123456789abcdef',
                 'api_key' => 'second-key-same-cloudflare-account',
                 'capabilities' => ['text'],
-                'free_tier_confirmed' => 'yes',
-                'provider_terms_confirmed' => 'yes',
-                'privacy_confirmed' => 'yes',
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
                 'max_concurrency' => 1,
                 'priority' => 100,
             ])
@@ -369,9 +369,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 'account_identifier' => 'fedcba9876543210fedcba9876543210',
                 'api_key' => 'second-cloudflare-test-key',
                 'capabilities' => ['text'],
-                'free_tier_confirmed' => 'yes',
-                'provider_terms_confirmed' => 'yes',
-                'privacy_confirmed' => 'yes',
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
                 'max_concurrency' => 1,
                 'priority' => 100,
             ])
@@ -432,9 +432,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 'account_label' => $account->account_label,
                 'quota_group' => 'gemini-project',
                 'capabilities' => ['text'],
-                'free_tier_confirmed' => 'yes',
-                'provider_terms_confirmed' => 'yes',
-                'privacy_confirmed' => 'yes',
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
                 'content_training_confirmed' => false,
                 'max_concurrency' => 2,
                 'priority' => 10,
@@ -455,6 +455,25 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->assertRedirect()
             ->assertSessionHasErrors('provider_account');
         $this->assertFalse($updated->fresh()->enabled);
+    }
+
+    public function test_migration_rollback_refuses_to_delete_provider_accounts_or_usage_history(): void
+    {
+        $this->account();
+        $migration = require base_path('database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php');
+
+        try {
+            $migration->down();
+            $this->fail('Rollback must preserve configured provider credentials and usage history.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame(
+                'Refusing to roll back Product AI provider tables while provider accounts exist. Export or migrate the data first.',
+                $exception->getMessage()
+            );
+        }
+
+        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_accounts'));
+        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('ai_provider_usage_events'));
     }
 
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void

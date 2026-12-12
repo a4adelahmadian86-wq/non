@@ -30,7 +30,12 @@ def _broker_url_is_safe(value: str) -> bool:
             address = None
 
         if parsed.scheme == "https":
-            return address is None and "." in host
+            allowed_hosts = {
+                item.strip().lower().rstrip(".")
+                for item in os.getenv("PRODUCT_AI_BROKER_ALLOWED_HOSTS", "").split(",")
+                if item.strip()
+            }
+            return address is None and "." in host and host in allowed_hosts and parsed.port in (None, 443)
         if parsed.scheme != "http" or address is None:
             return False
         if isinstance(address, ipaddress.IPv4Address):

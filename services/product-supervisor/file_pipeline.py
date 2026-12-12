@@ -1260,7 +1260,19 @@ async def _analyze_image_with_single_lease(
         result = body.get("result")
         if body.get("success") is False or not isinstance(result, dict):
             raise ValueError("invalid_vision_response")
+        usage = body.get("usage")
+        if not isinstance(usage, dict):
+            usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+        try:
+            input_tokens = max(0, int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0))
+        except (TypeError, ValueError):
+            input_tokens = 0
+        try:
+            output_tokens = max(0, int(usage.get("completion_tokens") or usage.get("output_tokens") or 0))
+        except (TypeError, ValueError):
+            output_tokens = 0
         await broker_report(account_lease, success=True, http_status=response.status_code,
+                            input_tokens=input_tokens, output_tokens=output_tokens,
                             latency_ms=int((time.monotonic() - started) * 1000),
                             rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
         return str(result.get("answer") or "")[:5000]

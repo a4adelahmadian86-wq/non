@@ -33,7 +33,7 @@ Official provider references (recheck before adding an account because free tier
 - Gemini API pricing and free-tier terms: https://ai.google.dev/gemini-api/docs/pricing
 - Gemini API data use and privacy: https://ai.google.dev/gemini-api/docs/data-privacy
 
-No provider key is stored in Render environment variables. The worker needs only `PRODUCT_AI_BROKER_URL` (the Laravel base URL ending in `/api/internal/product-ai`) and `PRODUCT_AI_BROKER_TOKEN`, which must match Laravel's `PRODUCT_AI_BROKER_TOKEN`. Both values are secrets; the broker returns only one leased key over authenticated HTTPS for the duration of a request. `SUPERVISOR_OFFLINE_MODE=true` is the hard kill switch. The domestic fallback remains offline and has no provider credentials.
+No provider key is stored in the supervisor environment. The worker needs `PRODUCT_AI_BROKER_URL` (the Laravel base URL ending in `/api/internal/product-ai`), `PRODUCT_AI_BROKER_TOKEN`, and `PRODUCT_AI_BROKER_ALLOWED_HOSTS`. For a public HTTPS URL, the latter must contain the exact hostname (or comma-separated exact hostnames); wildcards, suffix matches and non-standard HTTPS ports are rejected before the shared broker token is sent. The token must match Laravel's `PRODUCT_AI_BROKER_TOKEN`. Both values are secrets; the broker returns only one leased key over authenticated HTTPS for the duration of a request. `SUPERVISOR_OFFLINE_MODE=true` is the hard kill switch. The domestic fallback remains offline and has no provider credentials.
 
 ## File safety and privacy
 

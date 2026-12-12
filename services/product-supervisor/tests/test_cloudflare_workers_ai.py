@@ -86,7 +86,11 @@ class FakeAsyncClient:
                 "usage": {"prompt_tokens": 20, "completion_tokens": 10},
             }, url=url)
         if "/ai/run/" in url and "moondream" in url:
-            return FakeResponse({"success": True, "result": {"answer": "تصویر شامل یک محصول است."}}, url=url)
+            return FakeResponse({
+                "success": True,
+                "result": {"answer": "تصویر شامل یک محصول است."},
+                "usage": {"prompt_tokens": 2500, "completion_tokens": 120},
+            }, url=url)
         if "/ai/run/" in url and "whisper" in url:
             return FakeResponse({"success": True, "result": {"text": "متن صوت فارسی"}}, url=url)
         if url.endswith("/audio/transcriptions"):
@@ -100,6 +104,7 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         FakeAsyncClient.lease_providers = []
         self.env = patch.dict(os.environ, {
             "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_ALLOWED_HOSTS": "farast.example",
             "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
             "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_API_TOKEN": "",
@@ -166,6 +171,9 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         self.assertEqual(request["headers"]["Authorization"], "Bearer cloudflare-leased-test-key")
         self.assertNotIn("cf-aig-gateway-id", request["headers"])
         self.assertTrue(request["json"]["image"].startswith("data:image/jpeg;base64,"))
+        report = next(call for call in FakeAsyncClient.calls if call["url"].endswith("/report"))
+        self.assertEqual(report["json"]["input_tokens"], 2500)
+        self.assertEqual(report["json"]["output_tokens"], 120)
 
     def test_unknown_duration_audio_fails_over_to_broker_approved_groq_only(self):
         FakeAsyncClient.lease_providers = ["cloudflare", "groq"]
@@ -194,6 +202,8 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
             "https://farast.example/other",
             "https://127.0.0.1/api/internal/product-ai",
             "https://169.254.169.254/api/internal/product-ai",
+            "https://unlisted.example/api/internal/product-ai",
+            "https://farast.example:444/api/internal/product-ai",
         ]
         for url in invalid:
             with patch.dict(os.environ, {

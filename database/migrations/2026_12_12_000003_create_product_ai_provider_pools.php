@@ -2,6 +2,7 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
@@ -79,6 +80,14 @@ return new class extends Migration
 
     public function down(): void
     {
+        if (Schema::hasTable('ai_provider_usage_events') && DB::table('ai_provider_usage_events')->exists()) {
+            throw new \\RuntimeException('Refusing to roll back Product AI provider tables while usage history exists. Export or migrate the data first.');
+        }
+
+        if (Schema::hasTable('ai_provider_accounts') && DB::table('ai_provider_accounts')->exists()) {
+            throw new \\RuntimeException('Refusing to roll back Product AI provider tables while provider accounts exist. Export or migrate the data first.');
+        }
+
         Schema::dropIfExists('ai_provider_usage_events');
         Schema::dropIfExists('ai_provider_accounts');
     }
