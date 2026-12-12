@@ -1431,7 +1431,7 @@ class StorageCoreTest extends TestCase
             'is_active' => true,
             'priority' => 1,
         ]);
-        StorageVolume::create([
+        $arvan = StorageVolume::create([
             'drive_key' => 'iran_primary',
             'name' => 'Real Arvan bucket',
             'provider' => 'arvan',
@@ -1449,11 +1449,32 @@ class StorageCoreTest extends TestCase
             'metadata' => [],
         ]);
 
+        DB::table('storage_volume_usage_monthly')->insert([
+            'storage_volume_id' => $arvan->id,
+            'usage_month' => now()->utc()->format('Y-m'),
+            'connection_fingerprint' => str_repeat('a', 64),
+            'volume_name' => 'Real Arvan bucket',
+            'drive_key' => 'iran_primary',
+            'provider' => 'arvan',
+            'endpoint_host' => 's3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'request_count' => 3,
+            'head_requests' => 1,
+            'get_requests' => 2,
+            'upload_bytes' => 1024,
+            'download_bytes' => 2048,
+            'failed_requests' => 1,
+            'last_request_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->actingAs($admin)
             ->get(route('admin.storage.index'))
             ->assertOk()
             ->assertSee('1 اتصال S3 ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
+            ->assertSee('مصرف همین باکت در ماه جاری: 3 درخواست')
             ->assertSee('دریافت نشده')
             ->assertSee('بکاپ خارج')
             ->assertDontSee('Local staging only')
