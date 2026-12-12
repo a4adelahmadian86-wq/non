@@ -65,7 +65,7 @@ class AdminCourseLiveSessionController extends Controller
             'description' => 'nullable|string|max:4000',
             'starts_at' => 'required|date',
             'ends_at' => 'required|date|after:starts_at',
-            'timezone' => 'required|string|max:64',
+            'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
             'meeting_url' => 'nullable|url|max:2048',
             'recording_url' => 'nullable|url|max:2048',
             'capacity' => 'nullable|integer|min:1|max:1000000',
