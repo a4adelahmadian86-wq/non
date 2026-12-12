@@ -456,7 +456,7 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, true, false, true);
+            $connections->verify($volume, false, true, true);
             return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
@@ -560,7 +560,7 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, false, true, true);
+            $connections->verify($volume, true, false, true);
             return redirect()->route('admin.storage.index')->with('status', 'اتصال Files.ir با آزمون واقعی نوشتن، دریافت، checksum، حذف و سهمیه تأیید شد.');
         } catch (\Throwable $exception) {
             $this->recordVerificationFailure($volume, $exception);
@@ -600,7 +600,7 @@ class AdminStorageController extends Controller
     public function verify(StorageVolume $volume, StorageConnectionService $connections)
     {
         try {
-            $verification = $connections->verify($volume, $volume->driver === 'files_ir', $volume->driver !== 'files_ir', true);
+            $verification = $connections->verify($volume, true, false, true);
             if (filled($verification['inventory_error'] ?? null)) {
                 return back()->with('warning', 'اتصال با موفقیت تأیید شد و آزمون نوشتن، خواندن و حذف موفق بود؛ اما دریافت موجودی باکت در دسترس نیست. سلامت اتصال حفظ شد و موجودی به‌عنوان نامشخص نمایش داده می‌شود.');
             }
