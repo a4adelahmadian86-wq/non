@@ -17,6 +17,12 @@ services:
         value: "false"
       - key: CLOUDFLARE_FREE_PLAN_CONFIRMED
         value: "false"
+      - key: CLOUDFLARE_VISION_PRIVACY_CONFIRMED
+        value: "false"
+      - key: CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED
+        value: "false"
+      - key: GROQ_AUDIO_PRIVACY_CONFIRMED
+        value: "false"
       - key: GEMINI_FREE_PLAN_CONFIRMED
         value: "false"
       - key: GEMINI_PRIVACY_REVIEW_CONFIRMED
@@ -44,8 +50,6 @@ services:
       - key: GEMINI_API_KEY
         sync: false
       - key: GROQ_API_KEY
-        sync: false
-      - key: GROQ_ZDR_CONFIRMED
         sync: false
       - key: GROQ_TEXT_MODEL
         value: openai/gpt-oss-20b
