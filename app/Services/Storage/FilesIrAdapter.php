@@ -153,17 +153,24 @@ class FilesIrAdapter
     public function delete(StorageVolume $volume, string $key): void
     {
         $entry = $this->findEntry($volume, $key);
+        $alreadyTrashed = false;
+        if (! $entry) {
+            $entry = $this->findEntry($volume, $key, true);
+            $alreadyTrashed = $entry !== null;
+        }
         if (! $entry) {
             return;
         }
 
         $id = (string) (int) $entry['id'];
-        $trashed = $this->request($volume, 'POST', '/file-entries/delete', [
-            'json' => ['entryIds' => [$id], 'deleteForever' => 'false'],
-        ]);
-        $trashPayload = $this->json($trashed->getBody()->getContents());
-        if (($trashPayload['status'] ?? null) !== 'success') {
-            throw new RuntimeException('انتقال فایل Files.ir به زباله‌دان ناموفق بود.');
+        if (! $alreadyTrashed) {
+            $trashed = $this->request($volume, 'POST', '/file-entries/delete', [
+                'json' => ['entryIds' => [$id], 'deleteForever' => 'false'],
+            ]);
+            $trashPayload = $this->json($trashed->getBody()->getContents());
+            if (($trashPayload['status'] ?? null) !== 'success') {
+                throw new RuntimeException('انتقال فایل Files.ir به زباله‌دان ناموفق بود.');
+            }
         }
 
         $deleted = $this->request($volume, 'POST', '/file-entries/delete', [
@@ -261,7 +268,7 @@ class FilesIrAdapter
         }
     }
 
-    private function findEntry(StorageVolume $volume, string $key): ?array
+    private function findEntry(StorageVolume $volume, string $key, bool $includeDeleted = false): ?array
     {
         $key = StoragePath::normalizeObjectKey($key);
         $credentials = $this->credentials($volume);
@@ -270,6 +277,7 @@ class FilesIrAdapter
                 'workspaceId' => $credentials['workspace_id'],
                 'perPage' => 100,
                 'query' => basename($key),
+                'deletedOnly' => $includeDeleted,
             ],
         ]);
         $entries = $this->json($response->getBody()->getContents());
@@ -282,7 +290,8 @@ class FilesIrAdapter
                 || (int) ($entry['id'] ?? 0) < 1
                 || ($entry['name'] ?? null) !== basename($key)
                 || (int) ($entry['workspace_id'] ?? 0) !== $credentials['workspace_id']
-                || ! empty($entry['deleted_at'])) {
+                || (! $includeDeleted && ! empty($entry['deleted_at']))
+                || ($includeDeleted && empty($entry['deleted_at']))) {
                 continue;
             }
             return $entry;
