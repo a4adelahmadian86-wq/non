@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
+use App\Models\StoreProductPreview;
 use App\Models\User;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -168,6 +169,49 @@ class ProductPublicationReviewLifecycleTest extends TestCase
             ->assertSessionHasErrors('status');
 
         $this->assertSame('draft', $product->fresh()->status);
+    }
+
+    public function test_sample_preview_review_evidence_changes_the_publication_snapshot(): void
+    {
+        $product = $this->product();
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['checks'] = array_replace([
+            'content' => true,
+            'pricing' => true,
+            'seo' => true,
+            'media' => true,
+            'policy' => true,
+            'course' => true,
+        ], (array) ($settings['checks'] ?? []));
+
+        $preview = StoreProductPreview::create([
+            'product_id' => $product->id,
+            'disk' => 'private',
+            'path' => 'store/previews/'.$product->id.'/sample.pdf',
+            'mime' => 'application/pdf',
+            'kind' => 'pdf',
+            'access_level' => 'sample',
+            'is_active' => true,
+            'watermarked' => true,
+            'sort_order' => 1,
+        ]);
+
+        $builder = app(ProductSupervisorSnapshotBuilder::class);
+        $before = $builder->fingerprint($builder->buildReviewSnapshot($product, $settings));
+
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['asset_reviews']['preview:'.$preview->id] = [
+            'review_id' => 'sample-review-'.$preview->id,
+            'summary' => 'نمونه بررسی شد.',
+            'findings' => [],
+            'warnings' => [],
+            'sha256' => hash('sha256', 'sample-preview'),
+            'reviewed_at' => now()->toISOString(),
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        $after = $builder->fingerprint($builder->buildReviewSnapshot($product->fresh(), $settings));
+        $this->assertNotSame($before, $after);
     }
 
     public function test_manager_can_override_a_non_approved_verdict_with_a_fresh_snapshot_and_reason(): void
