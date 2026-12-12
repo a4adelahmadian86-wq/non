@@ -250,7 +250,6 @@ class ProductAiProviderAccountController extends Controller
     private function accountFields(array $data): array
     {
         $capabilities = array_values(array_unique($data['capabilities']));
-        $rawMedia = in_array('vision', $capabilities, true) || in_array('audio', $capabilities, true);
 
         return [
             'provider' => $data['provider'],
