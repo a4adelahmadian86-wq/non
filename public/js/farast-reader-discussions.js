@@ -117,9 +117,9 @@
     try{
       const sectionChanged= currentSection!==targetSection;
       if(sectionChanged){
-        const sectionReady=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
         const sectionThumb=root.querySelector('.farast-reader-thumb[data-goto="'+targetSection+'"]');
         if(!sectionThumb)throw new Error('Reader section control is unavailable');
+        const sectionReady=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
         sectionThumb.click();
         await sectionReady;
       }
