@@ -254,6 +254,17 @@ class DashboardWorkbenchTest extends TestCase
 
 
 
+    public function test_admin_section_scope_is_resolved_for_the_target_user_not_a_stale_request_actor(): void
+    {
+        $manager = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        request()->attributes->set('farast.scope', 'own');
+        request()->attributes->set('farast.scope_user_id', (int) $manager->id);
+
+        $this->assertTrue(app(\\App\\Services\\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
+    }
+
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
         $organization = \App\Models\Organization::query()->create([
