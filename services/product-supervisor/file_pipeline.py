@@ -1590,6 +1590,13 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                     account_lease = await broker_lease("text", estimated_tokens=min(24000, max(6000, len(batch_text) // 2 + 4096)))
                     provider = str(account_lease["provider"])
                     model = str(account_lease["model"])
+                    if provider == "gemini":
+                        await broker_report(
+                            account_lease, success=False, http_status=0,
+                            error_code="gemini_file_analysis_forbidden",
+                        )
+                        record_failure("provider_policy_blocked")
+                        break
                     if not re.fullmatch(r"[@A-Za-z0-9._/-]{1,180}", model):
                         await broker_report(account_lease, success=False, http_status=0, error_code="invalid_model_configuration")
                         record_failure("invalid_model_configuration")
