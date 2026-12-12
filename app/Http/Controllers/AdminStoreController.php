@@ -445,7 +445,7 @@ class AdminStoreController extends Controller
 
             $marketingDetailsChanged = false;
             if ($saveMarketingDetails) {
-                $existingFaqs = \\App\\Models\\StoreProductFaq::query()
+                $existingFaqs = \App\Models\StoreProductFaq::query()
                     ->where('product_id', $lockedProduct->id)
                     ->where('is_active', true)
                     ->orderBy('sort_order')
@@ -465,7 +465,7 @@ class AdminStoreController extends Controller
                         'sort_order' => (int) ($item['sort_order'] ?? $index),
                     ];
                 })->values()->all();
-                $existingAudiences = \\App\\Models\\StoreProductAudience::query()
+                $existingAudiences = \App\Models\StoreProductAudience::query()
                     ->where('product_id', $lockedProduct->id)
                     ->where('is_active', true)
                     ->orderBy('sort_order')
