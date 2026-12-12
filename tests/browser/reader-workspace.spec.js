@@ -120,6 +120,7 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await expect.poll(() => page.evaluate(() => document.querySelector('.farast-audio-dock')?.parentElement?.dataset.readerHubPanel)).toBe('audio');
 
   await hub.locator('[data-reader-hub-tab="discussion"]').click();
+  await expect(page.locator('[data-reader-audio-pending]')).toBeVisible();
   await expect.poll(() => requested.includes('/js/farast-reader-discussions.js')).toBe(true);
   await expect(hub.locator('[data-reader-hub-panel="discussion"]')).toContainText('گفت‌وگو');
 });
