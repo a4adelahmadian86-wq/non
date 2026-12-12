@@ -204,6 +204,40 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertContains('workspace.overview', $keys);
     }
 
+
+    public function test_admin_console_navigation_uses_section_scopes_and_restores_legacy_destinations(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+
+        $adminKeys = $this->navKeys($admin);
+        $customerKeys = $this->navKeys($customer);
+
+        foreach ([
+            'reports.admin_overview',
+            'settings.storage',
+            'access.crm_projects',
+            'access.crm_customers',
+            'access.crm_followups',
+            'access.crm_marketing',
+            'access.store_coupons',
+            'store.products',
+            'store.operations',
+            'store.discussions',
+            'store.discussion_reports',
+            'store.create',
+            'ai.providers',
+            'ai.pricing',
+            'reports.observability',
+            'settings.social',
+            'notifications.admin_communications',
+        ] as $key) {
+            $this->assertContains($key, $adminKeys, "Expected main admin to see {$key} when its route and section are available.");
+            $this->assertNotContains($key, $customerKeys, "Ordinary customers must not see admin destination {$key}.");
+        }
+    }
+
+
     public function test_blocked_administrator_receives_no_dashboard_navigation(): void
     {
         $admin = User::factory()->create([
