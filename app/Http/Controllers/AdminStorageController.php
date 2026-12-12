@@ -220,7 +220,7 @@ class AdminStorageController extends Controller
                 'backup_type' => 'manual',
                 'source_name' => 'manual_request',
                 'status' => 'queued',
-                'metadata' => ['request_only' => true],
+                'metadata' => ['request_only' => true, 'requested_by' => (int) auth()->id()],
             ]);
 
             try {
