@@ -139,6 +139,7 @@ test('guest readers wait for PDF rendering before requesting an anchored destina
       </article>
       <article class="farast-reader-page-item is-pdf" data-index="1">
         <div class="farast-pdf-document"><canvas class="farast-pdf-canvas"></canvas></div>
+        <div aria-hidden="true" style="height: 1400px"></div>
         <div class="farast-pdf-text-layer"><span>متن صفحه دوم شامل عبارت هدف در PDF</span></div>
       </article>
       <button type="button" data-reader-jump data-section="1" data-page="2" data-start="" data-quote="عبارت هدف در PDF">رفتن به محل دیدگاه</button>
@@ -195,6 +196,12 @@ test('guest readers wait for PDF rendering before requesting an anchored destina
   await expect(page.locator('[data-reader-root]')).toHaveAttribute('data-early-page-requests', '0');
   await expect(page.locator('[data-reader-root]')).toHaveAttribute('data-page-change-events', '2');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
+  await expect.poll(() => page.evaluate(() => {
+    const quote = document.querySelector('.farast-reader-page-item.is-active .farast-pdf-text-layer span');
+    if (!quote) return false;
+    const rect = quote.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
   await expect(jump).toBeEnabled();
   await expect(jump).not.toHaveAttribute('aria-busy', 'true');
 });
