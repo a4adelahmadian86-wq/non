@@ -14,11 +14,13 @@ use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
 use App\Models\StoreProductDocumentPage;
 use App\Models\StoreProductImage;
+use App\Models\StoreProductPreview;
 use App\Models\StorageManagedFile;
 use App\Models\StoreTag;
 use App\Models\User;
 use App\Services\UploadSecurityService;
 use App\Services\ProductKnowledgeService;
+use App\Services\ProductSupervisorClient;
 use App\Services\ProductContentGenerationService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -441,6 +443,70 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertNull($product->cover_path);
         $this->assertSame(0, $product->files()->count());
     }
+    public function test_sample_preview_is_reviewed_and_saved_under_its_own_asset_key(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول دارای نمونه',
+            'slug' => 'product-with-sample-preview',
+            'sku' => 'SAMPLE-REVIEW-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+            'metadata' => ['ai_supervisor' => ['enabled' => true]],
+        ]);
+        $path = 'store/previews/'.$product->id.'/sample.pdf';
+        Storage::disk('private')->put($path, "%PDF-1.4\nreviewable sample content");
+        $preview = StoreProductPreview::create([
+            'product_id' => $product->id,
+            'disk' => 'private',
+            'path' => $path,
+            'mime' => 'application/pdf',
+            'kind' => 'pdf',
+            'access_level' => 'sample',
+            'is_active' => true,
+            'watermarked' => true,
+            'sort_order' => 1,
+        ]);
+
+        $supervisor = Mockery::mock(ProductSupervisorClient::class);
+        $supervisor->shouldReceive('configured')->once()->andReturn(true);
+        $supervisor->shouldReceive('reviewFile')
+            ->once()
+            ->withArgs(fn ($stream, $filename, $context) => is_resource($stream)
+                && $filename === 'sample.pdf'
+                && ($context['product_id'] ?? null) === (string) $product->id)
+            ->andReturn([
+                'review_id' => 'sample-review-'.$preview->id,
+                'summary' => 'نمونه بررسی شد.',
+                'findings' => [],
+                'warnings' => [],
+                'provider_status' => ['groq' => 'completed'],
+                'inspection' => [
+                    'detected_type' => 'pdf',
+                    'extracted_characters' => 28,
+                    'antivirus_status' => 'not_configured',
+                    'upstream_scan_status' => 'not_provided',
+                    'archive_entries' => [],
+                ],
+                'security_gate' => 'manual_scan_required',
+                'redacted_sensitive_items' => 0,
+            ]);
+        $this->app->instance(ProductSupervisorClient::class, $supervisor);
+
+        $this->actingAs($admin)
+            ->from(route('admin.store.edit', $product))
+            ->post(route('admin.store.ai-supervisor.previews.review', [$product, $preview]))
+            ->assertRedirect(route('admin.store.edit', $product));
+
+        $review = data_get($product->fresh()->metadata, 'ai_supervisor.asset_reviews.preview:'.$preview->id);
+        $this->assertSame('sample-review-'.$preview->id, $review['review_id']);
+        $this->assertSame(hash('sha256', "%PDF-1.4\nreviewable sample content"), $review['sha256']);
+    }
+
     public function test_course_intake_starts_without_creating_a_product_or_course_shell(): void
     {
         $admin = $this->admin();
