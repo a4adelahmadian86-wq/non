@@ -75,6 +75,25 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame($user->id, $second->fresh()->user_id);
     }
 
+    public function test_cancelled_live_session_rejects_attendance_marking(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه لغوشده', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'cancelled',
+        ]);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
+            $this->fail('Cancelled sessions must reject attendance.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('session', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+
     public function test_enrolled_learner_sees_live_session_and_join_link_on_course_dashboard(): void
     {
         [$user, $product, $course, $lesson] = $this->courseFixture();
