@@ -170,6 +170,46 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $this->assertSame('draft', $product->fresh()->status);
     }
 
+    public function test_manager_can_override_a_non_approved_verdict_with_a_fresh_snapshot_and_reason(): void
+    {
+        $admin = $this->admin();
+        $product = $this->product();
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['checks'] = [
+            'content' => true,
+            'pricing' => true,
+            'seo' => true,
+            'media' => true,
+            'policy' => true,
+            'course' => true,
+        ];
+        $product->update(['metadata' => $metadata]);
+        $this->configureSupervisor($product, 'needs_changes');
+
+        $this->actingAs($admin);
+        $this->review($product);
+
+        $metadata = (array) $product->fresh()->metadata;
+        $metadata['publication_workflow'] = [
+            'status' => 'awaiting_manual_approval',
+            'ai_verdict' => 'needs_changes',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        $this->from(route('admin.store.edit', $product))
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'پس از بررسی مستقل مستندات و رفع موارد پرریسک، انتشار را تأیید کردم.',
+            ])
+            ->assertRedirect(route('admin.store.edit', $product))
+            ->assertSessionHas('status');
+
+        $published = $product->fresh();
+        $this->assertSame('published', $published->status);
+        $this->assertSame('published_by_manager', data_get($published->metadata, 'publication_workflow.status'));
+        $this->assertSame((int) $admin->id, data_get($published->metadata, 'publication_workflow.manual_approved_by'));
+        $this->assertFalse(data_get($published->metadata, 'publication_workflow.automated_publication'));
+    }
+
     public function test_manual_publication_approval_rejects_a_stale_supervisor_snapshot(): void
     {
         $admin = $this->admin();
