@@ -49,6 +49,7 @@ class DashboardShellStabilityTest extends TestCase
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات')
+            ->assertSee('Shell QA Admin')
             ->assertDontSee('/css/finance.css', false);
 
         $users = $this->actingAs($admin)
@@ -103,6 +104,7 @@ class DashboardShellStabilityTest extends TestCase
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('فضای کاری')
+            ->assertSee('Shell QA Customer')
             ->assertDontSee('/css/finance.css', false);
 
         $wallet = $this->actingAs($customer)
