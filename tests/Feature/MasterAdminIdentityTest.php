@@ -4,6 +4,9 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AuthorizationService;
+use App\Http\Middleware\AdminOnly;
+use Illuminate\Http\Request;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -51,4 +54,26 @@ class MasterAdminIdentityTest extends TestCase
         $this->assertFalse(app(AuthorizationService::class)->allows($legacyAdmin, 'access.manage'));
         $this->assertSame('own', app(AuthorizationService::class)->effectiveScope($legacyAdmin));
     }
+
+    public function test_noncanonical_legacy_admin_cannot_enter_the_multi_role_console(): void
+    {
+        config([
+            'farast_admin.master_admin_mobile' => '09120000001',
+            'farast_admin.multi_role_console' => true,
+        ]);
+        $legacyAdmin = User::factory()->create([
+            'role' => User::ROLE_ADMIN,
+            'mobile' => '09120000002',
+        ]);
+        $request = Request::create('/admin');
+        $request->setUserResolver(fn () => $legacyAdmin);
+
+        try {
+            app(AdminOnly::class)->handle($request, fn () => response('allowed'));
+            $this->fail('A noncanonical legacy admin must not enter the multi-role console.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+    }
+
 }
