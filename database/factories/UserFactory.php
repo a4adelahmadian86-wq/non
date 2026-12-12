@@ -16,7 +16,7 @@ class UserFactory extends Factory
             'mobile' => function (array $attributes): string {
                 if (($attributes['role'] ?? User::ROLE_EMPLOYEE) === User::ROLE_ADMIN) {
                     $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
-                    if ($masterMobile !== '') {
+                    if ($masterMobile !== '' && ! User::query()->where('mobile', $masterMobile)->exists()) {
                         return $masterMobile;
                     }
                 }
