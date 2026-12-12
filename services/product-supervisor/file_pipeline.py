@@ -1337,7 +1337,18 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
                 account_lease, success=False, http_status=0,
                 retry_after_seconds=60, error_code="audio_duration_unavailable",
             )
-            raise RuntimeError("provider_capacity_exhausted")
+            # Unknown-duration audio cannot be safely charged against Cloudflare
+            # Neurons. Its group is cooled down, then only a separately eligible
+            # Groq account with confirmed ZDR may be attempted.
+            account_lease = await broker_lease("audio", estimated_tokens=0, estimated_provider_units=0)
+            provider = str(account_lease["provider"])
+            model = str(account_lease["model"])
+            if provider != "groq":
+                await broker_report(
+                    account_lease, success=False, http_status=0,
+                    retry_after_seconds=60, error_code="audio_duration_unavailable",
+                )
+                raise RuntimeError("provider_capacity_exhausted")
         async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=10), follow_redirects=False) as client:
             if provider == "cloudflare":
                 account_id = str(account_lease.get("account_identifier") or "")
@@ -1400,7 +1411,12 @@ def _bounded_transcription(raw_text: str) -> tuple[str, bool]:
 
 async def transcribe_audio_with_groq(data: bytes, filename: str) -> tuple[str, bool]:
     """Compatibility alias; all Product Supervisor audio now uses the central broker."""
-    return await transcribe_audio_with_cloudflare(data, filename)
+    try:
+        return await transcribe_audio_with_cloudflare(data, filename)
+    except RuntimeError as exc:
+        if str(exc) in {"no_eligible_ai_provider_capacity", "provider_capacity_exhausted"}:
+            return "", False
+        raise
 
 
 
