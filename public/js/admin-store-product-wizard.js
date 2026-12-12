@@ -77,7 +77,7 @@
     });
     stepLinks.forEach(link => {
       const step = linkToPanel.get(link);
-      if(step === undefined) { link.hidden = true; return; }
+      if(step === undefined) { link.hidden = false; link.removeAttribute('aria-disabled'); link.removeAttribute('aria-current'); link.tabIndex = 0; return; }
       const active = step === current, complete = step < current;
       link.hidden = false;
       link.setAttribute('aria-current',active ? 'step' : 'false');
