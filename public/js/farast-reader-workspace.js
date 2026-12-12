@@ -134,7 +134,7 @@
   const ensureAudio = async () => {
     const hasPageAudio = [...root.querySelectorAll('.farast-reader-page-item')].some(item => item.dataset.audioUrl);
     const hasDocumentAudio = Boolean(root.dataset.readerAudioUrl || root.dataset.readerAudioPollUrl || root.dataset.readerAudioStatus);
-    if (hasPageAudio) await loadModule('/js/farast-reader-audio.js?v=20261212workspace1');
+    if (hasPageAudio) await loadModule('/js/farast-reader-audio.js?v=20261212workspace2');
     if (hasDocumentAudio) await loadModule('/js/farast-reader-document-audio.js?v=20261212workspace1');
     placeOwnedPanels();
     const audioPanel = panelFor.get('audio');
