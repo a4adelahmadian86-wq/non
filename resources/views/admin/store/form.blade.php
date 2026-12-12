@@ -880,7 +880,7 @@
     next.addEventListener('click',() => {
       if (!validateCurrent()) return;
       if (current < sequence.length-1) { current++; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); sequence[current].querySelector('input:not([type=hidden]),select,textarea,button')?.focus({preventScroll:true}); return; }
-      form.dataset.wizardReady = '1'; sequence.forEach(panel => panel.hidden = false); form.requestSubmit();
+      form.dataset.wizardReady = '1'; form.requestSubmit();
     });
     navItems.forEach(link => link.addEventListener('click',event => { event.preventDefault(); const target = Number(link.dataset.wizardStep); if (Number.isInteger(target) && target <= current) { current = target; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); } }));
     render();
