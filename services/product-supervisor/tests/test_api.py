@@ -380,7 +380,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(response.json()["verdict"], "approved")
-        broker_lease.assert_awaited_once()
+        broker_lease.assert_awaited_once_with("text", estimated_tokens=10000, purpose="product_metadata")
         broker_report.assert_awaited_once()
 
     def test_health_does_not_disclose_secret(self):
