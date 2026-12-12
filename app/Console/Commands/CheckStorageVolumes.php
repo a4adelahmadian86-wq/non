@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\StorageOperationBudgetExceededException;
 use App\Models\StorageVolume;
 use App\Services\StorageConnectionService;
 use Illuminate\Console\Command;
@@ -69,6 +70,12 @@ class CheckStorageVolumes extends Command
                     unset($metadata['health_check_failures'], $metadata['health_check_next_at'], $metadata['last_error']);
                     $volume->update(['metadata' => $metadata]);
                     $checked++;
+                } catch (StorageOperationBudgetExceededException $exception) {
+                    $metadata = (array) $volume->fresh()->metadata;
+                    $metadata['operation_budget_blocked_at'] = now()->toIso8601String();
+                    $metadata['operation_budget_blocked_reason'] = mb_substr($exception->getMessage(), 0, 300);
+                    $volume->update(['metadata' => $metadata]);
+                    $skipped++;
                 } catch (\Throwable $exception) {
                     $failureCount = max(0, (int) data_get($volume->metadata, 'health_check_failures', 0)) + 1;
                     $baseDelay = $interval;
