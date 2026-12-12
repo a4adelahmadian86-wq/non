@@ -102,6 +102,7 @@ test('guest readers still wait for the requested PDF page before resolving its d
           item.classList.toggle('is-active', Number(item.dataset.index) === section);
         });
         root.dispatchEvent(new CustomEvent('farast:reader-section-change', { detail: { section } }));
+        if (section === 1) window.setTimeout(() => root.dispatchEvent(new CustomEvent('farast:reader-page-change', { detail: { page: 1 } })), 0);
       });
     });
   });
@@ -113,7 +114,7 @@ test('guest readers still wait for the requested PDF page before resolving its d
   await jump.click();
 
   await expect(page.locator('#reader-page-number')).toHaveValue('2');
-  await expect(page.locator('[data-reader-root]')).toHaveAttribute('data-page-change-events', '1');
+  await expect(page.locator('[data-reader-root]')).toHaveAttribute('data-page-change-events', '2');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
   await expect.poll(() => page.evaluate(() => {
     const quote = document.querySelector('.farast-reader-page-item.is-active .farast-pdf-text-layer span');
