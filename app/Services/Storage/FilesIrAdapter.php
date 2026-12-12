@@ -248,10 +248,10 @@ class FilesIrAdapter
             }
             $this->delete($volume, $key);
             return ['read' => true, 'write' => true, 'delete' => true];
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             try {
                 $this->delete($volume, $key);
-            } catch (\\Throwable $cleanupException) {
+            } catch (\Throwable $cleanupException) {
                 report($cleanupException);
             }
             throw $exception;
@@ -346,7 +346,7 @@ class FilesIrAdapter
     {
         try {
             $payload = json_decode($body, true, 512, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException $exception) {
+        } catch (\JsonException $exception) {
             throw new RuntimeException('پاسخ JSON سرویس Files.ir قابل خواندن نیست.', 0, $exception);
         }
         if (! is_array($payload)) {
