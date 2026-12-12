@@ -986,6 +986,8 @@ class AdminStoreProductWorkflowTest extends TestCase
             'manual_approval_rejected_stale_supervisor_snapshot',
             data_get($product->fresh()->metadata, 'publication_workflow.last_error_code')
         );
+        $this->assertFalse((bool) data_get($product->fresh()->metadata, 'publication_workflow.publication_authorized', false));
+        $this->assertFalse((bool) data_get($product->fresh()->metadata, 'publication_workflow.automated_publication', false));
     }
 
     public function test_manual_publication_accepts_a_fresh_supervisor_snapshot(): void

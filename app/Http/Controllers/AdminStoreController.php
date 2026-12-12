@@ -531,6 +531,8 @@ class AdminStoreController extends Controller
                 $workflow['status'] = 'stale';
                 $workflow['last_error_code'] = 'manual_approval_rejected_stale_supervisor_snapshot';
                 $workflow['stale_at'] = now()->toISOString();
+                $workflow['publication_authorized'] = false;
+                $workflow['automated_publication'] = false;
                 $metadata['publication_workflow'] = $workflow;
                 $lockedProduct->metadata = $metadata;
                 $lockedProduct->save();

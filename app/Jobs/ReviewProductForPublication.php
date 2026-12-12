@@ -52,6 +52,7 @@ class ReviewProductForPublication implements ShouldQueue
             'last_attempt_at' => now()->toISOString(),
             'attempts' => ((int) ($workflow['attempts'] ?? 0)) + 1,
             'automated_publication' => false,
+            'publication_authorized' => false,
         ]);
         $product->refresh();
 
@@ -59,6 +60,8 @@ class ReviewProductForPublication implements ShouldQueue
             $this->storeWorkflow($product, [
                 'status' => 'awaiting_supervisor',
                 'last_error_code' => 'supervisor_not_configured',
+                'publication_authorized' => false,
+                'automated_publication' => false,
             ]);
             return;
         }
@@ -94,6 +97,8 @@ class ReviewProductForPublication implements ShouldQueue
                 'status' => 'stale',
                 'last_error_code' => 'product_changed_during_supervisor_review',
                 'review_id' => $review['review_id'] ?? null,
+                'publication_authorized' => false,
+                'automated_publication' => false,
             ]);
             return;
         }
@@ -246,6 +251,7 @@ class ReviewProductForPublication implements ShouldQueue
             'last_error_code' => 'supervisor_review_failed',
             'last_attempt_at' => now()->toISOString(),
             'automated_publication' => false,
+            'publication_authorized' => false,
         ]);
     }
 
