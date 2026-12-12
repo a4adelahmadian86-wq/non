@@ -8,6 +8,9 @@ use App\Models\StoreProductAudience;
 use App\Models\StoreProductFaq;
 use App\Services\AuthorizationService;
 use App\Models\StoreProductFile;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseSection;
+use App\Models\StoreCourseLesson;
 use App\Jobs\ProcessProductDocument;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductIngestion;
@@ -557,6 +560,75 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->get(route('admin.store.edit', $product))
             ->assertOk()
             ->assertDontSee('class="store-panel product-marketing-details"', false);
+    }
+
+    public function test_course_with_structural_only_published_lesson_resource_requires_manual_reason(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create($this->payload($category, [
+            'title' => 'دوره با منبع ساختاری',
+            'sku' => 'COURSE-STRUCTURAL-RESOURCE-001',
+            'type' => 'course',
+        ]));
+        $course = StoreCourse::create(['product_id' => $product->id]);
+        $section = StoreCourseSection::create([
+            'course_id' => $course->id,
+            'title' => 'بخش اول',
+            'sort_order' => 0,
+        ]);
+        $lesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه اول',
+            'lesson_type' => 'text',
+            'content' => 'محتوای قابل انتشار',
+            'is_published' => true,
+            'sort_order' => 0,
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/lessons/resource.pdf',
+            'original_name' => 'resource.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 1024,
+            'sha256' => hash('sha256', 'course structural resource'),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'structural',
+            'scan_engine' => 'internal-structural',
+            'scanned_at' => now(),
+        ]);
+
+        $publishPayload = $this->payload($category, [
+            'title' => 'دوره با منبع ساختاری',
+            'sku' => 'COURSE-STRUCTURAL-RESOURCE-001',
+            'type' => 'course',
+            'status' => 'published',
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.update', $product), $publishPayload)
+            ->assertSessionHasErrors('manual_publication_reason');
+
+        $this->assertSame('draft', $product->fresh()->status);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.update', $product), array_merge($publishPayload, [
+                'manual_publication_reason' => 'منبع جلسه بررسی ساختاری شده و انتشار با مسئولیت مدیر تأیید شد.',
+            ]))
+            ->assertRedirect();
+
+        $published = $product->fresh();
+        $this->assertSame('published', $published->status);
+        $this->assertTrue(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override'));
+        $this->assertSame(
+            'منبع جلسه بررسی ساختاری شده و انتشار با مسئولیت مدیر تأیید شد.',
+            data_get($published->metadata, 'publication_workflow.manual_publication_reason')
+        );
     }
 
     public function test_course_intake_json_response_returns_the_same_workspace_course_url(): void
