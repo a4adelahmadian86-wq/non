@@ -118,6 +118,7 @@
 
   const ensurePreferences = async () => {
     await loadModule('/js/farast-reader-personal-tools.js?v=20261212workspace1');
+    if (window.FarastReaderPersonalToolsReady) await window.FarastReaderPersonalToolsReady;
     placeOwnedPanels();
     if (!root.querySelector('.farast-reader-preferences-panel')) {
       throw new Error('پنل تنظیمات مطالعه ساخته نشد.');
@@ -194,10 +195,14 @@
   document.body.append(selectionActions);
 
   let selectedRange = null;
+  let selectedLayer = null;
+  let selectedText = '';
   let selectionFrame = 0;
   const hideSelectionActions = () => {
     selectionActions.hidden = true;
     selectedRange = null;
+    selectedLayer = null;
+    selectedText = '';
   };
   const updateSelectionActions = () => {
     selectionFrame = 0;
@@ -229,6 +234,8 @@
       return;
     }
     selectedRange = range.cloneRange();
+    selectedLayer = startLayer;
+    selectedText = text;
     selectionActions.hidden = false;
     const bar = selectionActions.getBoundingClientRect();
     const width = document.documentElement.clientWidth || window.innerWidth;
@@ -248,16 +255,35 @@
     if (!button || !selectedRange) return;
     const action = button.dataset.readerSelectionAction;
     const range = selectedRange.cloneRange();
-    const quote = range.toString();
+    const layer = selectedLayer;
+    const quote = selectedText;
     hideSelectionActions();
     try {
       await ensurePreferences();
-      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
-        throw new Error('متن انتخاب‌شده پس از آماده‌سازی ابزارها دیگر در دسترس نیست.');
+      if (window.FarastReaderPersonalToolsReady) await window.FarastReaderPersonalToolsReady;
+      let restoredRange = range;
+      if (!range.startContainer.isConnected || !range.endContainer.isConnected || range.toString() !== quote) {
+        if (!layer?.isConnected) throw new Error('متن انتخاب‌شده پس از آماده‌سازی ابزارها دیگر در دسترس نیست.');
+        const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT);
+        const nodes = [];
+        let fullText = '';
+        while (walker.nextNode()) {
+          nodes.push({ node: walker.currentNode, start: fullText.length });
+          fullText += walker.currentNode.nodeValue || '';
+        }
+        const start = fullText.indexOf(quote);
+        if (start < 0) throw new Error('متن انتخاب‌شده در صفحه پیدا نشد.');
+        const end = start + quote.length;
+        const startNode = [...nodes].reverse().find(item => item.start <= start);
+        const endNode = [...nodes].reverse().find(item => item.start < end);
+        if (!startNode || !endNode) throw new Error('محدوده متن انتخاب‌شده قابل بازیابی نیست.');
+        restoredRange = document.createRange();
+        restoredRange.setStart(startNode.node, start - startNode.start);
+        restoredRange.setEnd(endNode.node, end - endNode.start);
       }
       const selection = window.getSelection();
       selection?.removeAllRanges();
-      selection?.addRange(range);
+      selection?.addRange(restoredRange);
       const target = root.querySelector(action === 'highlight' ? '[data-reader-highlight]' : '[data-reader-note]');
       if (!target) throw new Error('ابزار مربوط به متن انتخاب‌شده در دسترس نیست.');
       target.click();
