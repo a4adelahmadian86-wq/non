@@ -115,7 +115,13 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
 
     def test_offline_kill_switch_blocks_all_external_providers(self):
-        with patch.dict(os.environ, {"SUPERVISOR_OFFLINE_MODE": "true"}, clear=False):
+        with patch.dict(os.environ, {
+            "SUPERVISOR_OFFLINE_MODE": "true",
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "true",
+        }, clear=False):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
             self.assertFalse(file_pipeline.groq_provider_ready())
 
@@ -126,7 +132,11 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             "GROQ_FREE_PLAN_CONFIRMED": "false",
         }, clear=False):
             self.assertFalse(file_pipeline.groq_provider_ready())
-        with patch.dict(os.environ, {"GROQ_FREE_PLAN_CONFIRMED": "true"}, clear=False):
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+        }, clear=False):
             self.assertTrue(file_pipeline.groq_provider_ready())
 
     def test_raw_media_providers_require_separate_privacy_confirmation(self):
@@ -134,7 +144,12 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("vision"))
         with patch.dict(os.environ, {"CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED": "false"}, clear=False):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("audio"))
-        with patch.dict(os.environ, {"GROQ_AUDIO_PRIVACY_CONFIRMED": "false"}, clear=False):
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "false",
+        }, clear=False):
             self.assertFalse(file_pipeline.groq_provider_ready("audio"))
 
     def test_gpt_oss_20b_uses_account_scoped_openai_compatible_endpoint(self):
