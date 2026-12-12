@@ -786,7 +786,7 @@
   const faqRows = root.querySelector('[data-faq-rows]');
   const audienceRows = root.querySelector('[data-audience-rows]');
   const nextIndex = container => Math.max(-1, ...Array.from(container.querySelectorAll('input[name],textarea[name]'))
-    .map(field => Number((field.name.match(/\\[(\\d+)\\]/) || [])[1] ?? -1))) + 1;
+    .map(field => Number((field.name.match(/\[(\d+)\]/) || [])[1] ?? -1))) + 1;
   const addRow = (container, kind) => {
     const index = nextIndex(container);
     const row = document.createElement('div');
