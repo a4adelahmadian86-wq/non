@@ -131,7 +131,6 @@ final class ProductAiAccountBroker
                     ->where('lease_expires_at', '<=', $now)
                     ->update(['status' => 'failed', 'reserved_tokens' => 0, 'reserved_provider_units' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
                 $minuteStart = $now->copy()->subMinute();
-                $dayStart = $now->copy()->startOfDay();
                 $monthStart = $now->copy()->startOfMonth();
                 $quotaDay = $now->copy()->setTimezone('UTC')->toDateString();
 
@@ -142,7 +141,7 @@ final class ProductAiAccountBroker
 
                 $minuteRequests = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $minuteStart)
                     ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])->count();
-                $dayQuery = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $dayStart)
+                $dayQuery = (clone $base)->where('ai_provider_usage_events.quota_day', $quotaDay)
                     ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
                 $dayRequests = (clone $dayQuery)->count();
                 $monthQuery = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $monthStart)
@@ -370,7 +369,7 @@ final class ProductAiAccountBroker
             ->where('ai_provider_usage_events.quota_group', $account->quota_group);
         $minute = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->subMinute())
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
-        $day = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfDay())
+        $day = (clone $base)->where('ai_provider_usage_events.quota_day', $now->copy()->setTimezone('UTC')->toDateString())
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
         $month = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfMonth())
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
