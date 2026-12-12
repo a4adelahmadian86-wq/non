@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use Symfony\\Component\\Process\\Process;
+use Symfony\Component\Process\Process;
 use Throwable;
 
 class ClamAvScanner
@@ -31,7 +31,7 @@ class ClamAvScanner
 
             $output = trim($process->getOutput()."\n".$process->getErrorOutput());
             $exitCode = $process->getExitCode();
-            if ($exitCode === 0 && preg_match('/:\\s*OK(?:\\s|$)/m', $output) === 1) {
+            if ($exitCode === 0 && preg_match('/:\s*OK(?:\s|$)/m', $output) === 1) {
                 return ['status' => 'clean', 'engine' => 'clamav', 'scanned_at' => now()->toISOString(), 'error_code' => null];
             }
 
