@@ -108,7 +108,20 @@ class ProductSupervisorSnapshotBuilder
             'media_fingerprint' => $mediaFingerprint,
             'course_fingerprint' => $courseFingerprint,
             'active_image_count' => $product->images()->where('is_active', true)->count(),
+            // "clean" means antivirus-clean; structural-only review is a distinct, weaker state.
             'has_clean_primary_file' => $product->files()
+                ->where('purpose', 'product_download')
+                ->where('is_active', true)
+                ->where('is_primary', true)
+                ->where('scan_status', 'clean')
+                ->exists(),
+            'has_antivirus_clean_primary_file' => $product->files()
+                ->where('purpose', 'product_download')
+                ->where('is_active', true)
+                ->where('is_primary', true)
+                ->where('scan_status', 'clean')
+                ->exists(),
+            'has_structurally_valid_primary_file' => $product->files()
                 ->where('purpose', 'product_download')
                 ->where('is_active', true)
                 ->where('is_primary', true)
