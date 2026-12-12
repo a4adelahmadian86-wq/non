@@ -295,7 +295,7 @@
     const note = await askPersonalNote();
     if (note === null || !note.trim()) return;
     state.notes.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), quote: context.text, page: context.page, section: context.section, startOffset: context.startOffset, endOffset: context.endOffset, note: note.trim().slice(0, 4000), created: Date.now() });
-    persist(); renderNotes(); notesPanel.hidden = false; notesButton.setAttribute('aria-expanded', 'true'); announce('یادداشت فقط در مرورگر شما ذخیره شد.');
+    persist(); renderNotes(); notesPanel.hidden = false; notesButton.setAttribute('aria-expanded', 'true'); announce('یادداشت فقط در مرورگر شما ذخیره شد.'); window.getSelection()?.removeAllRanges();
   });
   const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const renderHighlights = () => {
