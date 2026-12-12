@@ -1,10 +1,10 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\User;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Tests\\TestCase;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
 
 class DashboardShellStabilityTest extends TestCase
 {
@@ -69,11 +69,11 @@ class DashboardShellStabilityTest extends TestCase
     private function navigationLinks(string $html): array
     {
         $this->assertMatchesRegularExpression(
-            '/<aside class="farast-dashboard-nav"[\\s\\S]*?<\\/aside>/',
+            '/<aside class="farast-dashboard-nav"[\s\S]*?<\/aside>/',
             $html
         );
 
-        preg_match('/<aside class="farast-dashboard-nav"[\\s\\S]*?<\\/aside>/', $html, $navigation);
+        preg_match('/<aside class="farast-dashboard-nav"[\s\S]*?<\/aside>/', $html, $navigation);
         preg_match_all(
             '/<a href="([^"]+)" class="[^"]*" aria-label="([^"]+)"/',
             $navigation[0],
