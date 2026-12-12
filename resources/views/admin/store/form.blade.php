@@ -10,7 +10,7 @@
 <section class="store-page" dir="rtl">
   <div class="store-container product-editor">
     <div class="store-section-head">
-      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : ($intakeMode ? 'تکمیل مشخصات محصول' : 'ایجاد محصول جدید') }}</h1><p>{{ $intakeMode ? 'محصول را به‌ترتیب تکمیل کنید؛ فایل اصلی در گام چهارم در قرنطینه خصوصی بازرسی و ذخیره می‌شود.' : 'اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.' }}</p></div>
+      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : 'ایجاد محصول جدید' }}</h1><p>{{ $intakeMode ? 'محصول را به‌ترتیب تکمیل کنید؛ فایل اصلی در گام چهارم در قرنطینه خصوصی بازرسی و ذخیره می‌شود.' : 'اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.' }}</p></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}" data-course-workspace-url="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a><a class="store-outline-btn" href="{{ route('admin.store.course.prerequisites.index',$product) }}">پیش‌نیاز جلسات</a>@endif @endif</div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
@@ -69,7 +69,7 @@
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
     </div>
-    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : ($intakeMode ? ($intakeSession ? route('admin.store.intakes.submit',$intakeSession) : route('admin.store.store')) : route('admin.store.store')) }}" class="store-panel product-editor-form" id="productEditorForm">
+    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : ($intakeMode ? ($intakeSession ? route('admin.store.intakes.submit',$intakeSession) : route('admin.store.create')) : route('admin.store.store')) }}" class="store-panel product-editor-form" id="productEditorForm">
       @csrf @if($isEdit) @method('PUT') @endif
       @if($isEdit)
         <input type="hidden" name="ai_content_source_fingerprints" data-ai-content-provenance>
