@@ -63,6 +63,9 @@ class ProductAiProviderAccountController extends Controller
     public function update(Request $request, AiProviderAccount $account)
     {
         $data = $this->validated($request, true);
+        if ($data['provider'] !== $account->provider) {
+            return back()->withErrors(['provider' => 'ارائه‌دهندهٔ یک حساب پس از ثبت قابل تغییر نیست؛ برای ارائه‌دهنده جدید حساب جداگانه بسازید.']);
+        }
         $account->fill($this->accountFields($data));
         $account->last_success_at = null;
         $account->last_failure_at = null;
