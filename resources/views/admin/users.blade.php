@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+@extends('layouts.admin')
+@section('admin-content')
 @php
     $actor = auth()->user();
     $isSuperAdmin = $actor->isAdmin();
@@ -12,22 +12,8 @@
         \App\Models\User::ROLE_GUEST => 'مهمان',
     ];
 @endphp
-<div class="farast-admin" dir="rtl">
-    @include('admin.partials.sidebar')
-
+<div class="farast-admin farast-admin-workspace" dir="rtl">
     <main class="farast-admin-main">
-        <header class="farast-admin-topbar">
-            <div class="farast-admin-heading">
-                <div class="farast-admin-kicker"><span></span> USER MANAGEMENT</div>
-                <h1>مدیریت کاربران</h1>
-                <p>فهرست کامل با جستجو، فیلتر نقش/وضعیت، تغییر نقش و کنترل دسترسی — فقط درون دامنهٔ مجاز شما.</p>
-            </div>
-            <div class="farast-admin-top-actions">
-                <a href="{{ route('admin.index') }}" class="admin-ghost"><i class="fa-solid fa-gauge-high"></i> بازگشت به داشبورد</a>
-                <div class="farast-admin-user"><span>{{ mb_substr($actor->name ?: 'م', 0, 1) }}</span><div><b>{{ $actor->name }}</b><small>{{ $roleLabels[$actor->role] ?? $actor->role }}</small></div></div>
-            </div>
-        </header>
-
         @if(session('status'))
             <div class="farast-admin-toast"><i class="fa-solid fa-circle-check"></i><span>{{ session('status') }}</span></div>
         @endif
