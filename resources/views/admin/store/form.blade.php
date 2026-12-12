@@ -802,7 +802,7 @@
     const panel = document.createElement('section');
     panel.className = 'product-wizard-panel';
     panel.dataset.wizardPanel = String(index);
-    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\\s+/g,' '));
+    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\s+/g,' '));
     marker.parentNode.insertBefore(panel,marker);
     let node = marker;
     while (node) {
