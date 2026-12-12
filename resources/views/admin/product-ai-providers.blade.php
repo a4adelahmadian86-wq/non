@@ -85,7 +85,7 @@
         <tbody>
         @forelse($accounts as $account)
             <tr>
-                <td><strong>{{ strtoupper($account->provider) }}</strong><br>{{ $account->account_label }}<br><small>اثر انگشت کلید: {{ $account->key_fingerprint ?: 'ناموجود' }}</small></td>
+                <td><strong>{{ strtoupper($account->provider) }}</strong><br>{{ $account->account_label }}</td>
                 <td>
                     @foreach(($account->models ?? []) as $capability=>$model)
                         <small>{{ $capability }}: {{ $model }}</small><br>
