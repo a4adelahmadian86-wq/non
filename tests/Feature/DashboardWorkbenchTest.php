@@ -476,12 +476,20 @@ class DashboardWorkbenchTest extends TestCase
         $this->actingAs($admin)->get('/admin')->assertForbidden();
     }
 
-    public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
+    public function test_main_admin_always_sees_every_authorized_destination_despite_saved_hide_preferences(): void
     {
         $admin = $this->mainAdmin();
         $before = $this->navKeys($admin);
 
-        $this->actingAs($admin)->post(route('dashboard.workbench.roles.update', ['role' => 'user']), ['enabled' => []]);
+        DB::table('dashboard_workbench_profiles')->insert([
+            'scope_type' => 'user',
+            'scope_key' => (string) $admin->id,
+            'extra_items' => json_encode([]),
+            'hidden_items' => json_encode($before),
+            'updated_by' => $admin->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         $this->assertSame($before, $this->navKeys($admin->fresh()));
     }
