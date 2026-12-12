@@ -9,6 +9,36 @@
       @if($lesson->video_url)<div class="course-external-media"><i class="fa-solid fa-circle-play"></i><span>محتوای ویدئویی این جلسه</span><a href="{{ $lesson->video_url }}" target="_blank" rel="noopener noreferrer">باز کردن پخش‌کننده امن در تب جدید</a></div>@endif
       @if($lesson->content)<div class="body">{!! nl2br(e($lesson->content)) !!}</div>@endif
       @if($lesson->resources->isNotEmpty())<div class="course-lesson-resources"><h2>فایل‌ها و منابع جلسه</h2>@foreach($lesson->resources as $resource)<a href="{{ route('store.course.resource',[$product,$lesson,$resource]) }}"><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB</small></a>@endforeach</div>@endif
+      @if($labActivity && $labVersion)
+        <section class="course-panel course-browser-lab" style="margin-top:20px">
+          <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
+          @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
+          @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
+          <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
+          <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
+            @csrf
+            <label for="courseLabSource">کد تمرین</label>
+            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
+              <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
+              <button type="button" class="store-outline-btn" id="courseLabStop">توقف / پاک‌سازی محیط</button>
+              <button type="submit" class="store-primary-btn">ثبت نسخه تمرین</button>
+            </div>
+          </form>
+          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
+          @if($labSubmissions->isNotEmpty())
+            <div class="course-lesson-resources"><h3>سوابق ارسال شما</h3>
+              @foreach($labSubmissions as $submission)
+                <details style="padding:8px 0;border-bottom:1px solid #edf1f7">
+                  <summary style="cursor:pointer">نسخه {{ $submission->revision }} · تمرین نسخه {{ $submission->activity_version }} · {{ $submission->submitted_at->format('Y/m/d H:i') }}</summary>
+                  <pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $submission->source_html }}</pre>
+                </details>
+              @endforeach
+            </div>
+          @endif
+        </section>
+      @endif
       <form method="post" action="{{ route('store.course.annotation.update',[$product,$lesson]) }}" class="course-lesson-personal-notes">
         @csrf
         <h2>یادداشت شخصی و نشان‌گذاری</h2>
@@ -27,8 +57,25 @@
 <style>
 .course-lesson-page{max-width:980px}.course-lesson-content{padding:24px}.course-lesson-content .body{font-size:.88rem;line-height:2.1;color:#40536d;white-space:normal}.course-external-media{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px;background:#f4f8fd;border:1px solid var(--st-line);border-radius:12px;margin-bottom:18px}.course-external-media>i{font-size:1.5rem;color:var(--st-blue)}.course-external-media span{font-weight:800;font-size:.82rem;flex:1}.course-external-media a{color:var(--st-blue);font-size:.75rem}.course-lesson-resources{border-top:1px solid var(--st-line);margin-top:20px;padding-top:16px}.course-lesson-resources h2{font-size:.9rem}.course-lesson-resources a{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--st-line);border-radius:9px;text-decoration:none;color:var(--st-ink);margin-top:7px;font-size:.76rem}.course-lesson-resources small{margin-right:auto;color:var(--st-muted)}.course-lesson-personal-notes{display:grid;gap:9px;border-top:1px solid var(--st-line);margin-top:20px;padding-top:18px}.course-lesson-personal-notes h2{font-size:.9rem;margin:0}.course-lesson-personal-notes>label{font-size:.75rem;color:var(--st-muted)}.course-lesson-personal-notes textarea{width:100%;min-height:110px;box-sizing:border-box;border:1px solid var(--st-line);border-radius:10px;padding:12px;font:inherit;line-height:1.9;resize:vertical}.course-bookmark-toggle{display:flex;align-items:center;gap:8px}.course-lesson-completion{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--st-line);margin-top:22px;padding-top:16px}.course-lesson-completion span{font-size:.75rem;color:var(--st-muted)}.course-lesson-completion button{border:0;border-radius:10px;background:#0f9f6e;color:#fff;padding:11px 16px;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}.course-lesson-completion button:disabled{opacity:.65;cursor:default}@media(max-width:600px){.course-lesson-content{padding:15px}}
 </style>
+
 @endpush
 @push('scripts')
+<script>
+(()=> {
+  const source = document.getElementById('courseLabSource');
+  const frame = document.getElementById('courseLabPreview');
+  const run = document.getElementById('courseLabRun');
+  const stop = document.getElementById('courseLabStop');
+  if (!source || !frame || !run || !stop) return;
+  const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
+  const render = () => {
+    frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style></head><body>' + source.value + '</body></html>';
+  };
+  run.addEventListener('click', render);
+  stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
+  render();
+})();
+</script>
 <script>
 (()=>{const button=document.getElementById('completeLesson');if(!button)return;button.addEventListener('click',async()=>{button.disabled=true;const label=button.innerHTML;button.innerHTML='در حال ثبت...';try{const response=await fetch(button.dataset.url,{method:'POST',headers:{'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||'','Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({completed:true})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||'ثبت پیشرفت انجام نشد.');button.innerHTML='<i class="fa-solid fa-check"></i> تکمیل شده';}catch(error){button.disabled=false;button.innerHTML=label;alert(error.message||'خطا در ثبت پیشرفت');}});})();
 </script>

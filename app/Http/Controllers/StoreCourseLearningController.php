@@ -6,6 +6,8 @@ use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
 use App\Models\StoreCourseLessonAnnotation;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
@@ -82,6 +84,11 @@ class StoreCourseLearningController extends Controller
         abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
         abort_unless($courseProgress->lessonAvailable($enrollment, $lesson), 403, 'این جلسه طبق برنامه انتشار تدریجی هنوز در دسترس نیست.');
         $lesson->load(['resources' => fn ($query) => $query->where('is_active', true)->where('scan_status', 'clean')]);
+        $labActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->where('is_active', true)->first();
+        $labVersion = $labActivity?->currentVersionRecord();
+        $labSubmissions = $labActivity
+            ? StoreCourseLabSubmission::query()->where('activity_id', $labActivity->id)->where('enrollment_id', $enrollment->id)->orderByDesc('revision')->limit(10)->get()
+            : collect();
         $progress = StoreCourseLessonProgress::firstOrNew([
             'enrollment_id' => $enrollment->id,
             'lesson_id' => $lesson->id,
@@ -91,7 +98,7 @@ class StoreCourseLearningController extends Controller
             ->where('lesson_id', $lesson->id)
             ->first();
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
