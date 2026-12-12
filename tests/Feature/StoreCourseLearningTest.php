@@ -1190,4 +1190,34 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+    public function test_browser_lab_device_requirement_is_enforced_by_the_lesson_interface(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-device-profile');
+        $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین نیازمند رایانه',
+            'device_requirement' => 'desktop_required',
+            'starter_html' => '<p>تمرین</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('courseLabDeviceStatus')
+            ->assertSee('desktop_required')
+            ->assertSee('matchMedia')
+            ->assertSee('ثبت ارسال غیرفعال است');
+    }
+
 }
