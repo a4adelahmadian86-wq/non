@@ -28,6 +28,8 @@ Route::middleware(['auth', 'admin', 'admin.section:store', 'throttle:120,1'])
             ->name('store.course.assessments.store');
         Route::post('/store/{product}/course/assessments/{assessment}/questions', [AdminCourseAssessmentController::class, 'storeQuestion'])
             ->name('store.course.assessments.questions.store');
+        Route::patch('/store/{product}/course/assessments/{assessment}/certificate-policy', [AdminCourseAssessmentController::class, 'updateCertificatePolicy'])
+            ->name('store.course.assessments.certificate-policy');
         Route::post('/store/{product}/course/assessments/{assessment}/publish', [AdminCourseAssessmentController::class, 'publish'])
             ->name('store.course.assessments.publish');
     });
