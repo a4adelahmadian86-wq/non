@@ -203,7 +203,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         } catch (RuntimeException $exception) {
             $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
         }
-        $this->assertFalse($other->fresh()->last_used_at !== null);
+        $this->assertNull($other->fresh()->last_used_at);
     }
 
     public function test_groq_requires_account_zdr_and_media_requires_explicit_privacy_confirmation(): void
