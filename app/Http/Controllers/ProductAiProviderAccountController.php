@@ -103,16 +103,16 @@ class ProductAiProviderAccountController extends Controller
         $started = microtime(true);
         try {
             $http = match ($account->provider) {
-                'gemini' => \Illuminate\Support\\Facades\\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
+                'gemini' => \Illuminate\Support\Facades\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://generativelanguage.googleapis.com/v1beta/models'),
-                'groq' => \Illuminate\Support\\Facades\\Http::withToken($key)->acceptJson()
+                'groq' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://api.groq.com/openai/v1/models'),
-                'cloudflare' => \Illuminate\Support\\Facades\\Http::withToken($key)->acceptJson()
+                'cloudflare' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/models/search'),
-                default => throw new \\RuntimeException('unsupported_provider'),
+                default => throw new \RuntimeException('unsupported_provider'),
             };
 
             $latency = (int) round((microtime(true) - $started) * 1000);
@@ -164,7 +164,7 @@ class ProductAiProviderAccountController extends Controller
                     ? 'ارائه‌دهنده محدودیت سهمیه یا نرخ اعلام کرد؛ تمام کلیدهای همین گروه سهمیه موقتاً متوقف شدند.'
                     : ($http->successful() ? 'API در دسترس است اما مدل انتخاب‌شده تأیید نشد.' : 'اتصال یا اعتبار کلید تأیید نشد.'),
             ], $status === 429 ? 429 : 502);
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $account->forceFill([
                 'last_failure_at' => now(),
                 'last_failure_code' => 'network_or_probe_error',
