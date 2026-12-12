@@ -73,6 +73,8 @@ class DashboardWorkbenchTest extends TestCase
 
         $keys = $this->navKeys($employee->fresh());
         $this->assertNotContains('access.roles', $keys);
+        $this->assertNotContains('organization.profile', $keys);
+        $this->assertNotContains('reports.admin_overview', $keys);
         $this->assertNotContains('security.audit', $keys);
     }
 
