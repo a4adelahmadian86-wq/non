@@ -320,6 +320,17 @@
 
       editorHost.replaceChildren(document.importNode(editor, true));
       const nonceSource = document.querySelector('script[nonce]');
+      for (const sourceScript of parsed.querySelectorAll('script[data-product-editor-asset][src]')) {
+        const runtimeAsset = document.createElement('script');
+        runtimeAsset.src = sourceScript.src;
+        runtimeAsset.defer = sourceScript.defer;
+        if (nonceSource?.nonce) runtimeAsset.nonce = nonceSource.nonce;
+        await new Promise((resolve, reject) => {
+          runtimeAsset.onload = resolve;
+          runtimeAsset.onerror = () => reject(new Error('بارگذاری یکی از ماژول‌های فرم محصول ناموفق بود.'));
+          document.body.appendChild(runtimeAsset);
+        });
+      }
       parsed.querySelectorAll('script[data-product-editor-script]').forEach((editorScript, index) => {
         const runtime = document.createElement('script');
         runtime.dataset.intakeEditorRuntime = String(Date.now()) + '-' + index;
