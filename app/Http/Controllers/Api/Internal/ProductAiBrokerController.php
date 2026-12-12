@@ -32,7 +32,7 @@ class ProductAiBrokerController extends Controller
             'capability' => ['required', 'in:text,vision,audio'],
             'estimated_tokens' => ['nullable', 'integer', 'min:0', 'max:2000000'],
             'estimated_provider_units' => ['nullable', 'integer', 'min:0', 'max:100000000'],
-            'purpose' => ['nullable', 'string', 'in:file_analysis,product_metadata'],
+            'purpose' => ['nullable', 'string', 'in:file_analysis,product_metadata,product_metadata_with_file_knowledge'],
         ]);
 
         try {
