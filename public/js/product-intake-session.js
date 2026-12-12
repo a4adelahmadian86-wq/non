@@ -384,6 +384,7 @@
         button.disabled = false;
         button.removeAttribute('aria-busy');
         button.dataset.workspaceSubmitting = '0';
+        button.dataset.submitting = '0';
       }
     }
   });
