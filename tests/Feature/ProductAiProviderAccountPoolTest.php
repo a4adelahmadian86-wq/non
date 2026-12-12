@@ -1,0 +1,143 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\AiProviderAccount;
+use App\Models\User;
+use App\Services\ProductAiAccountBroker;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Crypt;
+use RuntimeException;
+use Tests\TestCase;
+
+class ProductAiProviderAccountPoolTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function account(array $overrides = []): AiProviderAccount
+    {
+        $account = new AiProviderAccount();
+        $account->fill(array_merge([
+            'provider' => 'cloudflare',
+            'account_label' => 'Cloudflare test',
+            'account_identifier' => '0123456789abcdef0123456789abcdef',
+            'quota_group' => 'cf-test-account',
+            'model' => '@cf/openai/gpt-oss-20b',
+            'capabilities' => ['text'],
+            'enabled' => true,
+            'free_tier_confirmed' => true,
+            'privacy_confirmed' => true,
+            'raw_media_privacy_confirmed' => false,
+            'provider_terms_confirmed' => true,
+            'zdr_confirmed' => false,
+            'requests_per_day' => 10,
+            'max_concurrency' => 2,
+            'priority' => 10,
+            'last_success_at' => now(),
+        ], $overrides));
+        $account->api_key = 'test-secret-key-'.$account->account_label;
+        $account->save();
+
+        return $account;
+    }
+
+    public function test_provider_key_is_encrypted_and_never_mass_exposed(): void
+    {
+        $account = $this->account();
+
+        $this->assertNotSame('test-secret-key-Cloudflare test', $account->credentials);
+        $this->assertSame('test-secret-key-Cloudflare test', $account->getApiKey());
+        $this->assertArrayNotHasKey('credentials', $account->toArray());
+        $this->assertArrayNotHasKey('api_key', $account->toArray());
+    }
+
+    public function test_multiple_keys_in_one_quota_group_share_one_daily_request_limit(): void
+    {
+        $first = $this->account(['account_label' => 'Key one', 'quota_group' => 'shared-billing-account', 'requests_per_day' => 1]);
+        $this->account(['account_label' => 'Key two', 'quota_group' => 'shared-billing-account', 'requests_per_day' => 1]);
+
+        $lease = app(ProductAiAccountBroker::class)->lease('text', 100);
+        $this->assertSame($first->id, $lease['account_id']);
+        $this->assertSame('test-secret-key-Key one', $lease['api_key']);
+
+        try {
+            app(ProductAiAccountBroker::class)->lease('text', 100);
+            $this->fail('A second API key must not multiply the same account quota.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+    }
+
+    public function test_rate_limit_cools_down_all_keys_in_the_same_account_group(): void
+    {
+        $first = $this->account(['account_label' => 'Key one', 'quota_group' => 'same-account']);
+        $second = $this->account(['account_label' => 'Key two', 'quota_group' => 'same-account']);
+        $other = $this->account(['account_label' => 'Separate account', 'quota_group' => 'separate-account', 'priority' => 20]);
+
+        $broker = app(ProductAiAccountBroker::class);
+        $lease = $broker->lease('text', 100);
+        $broker->report($lease['request_id'], ['success' => false, 'http_status' => 429, 'retry_after_seconds' => 120]);
+
+        $this->assertTrue($first->fresh()->cooldown_until?->isFuture());
+        $this->assertTrue($second->fresh()->cooldown_until?->isFuture());
+
+        $next = $broker->lease('text', 100);
+        $this->assertSame($other->id, $next['account_id']);
+    }
+
+    public function test_groq_requires_account_zdr_and_media_requires_explicit_privacy_confirmation(): void
+    {
+        $groq = $this->account([
+            'provider' => 'groq',
+            'account_identifier' => null,
+            'quota_group' => 'groq-test',
+            'model' => 'openai/gpt-oss-20b',
+            'capabilities' => ['text', 'audio'],
+            'zdr_confirmed' => false,
+        ]);
+
+        $this->assertFalse($groq->isEligibleFor('text'));
+        $groq->zdr_confirmed = true;
+        $groq->raw_media_privacy_confirmed = false;
+        $groq->save();
+        $this->assertTrue($groq->isEligibleFor('text'));
+        $this->assertFalse($groq->isEligibleFor('audio'));
+        $groq->raw_media_privacy_confirmed = true;
+        $groq->save();
+        $this->assertTrue($groq->isEligibleFor('audio'));
+        $this->assertFalse($groq->isEligibleFor('vision'));
+    }
+
+    public function test_admin_pool_page_does_not_render_provider_secrets(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->account();
+
+        $this->actingAs($admin)
+            ->get(route('admin.product-ai-providers.index'))
+            ->assertOk()
+            ->assertSee('مدیریت موتورهای هوش مصنوعی فراست')
+            ->assertDontSee('test-secret-key-Cloudflare test');
+    }
+
+    public function test_internal_broker_requires_a_server_to_server_secret(): void
+    {
+        config(['services.product_ai_broker_token' => 'broker-test-secret']);
+
+        $this->postJson('/api/internal/product-ai/lease', [
+            'capability' => 'text',
+            'estimated_tokens' => 100,
+        ])->assertUnauthorized();
+
+        $this->account();
+
+        $response = $this->withToken('broker-test-secret')->postJson('/api/internal/product-ai/lease', [
+            'capability' => 'text',
+            'estimated_tokens' => 100,
+        ]);
+
+        $response->assertOk()
+            ->assertJsonPath('provider', 'cloudflare')
+            ->assertJsonPath('api_key', 'test-secret-key-Cloudflare test');
+    }
+}
