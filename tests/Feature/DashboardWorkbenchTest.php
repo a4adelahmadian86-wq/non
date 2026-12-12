@@ -5,8 +5,12 @@ namespace Tests\Feature;
 use App\Models\Permission;
 use App\Models\RolePermission;
 use App\Models\User;
+use App\Models\Organization;
+use App\Models\Team;
 use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
+use App\Services\AuthorizationService;
+use App\Services\StaffLifecycleService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -292,7 +296,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $organization = \App\Models\Organization::query()->create([
+        $organization = Organization::query()->create([
             'name' => 'Dashboard Scope Test',
             'slug' => 'dashboard-scope-test',
             'status' => 'active',
@@ -320,7 +324,7 @@ class DashboardWorkbenchTest extends TestCase
         // A narrowly scoped marketing grant is explicit delegation, not an
         // accidental side effect of merely being allowed to view users.
         $this->assertDatabaseHas('permissions', ['key' => 'marketing.manage']);
-        app(\App\Services\AuthorizationService::class)->grantDirectPermission(
+        app(AuthorizationService::class)->grantDirectPermission(
             $admin,
             $manager,
             'marketing.manage',
@@ -338,7 +342,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_team_supervisor_can_open_only_their_team_member_directory(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $organization = \App\Models\Organization::query()->create([
+        $organization = Organization::query()->create([
             'name' => 'Team Scope Test',
             'slug' => 'team-scope-test',
             'status' => 'active',
@@ -355,13 +359,13 @@ class DashboardWorkbenchTest extends TestCase
             'role' => User::ROLE_EMPLOYEE,
             'organization_id' => $organization->id,
         ]);
-        $team = \App\Models\Team::query()->create([
+        $team = Team::query()->create([
             'organization_id' => $organization->id,
             'name' => 'Scoped Team',
             'slug' => 'scoped-team',
             'supervisor_id' => $supervisor->id,
         ]);
-        $otherTeam = \App\Models\Team::query()->create([
+        $otherTeam = Team::query()->create([
             'organization_id' => $organization->id,
             'name' => 'Other Team',
             'slug' => 'other-team',
@@ -369,8 +373,8 @@ class DashboardWorkbenchTest extends TestCase
         $team->members()->attach($member->id, ['team_role' => 'member']);
         $otherTeam->members()->attach($outsideMember->id, ['team_role' => 'member']);
 
-        app(\App\Services\AuthorizationService::class)->syncDefaults();
-        app(\App\Services\StaffLifecycleService::class)->setPrimaryResponsibility(
+        app(AuthorizationService::class)->syncDefaults();
+        app(StaffLifecycleService::class)->setPrimaryResponsibility(
             $admin,
             $supervisor,
             'team_supervisor',
