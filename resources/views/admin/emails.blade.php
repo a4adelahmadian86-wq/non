@@ -8,7 +8,10 @@
         <h1>سیستم ایمیل حرفه‌ای</h1>
         <p>هسته ارسال و صف در خود FARAST است؛ فقط عامل محلی میزبان برای تحویل واقعی لازم است.</p>
       </div>
+
     </header>
+
+
 
     @if(session('status'))
       <div class="admin-toast"><i class="fa-solid fa-circle-check"></i>{{ session('status') }}</div>
@@ -202,5 +205,5 @@
         @endforelse
       </div>
     </section>
-  </div>
+</div>
 @endsection

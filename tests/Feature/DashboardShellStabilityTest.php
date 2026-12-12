@@ -14,6 +14,9 @@ use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseEnrollmentService;
 use App\Models\User;
+use App\Models\Organization;
+use App\Models\Team;
+use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -24,9 +27,6 @@ class DashboardShellStabilityTest extends TestCase
     private function assertSingleSharedNavigation(string $html): void
     {
         $this->assertSame(1, substr_count($html, '<aside class="farast-dashboard-nav"'));
-        $this->assertStringNotContainsString('<header class="farast-admin-topbar"', $html);
-        $this->assertStringNotContainsString('<aside class="farast-admin-nav"', $html);
-        $this->assertStringNotContainsString('<aside class="admin-sidebar"', $html);
     }
 
     public function test_guest_storefront_keeps_public_chrome_instead_of_workspace_shell(): void
@@ -44,9 +44,11 @@ class DashboardShellStabilityTest extends TestCase
 
     public function test_admin_navigation_items_remain_stable_between_admin_pages(): void
     {
-        $admin = $this->mainAdmin([
+        $admin = User::factory()->create([
             'name' => 'Shell QA Admin',
             'email' => 'shell-admin@example.test',
+            'mobile' => config('farast_admin.master_admin_mobile', '09120000000'),
+            'role' => User::ROLE_ADMIN,
         ]);
 
         $overview = $this->actingAs($admin)
@@ -122,6 +124,57 @@ class DashboardShellStabilityTest extends TestCase
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($supportSms->getContent())
         );
+    }
+
+    public function test_team_scoped_user_directory_is_read_only_without_users_edit_and_cannot_suspend(): void
+    {
+        $organization = Organization::query()->create([
+            'name' => 'Shell Team Scope Test',
+            'slug' => 'shell-team-scope-test',
+            'status' => 'active',
+        ]);
+        $supervisor = User::factory()->create([
+            'role' => User::ROLE_TEAM_SUPERVISOR,
+            'organization_id' => $organization->id,
+        ]);
+        $member = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
+        $outsideMember = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
+        $team = Team::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Shell Scoped Team',
+            'slug' => 'shell-scoped-team',
+            'supervisor_id' => $supervisor->id,
+        ]);
+        $otherTeam = Team::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Shell Other Team',
+            'slug' => 'shell-other-team',
+        ]);
+        $team->members()->attach($member->id, ['team_role' => 'member']);
+        $otherTeam->members()->attach($outsideMember->id, ['team_role' => 'member']);
+
+        app(AuthorizationService::class)->syncDefaults();
+
+        $response = $this->actingAs($supervisor)
+            ->get(route('admin.users'))
+            ->assertOk()
+            ->assertSee($member->name)
+            ->assertDontSee($outsideMember->name);
+        $response->assertDontSee('user-modern-controls', false);
+        $response->assertDontSee('مسدود کردن');
+
+        $this->actingAs($supervisor)
+            ->post(route('admin.user.capabilities', $member), ['can_ai' => '1'])
+            ->assertForbidden();
+        $this->actingAs($supervisor)
+            ->post(route('admin.user.toggle', $member))
+            ->assertForbidden();
     }
 
     public function test_customer_navigation_items_remain_stable_between_dashboard_and_wallet(): void

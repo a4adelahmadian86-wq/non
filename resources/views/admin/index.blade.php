@@ -1,6 +1,8 @@
 @extends('layouts.admin')
 @section('admin-content')
-@if(session('status'))
+
+
+        @if(session('status'))
             <div class="farast-admin-toast"><i class="fa-solid fa-circle-check"></i><span>{{ session('status') }}</span></div>
         @endif
 
