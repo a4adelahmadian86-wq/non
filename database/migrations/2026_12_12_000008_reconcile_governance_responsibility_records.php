@@ -8,14 +8,8 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration {
     public function up(): void
     {
-        if (! Schema::hasTable('user_responsibilities') || ! Schema::hasTable('role_assignments') || ! Schema::hasTable('roles')) {
+        if (! Schema::hasTable('role_assignments') || ! Schema::hasTable('roles')) {
             return;
-        }
-
-        if (! Schema::hasColumn('user_responsibilities', 'archived_at')) {
-            Schema::table('user_responsibilities', function (Blueprint $table): void {
-                $table->timestamp('archived_at')->nullable()->index();
-            });
         }
 
         DB::table('roles')->insertOrIgnore([
@@ -36,6 +30,16 @@ return new class extends Migration {
                 'updated_at' => now(),
             ],
         ]);
+
+        if (! Schema::hasTable('user_responsibilities')) {
+            return;
+        }
+
+        if (! Schema::hasColumn('user_responsibilities', 'archived_at')) {
+            Schema::table('user_responsibilities', function (Blueprint $table): void {
+                $table->timestamp('archived_at')->nullable()->index();
+            });
+        }
 
         $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
         if ($responsibilityRoleId <= 0) {
