@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\StaffLifecycleService;
 use App\Services\AuthorizationService;
+use App\Services\GovernanceService;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -751,6 +753,45 @@ class StaffLifecycleServiceTest extends TestCase
 
         $this->expectException(ValidationException::class);
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مسئول سازمان');
+    }
+
+    public function test_custom_senior_primary_responsibility_cannot_bypass_governance_proposals(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $senior = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $target = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+        $authorization->createRole($root, 'custom_senior_manager', 'مدیر ارشد سفارشی', ['access.manage']);
+        app(StaffLifecycleService::class)->setPrimaryResponsibility(
+            $root,
+            $senior,
+            'custom_senior_manager',
+            'مدیر ارشد عملیات',
+            'global'
+        );
+
+        $senior = $senior->fresh();
+        $governance = app(GovernanceService::class);
+        $this->assertTrue($governance->isSenior($senior));
+
+        $proposalId = $governance->propose($senior, 'assign_role', $target->id, [
+            'role_key' => 'employee',
+            'scope' => 'own',
+        ]);
+        $this->assertDatabaseHas('access_change_proposals', [
+            'id' => $proposalId,
+            'proposed_by' => $senior->id,
+            'status' => 'pending',
+        ]);
+
+        try {
+            app(StaffLifecycleService::class)->createDepartment($senior, 'واحد آزمایشی', 'test-unit', null);
+            $this->fail('A senior manager must not apply personnel changes directly.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
     }
 
 }
