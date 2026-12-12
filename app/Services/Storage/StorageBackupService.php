@@ -193,8 +193,14 @@ class StorageBackupService
                     }
 
                     $writeAttempted = true;
-                    $this->storage->uploadBackup($target, $objectKey, $archivePath);
-                    $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize);
+                    app(StorageTransientRetry::class)->run(
+                        fn () => $this->storage->uploadBackup($target, $objectKey, $archivePath),
+                        'backup upload'
+                    );
+                    app(StorageTransientRetry::class)->run(
+                        fn () => $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize),
+                        'backup verification'
+                    );
                     $destinationVerified = true;
 
                     DB::transaction(function () use ($reservationKey, $target, $objectKey, $archiveSize, $checksum, $run): void {
