@@ -313,7 +313,7 @@ class StoreProductIntakeWorkflowTest extends TestCase
                     throw new \RuntimeException('temporary_storage_outage');
                 }
 
-                return true;
+                return;
             });
         });
 
