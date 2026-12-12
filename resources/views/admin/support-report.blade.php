@@ -18,7 +18,7 @@
         </div>
     </nav>
 
-    <main class="tk-main tk-main-wide">
+    <div class="tk-main tk-main-wide">
         <article class="tk-card">
             <div class="tk-card-head">
                 <hgroup>
@@ -129,6 +129,6 @@
                 @endif
             </div>
         </article>
-    </main>
+    </div>
 </div>
 @endsection
