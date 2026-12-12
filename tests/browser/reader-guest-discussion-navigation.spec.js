@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('guest readers can navigate public discussion anchors without a compose form', async ({ page }) => {
+test('guest readers can navigate discussion anchors across text sections without a compose form or page-change event', async ({ page }) => {
   await page.goto('/');
   await page.setContent(`
     <section data-reader-root>
@@ -20,16 +20,17 @@ test('guest readers can navigate public discussion anchors without a compose for
 
   await page.evaluate(() => {
     const root = document.querySelector('[data-reader-root]');
-    const pageInput = root.querySelector('#reader-page-number');
+    root.dataset.pageChangeEvents = '0';
+    root.addEventListener('farast:reader-page-change', () => {
+      root.dataset.pageChangeEvents = String(Number(root.dataset.pageChangeEvents || 0) + 1);
+    });
     root.querySelectorAll('.farast-reader-thumb[data-goto]').forEach(thumb => {
       thumb.addEventListener('click', () => {
         const section = Number(thumb.dataset.goto);
-        pageInput.value = String(section + 1);
         root.querySelectorAll('.farast-reader-page-item').forEach(item => {
           item.classList.toggle('is-active', Number(item.dataset.index) === section);
         });
         root.dispatchEvent(new CustomEvent('farast:reader-section-change', { detail: { section } }));
-        root.dispatchEvent(new CustomEvent('farast:reader-page-change', { detail: { page: section + 1 } }));
       });
     });
   });
@@ -51,6 +52,7 @@ test('guest readers can navigate public discussion anchors without a compose for
     return document.querySelector('.farast-reader-page-item.is-active')?.dataset.index;
   })).toBe('1');
   await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
+  await expect(page.locator('[data-reader-root]')).toHaveAttribute('data-page-change-events', '0');
   await expect.poll(() => page.evaluate(() => {
     const quote = document.querySelector('.farast-reader-page-item.is-active .farast-pdf-text-layer span');
     if (!quote) return false;
