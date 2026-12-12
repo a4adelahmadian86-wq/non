@@ -30,13 +30,7 @@ class ProviderConnectionConfigTest extends TestCase
             ], 200),
         ]);
 
-        $admin = User::create([
-            'name' => 'Provider Admin',
-            'email' => 'provider-admin@example.test',
-            'mobile' => '09123456788',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Provider Admin', 'email' => 'provider-admin@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin/providers/groq/test')
@@ -68,13 +62,7 @@ class ProviderConnectionConfigTest extends TestCase
             ], 200),
         ]);
 
-        $admin = User::create([
-            'name' => 'Provider Health Admin',
-            'email' => 'provider-health-admin@example.test',
-            'mobile' => '09123456789',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Provider Health Admin', 'email' => 'provider-health-admin@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin/providers/groq/test')
@@ -119,13 +107,7 @@ class ProviderConnectionConfigTest extends TestCase
             ], 200),
         ]);
 
-        $admin = User::create([
-            'name' => 'Provider Partial Admin',
-            'email' => 'provider-partial-admin@example.test',
-            'mobile' => '09123456780',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Provider Partial Admin', 'email' => 'provider-partial-admin@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin/providers/groq/test')
@@ -160,13 +142,7 @@ class ProviderConnectionConfigTest extends TestCase
             ], 200),
         ]);
 
-        $admin = User::create([
-            'name' => 'Provider Chat Ready Admin',
-            'email' => 'provider-chat-ready@example.test',
-            'mobile' => '09123456781',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Provider Chat Ready Admin', 'email' => 'provider-chat-ready@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin/providers/groq/test')
@@ -198,13 +174,7 @@ class ProviderConnectionConfigTest extends TestCase
             ], 401),
         ]);
 
-        $admin = User::create([
-            'name' => 'Provider Auth Failure Admin',
-            'email' => 'provider-auth-failure@example.test',
-            'mobile' => '09123456782',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Provider Auth Failure Admin', 'email' => 'provider-auth-failure@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin/providers/groq/test')

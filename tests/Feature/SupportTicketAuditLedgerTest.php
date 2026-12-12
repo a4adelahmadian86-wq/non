@@ -18,8 +18,8 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_status_metadata_and_assignment_changes_append_sanitized_audit_events(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $agent = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
+        $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $ticket = Ticket::create([
             'subject' => 'Audit ledger support ticket',
             'status' => 'open',
@@ -126,7 +126,7 @@ class SupportTicketAuditLedgerTest extends TestCase
     public function test_public_reply_and_internal_note_append_sanitized_message_events(): void
     {
         $customer = User::factory()->create();
-        $staff = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $staff = $this->mainAdmin();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
             'subject' => 'Message audit lifecycle',
@@ -405,7 +405,7 @@ class SupportTicketAuditLedgerTest extends TestCase
 
     public function test_reassigning_ticket_to_the_same_agent_does_not_append_duplicate_history(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $agent = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $ticket = Ticket::create([
             'user_id' => null,
