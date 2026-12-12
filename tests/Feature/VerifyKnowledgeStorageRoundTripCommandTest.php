@@ -49,8 +49,12 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
         $s3->shouldReceive('getContents')->once()->withArgs(function ($actualVolume, $key) use ($volume, &$objectKey) {
             return $actualVolume->id === $volume->id && $key === $objectKey;
         })->andReturnUsing(fn () => $stored);
-        $s3->shouldReceive('deleteProbeContents')->once()->with($volume, Mockery::type('string'), 'arvan-version-1');
-        $s3->shouldReceive('exists')->once()->with($volume, Mockery::type('string'))->andReturnFalse();
+        $s3->shouldReceive('deleteProbeContents')->once()->withArgs(function ($actualVolume, $key, $versionId) use ($volume, &$objectKey) {
+            return $actualVolume->id === $volume->id && $key === $objectKey && $versionId === 'arvan-version-1';
+        });
+        $s3->shouldReceive('exists')->once()->withArgs(function ($actualVolume, $key) use ($volume, &$objectKey) {
+            return $actualVolume->id === $volume->id && $key === $objectKey;
+        })->andReturnFalse();
         $this->app->instance(S3CompatibleAdapter::class, $s3);
 
         $this->assertSame(0, Artisan::call('farast:verify-knowledge-storage-roundtrip'));

@@ -136,9 +136,9 @@ def main() -> int:
     )
 
     php = find_php()
-    print("۱/۴ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
+    print("۱/۶ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
     subprocess.run([php, "artisan", "config:clear"], cwd=ROOT, check=True)
-    print("۲/۴ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
+    print("۲/۶ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
     for migration in MIGRATIONS:
         subprocess.run(
             [php, "artisan", "migrate", "--path=" + migration, "--force"],
