@@ -15,6 +15,7 @@ abstract class TestCase extends BaseTestCase
             config(['farast_admin.master_admin_mobile' => '09120000000']);
         }
 
+        // Only the default test sentinel is auto-bound; explicit identity tests remain strict.
         // Test fixtures that create the first legacy "admin" account should
         // bind that fixture to the single configured root identity. Tests
         // covering noncanonical admins set an explicit, different root mobile.
