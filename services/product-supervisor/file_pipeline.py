@@ -1285,6 +1285,8 @@ async def _analyze_image_with_single_lease(
                             retry_after_seconds=86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60),
                             error_code="provider_quota_exhausted" if quota_exhausted else "vision_http_error",
                             rate_limits=rate_limits)
+        if quota_exhausted:
+            raise RuntimeError("provider_capacity_exhausted") from None
         raise
     except Exception:
         if account_lease:
@@ -1379,6 +1381,8 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
                             retry_after_seconds=86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60),
                             error_code="provider_quota_exhausted" if quota_exhausted else "audio_http_error",
                             rate_limits=rate_limits)
+        if quota_exhausted:
+            raise RuntimeError("provider_capacity_exhausted") from None
         raise
     except Exception:
         if account_lease:
