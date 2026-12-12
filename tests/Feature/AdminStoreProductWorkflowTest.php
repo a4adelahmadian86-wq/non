@@ -749,7 +749,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
-    public function test_product_knowledge_uses_only_hash_matched_evidence_backed_facts_and_respects_sample_pages(): void
+    public function test_public_product_knowledge_requires_approved_bundle_while_review_context_uses_hash_matched_facts_and_sample_pages(): void
     {
         $category = $this->category();
         $product = StoreProduct::create([
@@ -836,8 +836,15 @@ class AdminStoreProductWorkflowTest extends TestCase
         ]);
 
         $service = app(ProductKnowledgeService::class);
-        $full = $service->contextForProduct($product);
-        $sample = $service->contextForProduct($product, 12000, true);
+        $publicContext = $service->contextForProduct($product);
+        $this->assertSame('not_available', $publicContext['knowledge_status']);
+        $this->assertSame(0, $publicContext['source_count']);
+        $this->assertSame([], $publicContext['sources']);
+
+        // SQL rows are staging only. The supervisor's internal review context may
+        // inspect them before publication, but ordinary AI consumers may not.
+        $full = $service->contextForProduct($product, 12000, false, true);
+        $sample = $service->contextForProduct($product, 12000, true, true);
 
         $this->assertCount(2, $full['sources'][0]['facts']);
         $this->assertSame('available', $full['knowledge_status']);
