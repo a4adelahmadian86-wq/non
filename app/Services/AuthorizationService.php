@@ -1125,7 +1125,7 @@ class AuthorizationService
             return collect();
         }
 
-        return DB::table('role_assignments')
+        $assignments = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $user->id)
             ->where('roles.is_active', true)
@@ -1134,6 +1134,18 @@ class AuthorizationService
             ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
             ->select('role_assignments.*', 'roles.key as role_key')
             ->get();
+
+        // A customer remains a customer while their primary responsibility is
+        // the customer role (or no primary exists). Legacy secondary assignments
+        // must never grant staff permissions or broaden their data scope.
+        if ($user->role === User::ROLE_USER) {
+            $primary = $assignments->first(fn ($assignment) => (bool) $assignment->is_primary);
+            if (! $primary || in_array($primary->role_key, [User::ROLE_USER, 'unassigned', 'responsibility'], true)) {
+                return $primary ? collect([$primary]) : collect();
+            }
+        }
+
+        return $assignments;
     }
 
     private function assignedRoleAllows($assignments, string $permission): bool
