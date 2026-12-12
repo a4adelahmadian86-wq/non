@@ -110,6 +110,8 @@ class StoreCourseLabController extends Controller
             'learner_portal'
         );
 
-        return back()->with('status', 'نسخه تمرین شما با موفقیت در سوابق آموزشی ثبت شد.');
+        return back()
+            ->with('status', 'نسخه تمرین شما با موفقیت در سوابق آموزشی ثبت شد.')
+            ->with('course_lab_submission_succeeded', true);
     }
 }

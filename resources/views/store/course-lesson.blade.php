@@ -22,7 +22,7 @@
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
             <label for="courseLabSource">کد تمرین</label>
-            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
+            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
               <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
               <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
@@ -102,17 +102,19 @@
   });
 
   const storageKey = 'farast:course-lab:draft:' + source.dataset.userId + ':' + source.dataset.activityId + ':' + source.dataset.activityVersion;
-  if (source.dataset.hasOldInput !== '1') {
-    try {
-      const saved = sessionStorage.getItem(storageKey);
+  try {
+    if (source.dataset.submissionSucceeded === '1') {
+      localStorage.removeItem(storageKey);
+    } else if (source.dataset.hasOldInput !== '1') {
+      const saved = localStorage.getItem(storageKey);
       if (saved !== null && saved.length <= 50000) source.value = saved;
-    } catch (error) {
-      // Storage restrictions must not block the exercise.
     }
+  } catch (error) {
+    // Storage restrictions must not block the exercise.
   }
   source.addEventListener('input', () => {
     try {
-      sessionStorage.setItem(storageKey, source.value.slice(0, 50000));
+      localStorage.setItem(storageKey, source.value.slice(0, 50000));
     } catch (error) {
       deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.';
     }

@@ -886,7 +886,8 @@ class StoreCourseLearningTest extends TestCase
         $this->actingAs($user)
             ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ من</h1>', 'activity_version' => 1])
             ->assertRedirect()
-            ->assertSessionHas('status');
+            ->assertSessionHas('status')
+            ->assertSessionHas('course_lab_submission_succeeded', true);
 
         $submission = StoreCourseLabSubmission::query()->where('activity_id', $activity->id)->firstOrFail();
         $this->assertSame(1, $submission->revision);
@@ -932,7 +933,10 @@ class StoreCourseLearningTest extends TestCase
 
         $this->get(route('store.course.lesson', [$product, $lesson]))
             ->assertOk()
-            ->assertSee('&lt;h1&gt;پاسخ دوم&lt;/h1&gt;', false);
+            ->assertSee('&lt;h1&gt;پاسخ دوم&lt;/h1&gt;', false)
+            ->assertSee('data-submission-succeeded="1"', false)
+            ->assertSee('localStorage.removeItem(storageKey)', false)
+            ->assertSee('localStorage.setItem(storageKey', false);
     }
 
 
