@@ -74,6 +74,14 @@ class DashboardShellStabilityTest extends TestCase
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('/css/finance.css', false);
+        $emails = $this->actingAs($admin)
+            ->get(route('admin.emails'))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav');
+        $supportReport = $this->actingAs($admin)
+            ->get(route('admin.support.report'))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav');
 
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
@@ -82,6 +90,14 @@ class DashboardShellStabilityTest extends TestCase
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($social->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($emails->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($supportReport->getContent())
         );
     }
 
