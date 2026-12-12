@@ -38,4 +38,5 @@ class StoreCourseEnrollment extends Model
     public function user(): BelongsTo { return $this->belongsTo(User::class, 'user_id'); }
     public function libraryItem(): BelongsTo { return $this->belongsTo(StoreLibraryItem::class, 'library_item_id'); }
     public function progress(): HasMany { return $this->hasMany(StoreCourseLessonProgress::class, 'enrollment_id'); }
+    public function certificate(): HasOne { return $this->hasOne(StoreCourseCertificate::class, 'enrollment_id'); }
 }
