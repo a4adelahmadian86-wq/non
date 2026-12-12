@@ -289,6 +289,9 @@ class DashboardShellStabilityTest extends TestCase
     {
         $this->assertStringNotContainsString('<header class="farast-admin-topbar"', $html, 'Admin pages must use the shared workspace chrome.');
         $this->assertStringNotContainsString('<aside class="farast-admin-nav"', $html, 'The legacy admin sidebar must not be rendered beside shared navigation.');
+        $this->assertStringNotContainsString('class="master-admin"', $html, 'Legacy email admin shell must not be rendered.');
+        $this->assertStringNotContainsString('class="admin-sidebar"', $html, 'Legacy email sidebar must not be rendered.');
+        $this->assertStringNotContainsString('class="admin-header"', $html, 'Legacy email profile header must not be rendered.');
         $this->assertMatchesRegularExpression(
             '/<aside class="farast-dashboard-nav"[\s\S]*?<\/aside>/',
             $html
