@@ -80,6 +80,12 @@ class AiProviderAccount extends Model
         if (! in_array($capability, (array) $this->capabilities, true)) {
             return false;
         }
+        if ($capability === 'vision' && $this->provider !== 'cloudflare') {
+            return false;
+        }
+        if ($capability === 'audio' && ! in_array($this->provider, ['cloudflare', 'groq'], true)) {
+            return false;
+        }
         if (in_array($capability, ['vision', 'audio'], true) && ! $this->raw_media_privacy_confirmed) {
             return false;
         }
