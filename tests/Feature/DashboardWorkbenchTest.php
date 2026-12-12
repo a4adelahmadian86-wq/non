@@ -162,10 +162,10 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_scoped_administrator_does_not_see_global_access_menu_from_own_scope_grant(): void
     {
-        $admin = User::factory()->create([
-            'role' => User::ROLE_ADMIN,
-            'access_control_managed' => true,
-        ]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        DB::table('users')->where('id', $admin->id)->update(['access_control_managed' => true]);
+        $admin->refresh();
+
         $permission = Permission::firstOrCreate(
             ['key' => 'access.manage'],
             ['label' => 'Manage access', 'group' => 'test'],
