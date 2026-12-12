@@ -829,4 +829,34 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_lesson_with_learner_notes_is_archived_instead_of_hard_deleted(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('lesson-preservation', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+        \App\Models\StoreCourseLessonAnnotation::create([
+            'enrollment_id' => $enrollment->id,
+            'lesson_id' => $lesson->id,
+            'note' => 'یادداشت باید حفظ شود',
+            'is_bookmarked' => true,
+        ]);
+
+        $this->actingAs($user);
+        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+
+        $this->assertDatabaseHas('store_course_lessons', [
+            'id' => $lesson->id,
+            'is_published' => false,
+        ]);
+        $this->assertDatabaseHas('store_course_lesson_annotations', [
+            'enrollment_id' => $enrollment->id,
+            'lesson_id' => $lesson->id,
+            'note' => 'یادداشت باید حفظ شود',
+            'is_bookmarked' => true,
+        ]);
+    }
+
+
 }
