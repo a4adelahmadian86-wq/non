@@ -45,4 +45,40 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertNotEmpty(DB::getQueryLog());
         DB::disableQueryLog();
     }
+
+    public function test_direct_permission_grant_and_revocation_invalidate_cached_decisions(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+
+        $this->assertTrue($authorization->allows($user, 'documents.view'));
+
+        $grant = $authorization->grantDirectPermission($admin, $user, 'documents.view', 'deny', 'own');
+        $this->assertFalse($authorization->allows($user, 'documents.view'));
+
+        $authorization->revokeDirectPermission($admin, (int) $grant->id);
+        $this->assertTrue($authorization->allows($user, 'documents.view'));
+    }
+
+    public function test_role_assignment_and_revocation_invalidate_cached_decisions(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization->createRole($admin, 'cache_invalidation_role', 'Cache invalidation role', ['documents.view']);
+
+        $this->assertTrue($authorization->allows($user, 'documents.view'));
+
+        $assignment = $authorization->assignRole($admin, $user, 'cache_invalidation_role', 'own');
+        $this->assertTrue($authorization->allows($user, 'documents.view'));
+
+        $authorization->revokeRoleAssignment($admin, (int) $assignment->id);
+        $this->assertFalse($authorization->allows($user, 'documents.view'));
+    }
+
 }
