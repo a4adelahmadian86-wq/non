@@ -556,7 +556,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.store.edit', $product))
             ->assertOk()
-            ->assertDontSee('data-product-marketing-details', false);
+            ->assertDontSee('class="store-panel product-marketing-details"', false);
     }
 
     public function test_product_submission_after_file_review_synchronizes_tags_and_keeps_product_private(): void
