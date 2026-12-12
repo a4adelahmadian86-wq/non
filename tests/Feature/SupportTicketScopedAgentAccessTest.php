@@ -318,7 +318,9 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_own_scope_admin_can_view_own_ticket_but_cannot_read_internal_notes_or_attachments(): void
     {
         config(['farast_admin.scope_override_key' => 'dashboard_scope_override']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'is_blocked' => false]);
+        $admin = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'is_blocked' => false]);
+        $root = $this->mainAdmin();
+        app(AuthorizationService::class)->grantDirectPermission($root, $admin, 'support.manage', 'allow', 'own');
         SiteSetting::write('dashboard_scope_override', 'own');
         $ticket = Ticket::create([
             'user_id' => $admin->id,
