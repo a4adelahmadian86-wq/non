@@ -18,6 +18,7 @@ class StaffLifecycleController extends Controller
             'scope' => ['required', 'in:global,organization,team,own'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
             'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
+            'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
             'team_id' => ['nullable', 'integer', 'exists:teams,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
         ]);
@@ -50,7 +51,7 @@ class StaffLifecycleController extends Controller
         $data = $request->validate([
             'name' => ['required', 'string', 'min:2', 'max:120'],
             'mobile' => ['required', 'string', 'max:32'],
-            'role_key' => ['required', 'string', 'max:100', 'exists:roles,key', 'not_in:admin,user,unassigned'],
+            'role_key' => ['required', 'string', 'max:100', 'exists:roles,key', 'not_in:admin,user,unassigned,responsibility'],
             'title' => ['required', 'string', 'max:160'],
             'scope' => ['required', 'in:own,organization,team,global'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],

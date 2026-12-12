@@ -29,6 +29,9 @@ class StaffLifecycleService
             if ($roleKey === User::ROLE_USER) {
                 throw ValidationException::withMessages(['role_key' => 'تبدیل به مشتری عادی باید از مسیر پایان همکاری انجام شود.']);
             }
+            if ($roleKey === 'responsibility') {
+                throw ValidationException::withMessages(['role_key' => 'مسئولیت فرعی بدون مجوز مستقل نمی‌تواند مسئولیت اصلی باشد.']);
+            }
             if ($roleKey === 'unassigned') {
                 throw ValidationException::withMessages(['role_key' => 'مسئولیت بدون مجوز فقط برای تکمیل محافظه‌کارانه داده‌های قدیمی استفاده می‌شود.']);
             }
