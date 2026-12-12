@@ -16,6 +16,7 @@ use App\Models\StoreProductImage;
 use App\Models\StoreProductPreview;
 use App\Models\StoreTag;
 use App\Services\ProductSupervisorSnapshotBuilder;
+use App\Services\ProductSupervisorClient;
 use App\Services\ProductRelatedProductsService;
 use App\Services\StoreProductIntakeService;
 use App\Services\AuthorizationService;
@@ -1069,6 +1070,79 @@ class AdminStoreController extends Controller
             ],
             'session' => ['id' => $session->id, 'status' => $session->status],
             'progress' => $intake->progress($session),
+        ]);
+    }
+
+    public function retryIntakeFileReview(Request $request, StoreProductIntakeSession $session, string $ingestionId, StoreProductIntakeService $intake, ProductSupervisorClient $supervisor)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+        abort_unless($supervisor->configured(), 503, 'سرویس بازبینی ناظر در دسترس یا پیکربندی‌شده نیست.');
+
+        DB::transaction(function () use ($session, $ingestionId, $request) {
+            $lockedSession = StoreProductIntakeSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(
+                (int) $lockedSession->user_id === (int) $request->user()->id
+                    && $lockedSession->product_id === null
+                    && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                    && $lockedSession->expires_at?->isFuture(),
+                409,
+                'این فرایند دیگر قابل ویرایش نیست.'
+            );
+
+            $ingestion = StoreProductIngestion::query()
+                ->whereKey($ingestionId)
+                ->where('intake_session_id', $lockedSession->id)
+                ->where('user_id', $request->user()->id)
+                ->whereNull('product_id')
+                ->where('status', 'uploaded')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $status = (string) $ingestion->supervisor_status;
+            $reason = (string) data_get($ingestion->supervisor_review_json, 'reason', '');
+            $retryable = in_array($status, ['failed', 'awaiting_supervisor'], true)
+                || ($status === 'manual_review_required' && $reason === 'supervisor_dispatch_failed');
+            abort_unless($retryable, 409, 'وضعیت فعلی فایل نیازمند بازبینی مجدد خودکار نیست.');
+            abort_if((int) $ingestion->size_bytes > 25 * 1024 * 1024, 422, 'حجم این فایل از سقف پردازش فعلی ناظر بیشتر است و باید در مسیر رسیدگی دستی بررسی شود.');
+
+            $ingestion->update([
+                'supervisor_status' => 'queued',
+                'supervisor_review_json' => null,
+                'supervisor_reviewed_at' => null,
+            ]);
+            $lockedSession->update(['status' => 'review_pending']);
+        }, 3);
+
+        try {
+            ReviewProductIntakeFile::dispatch((string) $ingestionId);
+        } catch (Throwable $exception) {
+            DB::transaction(function () use ($ingestionId, $session) {
+                StoreProductIngestion::query()->whereKey($ingestionId)->lockForUpdate()->update([
+                    'supervisor_status' => 'failed',
+                    'supervisor_review_json' => json_encode([
+                        'status' => 'failed',
+                        'reason' => 'supervisor_dispatch_failed',
+                        'automated_publication' => false,
+                    ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ]);
+                StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->update(['status' => 'review_attention']);
+            }, 3);
+            Log::warning('Product intake supervisor retry could not be dispatched', [
+                'intake_session_id' => $session->id,
+                'ingestion_id' => $ingestionId,
+                'exception' => class_basename($exception),
+            ]);
+            abort(503, 'ارسال مجدد فایل به صف ناظر ممکن نشد؛ وضعیت برای تلاش دوباره حفظ شد.');
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'بازبینی فایل دوباره در صف ناظر قرار گرفت.',
+            'session' => ['id' => $session->id, 'status' => 'review_pending'],
+            'progress' => $intake->progress($session->fresh()),
         ]);
     }
 
