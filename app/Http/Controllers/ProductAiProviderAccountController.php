@@ -312,6 +312,7 @@ class ProductAiProviderAccountController extends Controller
             'requests_per_month' => $data['requests_per_month'] ?? null,
             'tokens_per_day' => $data['tokens_per_day'] ?? null,
             'tokens_per_month' => $data['tokens_per_month'] ?? null,
+            'daily_provider_units_limit' => $data['provider'] === 'cloudflare' ? 10000 : null,
             'max_concurrency' => $data['max_concurrency'],
             'priority' => $data['priority'],
             'consecutive_failures' => 0,
