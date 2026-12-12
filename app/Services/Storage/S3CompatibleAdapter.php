@@ -469,10 +469,11 @@ class S3CompatibleAdapter
         }
         $status = $response->getStatusCode();
         // Count response bytes for successful and failed GET attempts alike.
-        $recordedUsageToken = app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
-        if (is_array($recordedUsageToken)) {
-            $usageToken = $recordedUsageToken;
-        }
+        app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
+        // A response has settled the reservation. If ledger reconciliation itself
+        // failed, the reserved bytes remain in the database and keep future reads
+        // blocked; do not attempt to release them a second time on HTTP errors.
+        $usageToken['expected_download_bytes'] = 0;
         if ($status < 200 || $status >= 300) {
             app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new StorageHttpException($status, $response->getHeaderLine('Retry-After') ?: null);
