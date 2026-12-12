@@ -133,10 +133,12 @@ class FilesIrAdapterTest extends TestCase
             ]], JSON_THROW_ON_ERROR)),
             new Response(200, ['Content-Type' => 'application/json'], '{"status":"success"}'),
             new Response(200, ['Content-Type' => 'application/json'], '{"status":"success"}'),
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
         ], $history);
 
         $adapter->delete($this->volume(), 'unique-report.pdf');
-        $this->assertCount(3, $history);
+        $this->assertCount(5, $history);
         $this->assertSame('GET', $history[0]['request']->getMethod());
         $this->assertSame('POST', $history[1]['request']->getMethod());
         $this->assertSame('POST', $history[2]['request']->getMethod());
@@ -157,10 +159,12 @@ class FilesIrAdapterTest extends TestCase
                 'deleted_at' => '2026-12-12T00:00:00Z',
             ]], JSON_THROW_ON_ERROR)),
             new Response(200, ['Content-Type' => 'application/json'], '{"status":"success"}'),
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
+            new Response(200, ['Content-Type' => 'application/json'], '[]'),
         ], $history);
 
         $adapter->delete($this->volume(), 'unique-report.pdf');
-        $this->assertCount(3, $history);
+        $this->assertCount(5, $history);
         $this->assertSame('true', json_decode((string) $history[2]['request']->getBody(), true)['deleteForever']);
     }
 
