@@ -24,6 +24,14 @@
       </div>
       <button class="store-primary-btn" type="submit">ثبت زمان‌بندی</button>
     </form>
+    <form method="get" action="{{ route('admin.store.course.live-sessions.index', $product) }}" class="store-panel" style="margin-top:16px">
+      <label>جست‌وجوی فراگیر برای ثبت حضور
+        <input name="learner" value="{{ $learnerQuery }}" maxlength="160" placeholder="نام یا شماره همراه">
+      </label>
+      <button class="store-outline-btn" type="submit">جست‌وجو</button>
+      @if($learnerQuery !== '')<a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index', $product) }}">پاک‌کردن جست‌وجو</a>@endif
+      <small>برای مقیاس‌پذیری، فهرست حداکثر ۱۰۰ ثبت‌نام مرتبط را نمایش می‌دهد؛ برای یافتن فراگیران دیگر از جست‌وجو استفاده کنید.</small>
+    </form>
     @forelse($sessions as $session)
       <article class="store-panel" style="margin-top:16px">
         <div class="course-panel-title"><div><h2>{{ $session->title }}</h2><p>{{ $session->starts_at->timezone($session->timezone)->format('Y-m-d H:i') }} تا {{ $session->ends_at->timezone($session->timezone)->format('Y-m-d H:i') }} · {{ $session->timezone }}</p></div><span class="course-pill">{{ $session->status }}</span></div>
