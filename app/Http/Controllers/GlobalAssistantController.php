@@ -296,8 +296,7 @@ class GlobalAssistantController extends Controller
     }
 
     /**
-     * Local-only inference must use loopback, private IPs, or private service DNS.
-     * This prevents a mistaken public URL from receiving prompts or synthesized text.
+     * Only include explicit personal knowledge after the caller has selected local-only routing.
      */
     private function buildPersonalKnowledgeContext($user): string
     {
@@ -391,6 +390,10 @@ class GlobalAssistantController extends Controller
         }
     }
 
+    /**
+     * Local-only inference must use loopback, private IPs, or private service DNS.
+     * This prevents a mistaken public URL from receiving prompts or synthesized text.
+     */
     private function isPrivateServiceUrl(string $url): bool
     {
         $parts = parse_url($url);
