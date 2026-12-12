@@ -282,29 +282,57 @@ test('authenticated readers retain discussion quote capture and form validation'
 });
 
 
-test('guest readers wait for continuous PDF page text to render before resolving its anchor', async ({ page }) => {
+test('guest readers wait for the requested continuous PDF page to render after switching sections', async ({ page }) => {
   await page.goto('/');
   await page.setContent(`
     <section data-reader-root>
       <input id="reader-page-number" value="1">
-      <article class="farast-reader-page-item is-active is-pdf" data-index="0">
-        <section class="farast-pdf-cont-page" data-pdf-cont-page="1" data-rendered="1">
-          <div class="farast-pdf-cont-text"><span>متن صفحه نخست بدون نقل‌قول هدف</span></div>
+      <button class="farast-reader-thumb" data-goto="0">متن</button>
+      <button class="farast-reader-thumb" data-goto="1">PDF</button>
+      <article class="farast-reader-page-item is-active" data-index="0">
+        <div class="farast-reader-page-content">بخش متنی قبلی</div>
+      </article>
+      <article class="farast-reader-page-item is-pdf" data-index="1">
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="1" data-rendered="0">
+          <div class="farast-pdf-cont-text"></div>
         </section>
         <section class="farast-pdf-cont-page" data-pdf-cont-page="2" data-rendered="0">
           <div aria-hidden="true" style="height: 1400px"></div>
           <div class="farast-pdf-cont-text"></div>
         </section>
       </article>
-      <button type="button" data-reader-jump data-section="0" data-page="2" data-start="" data-quote="عبارت هدف در PDF پیوسته">رفتن به محل دیدگاه</button>
+      <button type="button" data-reader-jump data-section="1" data-page="2" data-start="" data-quote="عبارت هدف در PDF پیوسته">رفتن به محل دیدگاه</button>
     </section>
   `);
 
   await page.evaluate(() => {
     const root = document.querySelector('[data-reader-root]');
     const pageInput = root.querySelector('#reader-page-number');
+    const firstPage = root.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="1"]');
+    const firstText = firstPage.querySelector('.farast-pdf-cont-text');
     const targetPage = root.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="2"]');
-    const textLayer = targetPage.querySelector('.farast-pdf-cont-text');
+    const targetText = targetPage.querySelector('.farast-pdf-cont-text');
+
+    root.querySelectorAll('.farast-reader-thumb[data-goto]').forEach((thumb) => {
+      thumb.addEventListener('click', () => {
+        const section = Number(thumb.dataset.goto);
+        root.querySelectorAll('.farast-reader-page-item').forEach((item) => {
+          item.classList.toggle('is-active', Number(item.dataset.index) === section);
+        });
+        root.dispatchEvent(new CustomEvent('farast:reader-section-change', { detail: { section } }));
+        if (section === 1) {
+          window.setTimeout(() => {
+            pageInput.value = '1';
+            firstPage.dataset.rendered = '1';
+            const firstSpan = document.createElement('span');
+            firstSpan.textContent = 'متن صفحه نخست PDF';
+            firstText.replaceChildren(firstSpan);
+            root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', { detail: { page: 1 } }));
+          }, 40);
+        }
+      });
+    });
+
     pageInput.addEventListener('change', () => {
       root.dispatchEvent(new CustomEvent('farast:reader-page-change', {
         detail: { page: Number(pageInput.value) }
@@ -313,7 +341,7 @@ test('guest readers wait for continuous PDF page text to render before resolving
         targetPage.dataset.rendered = '1';
         const quote = document.createElement('span');
         quote.textContent = 'متن صفحه دوم شامل عبارت هدف در PDF پیوسته';
-        textLayer.replaceChildren(quote);
+        targetText.replaceChildren(quote);
         root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', { detail: { page: 2 } }));
       }, 40);
     });
