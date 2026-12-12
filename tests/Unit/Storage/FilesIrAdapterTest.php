@@ -49,7 +49,8 @@ class FilesIrAdapterTest extends TestCase
         $this->assertSame('Bearer unit-test-token', $request->getHeaderLine('Authorization'));
         $this->assertSame('/api/v1/drive/file-entries', $request->getUri()->getPath());
         parse_str($request->getUri()->getQuery(), $query);
-        $this->assertSame('12', $query['workspaceId']);
+        $this->assertSame('100', $query['perPage']);
+        $this->assertArrayNotHasKey('workspaceId', $query);
         $this->assertSame('unique-report.pdf', $query['query']);
     }
 
@@ -72,7 +73,7 @@ class FilesIrAdapterTest extends TestCase
             $this->assertStringContainsString('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
             $body = (string) $request->getBody();
             $this->assertStringContainsString('name="relativePath"', $body);
-            $this->assertStringContainsString('product/unique-file.txt', $body);
+            $this->assertStringContainsString('/product/unique-file.txt', $body);
         } finally {
             @unlink($temporary);
         }
