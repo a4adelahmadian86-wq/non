@@ -23,7 +23,7 @@
   const modalReport = modal.querySelector('[data-intake-file-report]');
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
-  const state = { sessionId: root.dataset.sessionId || null, type: root.dataset.productType || null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null };
+  const state = { sessionId: root.dataset.sessionId || null, type: root.dataset.productType || null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null, filesReviewed: false };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -273,10 +273,11 @@
       && session.status === 'files_reviewed';
     nextPanel.hidden = !allDone;
     root.querySelector('[data-intake-attention]').hidden = !(progress.review_blocked_count > 0);
+    state.filesReviewed = allDone;
     filePicker.disabled = allDone;
     folderPicker.disabled = allDone;
     clearButton.disabled = allDone;
-    processButton.disabled = allDone || state.files.length === 0;
+    processButton.disabled = state.processing || allDone || state.files.length === 0;
     const editorForm = root.closest('form');
     if (root.dataset.embedded === '1' && editorForm) {
       editorForm.dataset.intakeFilesReviewed = allDone ? '1' : '0';
@@ -674,7 +675,7 @@
       message.textContent = error.message || 'فرایند بررسی فایل متوقف شد.';
     } finally {
       state.processing = false;
-      processButton.disabled = state.files.length === 0;
+      processButton.disabled = state.files.length === 0 || state.filesReviewed;
     }
   });
 
