@@ -37,7 +37,7 @@ test('guest readers can navigate public discussion anchors without a compose for
   await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-discussions.js') });
 
   await expect(page.locator('#reader-discussion-form')).toHaveCount(0);
-  const guestTextLayerStyles = await page.locator('.farast-pdf-text-layer').evaluate(element => ({
+  const guestTextLayerStyles = await page.locator('.farast-pdf-text-layer').first().evaluate(element => ({
     pointerEvents: element.style.pointerEvents,
     userSelect: element.querySelector('span')?.style.userSelect || '',
     webkitUserSelect: element.querySelector('span')?.style.webkitUserSelect || ''
