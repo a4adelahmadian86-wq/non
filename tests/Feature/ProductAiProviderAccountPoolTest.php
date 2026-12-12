@@ -82,6 +82,15 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame($second->id, $two['account_id']);
     }
 
+    public function test_readiness_becomes_false_when_shared_daily_quota_is_exhausted(): void
+    {
+        $this->account(['requests_per_day' => 1]);
+        $broker = app(ProductAiAccountBroker::class);
+        $broker->lease('text', 100);
+
+        $this->assertFalse($broker->readinessSummary()['ready_for_text']);
+    }
+
     public function test_invalid_provider_credentials_are_disabled_after_report(): void
     {
         $account = $this->account();
