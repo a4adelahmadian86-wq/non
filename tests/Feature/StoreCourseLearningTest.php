@@ -955,4 +955,42 @@ class StoreCourseLearningTest extends TestCase
         $this->assertDatabaseCount('store_course_lab_submissions', 0);
     }
 
+
+    public function test_lesson_with_browser_lab_activity_is_archived_instead_of_deleted(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-preservation');
+        $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین قابل حفظ',
+            'starter_html' => '<p>نسخه اصلی</p>',
+            'created_by' => $user->id,
+        ]);
+
+        app(\\App\\Http\\Controllers\\AdminCourseController::class)->deleteLesson($product, $lesson);
+
+        $this->assertDatabaseHas('store_course_lessons', [
+            'id' => $lesson->id,
+            'is_published' => false,
+        ]);
+        $this->assertDatabaseHas('store_course_lab_activities', [
+            'id' => $activity->id,
+            'lesson_id' => $lesson->id,
+        ]);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین قابل حفظ',
+        ]);
+    }
+
 }
