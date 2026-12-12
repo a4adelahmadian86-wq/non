@@ -112,7 +112,7 @@ return [
         [
             'key' => 'access', 'label' => 'مدیریت کاربران و دسترسی‌ها', 'icon' => 'fa-user-lock',
             'items' => [
-                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users', 'route' => 'admin.users', 'admin_section' => 'users'],
+                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users', 'route' => 'admin.users', 'admin_only' => true, 'admin_section' => 'users'],
                 ['key' => 'access.crm_projects', 'label' => 'پروژه‌ها و پرونده مشتریان', 'icon' => 'fa-diagram-project', 'route' => 'admin.crm.projects.index', 'admin_section' => 'users'],
                 ['key' => 'access.crm_customers', 'label' => 'مدیریت مشتریان', 'icon' => 'fa-address-card', 'route' => 'admin.crm.customers.index', 'admin_section' => 'users'],
                 ['key' => 'access.crm_followups', 'label' => 'پیگیری‌ها', 'icon' => 'fa-calendar-check', 'route' => 'admin.crm.followups.index', 'admin_section' => 'users'],
