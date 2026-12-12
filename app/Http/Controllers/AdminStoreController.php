@@ -921,7 +921,10 @@ class AdminStoreController extends Controller
                     ->firstOrFail();
 
                 abort_unless(
-                    $lockedSession->isUsable()
+                    $lockedSession->expires_at !== null
+                        && $lockedSession->expires_at->isFuture()
+                        && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                        && in_array($lockedSession->product_type, StoreProductIntakeService::PRODUCT_TYPES, true)
                         && $lockedIngestion->status === 'inspected'
                         && $lockedIngestion->product_id === null
                         && $lockedIngestion->intake_session_id === $lockedSession->id
