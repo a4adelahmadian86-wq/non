@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DashboardWorkbenchTest extends TestCase
@@ -107,6 +108,54 @@ class DashboardWorkbenchTest extends TestCase
         $this->actingAs($customer->fresh())->get(route('dashboard'))->assertOk()->assertDontSee('پروژه‌های اخیر');
         $this->actingAs($customer->fresh())->get(route('dashboard.workbench'))->assertOk();
         $this->actingAs($admin)->get(route('dashboard.workbench'))->assertOk()->assertSee('میزکار پیش‌فرض نقش‌ها');
+    }
+
+    public function test_regular_customer_cannot_reset_personalization_preferences(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+
+        DB::table('dashboard_workbench_profiles')->insert([
+            'scope_type' => 'user',
+            'scope_key' => (string) $customer->id,
+            'extra_items' => json_encode(['workspace.overview']),
+            'hidden_items' => json_encode([]),
+            'updated_by' => $customer->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($customer)
+            ->delete(route('dashboard.workbench.reset'))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('dashboard_workbench_profiles', [
+            'scope_type' => 'user',
+            'scope_key' => (string) $customer->id,
+        ]);
+    }
+
+    public function test_eligible_employee_can_reset_own_personalization_preferences(): void
+    {
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+
+        DB::table('dashboard_workbench_profiles')->insert([
+            'scope_type' => 'user',
+            'scope_key' => (string) $employee->id,
+            'extra_items' => json_encode(['workspace.overview']),
+            'hidden_items' => json_encode([]),
+            'updated_by' => $employee->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($employee)
+            ->delete(route('dashboard.workbench.reset'))
+            ->assertRedirect(route('dashboard.workbench'));
+
+        $this->assertDatabaseMissing('dashboard_workbench_profiles', [
+            'scope_type' => 'user',
+            'scope_key' => (string) $employee->id,
+        ]);
     }
 
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
