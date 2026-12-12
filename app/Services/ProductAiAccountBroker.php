@@ -48,6 +48,9 @@ final class ProductAiAccountBroker
 
         $candidateQuery = AiProviderAccount::query()
             ->whereIn('provider', self::PROVIDERS)
+            // Defense in depth: only the first active billing group for a provider
+            // may be routed, even if legacy/manual rows contain extra groups.
+            ->whereRaw("quota_group = (SELECT provider_group.quota_group FROM ai_provider_accounts AS provider_group WHERE provider_group.provider = ai_provider_accounts.provider AND provider_group.deleted_at IS NULL ORDER BY provider_group.id ASC LIMIT 1)")
             ->where('enabled', true)
             ->where('provider_terms_confirmed', true)
             ->where('free_tier_confirmed', true)
@@ -425,6 +428,7 @@ final class ProductAiAccountBroker
     public function readinessSummary(): array
     {
         $accounts = AiProviderAccount::query()
+            ->whereRaw("quota_group = (SELECT provider_group.quota_group FROM ai_provider_accounts AS provider_group WHERE provider_group.provider = ai_provider_accounts.provider AND provider_group.deleted_at IS NULL ORDER BY provider_group.id ASC LIMIT 1)")
             ->whereNotNull('credentials')
             ->where('credentials', '!=', '')
             ->select([
