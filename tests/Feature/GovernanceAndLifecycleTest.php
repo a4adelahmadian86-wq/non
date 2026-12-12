@@ -18,7 +18,7 @@ class GovernanceAndLifecycleTest extends TestCase
 
     public function test_partial_role_update_preserves_existing_permissions(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $authorization = app(AuthorizationService::class);
         $authorization->syncDefaults();
         $authorization->createRole($admin, 'test_role', 'Test role', ['dashboard.view', 'users.view']);
@@ -45,7 +45,7 @@ class GovernanceAndLifecycleTest extends TestCase
     {
         $g = app(GovernanceService::class);
         $this->assertTrue($g->requiresApproval(User::factory()->create(['role' => 'organization_manager'])));
-        $this->assertFalse($g->requiresApproval(User::factory()->create(['role' => User::ROLE_ADMIN])));
+        $this->assertFalse($g->requiresApproval($this->mainAdmin()));
         $this->assertFalse($g->requiresApproval(User::factory()->create(['role' => 'employee'])));
     }
 
@@ -54,7 +54,7 @@ class GovernanceAndLifecycleTest extends TestCase
         $g = app(GovernanceService::class);
         $senior = User::factory()->create(['role' => 'organization_manager']);
         $subject = User::factory()->create(['role' => 'employee']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         $id = $g->propose($senior, 'revoke_role', $subject->id, ['assignment_id' => 1]);
         $this->assertSame(1, $g->pendingProposals()->count());
@@ -77,7 +77,7 @@ class GovernanceAndLifecycleTest extends TestCase
     {
         $g = app(GovernanceService::class);
         $senior = User::factory()->create(['role' => 'organization_manager']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         $id = $g->createDepartment($senior, 'فروش', null);
         $this->assertSame('pending', DB::table('departments')->where('id', $id)->value('status'));
@@ -92,7 +92,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_each_person_has_exactly_one_primary_and_cannot_hold_two_senior_posts(): void
     {
         $g = app(GovernanceService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'employee']);
 
         $g->setPrimary($admin, $person, 'کارشناس', null, false);
@@ -110,7 +110,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_primary_responsibility_cannot_be_removed(): void
     {
         $g = app(GovernanceService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'employee']);
         $id = $g->setPrimary($admin, $person, 'کارشناس', null, false);
 
@@ -121,7 +121,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_dismissal_returns_person_to_regular_customer_and_keeps_account(): void
     {
         $g = app(GovernanceService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'employee']);
         $g->setPrimary($admin, $person, 'کارشناس', null, false);
 
@@ -137,7 +137,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_suspend_blocks_and_reinstate_restores(): void
     {
         $l = app(AccountLifecycleService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'user']);
 
         $l->suspend($admin, $person, 'تخلف');
@@ -152,7 +152,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_deletion_is_recoverable_held_by_debt_and_finalized_offline_without_destroying_data(): void
     {
         $l = app(AccountLifecycleService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'user']);
 
         $l->requestDeletion($admin, $person, 'درخواست کاربر');
@@ -179,15 +179,14 @@ class GovernanceAndLifecycleTest extends TestCase
 
     public function test_main_admin_account_cannot_be_suspended_or_dismissed_as_last_admin(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $other = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         $this->expectException(ValidationException::class);
-        app(AccountLifecycleService::class)->suspend($admin, $other, 'x');
+        app(AccountLifecycleService::class)->suspend($admin, $admin, 'x');
     }
     public function test_lifecycle_does_not_clear_a_preexisting_security_block(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $blocked = User::factory()->create(['role' => 'user', 'is_blocked' => true]);
 
         try {
@@ -202,7 +201,7 @@ class GovernanceAndLifecycleTest extends TestCase
     public function test_cancelling_admin_deletion_restores_the_original_block_state(): void
     {
         $lifecycle = app(AccountLifecycleService::class);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $person = User::factory()->create(['role' => 'user', 'is_blocked' => false]);
 
         $lifecycle->requestDeletion($admin, $person, 'درخواست مدیر');
@@ -361,7 +360,7 @@ class GovernanceAndLifecycleTest extends TestCase
             'role_id' => $roleId,
         ]);
 
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         app(GovernanceService::class)->approveProposal($admin, (int) $proposal->id, 'تأیید شد');
 
         $this->assertDatabaseHas('role_assignments', [
@@ -398,7 +397,7 @@ class GovernanceAndLifecycleTest extends TestCase
         ]);
 
         $senior = User::factory()->create(['role' => 'organization_manager']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         $create = $this->actingAs($senior)->postJson(route('admin.access-control.roles.store'), [
             'key' => 'governed_role',
