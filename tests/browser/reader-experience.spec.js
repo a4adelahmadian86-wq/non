@@ -195,7 +195,7 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
   await page.route('**' + pdfUrl, async route => {
     const range = route.request().headers()['range'];
     if (range) {
-      const match = /^bytes=(\\d*)-(\\d*)$/.exec(range);
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
       if (!match || (match[1] === '' && match[2] === '')) {
         await route.fulfill({ status: 416, headers: { 'Content-Range': 'bytes */' + fixturePdf.length, 'Accept-Ranges': 'bytes' }, body: '' });
         return;
@@ -243,7 +243,7 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
         '<section class="farast-reader-outline" id="reader-outline" hidden><strong>فهرست مطالب</strong><div id="reader-outline-list"></div></section>' +
         '<section class="farast-reader-layers" id="reader-layers" hidden><strong>لایه‌های سند</strong><div id="reader-layers-list"></div></section></aside>' +
         '<main class="farast-reader-canvas"><article class="farast-reader-page-item is-active is-pdf" data-index="0">' +
-          '<div class="farast-reader-page-content"><div class="farast-pdf-document" data-pdf-url="" + pdfUrl + "">' +
+          '<div class="farast-reader-page-content"><div class="farast-pdf-document" data-pdf-url="' + pdfUrl + '">' +
             '<canvas class="farast-pdf-canvas"></canvas><div class="farast-pdf-text-layer"></div><div class="farast-pdf-annotation-layer annotationLayer"></div>' +
             '<div class="farast-pdf-continuous-pages" hidden></div><div class="farast-pdf-loading" role="status">در حال آماده‌سازی PDF…</div>' +
           '</div></div></article></main></div></section>'
