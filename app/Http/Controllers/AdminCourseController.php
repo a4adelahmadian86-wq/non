@@ -53,7 +53,9 @@ class AdminCourseController extends Controller
         ]);
 
         $data['certificate_enabled'] = $request->boolean('certificate_enabled');
-        if ($request->has('certificate_requires_instructor_approval')) {\n            $data['certificate_requires_instructor_approval'] = $request->boolean('certificate_requires_instructor_approval');\n        }
+        if ($request->has('certificate_requires_instructor_approval')) {
+            $data['certificate_requires_instructor_approval'] = $request->boolean('certificate_requires_instructor_approval');
+        }
         $data['drip_enabled'] = $request->boolean('drip_enabled');
         $course->update($data);
         $this->audit('store.course.settings_updated', $product, ['course_id' => $course->id]);
