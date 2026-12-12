@@ -56,17 +56,36 @@ class StoreCourseCertificate extends Model
             }
 
             if ($original === self::STATUS_PENDING_APPROVAL) {
-                if (! in_array($certificate->status, [self::STATUS_PENDING_APPROVAL, self::STATUS_ISSUED, self::STATUS_REVOKED], true)) {
-                    throw new LogicException('course_certificate_transition_invalid');
+                if ($certificate->status === self::STATUS_PENDING_APPROVAL) {
+                    if (array_diff($dirty, ['updated_at'])) {
+                        throw new LogicException('pending_course_certificate_is_immutable_until_review');
+                    }
+                    return;
                 }
+
                 if ($certificate->status === self::STATUS_ISSUED) {
+                    $allowed = ['status', 'approved_by', 'approved_at', 'certificate_number', 'verification_code', 'issued_at', 'updated_at'];
+                    if (array_diff($dirty, $allowed)) {
+                        throw new LogicException('course_certificate_issue_transition_invalid');
+                    }
                     if (blank($certificate->certificate_number) || blank($certificate->verification_code) || ! $certificate->issued_at) {
                         throw new LogicException('issued_course_certificate_requires_public_identity');
                     }
                     if ($certificate->approval_required && (! $certificate->approved_by || ! $certificate->approved_at)) {
                         throw new LogicException('instructor_approval_required_before_certificate_issue');
                     }
+                    return;
                 }
+
+                if ($certificate->status === self::STATUS_REVOKED) {
+                    $allowed = ['status', 'revoked_by', 'revoked_at', 'revocation_reason', 'updated_at'];
+                    if (array_diff($dirty, $allowed) || ! $certificate->revoked_by || ! $certificate->revoked_at) {
+                        throw new LogicException('course_certificate_revocation_transition_invalid');
+                    }
+                    return;
+                }
+
+                throw new LogicException('course_certificate_transition_invalid');
             }
         });
 
