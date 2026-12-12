@@ -205,7 +205,7 @@ class StorageOperationLedger
                 // Keep the reservation in place if accounting cannot be completed.
                 // The next request then fails closed instead of spending untracked egress.
                 report($exception);
-                return $token;
+                return;
             }
         }
 
