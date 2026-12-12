@@ -80,6 +80,9 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         FakeAsyncClient.calls = []
         FakeAsyncClient.response_factory = None
         self.env = patch.dict(os.environ, {
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "account-test",
             "CLOUDFLARE_API_TOKEN": "token-test-only",
             "CLOUDFLARE_TEXT_MODEL": "@cf/openai/gpt-oss-20b",
@@ -99,6 +102,12 @@ class CloudflareWorkersAiTests(unittest.TestCase):
     def test_cloudflare_provider_requires_account_and_scoped_token(self):
         self.assertTrue(cloudflare_provider.cloudflare_provider_ready("text"))
         with patch.dict(os.environ, {"CLOUDFLARE_API_TOKEN": ""}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+
+    def test_cloudflare_fails_closed_without_explicit_external_and_free_plan_opt_in(self):
+        with patch.dict(os.environ, {"SUPERVISOR_EXTERNAL_AI_ENABLED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+        with patch.dict(os.environ, {"CLOUDFLARE_FREE_PLAN_CONFIRMED": "false"}, clear=False):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
 
     def test_gpt_oss_20b_uses_account_scoped_openai_compatible_endpoint(self):
