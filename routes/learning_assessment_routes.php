@@ -20,6 +20,10 @@ Route::middleware(['auth', 'admin', 'admin.section:store', 'throttle:120,1'])
     ->group(function (): void {
         Route::get('/store/{product}/course/assessments', [AdminCourseAssessmentController::class, 'index'])
             ->name('store.course.assessments.index');
+        Route::get('/store/{product}/course/assessments/review', [AdminCourseAssessmentController::class, 'reviewIndex'])
+            ->name('store.course.assessments.review');
+        Route::post('/store/{product}/course/assessments/review/{attempt}', [AdminCourseAssessmentController::class, 'grade'])
+            ->name('store.course.assessments.grade');
         Route::post('/store/{product}/course/assessments', [AdminCourseAssessmentController::class, 'store'])
             ->name('store.course.assessments.store');
         Route::post('/store/{product}/course/assessments/{assessment}/questions', [AdminCourseAssessmentController::class, 'storeQuestion'])
