@@ -231,8 +231,20 @@ class StaffLifecycleService
         if ($organizationId !== null && ! DB::table('organizations')->where('id', $organizationId)->exists()) {
             throw ValidationException::withMessages(['organization_id' => 'سازمان انتخاب‌شده پیدا نشد.']);
         }
-        if ($parentId !== null && ! DB::table('departments')->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->exists()) {
-            throw ValidationException::withMessages(['parent_id' => 'دپارتمان والد باید فعال و تأییدشده باشد.']);
+        if ($parentId !== null) {
+            $parent = DB::table('departments')->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->first();
+            if (! $parent) throw ValidationException::withMessages(['parent_id' => 'دپارتمان والد باید فعال و تأییدشده باشد.']);
+            $depth = 1;
+            $cursor = $parentId;
+            while ($cursor !== null && $depth <= 8) {
+                $cursor = DB::table('departments')->where('id', $cursor)->value('parent_id');
+                $depth++;
+            }
+            if ($depth > 8) throw ValidationException::withMessages(['parent_id' => 'عمق سلسله‌مراتب از حد مجاز بیشتر می‌شود.']);
+            if ($organizationId !== null && $parent->organization_id !== null && (int) $organizationId !== (int) $parent->organization_id) {
+                throw ValidationException::withMessages(['organization_id' => 'سازمان دپارتمان فرزند باید با دپارتمان والد سازگار باشد.']);
+            }
+            $organizationId = $organizationId ?? ($parent->organization_id === null ? null : (int) $parent->organization_id);
         }
 
         $approved = $actor->isAdmin();

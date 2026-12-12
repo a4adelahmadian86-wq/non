@@ -33,7 +33,7 @@ return new class extends Migration {
         }
 
         DB::transaction(function () use ($responsibilityRoleId): void {
-            $rows = DB::table('user_responsibilities')->whereNull('archived_at')->orderBy('id')->get();
+            $rows = DB::table('user_responsibilities')->whereNull('archived_at')->orderByRaw("CASE WHEN kind = 'primary' THEN 0 ELSE 1 END")->orderBy('id')->get();
             foreach ($rows as $row) {
                 $user = DB::table('users')->where('id', $row->user_id)->first();
                 if (! $user || in_array((string) $user->role, ['admin', 'user'], true)) {
@@ -55,6 +55,7 @@ return new class extends Migration {
                     ->whereNull('ended_at')
                     ->first();
 
+                $departmentId = $row->department_id !== null && DB::table('departments')->where('id', $row->department_id)->exists() ? (int) $row->department_id : null;
                 $title = trim((string) $row->title);
                 if ((int) ($row->senior_slot ?? 0) === 1 && ! str_starts_with($title, 'مدیر ارشد')) {
                     $title = 'مدیر ارشد '.$title;
@@ -89,7 +90,7 @@ return new class extends Migration {
                             'is_primary' => true,
                             'active_primary_user_id' => $row->user_id,
                             'title' => $title,
-                            'department_id' => $row->department_id,
+                            'department_id' => $departmentId,
                             'ended_at' => null,
                             'created_at' => $row->created_at ?: now(),
                             'updated_at' => now(),
@@ -97,7 +98,7 @@ return new class extends Migration {
                     } elseif (blank($primary->title)) {
                         DB::table('role_assignments')->where('id', $primary->id)->update([
                             'title' => $title,
-                            'department_id' => $primary->department_id ?: $row->department_id,
+                            'department_id' => $primary->department_id ?: $departmentId,
                             'updated_at' => now(),
                         ]);
                     }
@@ -110,7 +111,7 @@ return new class extends Migration {
                         ->where('is_primary', false)
                         ->whereNull('ended_at')
                         ->where('title', $title)
-                        ->when($row->department_id === null, fn ($query) => $query->whereNull('department_id'), fn ($query) => $query->where('department_id', $row->department_id))
+                        ->when($row->department_id === null, fn ($query) => $query->whereNull('department_id'), fn ($query) => $query->where('department_id', $departmentId))
                         ->exists();
 
                     if (! $duplicate) {

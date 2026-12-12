@@ -176,8 +176,9 @@ class GovernanceService
         if ($name === '' || mb_strlen($name) > 160) {
             throw ValidationException::withMessages(['name' => 'نام دپارتمان معتبر نیست.']);
         }
+        $organizationId = null;
         if ($parentId !== null) {
-            $parent = DB::table('departments')->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->first();
+            $parent = DB::table('departments'->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->first();
             if (! $parent) throw ValidationException::withMessages(['parent_id' => 'دپارتمان والد باید وجود داشته و تأیید شده باشد.']);
             if ($this->depth($parentId) + 1 > (int) config('governance.max_department_depth', 8)) {
                 throw ValidationException::withMessages(['parent_id' => 'عمق سلسله‌مراتب از حد مجاز بیشتر می‌شود.']);
