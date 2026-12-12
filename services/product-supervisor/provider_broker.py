@@ -3,16 +3,45 @@ from __future__ import annotations
 
 import os
 import re
+import ipaddress
+from urllib.parse import urlsplit
 from typing import Any
 
 import httpx
 
 
+def _broker_url_is_safe(value: str) -> bool:
+    try:
+        parsed = urlsplit(value.strip())
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return False
+        if not parsed.hostname or not parsed.path.rstrip("/").endswith("/api/internal/product-ai"):
+            return False
+        if parsed.scheme == "https":
+            return True
+        if parsed.scheme != "http":
+            return False
+
+        host = parsed.hostname.lower().rstrip(".")
+        if host == "localhost" or host.endswith((".internal", ".local", ".svc", ".cluster.local", ".test")):
+            return True
+        try:
+            address = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        if isinstance(address, ipaddress.IPv4Address):
+            return any(address in ipaddress.ip_network(network) for network in (
+                "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "127.0.0.0/8",
+            ))
+        return address == ipaddress.ip_address("::1") or address in ipaddress.ip_network("fc00::/7")
+    except (ValueError, TypeError):
+        return False
+
+
 def broker_configured() -> bool:
-    return bool(
-        os.getenv("PRODUCT_AI_BROKER_URL", "").strip()
-        and os.getenv("PRODUCT_AI_BROKER_TOKEN", "").strip()
-    )
+    url = os.getenv("PRODUCT_AI_BROKER_URL", "").strip()
+    token = os.getenv("PRODUCT_AI_BROKER_TOKEN", "").strip()
+    return bool(url and token and _broker_url_is_safe(url))
 
 
 def _base_url() -> str:
