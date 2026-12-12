@@ -149,6 +149,7 @@ class ProductAiProviderAccountController extends Controller
             $retry = min(3600, max(30, (int) $http->header('Retry-After', 60)));
             $account->forceFill([
                 'enabled' => (in_array($status, [400, 401, 403, 404], true) || $http->successful()) ? false : $account->enabled,
+                'last_success_at' => (in_array($status, [400, 401, 403, 404], true) || $http->successful()) ? null : $account->last_success_at,
                 'last_failure_at' => now(),
                 'last_failure_code' => 'http_'.$status.($http->successful() ? '_model_missing' : ''),
                 'cooldown_until' => $status === 429 ? now()->addSeconds($retry) : $account->cooldown_until,
