@@ -41,8 +41,25 @@ def cloudflare_model(task: str = "text") -> str:
     return model
 
 
+def _env_enabled(name: str) -> bool:
+    return os.getenv(name, "").strip().lower() in {"1", "true", "yes", "on"}
+
+
+def external_ai_enabled() -> bool:
+    """Require explicit operator opt-in before any external model request."""
+    return _env_enabled("SUPERVISOR_EXTERNAL_AI_ENABLED")
+
+
+def cloudflare_credentials_configured() -> bool:
+    return bool(cloudflare_account_id() and cloudflare_api_token())
+
+
 def cloudflare_provider_ready(task: str | None = None) -> bool:
-    if not cloudflare_account_id() or not cloudflare_api_token():
+    # Operator assertion only: Workers Free hard-stops at its daily allocation;
+    # Workers Paid can bill usage above that allocation.
+    if not external_ai_enabled() or not _env_enabled("CLOUDFLARE_FREE_PLAN_CONFIRMED"):
+        return False
+    if not cloudflare_credentials_configured():
         return False
     if task is None:
         return True
