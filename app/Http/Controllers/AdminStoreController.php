@@ -18,6 +18,7 @@ use App\Models\StoreTag;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductSupervisorClient;
 use App\Services\ProductRelatedProductsService;
+use App\Services\StoreProductMarketingDetailsService;
 use App\Services\StoreProductIntakeService;
 use App\Services\AuthorizationService;
 use App\Services\UploadSecurityService;
@@ -212,6 +213,12 @@ class AdminStoreController extends Controller
         abort_unless($session->status === 'files_reviewed', 409, 'بازبینی همه فایل‌ها باید پیش از ثبت مشخصات محصول تکمیل شود.');
 
         $data = $this->validated($request);
+        $marketingDetails = $request->validate([
+            'faqs' => 'sometimes|array|max:30',
+            'audiences' => 'sometimes|array|max:20',
+        ]);
+        $faqs = $marketingDetails['faqs'] ?? [];
+        $audiences = $marketingDetails['audiences'] ?? [];
         abort_unless($data['type'] === $session->product_type, 422, 'نوع محصول با نوع انتخاب‌شده در ابتدای فرایند مطابقت ندارد.');
         $data['sku'] = filled($data['sku'] ?? null) ? $data['sku'] : $this->uniqueSku();
         $data['slug'] = $this->uniqueSlug($data['title'], $data['slug'] ?? null);
@@ -245,7 +252,7 @@ class AdminStoreController extends Controller
 
         $documentIds = [];
         try {
-            $product = DB::transaction(function () use ($request, $session, $data, $tagIds, $storage, &$documentIds) {
+            $product = DB::transaction(function () use ($request, $session, $data, $tagIds, $faqs, $audiences, $storage, &$documentIds) {
                 $lockedSession = StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
                 abort_unless(
                     $lockedSession->status === 'files_reviewed'
@@ -280,6 +287,9 @@ class AdminStoreController extends Controller
                 if ($product->type === 'course') {
                     StoreCourse::firstOrCreate(['product_id' => $product->id]);
                 }
+                // Marketing details are part of the same product-intake unit of work.
+                // A validation or persistence failure rolls back the product and file bindings too.
+                app(StoreProductMarketingDetailsService::class)->save($product, $faqs, $audiences);
                 $product->tags()->sync($tagIds);
                 $product->related()->sync(app(ProductRelatedProductsService::class)->recommend($product)->pluck('id')->all());
 
