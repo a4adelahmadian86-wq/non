@@ -666,21 +666,21 @@ class StoreCourseLearningTest extends TestCase
         $libraryItem = $this->grantCourse($user, $product);
         $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
 
-        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+        $assessment = \App\Models\StoreCourseAssessment::create([
             'course_id' => $course->id, 'title' => 'آزمون تشریحی', 'pass_percentage' => 70, 'is_published' => true,
         ]);
-        $written = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+        $written = \App\Models\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id, 'prompt' => 'پاسخ خود را توضیح دهید.',
             'question_type' => 'short_answer', 'options' => [], 'correct_answers' => [], 'points' => 5,
         ]);
-        $objective = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+        $objective = \App\Models\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id, 'prompt' => 'گزینه صحیح را انتخاب کنید.',
             'question_type' => 'single_choice',
             'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
             'correct_answers' => ['1'], 'points' => 5,
         ]);
 
-        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
         $attempt = $service->start($assessment, $enrollment);
         $submitted = $service->submit($attempt, $enrollment, [
             $written->id => 'توضیح فراگیر',
@@ -701,7 +701,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $service->grade($graded, [$written->id => 5], $user->id);
             $this->fail('A graded attempt must not be graded a second time.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('assessment_attempt_not_pending_review', $exception->getMessage());
         }
     }
