@@ -1033,7 +1033,7 @@
         pdfjs.GlobalWorkerOptions.workerSrc='/vendor/pdfjs/legacy/build/pdf.worker.mjs';
         let loadingTask=pdfLoadingTask;
         if(!loadingTask||pdfLoadingUrl!==nextUrl){
-          loadingTask=pdfjs.getDocument({url:nextUrl,withCredentials:true,rangeChunkSize:65536,isEvalSupported:false,useSystemFonts:true,cMapUrl:'/vendor/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/pdfjs/standard_fonts/',wasmUrl:'/vendor/pdfjs/wasm/'});
+          loadingTask=pdfjs.getDocument({url:nextUrl,withCredentials:true,rangeChunkSize:1048576,isEvalSupported:false,useSystemFonts:true,cMapUrl:'/vendor/pdfjs/cmaps/',cMapPacked:true,standardFontDataUrl:'/vendor/pdfjs/standard_fonts/',wasmUrl:'/vendor/pdfjs/wasm/'});
           pdfLoadingTask=loadingTask;
           pdfLoadingUrl=nextUrl;
           loadingTask.onPassword=(updatePassword,reason)=>requestPdfPassword(updatePassword,reason,loadingTask);
@@ -1195,6 +1195,9 @@
     const name=String(error?.name||'');
     let message='بارگذاری سند انجام نشد. اتصال را بررسی کنید یا فایل PDF دیگری را امتحان کنید.';
     if(error?.message==='PDF_ENGINE_MISSING')message='موتور PDF محلی روی این سرور کامل نصب نشده است؛ فایل‌های PDF.js، Worker، نقشه‌های CMap و فونت‌های استاندارد باید در مسیر محلی برنامه قرار داشته باشند.';
+    else if(Number(error?.status)===403)message='دسترسی به PDF رد شد؛ حساب کاربری یا مجوز مطالعه این محصول را بررسی کنید.';
+    else if(Number(error?.status)===404)message='فایل PDF اصلی در فضای خصوصی پیدا نشد؛ مدیر محصول باید فایل را دوباره بارگذاری و پردازش کند.';
+    else if(Number(error?.status)===416)message='بازه درخواستی از فایل PDF معتبر نیست؛ بارگذاری صفحه را دوباره امتحان کنید.';
     else if(name==='InvalidPDFException'||name==='FormatError')message='ساختار این فایل PDF معتبر نیست یا بخشی از آن آسیب دیده است.';
     else if(name==='MissingPDFException')message='فایل PDF دیگر در دسترس نیست یا نشانی آن معتبر نیست.';
     else if(name==='PasswordException')message='رمز عبور فایل PDF پذیرفته نشد یا دسترسی به سند ممکن نیست.';
