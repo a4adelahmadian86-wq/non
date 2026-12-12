@@ -6,7 +6,7 @@
 @stack('head')
 @php
 $isReader=request()->routeIs('store.reader');
-$isEditor=request()->is('editor'); $isAdmin=request()->is('admin*'); $isDashboard=request()->routeIs('dashboard')||request()->routeIs('dashboard.workbench*')||request()->routeIs('governance.*')||request()->routeIs('admin.*')||request()->routeIs('support')||request()->routeIs('support.*')||request()->routeIs('platform.notifications')||request()->routeIs('platform.communications')||request()->routeIs('platform.security')||request()->routeIs('messenger.*'); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
+$isEditor=request()->is('editor'); $isAdmin=request()->is('admin*'); $isDashboard=request()->routeIs('dashboard')||request()->routeIs('dashboard.workbench*')||request()->routeIs('governance.*')||request()->routeIs('admin.*')||request()->routeIs('support')||request()->routeIs('support.*')||request()->routeIs('platform.notifications')||request()->routeIs('platform.communications')||request()->routeIs('platform.security')||request()->routeIs('messenger.*')||(!$isEditor&&in_array(request()->route()?->getName(),collect(config('dashboard.navigation',[]))->flatMap(fn($group)=>collect($group['items']??[])->pluck('route'))->filter()->values()->all(),true)); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
 $footerSocial=[]; $farastCapabilities=null;
 if($isEditor&&auth()->check()){$farastCapabilities=app(\App\Services\CapabilityService::class)->forUser(auth()->user());}
 if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Facades\Schema::hasTable('site_settings')){$footerRaw=\App\Models\SiteSetting::read('social_links','[]');$decodedSocial=json_decode((string)$footerRaw,true);if(is_array($decodedSocial)){$footerSocial=array_values(array_filter($decodedSocial,static fn($item)=>is_array($item)&&filter_var($item['url']??'',FILTER_VALIDATE_URL)));}}}
@@ -16,7 +16,7 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 @endif
 @if(!$isReader)
 <link rel="stylesheet" href="/css/farast.css"><link rel="stylesheet" href="/css/ui-polish.css"><link rel="stylesheet" href="/css/site-premium.css?v=20261107nav1">
-@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1"><link rel="stylesheet" href="/css/farast-search.css?v=20261115global1"><link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1"><link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">
+@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1">@if(!$isDashboard)<link rel="stylesheet" href="/css/farast-search.css?v=20261115global1">@endif<link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1"><link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">
 @if(request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home.css') }}">@endif
 @if($isDashboard)<link rel="stylesheet" href="/css/dashboard-navigation.css">@endif
 @if($isEditor)
@@ -75,9 +75,9 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 
 @endif
 <main id="app-main" class="{{ $isDashboard ? 'dashboard-shell' : '' }}">
-@if($isDashboard && !$isAdmin && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
+@if($isDashboard && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
 @yield('content')
-@if($isDashboard && !$isAdmin && auth()->check())</div>@endif
+@if($isDashboard && auth()->check())</div>@endif
 </main>
 @if(!$isReader && !$isEditor && !$isAdmin && !$isDashboard && !$isAuthPage)
 <nav class="farast-mobile-dock" aria-label="ناوبری سریع فراست">
