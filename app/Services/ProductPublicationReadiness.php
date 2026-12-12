@@ -44,6 +44,23 @@ class ProductPublicationReadiness
             if (! $hasPublishableLesson) {
                 $blockers[] = 'دوره هنوز جلسه معتبر و قابل انتشار ندارد.';
             }
+
+            $allowedResourceScanStatuses = $allowStructuralOnly ? ['clean', 'structural'] : ['clean'];
+            $hasUnverifiedPublishedLessonResource = $product->files()
+                ->where('purpose', 'lesson_resource')
+                ->where('is_active', true)
+                ->whereHas('lesson', fn ($query) => $query->where('is_published', true))
+                ->where(function ($query) use ($allowedResourceScanStatuses) {
+                    $query->whereNull('scan_status')
+                        ->orWhereNotIn('scan_status', $allowedResourceScanStatuses);
+                })
+                ->exists();
+
+            if ($hasUnverifiedPublishedLessonResource) {
+                $blockers[] = $allowStructuralOnly
+                    ? 'منابع فعال جلسات منتشرشده دوره باید دست‌کم بررسی ساختاری معتبر داشته باشند.'
+                    : 'منابع فعال جلسات منتشرشده دوره باید وضعیت پاک آنتی‌ویروس داشته باشند.';
+            }
         } else {
             $blockers[] = 'نوع محصول پشتیبانی نمی‌شود.';
         }
