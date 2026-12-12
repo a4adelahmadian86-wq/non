@@ -319,17 +319,14 @@
       });
 
       editorHost.replaceChildren(document.importNode(editor, true));
-      const editorScript = [...parsed.querySelectorAll('script')].find(script =>
-        (script.textContent || '').includes("document.getElementById('productEditorForm')")
-      );
-      if (editorScript) {
+      const nonceSource = document.querySelector('script[nonce]');
+      parsed.querySelectorAll('script[data-product-editor-script]').forEach((editorScript, index) => {
         const runtime = document.createElement('script');
-        runtime.dataset.intakeEditorRuntime = String(Date.now());
-        const nonceSource = document.querySelector('script[nonce]');
+        runtime.dataset.intakeEditorRuntime = String(Date.now()) + '-' + index;
         if (nonceSource?.nonce) runtime.nonce = nonceSource.nonce;
         runtime.textContent = editorScript.textContent || '';
         document.body.appendChild(runtime);
-      }
+      });
 
       editorLoaded = true;
       editorStatus.textContent = 'فرم مشخصات در همین صفحه بارگذاری شد. فایل‌ها و گزارش بررسی در بالای همین فضای کاری باقی می‌مانند.';
