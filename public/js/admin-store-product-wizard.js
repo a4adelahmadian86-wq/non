@@ -105,20 +105,19 @@
     back.dataset.wizardBack = ''; back.textContent = 'مرحله قبل';
     back.disabled = index === 0;
     back.addEventListener('click',() => show(current-1));
-    const next = document.createElement('button');
-    next.type = 'button'; next.className = 'product-wizard-next';
-    next.dataset.wizardNext = '';
-    next.textContent = index === panels.length-1 ? 'ثبت محصول' : 'مرحله بعد';
-    next.addEventListener('click',() => {
-      if(!validatePanel(panel)) return;
-      if(current < panels.length-1) {
+    actions.append(back);
+    if(index < panels.length-1) {
+      const next = document.createElement('button');
+      next.type = 'button'; next.className = 'product-wizard-next';
+      next.dataset.wizardNext = '';
+      next.textContent = 'مرحله بعد';
+      next.addEventListener('click',() => {
+        if(!validatePanel(panel)) return;
         show(current+1);
         panels[current].scrollIntoView({behavior:'smooth',block:'start'});
-      } else {
-        form.requestSubmit();
-      }
-    });
-    actions.append(back,next);
+      });
+      actions.append(next);
+    }
     panel.appendChild(actions);
   });
   stepLinks.forEach(link => link.addEventListener('click',event => {
@@ -129,6 +128,10 @@
 
   form.noValidate = true;
   form.addEventListener('submit',event => {
+    if(current !== panels.length-1) {
+      event.preventDefault();
+      return;
+    }
     const fields = Array.from(form.querySelectorAll('input,select,textarea'))
       .filter(field => !field.disabled && field.type !== 'hidden');
     const invalid = fields.find(field => !field.checkValidity());
