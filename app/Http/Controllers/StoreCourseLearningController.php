@@ -83,7 +83,7 @@ class StoreCourseLearningController extends Controller
         $enrollment = $this->enrollment($request, $product);
         abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
         abort_unless($courseProgress->lessonAvailable($enrollment, $lesson), 403, 'این جلسه طبق برنامه انتشار تدریجی هنوز در دسترس نیست.');
-        $lesson->load(['resources' => fn ($query) => $query->where('is_active', true)->where('scan_status', 'clean')]);
+        $lesson->load(['resources' => fn ($query) => $query->where('is_active', true)->whereIn('scan_status', ['clean', 'structural'])]);
         $labActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->where('is_active', true)->first();
         $labVersion = $labActivity?->currentVersionRecord();
         $labSubmissions = $labActivity
