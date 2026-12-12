@@ -25,7 +25,7 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
         ]);
     }
 
-    private function assignRole(User $user, int $roleId, ?\DateTimeInterface $expiresAt = null): void
+    private function assignRole(User $user, int $roleId, ?\DateTimeInterface $expiresAt = null, bool $primary = false): void
     {
         DB::table('role_assignments')->insert([
             'user_id' => $user->id,
@@ -34,6 +34,8 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
             'organization_id' => null,
             'team_id' => null,
             'assigned_by' => null,
+            'is_primary' => $primary,
+            'active_primary_user_id' => $primary ? $user->id : null,
             'starts_at' => now()->subMinute(),
             'expires_at' => $expiresAt,
             'created_at' => now(),
@@ -53,7 +55,7 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
         $user = User::factory()->create(['role' => 'user']);
         $instructorId = $this->createRole('custom_instructor', 'مدرس دوره');
         $supportId = $this->createRole('custom_support', 'کارشناس پشتیبانی');
-        $this->assignRole($user, $instructorId);
+        $this->assignRole($user, $instructorId, null, true);
         $this->assignRole($user, $supportId);
 
         $workbench = app(DashboardWorkbenchService::class);
@@ -227,7 +229,7 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
         $user = User::factory()->create(['role' => 'user']);
         $configuredRoleId = $this->createRole('custom_configured_role', 'Configured role');
         $unconfiguredRoleId = $this->createRole('custom_unconfigured_role', 'Unconfigured role');
-        $this->assignRole($user, $configuredRoleId);
+        $this->assignRole($user, $configuredRoleId, null, true);
         $this->assignRole($user, $unconfiguredRoleId);
 
         $workbench = app(DashboardWorkbenchService::class);

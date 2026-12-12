@@ -180,7 +180,7 @@ class AuthorizationService
         // a secondary senior assignment from bypassing proposal-only controls.
         return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
             in_array((string) $assignment->role_key, $seniorRoles, true)
-            || str_starts_with($normalize((string) ($assignment->role_name ?? '')), $normalize('مدیر ارشد'))
+            || str_starts_with($normalize((string) ($assignment->title ?? '')), $normalize('مدیر ارشد'))
         );
     }
 
@@ -310,8 +310,7 @@ class AuthorizationService
 
     private function rolePermissionAllowsInEffectiveScope(User $user, string $permission, string $scope): bool
     {
-        $assignments = $this->activeAssignments($user)
-            ->filter(fn (object $assignment): bool => (bool) $assignment->is_primary);
+        $assignments = $this->activeAssignments($user);
         if ($assignments->isEmpty()) {
             if ($user->access_control_managed) {
                 return false;
@@ -659,7 +658,9 @@ class AuthorizationService
         abort_unless($this->validScopeContext($scope, $organizationId, $teamId), 422, 'پارامترهای محدوده دسترسی کامل یا سازگار نیستند.');
         abort_unless($this->canManageScope($actor, $subject, $scope, $organizationId, $teamId), 403);
         abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
-        abort_if($this->isOrdinaryCustomer($subject), 422, 'مشتری عادی باید ابتدا مسئولیت اصلی پرسنلی دریافت کند؛ انتساب نقش فرعی مجاز نیست.');
+        if ($this->isOrdinaryCustomer($subject)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'مشتری عادی باید ابتدا مسئولیت اصلی پرسنلی دریافت کند؛ انتساب نقش فرعی مجاز نیست.']);
+        }
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
         $assignment = DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
@@ -1206,7 +1207,7 @@ class AuthorizationService
             return false;
         }
 
-        foreach ($assignments->filter(fn (object $assignment): bool => (bool) $assignment->is_primary) as $assignment) {
+        foreach ($assignments as $assignment) {
             if (RolePermission::query()->where('role', $assignment->role_key)
                 ->where('permission_id', $id)->exists()) {
                 return true;

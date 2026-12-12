@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 
 class Department extends Model
 {
-    protected $fillable = ['name', 'key', 'organization_id', 'is_active'];
+    protected $fillable = ['name', 'key', 'organization_id', 'status', 'is_active'];
 
     protected function casts(): array
     {
