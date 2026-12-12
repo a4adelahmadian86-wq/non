@@ -810,7 +810,8 @@ class StaffLifecycleServiceTest extends TestCase
         $senior = $senior->fresh();
         $governance = app(GovernanceService::class);
         $this->assertTrue($governance->isSenior($senior));
-        $this->assertTrue($authorization->allows($senior, 'access.manage'));
+        $this->assertFalse($authorization->allows($senior, 'access.manage'), 'A secondary responsibility may use proposal-only governance but must not grant independent role permissions.');
+        $this->assertFalse($authorization->allowsWithinEffectiveScope($senior, 'access.manage'));
 
         $proposalId = $governance->propose($senior, 'assign_role', $target->id, [
             'role_key' => 'employee',

@@ -180,7 +180,7 @@ class AuthorizationService
         // a secondary senior assignment from bypassing proposal-only controls.
         return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
             in_array((string) $assignment->role_key, $seniorRoles, true)
-            || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد'))
+            || str_starts_with($normalize((string) ($assignment->role_name ?? '')), $normalize('مدیر ارشد'))
         );
     }
 
@@ -310,7 +310,8 @@ class AuthorizationService
 
     private function rolePermissionAllowsInEffectiveScope(User $user, string $permission, string $scope): bool
     {
-        $assignments = $this->activeAssignments($user);
+        $assignments = $this->activeAssignments($user)
+            ->filter(fn (object $assignment): bool => (bool) $assignment->is_primary);
         if ($assignments->isEmpty()) {
             if ($user->access_control_managed) {
                 return false;
@@ -1182,7 +1183,7 @@ class AuthorizationService
             ->whereNull('role_assignments.ended_at')
             ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
-            ->select('role_assignments.*', 'roles.key as role_key')
+            ->select('role_assignments.*', 'roles.key as role_key', 'roles.name as role_name')
             ->get();
 
         // A customer remains a customer while their primary responsibility is
@@ -1205,7 +1206,7 @@ class AuthorizationService
             return false;
         }
 
-        foreach ($assignments as $assignment) {
+        foreach ($assignments->filter(fn (object $assignment): bool => (bool) $assignment->is_primary) as $assignment) {
             if (RolePermission::query()->where('role', $assignment->role_key)
                 ->where('permission_id', $id)->exists()) {
                 return true;
