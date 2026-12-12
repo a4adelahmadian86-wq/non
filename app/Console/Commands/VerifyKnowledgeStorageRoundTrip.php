@@ -40,6 +40,23 @@ class VerifyKnowledgeStorageRoundTrip extends Command
             return self::FAILURE;
         }
 
+        $inventory = (array) $volume->metadata;
+        $inventoryVerified = filled(data_get($inventory, 'inventory_checked_at'))
+            && is_numeric(data_get($inventory, 'inventory_snapshot_used_bytes'))
+            && is_numeric(data_get($inventory, 'inventory_snapshot_object_count'))
+            && in_array(data_get($inventory, 'inventory_source'), ['arvan_bucket_metrics', 's3_list_objects_v2'], true)
+            && ! filled(data_get($inventory, 'inventory_error'));
+
+        if (! $inventoryVerified) {
+            $this->error('موجودی اولیهٔ باکت هنوز از آروان تأیید نشده است؛ ابتدا storage:refresh-arvan-usage-reports --force را اجرا و دوباره تلاش کن.');
+            return self::FAILURE;
+        }
+
+        if ((int) $volume->used_bytes >= 4_500_000_000) {
+            $this->error('فضای امن ۴٫۵ گیگابایتی برای دانش آروان پر شده است؛ برای جلوگیری از هزینهٔ ناخواسته، آزمون نوشتن متوقف شد.');
+            return self::FAILURE;
+        }
+
         $legacyProductObjects = StorageManagedFile::query()
             ->where('drive_key', 'iran_primary')
             ->where('status', '!=', 'deleted')

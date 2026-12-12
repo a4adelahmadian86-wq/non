@@ -127,7 +127,7 @@ For the current local FARAST development environment, run `setup-product-supervi
 - checks the Laravel APP_KEY and local APP_URL, verifies the authenticated internal Product AI status route is reachable, then configures the private local endpoint at 127.0.0.1:8091;
 - generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config and route caches and runs the AI permission-sync, storage-usage-ledger, Product AI provider-pool, and provider tokens-per-minute migrations;
 - creates the independent 32-byte knowledge-encryption key in `.env` if it is missing, without displaying it or replacing an existing valid key;
-- performs a real, tiny encrypted write/read/decrypt/checksum/delete test against the exact private Arvan bucket `farast-knowledge-ir` on `iran_primary`; setup stops if the expected bucket is not healthy or the round-trip fails;
+- refreshes Arvan's read-only bucket inventory and verifies the 4.5 GB no-overage safety ceiling, then performs a tiny encrypted write/read/decrypt/checksum/delete test against the exact private bucket `farast-knowledge-ir` on `iran_primary`;
 - starts the supervisor bound to 127.0.0.1 only. Keep its console window open while using the local site.
 
 The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. The service remains local-only and no public hosting provider is selected by this setup.

@@ -171,29 +171,31 @@ def main() -> int:
     )
 
     php = find_php()
-    print("۱/۷ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
+    print("۱/۸ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
     subprocess.run([php, "artisan", "config:clear"], cwd=ROOT, check=True)
     subprocess.run([php, "artisan", "route:clear"], cwd=ROOT, check=True)
-    print("۲/۷ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
+    print("۲/۸ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
     for migration in MIGRATIONS:
         subprocess.run(
             [php, "artisan", "migrate", "--path=" + migration, "--force"],
             cwd=ROOT,
             check=True,
         )
-    print("۳/۷ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
+    print("۳/۸ تازه‌سازی موجودی واقعی باکت آروان؛ فقط درخواست خواندنی به API مدیریت...")
+    subprocess.run([php, "artisan", "storage:refresh-arvan-usage-reports", "--force"], cwd=ROOT, check=True)
+    print("۴/۸ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
     subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
-    print("۴/۷ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
+    print("۵/۸ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
     subprocess.run([php, "artisan", "farast:verify-knowledge-storage-roundtrip"], cwd=ROOT, check=True)
-    print("۵/۷ تأیید مسیر امن ارتباط سرویس ناظر با Laravel...")
+    print("۶/۸ تأیید مسیر امن ارتباط سرویس ناظر با Laravel...")
     verify_local_broker(base_url, broker_token)
 
     venv = WORKER / ".venv-farast312"
     venv_python = venv / "Scripts" / "python.exe"
     if not venv_python.is_file():
-        print("۶/۷ ساخت محیط Python 3.12...")
+        print("۷/۸ ساخت محیط Python 3.12...")
         subprocess.run([sys.executable, "-m", "venv", str(venv)], cwd=WORKER, check=True)
-    print("۶/۷ بررسی و نصب وابستگی‌های قفل‌شده...")
+    print("۷/۸ بررسی و نصب وابستگی‌های قفل‌شده...")
     subprocess.run(
         [str(venv_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt"],
         cwd=WORKER,
@@ -209,7 +211,7 @@ def main() -> int:
     }
     environment = os.environ.copy()
     environment.update(worker_values)
-    print("۷/۷ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
+    print("۸/۸ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
     subprocess.run(
         [
