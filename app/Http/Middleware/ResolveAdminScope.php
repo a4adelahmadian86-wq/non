@@ -193,9 +193,9 @@ class ResolveAdminScope
 
     private static function organizationUserIds(User $user): array
     {
-        $organizationIds = $user->isAdmin()
-            ? app(AuthorizationService::class)->effectiveOrganizationIds($user)
-            : null;
+        // Explicit organization assignments define the boundary for all
+        // staff identities, not only the canonical root administrator.
+        $organizationIds = app(AuthorizationService::class)->effectiveOrganizationIds($user);
 
         if ($organizationIds === null) {
             $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
