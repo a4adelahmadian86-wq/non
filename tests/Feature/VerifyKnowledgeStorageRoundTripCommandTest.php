@@ -136,6 +136,25 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
 
     public function test_round_trip_fails_when_the_independent_encryption_key_is_missing(): void
     {
+        StorageVolume::query()->create([
+            'drive_key' => 'iran_primary',
+            'name' => 'FARAST AI Knowledge',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-access-key', 'secret' => 'test-secret-key'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+                'inventory_source' => 's3_list_objects_v2',
+            ],
+        ]);
+
         config(['storage_management.knowledge.encryption_key' => '']);
 
         $s3 = Mockery::mock(S3CompatibleAdapter::class);
