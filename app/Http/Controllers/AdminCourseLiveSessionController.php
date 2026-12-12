@@ -30,7 +30,14 @@ class AdminCourseLiveSessionController extends Controller
 
         $sessions = StoreCourseLiveSession::query()
             ->where('course_id', $course->id)
-            ->with(['lesson', 'attendance.user'])
+            ->withCount([
+                'attendance',
+                'attendance as present_attendance_count' => fn ($query) => $query->whereIn('status', ['present', 'late']),
+            ])
+            ->with([
+                'lesson',
+                'attendance' => fn ($query) => $query->with('user')->orderByDesc('id')->limit(50),
+            ])
             ->orderByDesc('starts_at')
             ->paginate(25);
 
