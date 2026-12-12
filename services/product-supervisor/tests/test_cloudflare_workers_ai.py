@@ -172,7 +172,7 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         self.assertEqual(provider_calls[0]["json"]["response_format"], {"type": "json_object"})
 
     def test_maximum_extracted_text_fits_groq_free_tpm_and_daily_token_caps(self):
-        FakeAsyncClient.lease_providers = ["groq"] * 24
+        FakeAsyncClient.lease_providers = ["groq"] * 14
         result = asyncio.run(file_pipeline.analyze_extracted_content(
             "x" * 120_000,
             {"detected_file_type": "text"},
@@ -180,9 +180,10 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         lease_calls = [call for call in FakeAsyncClient.calls if call["url"].endswith("/lease")]
         estimates = [call["json"]["estimated_tokens"] for call in lease_calls]
         self.assertEqual(result["analysis_status"], "completed")
-        self.assertEqual(result["analysis_batch_count"], 24)
-        self.assertEqual(len(lease_calls), 24)
+        self.assertEqual(result["analysis_batch_count"], 14)
+        self.assertEqual(len(lease_calls), 14)
         self.assertLessEqual(max(estimates), 8000)
+        self.assertEqual(sum(estimates), 109200)
         self.assertLessEqual(sum(estimates), 180000)
 
     def test_vision_uses_the_leased_account_and_disables_gateway_payload_logging(self):
