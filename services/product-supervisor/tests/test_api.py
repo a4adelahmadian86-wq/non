@@ -25,7 +25,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.env = patch.dict(os.environ, {
             "SUPERVISOR_API_TOKEN": "test-token",
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "false",
-            "SUPERVISOR_OFFLINE_MODE": "false",
+            "SUPERVISOR_OFFLINE_MODE": "true",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "false",
             "GROQ_FREE_PLAN_CONFIRMED": "false",
             "GEMINI_FREE_PLAN_CONFIRMED": "false",
@@ -212,6 +212,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         }
         with patch.dict(os.environ, {
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "test-cloudflare-account",
@@ -358,8 +359,9 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "api_key": "lease-only-test-key",
             "model": "@cf/openai/gpt-oss-20b",
         }
-        with patch("main.broker_configured", return_value=True), patch(
-            "main.broker_lease", new_callable=AsyncMock, return_value=lease
+        with patch.dict(os.environ, {"SUPERVISOR_OFFLINE_MODE": "false"}, clear=False), patch(
+            "main.broker_configured", return_value=True
+        ), patch("main.broker_lease", new_callable=AsyncMock, return_value=lease
         ) as broker_lease, patch(
             "main.broker_chat_endpoint",
             return_value=("https://provider.test/chat/completions", {"Authorization": "Bearer lease-only-test-key"}, "@cf/openai/gpt-oss-20b"),
