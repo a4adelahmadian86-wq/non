@@ -36,3 +36,12 @@ The command is deliberately conservative. A skipped account is not proof that it
 ## Rollback policy
 
 This schema migration intentionally refuses automatic rollback. Dropping its tables or columns would destroy responsibility and department-membership history; leaving the schema in place while marking the migration rolled back would also desynchronize the migration ledger. Use a separately reviewed backup/restore procedure for any schema reversal.
+
+
+## یکپارچه‌سازی مسئولیت‌ها و دپارتمان‌ها
+
+- جدول مرجع مسئولیت‌های فعال و تاریخی، فقط `role_assignments` است؛ سرویس حاکمیت نیز از همین مدل استفاده می‌کند.
+- جدول قدیمی `user_responsibilities` حذف نمی‌شود. migration شماره 000008 سوابق قابل‌انتقال را به `role_assignments` منتقل و با `archived_at` علامت‌گذاری می‌کند تا دادهٔ منبع برای ممیزی باقی بماند.
+- نقش `responsibility` صرفاً برای ثبت عنوان مسئولیت فرعی است و هیچ مجوز مستقلی ندارد؛ از مسیر انتساب نقش اصلی یا اعطای مجوز قابل واگذاری نیست.
+- جدول `departments` یک ساختار مشترک دارد: سلسله‌مراتب و تأیید حاکمیتی در کنار کلید، سازمان و وضعیت عضویت. migrationها ستون‌های موجود را حفظ و فقط ستون‌های مفقود را اضافه می‌کنند.
+- عضویت یا انتساب جدید فقط به دپارتمان فعال و تأییدشده مجاز است. پیشنهاد مدیر ارشد تا تأیید مدیر اصلی قابل استفاده نیست.

@@ -458,7 +458,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberA->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertCreated();
 
@@ -468,7 +468,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->postJson('/admin/access-control/users/'.$memberB->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 
@@ -517,7 +517,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberB->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 
@@ -567,7 +567,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberA->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 

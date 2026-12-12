@@ -227,3 +227,52 @@ class GovernanceAndLifecycleTest extends TestCase
     }
 
 }
+
+
+    public function test_legacy_responsibilities_are_migrated_to_the_canonical_assignment_ledger(): void
+    {
+        $person = User::factory()->create(['role' => 'employee']);
+        $departmentId = (int) DB::table('departments')->insertGetId([
+            'name' => 'آرشیو آزمون',
+            'key' => 'archive-test-'.bin2hex(random_bytes(3)),
+            'organization_id' => null,
+            'status' => 'approved',
+            'proposed_by' => null,
+            'approved_by' => null,
+            'approved_at' => now(),
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $legacyId = (int) DB::table('user_responsibilities')->insertGetId([
+            'user_id' => $person->id,
+            'department_id' => $departmentId,
+            'title' => 'مدیر ارشد عملیات',
+            'kind' => 'primary',
+            'primary_slot' => 1,
+            'senior_slot' => 1,
+            'assigned_by' => null,
+            'created_at' => now()->subDay(),
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000008_reconcile_governance_responsibility_records.php');
+        $migration->up();
+
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $person->id,
+            'department_id' => $departmentId,
+            'title' => 'مدیر ارشد عملیات',
+            'is_primary' => true,
+            'active_primary_user_id' => $person->id,
+        ]);
+        $this->assertNotNull(DB::table('user_responsibilities')->where('id', $legacyId)->value('archived_at'));
+        $this->assertSame(1, DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNull('ended_at')->count());
+    }
+
+    public function test_department_table_contains_both_governance_and_staff_lifecycle_fields(): void
+    {
+        foreach (['parent_id', 'name', 'key', 'organization_id', 'status', 'proposed_by', 'approved_by', 'approved_at', 'is_active'] as $column) {
+            $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('departments', $column), 'Missing departments.'.$column);
+        }
+    }

@@ -365,7 +365,7 @@ class UnifiedAuthorizationTest extends TestCase
             );
             self::fail('The protected master-admin identity must not receive scoped direct grants.');
         } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
-            self::assertSame(403, $exception->getStatusCode());
+            self::assertSame(422, $exception->getStatusCode());
         }
         self::assertSame('global', $authorization->effectiveScope($protectedAdmin));
     }

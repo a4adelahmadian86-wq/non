@@ -147,7 +147,7 @@ class StaffLifecycleService
         if (DB::table('users')->where('mobile', $mobile)->exists()) {
             throw ValidationException::withMessages(['mobile' => 'این شماره قبلاً حساب دارد؛ همان حساب را بازیابی و فعال کنید.']);
         }
-        if (in_array($roleKey, ['admin', 'user', 'unassigned'], true)) {
+        if (in_array($roleKey, ['admin', 'user', 'unassigned', 'responsibility'], true)) {
             throw ValidationException::withMessages(['role_key' => 'برای ساخت حساب نیروی جدید، یک مسئولیت پرسنلی معتبر انتخاب کنید.']);
         }
         $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
@@ -213,7 +213,7 @@ class StaffLifecycleService
         }, 3);
     }
 
-    public function createDepartment(User $actor, string $name, string $key, ?int $organizationId = null): object
+    public function createDepartment(User $actor, string $name, string $key, ?int $organizationId = null, ?int $parentId = null): object
     {
         $this->assertPersonnelManagementAccess($actor);
         $name = trim($name);
@@ -231,12 +231,21 @@ class StaffLifecycleService
         if ($organizationId !== null && ! DB::table('organizations')->where('id', $organizationId)->exists()) {
             throw ValidationException::withMessages(['organization_id' => 'سازمان انتخاب‌شده پیدا نشد.']);
         }
+        if ($parentId !== null && ! DB::table('departments')->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->exists()) {
+            throw ValidationException::withMessages(['parent_id' => 'دپارتمان والد باید فعال و تأییدشده باشد.']);
+        }
 
-        return DB::transaction(function () use ($actor, $name, $key, $organizationId): object {
+        $approved = $actor->isAdmin();
+        return DB::transaction(function () use ($actor, $name, $key, $organizationId, $parentId, $approved): object {
             $id = DB::table('departments')->insertGetId([
+                'parent_id' => $parentId,
                 'name' => $name,
                 'key' => $key,
                 'organization_id' => $organizationId,
+                'status' => $approved ? 'approved' : 'pending',
+                'proposed_by' => $actor->id,
+                'approved_by' => $approved ? $actor->id : null,
+                'approved_at' => $approved ? now() : null,
                 'is_active' => true,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -245,10 +254,10 @@ class StaffLifecycleService
                 DB::table('access_audit_logs')->insert([
                     'actor_id' => $actor->id,
                     'subject_id' => null,
-                    'event' => 'department.created',
+                    'event' => $approved ? 'department.created' : 'department.proposed',
                     'subject_type' => 'department',
                     'subject_record_id' => $id,
-                    'context' => json_encode(['name' => $name, 'key' => $key, 'organization_id' => $organizationId], JSON_UNESCAPED_UNICODE),
+                    'context' => json_encode(['name' => $name, 'key' => $key, 'organization_id' => $organizationId, 'parent_id' => $parentId, 'status' => $approved ? 'approved' : 'pending'], JSON_UNESCAPED_UNICODE),
                     'ip_address' => request()->ip(),
                     'user_agent' => substr((string) request()->userAgent(), 0, 500),
                     'created_at' => now(),
@@ -386,6 +395,10 @@ class StaffLifecycleService
             return;
         }
 
+        if ($subject->role === User::ROLE_USER) {
+            throw ValidationException::withMessages(['primary' => 'برای افزودن مسئولیت فرعی، ابتدا باید مسئولیت اصلی نیروی اجرایی تعیین شود.']);
+        }
+
         if ($subject->access_control_managed) {
             throw ValidationException::withMessages(['primary' => 'برای این حساب ابتدا مسئولیت اصلی را به‌صورت صریح تعیین کنید.']);
         }
@@ -450,7 +463,7 @@ class StaffLifecycleService
     private function validateDepartment(?int $departmentId, ?int $organizationId = null, ?User $subject = null): void
     {
         if ($departmentId === null) return;
-        $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->first();
+        $department = DB::table('departments')->where('id', $departmentId)->where('is_active', true)->where('status', 'approved')->first();
         if (! $department) throw ValidationException::withMessages(['department_id' => 'دپارتمان فعال پیدا نشد.']);
         if ($department->organization_id === null) return;
 

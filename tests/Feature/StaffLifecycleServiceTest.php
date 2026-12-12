@@ -401,8 +401,9 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_senior_manager_title_variants_are_treated_as_the_same_post_family(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => 'user']);
+        $subject = User::factory()->create(['role' => 'employee']);
         $service = app(StaffLifecycleService::class);
+        $service->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس');
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد فروش');
 
         $this->expectException(\Illuminate\Validation\ValidationException::class);
@@ -595,8 +596,9 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_a_user_cannot_hold_two_active_senior_manager_posts(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => 'user']);
+        $subject = User::factory()->create(['role' => 'employee']);
         $service = app(StaffLifecycleService::class);
+        $service->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس');
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد');
 
         $this->expectException(\Illuminate\Validation\ValidationException::class);

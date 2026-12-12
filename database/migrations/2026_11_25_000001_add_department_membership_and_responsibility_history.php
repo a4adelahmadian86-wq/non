@@ -11,11 +11,27 @@ return new class extends Migration {
         if (! Schema::hasTable('departments')) {
             Schema::create('departments', function (Blueprint $table): void {
                 $table->id();
+                $table->unsignedBigInteger('parent_id')->nullable()->index();
                 $table->string('name', 160);
-                $table->string('key', 100)->unique();
+                $table->string('key', 100)->nullable()->unique();
                 $table->foreignId('organization_id')->nullable()->constrained()->restrictOnDelete();
+                $table->string('status', 16)->default('pending')->index();
+                $table->unsignedBigInteger('proposed_by')->nullable();
+                $table->unsignedBigInteger('approved_by')->nullable();
+                $table->timestamp('approved_at')->nullable();
                 $table->boolean('is_active')->default(true);
                 $table->timestamps();
+            });
+        } else {
+            Schema::table('departments', function (Blueprint $table): void {
+                if (! Schema::hasColumn('departments', 'parent_id')) $table->unsignedBigInteger('parent_id')->nullable()->index();
+                if (! Schema::hasColumn('departments', 'key')) $table->string('key', 100)->nullable()->unique();
+                if (! Schema::hasColumn('departments', 'organization_id')) $table->foreignId('organization_id')->nullable()->constrained()->restrictOnDelete();
+                if (! Schema::hasColumn('departments', 'status')) $table->string('status', 16)->default('pending')->index();
+                if (! Schema::hasColumn('departments', 'proposed_by')) $table->unsignedBigInteger('proposed_by')->nullable();
+                if (! Schema::hasColumn('departments', 'approved_by')) $table->unsignedBigInteger('approved_by')->nullable();
+                if (! Schema::hasColumn('departments', 'approved_at')) $table->timestamp('approved_at')->nullable();
+                if (! Schema::hasColumn('departments', 'is_active')) $table->boolean('is_active')->default(true);
             });
         }
 

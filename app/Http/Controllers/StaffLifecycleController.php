@@ -17,6 +17,7 @@ class StaffLifecycleController extends Controller
             'title' => ['required', 'string', 'max:160'],
             'scope' => ['required', 'in:global,organization,team,own'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
             'team_id' => ['nullable', 'integer', 'exists:teams,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
         ]);
@@ -98,11 +99,11 @@ class StaffLifecycleController extends Controller
             'key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_-]{1,99}$/', 'unique:departments,key'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
         ]);
-        $department = $this->staff->createDepartment($request->user(), $data['name'], $data['key'], isset($data['organization_id']) ? (int) $data['organization_id'] : null);
+        $department = $this->staff->createDepartment($request->user(), $data['name'], $data['key'], isset($data['organization_id']) ? (int) $data['organization_id'] : null, isset($data['parent_id']) ? (int) $data['parent_id'] : null);
 
         return $request->expectsJson()
             ? response()->json(['department' => $department], 201)
-            : back()->with('status', 'دپارتمان جدید ایجاد شد.');
+            : back()->with('status', $department->status === 'approved' ? 'دپارتمان جدید ایجاد شد.' : 'پیشنهاد دپارتمان ثبت شد و پس از تأیید مدیر اصلی فعال می‌شود.');
     }
 
     public function department(Request $request, User $user)
