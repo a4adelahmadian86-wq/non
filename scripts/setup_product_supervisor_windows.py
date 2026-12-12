@@ -104,13 +104,50 @@ def verify_local_broker(base_url: str, token: str) -> None:
         ) from exception
 
 
-def run_supervisor(venv_python: Path, environment: dict[str, str]) -> int:
+def run_supervisor(
+    venv_python: Path,
+    environment: dict[str, str],
+    php: str,
+    queue_connection: str,
+) -> int:
     command = [
         str(venv_python), "-m", "uvicorn", "main:app",
         "--host", "127.0.0.1", "--port", "8091", "--workers", "1",
         "--limit-concurrency", "2", "--timeout-keep-alive", "5",
     ]
     process = subprocess.Popen(command, cwd=WORKER, env=environment)
+    queue_worker = None
+
+    def stop_process(child: subprocess.Popen | None) -> None:
+        if child is None or child.poll() is not None:
+            return
+        child.terminate()
+        try:
+            child.wait(timeout=8)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+    def start_queue_worker() -> subprocess.Popen:
+        worker_command = [
+            php, "artisan", "queue:work",
+            "--queue=documents,documents-audio,default",
+            "--sleep=3", "--timeout=600", "--tries=3",
+            "--max-time=900", "--memory=256",
+        ]
+        worker = subprocess.Popen(
+            worker_command,
+            cwd=ROOT,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+        time.sleep(1)
+        if worker.poll() is not None:
+            raise RuntimeError(
+                f"کارگر صف اسناد با کد {worker.returncode} متوقف شد؛ اتصال پایگاه داده و جدول jobs را بررسی کن."
+            )
+        return worker
+
     try:
         deadline = time.monotonic() + 25
         while time.monotonic() < deadline:
@@ -134,27 +171,38 @@ def run_supervisor(venv_python: Path, environment: dict[str, str]) -> int:
         else:
             raise RuntimeError("سرویس ناظر در مهلت مقرر به وضعیت سالم نرسید؛ پنجرهٔ خطا را باز نگه دار.")
 
-        return_code = process.wait()
+        if queue_connection == "database":
+            queue_worker = start_queue_worker()
+            print("کارگر صف اسناد، تحلیل محصول و کارهای پیش‌فرض نیز فعال شد.")
+        elif queue_connection == "sync":
+            print("صف Laravel روی sync است؛ کارگر جداگانه لازم نیست.")
+        else:
+            raise RuntimeError(
+                "QUEUE_CONNECTION باید database یا sync باشد تا راه‌اندازی محلی بدون سرویس صف اضافی انجام شود."
+            )
+
+        while process.poll() is None:
+            if queue_worker is not None and queue_worker.poll() is not None:
+                if queue_worker.returncode != 0:
+                    raise RuntimeError(
+                        f"کارگر صف اسناد با کد {queue_worker.returncode} متوقف شد؛ storage/logs/laravel.log را بررسی کن."
+                    )
+                queue_worker = start_queue_worker()
+                print("کارگر صف پس از چرخهٔ نگهداری خودکار دوباره راه‌اندازی شد.")
+            time.sleep(1)
+
+        return_code = process.returncode
         if return_code != 0:
             raise RuntimeError(f"سرویس ناظر با کد {return_code} متوقف شد.")
         return return_code
     except KeyboardInterrupt:
-        process.terminate()
-        try:
-            process.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            process.kill()
-            process.wait()
+        stop_process(process)
         raise
     except Exception:
-        if process.poll() is None:
-            process.terminate()
-            try:
-                process.wait(timeout=5)
-            except subprocess.TimeoutExpired:
-                process.kill()
-                process.wait()
+        stop_process(process)
         raise
+    finally:
+        stop_process(queue_worker)
 
 
 def find_php() -> str:
@@ -267,7 +315,8 @@ def main() -> int:
     environment.update(worker_values)
     print("۸/۸ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
-    run_supervisor(venv_python, environment)
+    queue_connection = current.get("QUEUE_CONNECTION", "database").strip().lower() or "database"
+    run_supervisor(venv_python, environment, php, queue_connection)
     return 0
 
 
