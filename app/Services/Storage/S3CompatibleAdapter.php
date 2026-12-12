@@ -469,7 +469,10 @@ class S3CompatibleAdapter
         }
         $status = $response->getStatusCode();
         // Count response bytes for successful and failed GET attempts alike.
-        $usageToken = app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
+        $recordedUsageToken = app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
+        if (is_array($recordedUsageToken)) {
+            $usageToken = $recordedUsageToken;
+        }
         if ($status < 200 || $status >= 300) {
             app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new StorageHttpException($status, $response->getHeaderLine('Retry-After') ?: null);
