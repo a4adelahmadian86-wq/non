@@ -65,6 +65,7 @@ class StoreCourseCertificateService
             foreach ($requiredAssessments as $assessment) {
                 $attempt = $assessment->attempts()
                     ->where('enrollment_id', $lockedEnrollment->id)
+                    ->where('user_id', $lockedEnrollment->user_id)
                     ->whereNotNull('submitted_at')
                     ->orderByDesc('attempt_number')
                     ->first();
