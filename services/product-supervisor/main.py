@@ -355,6 +355,11 @@ async def review_product_file(
                 provider_status["groq_vision"] = "not_configured"
                 warnings.append("سرویس بینایی امن تنظیم نشده است؛ هیچ تصویر محصولی برای تحلیل ارسال نشد.")
 
+    if (broker_configured() and not offline_mode and inspection.embedded_image_count > 0
+            and not inspection.visual_review_truncated
+            and provider_status.get("provider_broker_vision") != "completed"):
+        raise HTTPException(status_code=503, detail="Image review is incomplete; retry through the provider pool.")
+
     if not inspection.visual_inventory_complete:
         warnings.append("فهرست‌برداری از تصاویر جاسازی‌شده کامل نشد؛ تولید محتوای هوشمند تا بررسی کامل غیرفعال می‌ماند.")
     if inspection.visual_review_truncated:
@@ -395,6 +400,10 @@ async def review_product_file(
                 provider_status["cloudflare_transcription"] = "not_configured"
                 provider_status["groq_transcription"] = "not_configured"
                 warnings.append("سرویس رونویسی امن تنظیم نشده است؛ هیچ صوتی برای پردازش ارسال نشد.")
+
+    if (broker_configured() and not offline_mode and inspection.audio_bytes
+            and provider_status.get("provider_broker_transcription") not in {"completed"}):
+        raise HTTPException(status_code=503, detail="Audio transcription is incomplete; retry through the provider pool.")
 
     combined_extracted = "\n".join(part for part in [inspection.extracted_text, visual_report, transcription] if part.strip())
     if len(combined_extracted) > MAX_EXTRACTED_CHARS:
