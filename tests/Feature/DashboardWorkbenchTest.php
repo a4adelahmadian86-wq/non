@@ -81,6 +81,22 @@ class DashboardWorkbenchTest extends TestCase
         $this->actingAs($customer)->post(route('dashboard.workbench.roles.update', ['role' => 'user']), ['enabled' => []])->assertForbidden();
     }
 
+
+    public function test_admin_user_directory_uses_the_shared_shell_and_keeps_staff_lifecycle_controls(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $response = $this->actingAs($admin)->get(route('admin.users'))->assertOk();
+
+        $response->assertDontSee('<header class="farast-admin-topbar">', false);
+        $response->assertDontSee('<aside class="farast-admin-nav"', false);
+        $response->assertSee('فهرست کاربران');
+        $response->assertSee('ایجاد حساب نیروی جدید');
+        $response->assertSee('تعیین مسئولیت اصلی');
+        $response->assertSee('farast-dashboard-nav', false);
+    }
+
+
     public function test_regular_customer_cannot_personalize_but_follows_role_default(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
