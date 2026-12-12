@@ -968,9 +968,9 @@ The current `main` source now has the following knowledge-bundle path:
 **Important release boundary:** the source-level bundle reader/writer and consumer integrations are present, but no live Arvan round trip has been performed. The initial-inventory gate and 4.5 GB runtime ceiling are proposed in PR #829 and are not yet part of `main` until that PR's exact head passes all required checks and is merged. The current S3 request ledger records actual request/transfer activity but does not impose provider-level monthly request or egress hard stops. Treat local counters as monitoring and reconciliation aids, not a guarantee against provider charges. Multi-zone remains OFF; no cost multiplier is implemented.
 
 
-### Application-side request and transfer stop — 2026-12-12
+### Proposed application-side request and transfer stop — 2026-12-12 (PR #830)
 
-The S3 operation ledger now applies a conservative stop to the dedicated Arvan knowledge bucket:
+This PR adds a conservative stop to the dedicated Arvan knowledge bucket; these controls become active only after the exact PR head passes CI and is merged:
 
 - FARAST permits at most 8,000 S3 requests per UTC month across all connection fingerprints for this bucket. At 7,500 requests, non-DELETE operations stop; up to 500 DELETE requests remain available for cleanup. The remaining 2,000 operations are deliberately left as headroom against the 10,000-request account allowance recorded in the account audit.
 - FARAST reserves expected download bytes before each Arvan GET and stops the request if the monthly combined upload/download budget would exceed 16,000,000,000 bytes. This leaves 4 GB below the 20 GB traffic allowance recorded in the account audit. Knowledge-bundle GETs must reference an active private managed-file record and remain within the 8 MiB bundle limit; inventory listing pages and the small health probe use fixed conservative reservations.
