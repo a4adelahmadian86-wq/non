@@ -123,14 +123,17 @@ class ProductAiProviderAccountController extends Controller
             $modelAvailable = false;
             if ($http->successful()) {
                 $body = $http->json();
-                $models = $account->provider === 'gemini'
+                $availableModels = $account->provider === 'gemini'
                     ? (array) ($body['models'] ?? [])
                     : ($account->provider === 'groq' ? (array) ($body['data'] ?? []) : (array) ($body['result'] ?? []));
-                $modelAvailable = collect($models)->contains(function ($model) use ($account) {
-                    $name = (string) ($model['name'] ?? $model['id'] ?? '');
-                    return $name === $account->model
-                        || str_ends_with($name, '/'.$account->model)
-                        || str_ends_with($name, $account->model);
+                $availableNames = collect($availableModels)->map(function ($model) {
+                    return (string) ($model['name'] ?? $model['id'] ?? '');
+                })->filter()->values();
+                $requiredModels = (array) $account->models;
+                $modelAvailable = $requiredModels !== [] && collect($requiredModels)->every(function ($expected) use ($availableNames) {
+                    return $availableNames->contains(fn ($name) => $name === $expected
+                        || str_ends_with($name, '/'.$expected)
+                        || str_ends_with($name, $expected));
                 });
             }
 
@@ -217,7 +220,9 @@ class ProductAiProviderAccountController extends Controller
             'account_identifier' => ['required_if:provider,cloudflare', 'nullable', 'string', 'regex:/^[a-f0-9]{32}$/i', 'max:32'],
             'quota_group' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._:-]+$/'],
             'api_key' => [$updating ? 'nullable' : 'required', 'string', 'max:5000'],
-            'model' => ['required', 'string', 'max:180', 'regex:/^[A-Za-z0-9@._:\/-]+$/'],
+            'text_model' => ['nullable', 'string', 'max:180'],
+            'vision_model' => ['nullable', 'string', 'max:180'],
+            'audio_model' => ['nullable', 'string', 'max:180'],
             'capabilities' => ['required', 'array', 'min:1', 'max:3'],
             'capabilities.*' => ['required', Rule::in(['text', 'vision', 'audio'])],
             'free_tier_confirmed' => ['required', 'accepted'],
@@ -236,18 +241,46 @@ class ProductAiProviderAccountController extends Controller
             'priority' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
-        $modelPattern = match ($data['provider']) {
-            'cloudflare' => '/^@[A-Za-z0-9._\/-]+$/',
-            'groq' => '/^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)?$/',
+        return $data;
+    }
+
+    private function modelsFor(array $data, array $capabilities): array
+    {
+        $defaults = [
+            'cloudflare' => [
+                'text' => '@cf/openai/gpt-oss-20b',
+                'vision' => '@cf/moondream/moondream3.1-9B-A2B',
+                'audio' => '@cf/openai/whisper-large-v3-turbo',
+            ],
+            'groq' => [
+                'text' => 'openai/gpt-oss-20b',
+                'audio' => 'whisper-large-v3-turbo',
+            ],
+            'gemini' => [
+                'text' => 'gemini-2.5-flash',
+            ],
+        ];
+        $patterns = [
+            'cloudflare' => '/^@[A-Za-z0-9._\\/-]+$/',
+            'groq' => '/^[A-Za-z0-9._:-]+(?:\\/[A-Za-z0-9._:-]+)?$/',
             'gemini' => '/^[A-Za-z0-9._-]+$/',
-        };
-        if (! preg_match($modelPattern, $data['model']) || str_contains($data['model'], '..')) {
-            throw \Illuminate\Validation\ValidationException::withMessages([
-                'model' => 'شناسه مدل با قالب مجاز این ارائه‌دهنده مطابقت ندارد.',
-            ]);
+        ];
+
+        $models = [];
+        foreach ($capabilities as $capability) {
+            $model = trim((string) ($data[$capability.'_model'] ?? ''));
+            if ($model === '') {
+                $model = (string) ($defaults[$data['provider']][$capability] ?? '');
+            }
+            if ($model === '' || ! preg_match($patterns[$data['provider']], $model) || str_contains($model, '..')) {
+                throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                    $capability.'_model' => 'مدل پیش‌فرض برای این قابلیت موجود نیست؛ شناسه مدل معتبر وارد کنید.',
+                ]);
+            }
+            $models[$capability] = $model;
         }
 
-        return $data;
+        return $models;
     }
 
     private function accountFields(array $data): array
@@ -259,7 +292,7 @@ class ProductAiProviderAccountController extends Controller
             'account_label' => trim($data['account_label']),
             'account_identifier' => trim((string) ($data['account_identifier'] ?? '')) ?: null,
             'quota_group' => trim($data['quota_group']),
-            'model' => trim($data['model']),
+            'models' => $this->modelsFor($data, $capabilities),
             'capabilities' => $capabilities,
             'enabled' => false,
             'free_tier_confirmed' => true,
