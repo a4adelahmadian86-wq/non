@@ -511,12 +511,14 @@ class AdminStorageController extends Controller
 
         $existing = StorageVolume::query()
             ->where('driver', 'files_ir')
-            ->where('drive_key', $data['drive_key'])
             ->where('endpoint', $endpoint)
             ->get()
-            ->first(fn (StorageVolume $volume): bool => (int) data_get($volume->credentials, 'workspace_id', -1) === $workspaceId
-                && (int) data_get($volume->credentials, 'parent_id', 0) === $parentId);
+            ->first(fn (StorageVolume $volume): bool => (int) data_get($volume->credentials, 'workspace_id', -1) === $workspaceId);
 
+        if ($existing && ($existing->drive_key !== $data['drive_key']
+            || (int) data_get($existing->credentials, 'parent_id', 0) !== $parentId)) {
+            return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً ثبت شده است؛ یک workspace نمی‌تواند هم‌زمان در چند درایو یا پوشهٔ ریشهٔ مستقل استفاده شود، زیرا سهمیه آن مشترک است.'])->withInput($request->except('connection_json'));
+        }
         if ($existing && ! in_array($existing->status, ['error', 'unverified'], true)) {
             return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً در همین درایو ثبت شده است؛ اتصال تکراری نسازید.'])->withInput($request->except('connection_json'));
         }
