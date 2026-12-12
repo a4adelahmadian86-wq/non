@@ -1,0 +1,142 @@
+# Stage 3 — Archive comparison
+
+- Archive entries: 1410
+- Expanded archive bytes: 15208615
+- Comparable files: 1287
+- Added: 16
+- Changed: 72
+- Missing from archive: 35
+
+Baseline: `a142ef10ea1888b2018fecc7366a874215ea3844` (parent of archive upload commit).
+
+## Added in ZIP (16)
+
+- `app/Console/Commands/ReleaseStaleGiftCredit.php`
+- `app/Http/Controllers/ClubController.php`
+- `app/Services/CustomerClubService.php`
+- `app/Services/DashboardOverviewService.php`
+- `app/Services/EditorAccessService.php`
+- `app/Services/GiftCreditService.php`
+- `app/Services/ReaderAccessService.php`
+- `config/club.php`
+- `database/migrations/2026_12_10_000001_create_gift_credit_and_customer_club.php`
+- `public/css/dashboard-unify.css`
+- `resources/views/club.blade.php`
+- `resources/views/components/dashboard-topbar.blade.php`
+- `resources/views/dashboard/partials/overview-cards.blade.php`
+- `tests/Feature/DashboardNavigationStructureTest.php`
+- `tests/Feature/EditorTrialAndReaderTierTest.php`
+- `tests/Feature/GiftCreditAndClubTest.php`
+
+## Changed from baseline (72)
+
+- `.env.example`
+- `.github/workflows/product-ai-content.yml`
+- `DEPLOY.md`
+- `app/Console/Commands/CheckStorageVolumes.php`
+- `app/Console/Commands/MigrateLegacyProductAssets.php`
+- `app/Http/Controllers/AdminAccessController.php`
+- `app/Http/Controllers/AdminProductSupervisorController.php`
+- `app/Http/Controllers/AdminStorageController.php`
+- `app/Http/Controllers/Concerns/PaysWithZarinpal.php`
+- `app/Http/Controllers/EditorController.php`
+- `app/Http/Controllers/ManagedStoragePublicController.php`
+- `app/Http/Controllers/PaymentController.php`
+- `app/Http/Controllers/ProjectController.php`
+- `app/Http/Controllers/StoreController.php`
+- `app/Jobs/GenerateProductDocumentAudio.php`
+- `app/Jobs/ProcessProductDocument.php`
+- `app/Jobs/RunStorageBackupJob.php`
+- `app/Models/Order.php`
+- `app/Models/StorageVolume.php`
+- `app/Models/User.php`
+- `app/Services/AccountLifecycleService.php`
+- `app/Services/DashboardNavigationService.php`
+- `app/Services/DashboardWorkbenchService.php`
+- `app/Services/GovernanceService.php`
+- `app/Services/ProductKnowledgeService.php`
+- `app/Services/ProductMetadataReviewGate.php`
+- `app/Services/ProductSupervisorSnapshotBuilder.php`
+- `app/Services/Storage/S3CompatibleAdapter.php`
+- `app/Services/Storage/StorageBackupService.php`
+- `app/Services/Storage/StorageManager.php`
+- `app/Services/Storage/StorageTransferService.php`
+- `app/Services/StorageConnectionService.php`
+- `app/Services/StoreCourseEnrollmentService.php`
+- `app/Services/WalletLedgerReconciliationService.php`
+- `app/Services/WorkflowEngine.php`
+- `config/dashboard.php`
+- `config/storage_management.php`
+- `database/migrations/2026_12_09_000001_create_dashboard_workbench_profiles.php`
+- `database/migrations/2026_12_09_000002_create_governance_and_account_lifecycle.php`
+- `docs/free-only-ai-knowledge-architecture.md`
+- `docs/infrastructure/arvan-object-storage-free-tier.md`
+- `docs/infrastructure/farast-storage-worklog-2026-11-30.md`
+- `docs/storage-management.md`
+- `phpunit.xml`
+- `public/css/admin.css`
+- `public/css/dashboard-navigation.css`
+- `public/css/farast-control.css`
+- `public/css/user-dashboard.css`
+- `public/js/farast-reader.js`
+- `resources/views/admin/storage/index.blade.php`
+- `resources/views/admin/storage/volume.blade.php`
+- `resources/views/checkout.blade.php`
+- `resources/views/components/dashboard-navigation.blade.php`
+- `resources/views/dashboard.blade.php`
+- `resources/views/editor.blade.php`
+- `resources/views/home.blade.php`
+- `resources/views/layouts/app.blade.php`
+- `resources/views/store/reader.blade.php`
+- `routes/console.php`
+- `routes/store_routes.php`
+- `routes/web_core_part1.php`
+- `routes/web_core_part2.php`
+- `tests/Feature/GenerateProductDocumentAudioStorageTest.php`
+- `tests/Feature/GovernanceAndLifecycleTest.php`
+- `tests/Feature/HomeIntentTest.php`
+- `tests/Feature/ProductContentGenerationTest.php`
+- `tests/Feature/StorageBackupPreflightTest.php`
+- `tests/Feature/StorageCoreTest.php`
+- `tests/Feature/StorageFreeTierGuardTest.php`
+- `tests/Feature/StoreReaderAccessTest.php`
+- `tests/Unit/StorageClassificationTest.php`
+- `tests/Unit/StorageDrivePolicyTest.php`
+
+## Present in baseline but absent from ZIP (35)
+
+- `579c1b48-a0dd-4c1e-8532-4e8854f42327.webp`
+- `Untitled.png`
+- `app/Console/Commands/ConfigureKnowledgeEncryptionKey.php`
+- `app/Console/Commands/RepublishProductKnowledgeBundles.php`
+- `app/Exceptions/StorageOperationBudgetExceededException.php`
+- `app/Jobs/PublishProductKnowledgeBundle.php`
+- `app/Services/ProductKnowledgeBundleReader.php`
+- `app/Services/Storage/ArvanObjectStorageUsageReports.php`
+- `app/Services/Storage/KnowledgeBundleBudgetExceeded.php`
+- `app/Services/Storage/KnowledgeBundleCipher.php`
+- `app/Services/Storage/KnowledgeBundleLocalCache.php`
+- `app/Services/Storage/KnowledgeBundleStorageBudget.php`
+- `app/Services/Storage/StorageHttpException.php`
+- `app/Services/Storage/StorageOperationLedger.php`
+- `app/Services/Storage/StorageTransientRetry.php`
+- `database/migrations/2026_12_09_000001_clear_legacy_arvan_storage_limit_defaults.php`
+- `database/migrations/2026_12_10_000001_create_storage_volume_reservations_table.php`
+- `database/migrations/2026_12_12_000001_create_storage_volume_usage_monthly_table.php`
+- `database/migrations/2026_12_12_000001_set_conservative_arvan_knowledge_capacity.php`
+- `database/migrations/2026_12_12_000002_add_reserved_download_bytes_to_storage_volume_usage_monthly.php`
+- `docs/infrastructure/storage-cost-and-knowledge-migration-audit-2026-11-28.md`
+- `public/images/farast-home-workspace.svg`
+- `tests/Feature/ArvanObjectStorageUsageReportsTest.php`
+- `tests/Feature/ArvanStorageInventoryWriteGateTest.php`
+- `tests/Feature/ArvanStorageOperationBudgetTest.php`
+- `tests/Feature/KnowledgeBundleStorageBudgetTest.php`
+- `tests/Feature/PublishProductKnowledgeBundleTest.php`
+- `tests/Feature/StorageOperationLedgerTest.php`
+- `tests/Feature/StorageVolumeCapacityReservationTest.php`
+- `tests/Unit/KnowledgeBundleCipherTest.php`
+- `tests/Unit/S3CompatibleAdapterProbeTest.php`
+- `tests/Unit/Storage/KnowledgeBundleLocalCacheTest.php`
+- `tests/Unit/StorageTransientRetryTest.php`
+- `uu.png`
+- `کدهای گوگل.txt`
