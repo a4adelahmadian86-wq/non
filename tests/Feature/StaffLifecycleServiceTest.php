@@ -830,4 +830,33 @@ class StaffLifecycleServiceTest extends TestCase
         }
     }
 
+    public function test_senior_manager_role_key_requires_governance_even_without_a_title_prefix(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $senior = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+        $authorization->createRole($root, 'senior_manager', 'مدیر ارشد', ['access.manage']);
+
+        app(StaffLifecycleService::class)->setPrimaryResponsibility(
+            $root,
+            $senior,
+            'senior_manager',
+            'مسئول سازمانی',
+            'global'
+        );
+
+        $senior = $senior->fresh();
+        $governance = app(GovernanceService::class);
+        $this->assertTrue($governance->isSenior($senior));
+        $this->assertTrue($governance->requiresApproval($senior));
+
+        try {
+            app(StaffLifecycleService::class)->createDepartment($senior, 'واحد چهارم', 'test-unit-four', null);
+            $this->fail('A senior_manager role key must not apply personnel changes directly.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+    }
+
 }
