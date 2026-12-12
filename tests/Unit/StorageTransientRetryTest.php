@@ -22,7 +22,7 @@ class StorageTransientRetryTest extends TestCase
             $attempts++;
 
             if ($attempts < 3) {
-                throw new StorageHttpException(503, '2');
+                throw new StorageHttpException(522, '2');
             }
 
             return 'verified';
@@ -98,7 +98,7 @@ class StorageTransientRetryTest extends TestCase
 
             $this->fail('The retry policy must stop after three attempts.');
         } catch (StorageHttpException $exception) {
-            $this->assertSame(503, $exception->statusCode());
+            $this->assertSame(522, $exception->statusCode());
         }
 
         $this->assertSame(3, $attempts);
