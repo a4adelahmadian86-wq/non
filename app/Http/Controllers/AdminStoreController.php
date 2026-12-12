@@ -477,6 +477,7 @@ class AdminStoreController extends Controller
         \App\Services\ProductPublicationReadiness $readiness,
         ProductSupervisorSnapshotBuilder $snapshotBuilder
     ) {
+        abort_unless($request->user()?->isAdmin(), 403, 'تأیید نهایی انتشار فقط در اختیار مدیر اصلی است.');
         abort_unless($authorization->allows($request->user(), 'store.products.publish'), 403, 'مجوز انتشار محصول را ندارید.');
         $data = $request->validate([
             'reason' => 'required|string|min:10|max:1000',
@@ -811,6 +812,11 @@ class AdminStoreController extends Controller
 
             if (($data['status'] ?? '') === 'published') {
                 if ($lockedProduct->status !== 'published') {
+                    abort_unless(
+                        request()->user()?->isAdmin(),
+                        403,
+                        'انتشار نهایی محصول و دوره فقط در اختیار مدیر اصلی است.'
+                    );
                     abort_unless(
                         app(\App\Services\AuthorizationService::class)->allows(request()->user(), 'store.products.publish'),
                         403,

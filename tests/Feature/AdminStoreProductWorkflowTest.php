@@ -1960,4 +1960,143 @@ class AdminStoreProductWorkflowTest extends TestCase
         Queue::assertNotPushed(ProcessProductDocument::class);
     }
 
+
+    public function test_non_root_staff_cannot_publish_even_with_legacy_publish_permission(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $employee = User::create([
+            'name' => 'Product Staff',
+            'mobile' => '09123456780',
+            'password' => 'secret',
+            'role' => User::ROLE_EMPLOYEE,
+        ]);
+        foreach (['store.manage', 'store.products.publish'] as $permission) {
+            $permissionId = (int) DB::table('permissions')->where('key', $permission)->value('id');
+            DB::table('user_permission_grants')->insert([
+                'user_id' => $employee->id,
+                'permission_id' => $permissionId,
+                'effect' => 'allow',
+                'scope' => 'global',
+                'organization_id' => null,
+                'team_id' => null,
+                'granted_by' => $admin->id,
+                'starts_at' => now()->subMinute(),
+                'expires_at' => null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
+
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول با مجوز قدیمی انتشار',
+            'slug' => 'legacy-publish-grant-blocked',
+            'sku' => 'LEGACY-PUBLISH-GRANT-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح محصول',
+            'status' => 'draft',
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/legacy-publish-primary.pdf',
+            'original_name' => 'legacy-publish-primary.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $this->actingAs($employee)
+            ->put(route('admin.store.update', $product), $this->payload($category, [
+                'title' => $product->title,
+                'sku' => $product->sku,
+                'status' => 'published',
+            ]))
+            ->assertForbidden();
+
+        $this->assertSame('draft', $product->fresh()->status);
+        $this->assertDatabaseMissing('farast_audit_events', [
+            'event_type' => 'store.product.published',
+            'aggregate_type' => 'store_product',
+            'aggregate_id' => $product->id,
+        ]);
+    }
+
+    public function test_staff_can_edit_an_already_published_product_without_becoming_root(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $employee = User::create([
+            'name' => 'Product Editor',
+            'mobile' => '09123456781',
+            'password' => 'secret',
+            'role' => User::ROLE_EMPLOYEE,
+        ]);
+        $permissionId = (int) DB::table('permissions')->where('key', 'store.manage')->value('id');
+        DB::table('user_permission_grants')->insert([
+            'user_id' => $employee->id,
+            'permission_id' => $permissionId,
+            'effect' => 'allow',
+            'scope' => 'global',
+            'organization_id' => null,
+            'team_id' => null,
+            'granted_by' => $admin->id,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول منتشرشده برای ویرایش',
+            'slug' => 'published-product-staff-edit',
+            'sku' => 'PUBLISHED-STAFF-EDIT-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح قبلی',
+            'status' => 'published',
+            'published_at' => now()->subDay(),
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/published-staff-edit.pdf',
+            'original_name' => 'published-staff-edit.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $this->actingAs($employee)
+            ->put(route('admin.store.update', $product), $this->payload($category, [
+                'title' => 'عنوان ویرایش‌شده توسط کارشناس',
+                'sku' => $product->sku,
+                'status' => 'published',
+            ]))
+            ->assertRedirect(route('admin.store.edit', $product))
+            ->assertSessionHasNoErrors();
+
+        $this->assertSame('published', $product->fresh()->status);
+        $this->assertSame('عنوان ویرایش‌شده توسط کارشناس', $product->fresh()->title);
+    }
+
 }
