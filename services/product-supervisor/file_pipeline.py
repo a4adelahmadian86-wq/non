@@ -1563,7 +1563,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                 account_lease = None
                 started = time.monotonic()
                 try:
-                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(6000, len(batch_text) // 2 + 4096)))
+                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(7000, len(batch_text) // 2 + 4096)))
                     provider = str(account_lease["provider"])
                     model = str(account_lease["model"])
                     if provider == "gemini":
