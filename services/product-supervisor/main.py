@@ -660,6 +660,7 @@ def _processing_mode() -> str:
 
 @app.get("/health")
 async def health():
+    broker = await broker_status()
     from file_pipeline import groq_provider_ready
     groq_configured = bool(os.getenv("GROQ_API_KEY", "").strip())
     groq_ready = groq_provider_ready()
@@ -689,6 +690,12 @@ async def health():
             "groq_audio_privacy_confirmed": _env_enabled("GROQ_AUDIO_PRIVACY_CONFIRMED"),
         },
         "providers": {
+            "product_ai_broker": {
+                "configured": broker.get("configured", False),
+                "ready_for_text": broker.get("ready_for_text", False),
+                "ready_for_vision": broker.get("ready_for_vision", False),
+                "ready_for_audio": broker.get("ready_for_audio", False),
+            },
             "cloudflare_workers_ai": {
                 "configured": cloudflare_configured,
                 "ready_for_product_review": cloudflare_ready["text"],
@@ -721,6 +728,7 @@ async def health():
 
 @app.get("/v1/ready", dependencies=[Depends(authenticate)])
 async def authenticated_readiness():
+    broker = await broker_status()
     from file_pipeline import groq_provider_ready
     gemini_configured = _gemini_credentials_present()
     gemini_ready = _gemini_api_key_is_configured()
