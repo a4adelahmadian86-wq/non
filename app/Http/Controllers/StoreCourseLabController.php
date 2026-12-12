@@ -43,11 +43,13 @@ class StoreCourseLabController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_unless($activity->is_active, 404);
+            abort_unless($activity->is_active && $activity->currentVersionRecord(), 404);
 
             $lockedEnrollment = StoreCourseEnrollment::query()
                 ->whereKey($enrollment->id)
                 ->where('user_id', $request->user()->id)
+                ->where('starts_at', '<=', now())
+                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->lockForUpdate()
                 ->firstOrFail();
 
