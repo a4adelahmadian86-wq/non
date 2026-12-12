@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/store/product/{slug}/reader',[StoreController::class,'reader'])->name('store.reader');
 Route::middleware(['auth'])->group(function () {
+    Route::get('/store/product/{product}/reader/pdf', [StoreController::class, 'readerPdf'])->middleware('throttle:600,10')->name('store.reader.pdf');
     Route::get('/store/product/{product}/reader/pages/{page}', [StoreController::class, 'readerPage'])->whereNumber('page')->middleware('throttle:300,10')->name('store.reader.page');
     Route::get('/store/product/{product}/reader/audio/{document}', [StoreController::class, 'readerAudio'])->middleware('throttle:300,10')->name('store.reader.audio');
 });

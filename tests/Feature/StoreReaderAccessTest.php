@@ -214,7 +214,7 @@ class StoreReaderAccessTest extends TestCase
         $this->assertSame('%PDF-1.4 sample', $previewResponse->streamedContent());
     }
 
-    public function test_reader_only_purchase_unlocks_page_text_but_never_the_original_file_or_download(): void
+    public function test_reader_only_purchase_unlocks_original_pdfjs_stream_but_never_public_download(): void
     {
         [$product, $sample] = $this->makePreviewFixture();
         $full = StoreProductPreview::create([
@@ -336,9 +336,49 @@ class StoreReaderAccessTest extends TestCase
             ->assertSee('data-reader-mode="document"', false)
             ->assertSee('data-reader-audio-status="pending"', false)
             ->assertSee(route('store.reader.audio', [$product, $document]).'?version=3', false)
-            ->assertSee(route('store.reader.page', [$product, 1]), false)
+            ->assertSee(route('store.reader.pdf', $product), false)
+            ->assertSee('data-pdf-url="'.route('store.reader.pdf', $product).'"', false)
+            ->assertSee('class="farast-pdf-canvas"', false)
+            ->assertSee('فهرست صفحات PDF', false)
+            ->assertDontSee('data-reader-document-page', false)
             ->assertDontSee(route('store.preview', $full), false)
             ->assertDontSee($originalBytes, false);
+
+        $this->actingAs($unauthorizedReader)
+            ->call('HEAD', route('store.reader.pdf', $product))
+            ->assertForbidden();
+
+        $pdfHead = $this->actingAs($user)->call('HEAD', route('store.reader.pdf', $product));
+        $pdfHead->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Accept-Ranges', 'bytes')
+            ->assertHeader('Content-Length', (string) strlen($originalBytes))
+            ->assertHeader('Content-Disposition', 'inline; filename="document.pdf"');
+
+        $pdfFull = $this->actingAs($user)->get(route('store.reader.pdf', $product));
+        $pdfFull->assertOk()->assertHeader('Content-Length', (string) strlen($originalBytes));
+        $this->assertSame($originalBytes, $pdfFull->streamedContent());
+
+        $pdfRange = $this->actingAs($user)
+            ->withHeader('Range', 'bytes=2-5')
+            ->get(route('store.reader.pdf', $product));
+        $pdfRange->assertStatus(206)
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Range', 'bytes 2-5/'.strlen($originalBytes));
+        $this->assertSame(substr($originalBytes, 2, 4), $pdfRange->streamedContent());
+
+        $invalidPdfRange = $this->actingAs($user)
+            ->withHeader('Range', 'bytes=999999-')
+            ->get(route('store.reader.pdf', $product));
+        $invalidPdfRange->assertStatus(416)
+            ->assertHeader('Content-Range', 'bytes */'.strlen($originalBytes));
+
+        $suffixPdfRange = $this->actingAs($user)
+            ->withHeader('Range', 'bytes=-4')
+            ->get(route('store.reader.pdf', $product));
+        $suffixPdfRange->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 26-29/'.strlen($originalBytes));
+        $this->assertSame('file', $suffixPdfRange->streamedContent());
 
         \Illuminate\Support\Facades\Queue::assertNothingPushed();
         \Illuminate\Support\Facades\Queue::assertNotPushed(\App\Jobs\GenerateProductDocumentAudio::class);

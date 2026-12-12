@@ -588,25 +588,44 @@ class StoreController extends Controller
                         $readerAudioPollUrl = route('store.reader.audio', [$product, $document]).'?version=3';
                     }
 
-                    $previews = $document->pages->map(function ($page) use ($product, $readerAudioTiming) {
-                        $label = match ($page->page_kind) {
-                            'pdf_page' => 'صفحه '.$page->page_number,
-                            'slide' => 'اسلاید '.$page->page_number,
-                            'sheet' => (string) data_get($page->locator_json, 'sheet', 'برگه '.$page->page_number),
-                            'archive_entry' => (string) data_get($page->locator_json, 'archive_entry', 'فایل داخل آرشیو'),
-                            default => 'بخش '.$page->page_number,
-                        };
+                    $sourceExtension = strtolower(pathinfo((string) $primaryFile->original_name, PATHINFO_EXTENSION));
+                    $isOriginalPdf = $document->detected_type === 'pdf'
+                        || $sourceExtension === 'pdf'
+                        || strtolower((string) $primaryFile->mime) === 'application/pdf';
 
-                        return (object) [
-                            'id' => $page->id,
-                            'kind' => 'reader_document',
-                            'mime' => 'text/plain',
-                            'page_number' => $page->page_number,
-                            'page_kind' => $page->page_kind,
-                            'page_label' => $label,
-                            'reader_page_url' => route('store.reader.page', [$product, $page->page_number]),
-                        ];
-                    })->values();
+                    if ($isOriginalPdf) {
+                        // The original PDF is the visual source. Extracted page text remains
+                        // available for search/accessibility, never as a replacement for the PDF page.
+                        $previews = collect([(object) [
+                            'id' => 'reader-pdf-'.$document->id,
+                            'kind' => 'reader_source_pdf',
+                            'mime' => 'application/pdf',
+                            'page_number' => 1,
+                            'page_count' => max(1, (int) data_get($structure, 'reader.page_count', $document->page_count)),
+                            'page_label' => 'سند PDF',
+                            'reader_pdf_url' => route('store.reader.pdf', $product),
+                        ]]);
+                    } else {
+                        $previews = $document->pages->map(function ($page) use ($product) {
+                            $label = match ($page->page_kind) {
+                                'pdf_page' => 'صفحه '.$page->page_number,
+                                'slide' => 'اسلاید '.$page->page_number,
+                                'sheet' => (string) data_get($page->locator_json, 'sheet', 'برگه '.$page->page_number),
+                                'archive_entry' => (string) data_get($page->locator_json, 'archive_entry', 'فایل داخل آرشیو'),
+                                default => 'بخش '.$page->page_number,
+                            };
+
+                            return (object) [
+                                'id' => $page->id,
+                                'kind' => 'reader_document',
+                                'mime' => 'text/plain',
+                                'page_number' => $page->page_number,
+                                'page_kind' => $page->page_kind,
+                                'page_label' => $label,
+                                'reader_page_url' => route('store.reader.page', [$product, $page->page_number]),
+                            ];
+                        })->values();
+                    }
                 }
             }
         }
@@ -618,7 +637,7 @@ class StoreController extends Controller
         $missingPreviewCount = 0;
         $storageCheckFailureCount = 0;
         $previews = $previews->filter(function ($preview) use ($storage, &$missingPreviewCount, &$storageCheckFailureCount) {
-            if (($preview->kind ?? '') === 'reader_document') {
+            if (in_array(($preview->kind ?? ''), ['reader_document', 'reader_source_pdf'], true)) {
                 return true;
             }
 
@@ -765,6 +784,128 @@ class StoreController extends Controller
             ->header('Referrer-Policy', 'no-referrer')
             ->header('Content-Security-Policy', "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; form-action 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:")
             ->header('X-Robots-Tag', 'noindex, nofollow, noarchive');
+    }
+
+    public function readerPdf(Request $request, StoreProduct $product, StorageManager $storage)
+    {
+        $user = $request->user();
+        abort_unless(
+            $user
+                && $product->status === 'published'
+                && $product->published_at?->lte(now())
+                && $product->type === 'digital_file'
+                && ($product->download_policy ?? 'signed') === 'reader_only'
+                && StoreLibraryItem::query()->where('user_id', $user->id)
+                    ->where('product_id', $product->id)->whereNull('revoked_at')->exists(),
+            403
+        );
+
+        $file = StoreProductFile::query()
+            ->where('product_id', $product->id)
+            ->where('purpose', 'product_download')
+            ->where('is_primary', true)
+            ->where('is_active', true)
+            ->where('scan_status', 'clean')
+            ->firstOrFail();
+        $document = $file->document()->first();
+        abort_unless(
+            $document
+                && (int) $document->product_id === (int) $product->id
+                && (int) $document->product_file_id === (int) $file->id
+                && filled($file->sha256)
+                && hash_equals((string) $file->sha256, (string) $document->source_sha256)
+                && in_array($document->processing_status, ['completed', 'extracted'], true)
+                && (bool) data_get($document->structure_json, 'reader.ready', false),
+            409,
+            'نسخه PDF خوانش این فایل هنوز آماده یا تأیید نشده است.'
+        );
+
+        $extension = strtolower(pathinfo((string) $file->original_name, PATHINFO_EXTENSION));
+        $isPdfSource = $document->detected_type === 'pdf'
+            || $extension === 'pdf'
+            || strtolower((string) $file->mime) === 'application/pdf';
+
+        abort_unless($isPdfSource, 415, 'این مسیر فقط برای فایل PDF اصلی است.');
+
+        $disk = $file->disk ?: 'private';
+        $path = (string) $file->path;
+        $size = (int) ($file->size_bytes ?: 0);
+
+        abort_unless($path !== '' && $size > 0 && $storage->exists($disk, $path), 404,
+            'فایل PDF اصلی یا نسخه آماده‌شده آن در فضای خصوصی پیدا نشد.');
+
+        $start = 0;
+        $length = $size;
+        $status = 200;
+        $rangeHeader = trim((string) $request->header('Range', ''));
+
+        if ($rangeHeader !== '') {
+            if (! preg_match('/^bytes=(\d*)-(\d*)$/D', $rangeHeader, $matches)
+                || ($matches[1] === '' && $matches[2] === '')) {
+                return response('', 416, [
+                    'Content-Range' => 'bytes */'.$size,
+                    'Accept-Ranges' => 'bytes',
+                    'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+                ]);
+            }
+
+            if ($matches[1] === '') {
+                $suffixLength = (int) $matches[2];
+                if ($suffixLength < 1) {
+                    return response('', 416, ['Content-Range' => 'bytes */'.$size, 'Accept-Ranges' => 'bytes']);
+                }
+                $start = max(0, $size - $suffixLength);
+                $end = $size - 1;
+            } else {
+                $start = (int) $matches[1];
+                $end = $matches[2] === '' ? $size - 1 : min((int) $matches[2], $size - 1);
+            }
+
+            if ($start >= $size || $end < $start) {
+                return response('', 416, [
+                    'Content-Range' => 'bytes */'.$size,
+                    'Accept-Ranges' => 'bytes',
+                    'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+                ]);
+            }
+
+            $length = $end - $start + 1;
+            $status = 206;
+        }
+
+        $headers = [
+            'Content-Type' => 'application/pdf',
+            'Content-Length' => (string) $length,
+            'Content-Disposition' => 'inline; filename="document.pdf"',
+            'Accept-Ranges' => 'bytes',
+            'Cache-Control' => 'private, no-store, no-cache, must-revalidate, max-age=0',
+            'Pragma' => 'no-cache',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow, noarchive',
+            'Cross-Origin-Resource-Policy' => 'same-origin',
+        ];
+        if ($status === 206) {
+            $headers['Content-Range'] = 'bytes '.$start.'-'.($start + $length - 1).'/'.$size;
+        }
+
+        if ($request->isMethod('HEAD')) {
+            return response('', $status, $headers);
+        }
+
+        return response()->stream(function () use ($storage, $disk, $path, $start, $length): void {
+            $output = fopen('php://output', 'wb');
+            if (! is_resource($output)) {
+                throw new \RuntimeException('جریان خروجی PDF برای خوانشگر در دسترس نیست.');
+            }
+            try {
+                $storage->streamRange($disk, $path, $start, $length, $output);
+            } catch (\Throwable $exception) {
+                report($exception);
+                throw $exception;
+            } finally {
+                fclose($output);
+            }
+        }, $status, $headers);
     }
 
     public function readerPage(StoreProduct $product, int $page, \App\Services\ProductKnowledgeBundleReader $bundleReader)

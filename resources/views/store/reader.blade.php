@@ -2,13 +2,18 @@
 @section('content')
 @php
   $readerWatermark = trim((string) ($readerIdentity ?? ('کاربر #'.auth()->id())));
+  $readerIsOriginalPdf = ($readerMode ?? 'sample') === 'document' && ($readerDocument?->detected_type === 'pdf');
+  $readerPdfPageCount = $readerIsOriginalPdf
+    ? max(1, (int) data_get($readerDocument->structure_json, 'reader.page_count', $readerDocument->page_count))
+    : $previews->count();
+  $readerCountLabel = $readerIsOriginalPdf ? 'صفحه' : 'بخش';
 @endphp
 <section class="farast-reader" dir="rtl" data-reader-root data-theme="dark" data-product-id="{{ $product->id }}" data-reader-pdf-engine="{{ !empty($readerPdfEngineReady) ? 'ready' : 'missing' }}" data-reader-mode="{{ $readerMode ?? 'sample' }}" data-reader-audio-url="{{ $readerAudioUrl ?? '' }}" data-reader-audio-timing="{{ json_encode($readerAudioTiming ?? [], JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}" data-reader-audio-poll-url="{{ $readerAudioPollUrl ?? '' }}" data-reader-audio-status="{{ $readerAudioStatus ?? '' }}" @auth data-reader-state-url="{{ route('store.reader.state.show', $product) }}" @endauth>
   <header class="farast-reader-header">
     <a class="farast-reader-back" href="{{ route('store.product', $product->slug) }}" aria-label="بازگشت به محصول"><i class="fa-solid fa-arrow-right"></i><span>بازگشت</span></a>
     <div class="farast-reader-heading">
       <strong>{{ $product->title }}</strong>
-      <span><i class="fa-solid fa-shield-halved"></i> FARAST PDF Studio · مطالعه امن · {{ $previews->count() }} بخش</span>
+      <span><i class="fa-solid fa-shield-halved"></i> FARAST PDF Studio · مطالعه امن · {{ $readerPdfPageCount }} {{ $readerCountLabel }}</span>
     </div>
     <div class="farast-reader-account"><i class="fa-solid fa-user-shield"></i><span>{{ $readerWatermark }}</span></div>
   </header>
@@ -17,7 +22,7 @@
   <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه">
     <div class="farast-reader-toolgroup">
       <button type="button" id="reader-prev" class="reader-tool" title="صفحه قبل" aria-label="صفحه قبل"><i class="fa-solid fa-chevron-right"></i></button>
-      <label class="reader-page-input"><span class="sr-only">شماره صفحه</span><input id="reader-page-number" type="number" min="1" max="{{ $previews->count() }}" value="1" inputmode="numeric"><span>/ {{ $previews->count() }}</span></label>
+      <label class="reader-page-input"><span class="sr-only">شماره صفحه</span><input id="reader-page-number" type="number" min="1" max="{{ $readerPdfPageCount }}" value="1" inputmode="numeric"><span>/ {{ $readerPdfPageCount }}</span></label>
       <button type="button" id="reader-next" class="reader-tool" title="صفحه بعد" aria-label="صفحه بعد"><i class="fa-solid fa-chevron-left"></i></button>
       <button type="button" id="reader-resume" class="reader-tool reader-tool-wide" aria-label="ادامه مطالعه" title="ادامه مطالعه" hidden><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span class="reader-tool-label">ادامه مطالعه</span></button>
     </div>
@@ -53,9 +58,10 @@
 
   <div class="farast-reader-workspace" id="reader-workspace">
     <aside class="farast-reader-sidebar" id="reader-sidebar" aria-label="فهرست صفحات">
-      <div class="farast-reader-sidebar-head"><strong>فهرست اسناد</strong><span>{{ $previews->count() }} بخش</span></div>
+      <div class="farast-reader-sidebar-head"><strong>{{ $readerIsOriginalPdf ? "فهرست صفحات PDF" : "فهرست اسناد" }}</strong><span>{{ $readerPdfPageCount }} {{ $readerCountLabel }}</span></div>
       <div class="farast-reader-thumbs">
         @foreach($previews as $i => $preview)
+          @if(($preview->kind ?? '') !== 'reader_source_pdf')
           <button type="button" class="farast-reader-thumb {{ $i===0 ? 'is-active' : '' }}" data-goto="{{ $i }}" aria-label="رفتن به بخش {{ $i+1 }}" aria-current="{{ $i===0 ? 'page' : 'false' }}">
             <span class="farast-reader-thumb-preview">
               @if(($preview->kind ?? '') === 'pdf' || str_contains((string)$preview->mime, 'pdf'))
@@ -70,8 +76,9 @@
                 <img src="{{ route('store.preview',$preview) }}" alt="" loading="lazy">
               @endif
             </span>
-            <span>{{ ($preview->kind ?? '') === 'reader_document' ? ($preview->page_label ?? ('بخش '.($i+1))) : 'بخش '.($preview->page_number ?: $i+1) }}</span>
+            <span>{{ in_array(($preview->kind ?? ''), ['reader_document', 'reader_source_pdf'], true) ? ($preview->page_label ?? ('بخش '.($i+1))) : 'بخش '.($preview->page_number ?: $i+1) }}</span>
           </button>
+          @endif
         @endforeach
       </div>
       <section class="farast-reader-outline" id="reader-outline" hidden aria-label="فهرست مطالب PDF">
@@ -87,7 +94,7 @@
     <main class="farast-reader-canvas" id="reader-stage" aria-label="صفحه سند">
       <div class="farast-reader-pages" id="reader-pages">
         @foreach($previews as $i => $preview)
-          <article class="farast-reader-page-item {{ $i===0 ? 'is-active' : '' }} {{ in_array(($preview->kind ?? ''), ['pdf', 'docx'], true) || str_contains((string) $preview->mime, 'pdf') ? 'is-pdf' : '' }}" data-index="{{ $i }}" data-watermark="{{ $readerWatermark }}" @if(($preview->kind ?? '') === 'reader_document') data-reader-page="{{ $preview->page_number }}" data-reader-page-url="{{ $preview->reader_page_url }}" @endif @if(($readerMode ?? 'sample') === 'document' && !empty($readerAudioUrl)) data-audio-url="{{ $readerAudioUrl }}" @elseif(!empty($preview->audio_path)) data-audio-url="{{ route('store.preview.audio',$preview) }}" data-audio-timing="{{ json_encode($preview->audio_timing ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}" @endif>
+          <article class="farast-reader-page-item {{ $i===0 ? 'is-active' : '' }} {{ in_array(($preview->kind ?? ''), ['pdf', 'docx', 'reader_source_pdf'], true) || str_contains((string) $preview->mime, 'pdf') ? 'is-pdf' : '' }}" data-index="{{ $i }}" data-watermark="{{ $readerWatermark }}" @if(($preview->kind ?? '') === 'reader_document') data-reader-page="{{ $preview->page_number }}" data-reader-page-url="{{ $preview->reader_page_url }}" @endif @if(($readerMode ?? 'sample') === 'document' && !empty($readerAudioUrl)) data-audio-url="{{ $readerAudioUrl }}" @elseif(!empty($preview->audio_path)) data-audio-url="{{ route('store.preview.audio',$preview) }}" data-audio-timing="{{ json_encode($preview->audio_timing ?? [], JSON_UNESCAPED_UNICODE | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_TAG | JSON_HEX_AMP) }}" @endif>
             <div class="farast-reader-page-content">
               @if(($preview->kind ?? '') === 'reader_document')
                 <div class="farast-pdf-document farast-reader-document" data-reader-document-page aria-label="محتوای متنی صفحه">
@@ -95,7 +102,7 @@
                   <div class="farast-pdf-text-layer" data-reader-text-layer></div>
                 </div>
               @elseif(($preview->kind ?? '') === 'pdf' || str_contains((string)$preview->mime, 'pdf'))
-                <div class="farast-pdf-document" data-pdf-url="{{ route('store.preview',$preview) }}" aria-label="نمایش سند PDF">
+                <div class="farast-pdf-document" data-pdf-url="{{ ($preview->kind ?? '') === 'reader_source_pdf' ? $preview->reader_pdf_url : route('store.preview',$preview) }}" aria-label="نمایش سند PDF">
                   <canvas class="farast-pdf-canvas"></canvas>
                   <div class="farast-pdf-text-layer"></div>
                   <div class="farast-pdf-annotation-layer annotationLayer"></div>
