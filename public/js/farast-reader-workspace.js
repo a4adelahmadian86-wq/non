@@ -141,11 +141,12 @@
     const dock = root.querySelector('.farast-audio-dock,[data-reader-audio]');
     const pending = root.querySelector('[data-reader-audio-pending]');
     if (dock && dock.parentElement !== audioPanel) audioPanel.append(dock);
-    if (pending && !pending.hidden && pending.parentElement !== audioPanel) audioPanel.append(pending);
     if (!dock && (!pending || pending.hidden)) {
       const empty = document.createElement('p');
       empty.className = 'farast-reader-hub-empty';
-      if (root.dataset.readerAudioStatus === 'pending') {
+      if (pending && !pending.hidden) {
+        empty.textContent = 'وضعیت آماده‌سازی صوت در نوار وضعیت بالای خوانشگر نمایش داده می‌شود.';
+      } else if (root.dataset.readerAudioStatus === 'pending') {
         empty.textContent = 'نسخه صوتی سند در حال آماده‌سازی است. پس از تکمیل، این بخش فعال می‌شود.';
       } else if (hasPageAudio || hasDocumentAudio) {
         empty.textContent = 'اطلاعات صوت یا زمان‌بندی همگام‌سازی کامل نیست؛ نسخه متنی سند همچنان قابل مطالعه است.';
