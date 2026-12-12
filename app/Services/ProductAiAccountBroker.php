@@ -21,9 +21,27 @@ final class ProductAiAccountBroker
             throw new RuntimeException('unsupported_ai_capability');
         }
 
-        $candidates = AiProviderAccount::query()
+        $candidateQuery = AiProviderAccount::query()
             ->whereIn('provider', self::PROVIDERS)
             ->where('enabled', true)
+            ->where('provider_terms_confirmed', true)
+            ->where('free_tier_confirmed', true)
+            ->where('privacy_confirmed', true)
+            ->whereNotNull('last_success_at')
+            ->whereJsonContains('capabilities', $capability)
+            ->where(fn ($query) => $query->whereNull('cooldown_until')->orWhere('cooldown_until', '<=', now()));
+        if ($capability === 'vision') {
+            $candidateQuery->where('provider', 'cloudflare')->where('vision_privacy_confirmed', true);
+        } elseif ($capability === 'audio') {
+            $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('audio_privacy_confirmed', true);
+        }
+        $candidateQuery->where(function ($query) {
+            $query->where('provider', '!=', 'groq')->orWhere('zdr_confirmed', true);
+        })->where(function ($query) {
+            $query->where('provider', '!=', 'cloudflare')->orWhereNotNull('account_identifier');
+        });
+
+        $candidates = $candidateQuery
             ->orderBy('priority')
             ->orderBy('last_used_at')
             ->orderBy('last_latency_ms')
@@ -31,7 +49,13 @@ final class ProductAiAccountBroker
             ->get()
             ->filter(fn (AiProviderAccount $account) => $account->isEligibleFor($capability));
 
+        $triedGroups = [];
         foreach ($candidates as $candidate) {
+            $groupKey = $candidate->provider.'|'.$candidate->quota_group;
+            if (isset($triedGroups[$groupKey])) {
+                continue;
+            }
+            $triedGroups[$groupKey] = true;
             $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens) {
                 $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
                 if (! $account || ! $account->isEligibleFor($capability)) {
