@@ -23,6 +23,8 @@ class StoreProduct extends Model
     public function reviews(): HasMany { return $this->hasMany(StoreProductReview::class, 'product_id'); }
     public function course(): HasOne { return $this->hasOne(StoreCourse::class, 'product_id'); }
     public function libraryItems(): HasMany { return $this->hasMany(StoreLibraryItem::class, 'product_id'); }
+    public function faqs(): HasMany { return $this->hasMany(StoreProductFaq::class, 'product_id'); }
+    public function audiences(): HasMany { return $this->hasMany(StoreProductAudience::class, 'product_id'); }
     public function orderItems(): HasMany { return $this->hasMany(StoreOrderItem::class, 'product_id'); }
 
     public function scopePublished($query)
