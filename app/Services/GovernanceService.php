@@ -30,28 +30,18 @@ class GovernanceService
             return false;
         }
 
-        // Once a primary responsibility exists, its senior-slot metadata becomes
-        // authoritative. Before that migration point, legacy senior role names
-        // continue to work; a secondary senior slot can also grant senior status.
-        if (Schema::hasTable('user_responsibilities')) {
-            $responsibilities = DB::table('user_responsibilities')
+        $legacySenior = in_array((string) $user->role, (array) config('governance.senior_roles', []), true);
+        $responsibilitySenior = Schema::hasTable('user_responsibilities')
+            && DB::table('user_responsibilities')
                 ->where('user_id', $user->id)
-                ->get(['kind', 'senior_slot']);
-            $hasPrimary = $responsibilities->contains(fn ($row) => $row->kind === 'primary');
-            $hasSeniorSlot = $responsibilities->contains(fn ($row) => (int) $row->senior_slot === 1);
+                ->where('senior_slot', 1)
+                ->exists();
 
-            if ($hasPrimary) {
-                return $hasSeniorSlot;
-            }
-            if ($hasSeniorSlot) {
-                return true;
-            }
-        }
-
-        return in_array((string) $user->role, (array) config('governance.senior_roles', []), true);
+        // Preserve legacy senior roles while allowing an explicit responsibility
+        // slot to grant governance status; no existing role is silently demoted.
+        return $legacySenior || $responsibilitySenior;
     }
 
-    /** مدیر ارشد مستقیماً مجوز نهایی نمی‌دهد/نمی‌گیرد؛ فقط پیشنهاد ثبت می‌کند. */
     public function requiresApproval(User $actor): bool
     {
         // Fail closed: a missing proposal table must never turn a senior manager's
