@@ -130,7 +130,7 @@ For the current local FARAST development environment, run `setup-product-supervi
 - verifies Arvan's read-only bucket inventory and the 4.5 GB no-overage safety ceiling, then performs a tiny encrypted write/read/decrypt/checksum/delete test against the exact private bucket `farast-knowledge-ir` on `iran_primary`;
 - starts the supervisor bound to 127.0.0.1 only, verifies its health plus authenticated `/v1/ready` and the live Laravel broker connection, then starts/restarts the Laravel document queue worker when `QUEUE_CONNECTION=database` (no separate worker is needed for `sync`); keep this console window open while using the local site.
 
-The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. The service remains local-only and no public hosting provider is selected by this setup.
+The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. Save each provider account first (new records remain disabled), use its **Test connection** action, and enable it only after the test succeeds. A failed test must not be bypassed by manually assuming the key is valid. For extra keys, reuse the same real provider account/organization quota group; separate accounts must not be used to multiply free quotas. The service remains local-only and no public hosting provider is selected by this setup.
 
 If the helper reports that APP_URL is not a loopback address, do not force it: the public deployment requires a separate reviewed HTTPS configuration and exact broker hostname allowlist.
 
