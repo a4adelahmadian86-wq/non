@@ -468,6 +468,7 @@ class AdminController extends Controller
         }
 
         $canManageStaffLifecycle = $console->sectionAllowed($actor, 'access');
+        $canEditCapabilities = app(\\App\\Services\\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
         $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
             ? DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'user', 'unassigned', 'responsibility'])->orderBy('name')->get(['key', 'name'])
             : collect();
@@ -522,6 +523,7 @@ class AdminController extends Controller
             'scopeSummary' => $console->scopeSummary($actor),
             'console' => $console,
             'canManageStaffLifecycle' => $canManageStaffLifecycle,
+            'canEditCapabilities' => $canEditCapabilities,
             'responsibilityRoles' => $responsibilityRoles,
             'departments' => $departments,
             'organizations' => $organizations,
@@ -874,6 +876,7 @@ class AdminController extends Controller
 
     public function toggleUser(User $user, AdminConsoleService $console, AuditLogService $audit)
     {
+        abort_unless(auth()->user()?->isAdmin(), 403, 'مسدودسازی و رفع مسدودی فقط توسط مدیر اصلی مجاز است.');
         abort_if($user->isAdmin(), 403);
         // دامنه: مدیر سازمان/تیم فقط روی کاربران داخل دامنه خودش می‌تواند اقدام کند.
         $console->authorizeAction(auth()->user(), 'users', $user->id);
@@ -1106,6 +1109,7 @@ class AdminController extends Controller
     public function updateUserCapabilities(Request $r, User $user, AdminConsoleService $console)
     {
         abort_if($user->isAdmin(), 403);
+        abort_unless(app(\\App\\Services\\AuthorizationService::class)->allowsWithinEffectiveScope($r->user(), 'users.edit'), 403, 'ویرایش قابلیت‌های کاربر به مجوز users.edit در دامنهٔ مجاز نیاز دارد.');
         $console->authorizeAction($r->user(), 'users', $user->id);
 
         $data = $r->validate([
