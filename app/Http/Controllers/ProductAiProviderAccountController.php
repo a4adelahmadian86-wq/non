@@ -124,9 +124,6 @@ class ProductAiProviderAccountController extends Controller
                         || str_ends_with($name, '/'.$account->model)
                         || str_ends_with($name, $account->model);
                 });
-                if ($account->provider === 'cloudflare' && data_get($body, 'success') === true) {
-                    $modelAvailable = $modelAvailable || $account->model !== '';
-                }
             }
 
             if ($http->successful() && $modelAvailable) {
