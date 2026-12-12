@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Unit\\Storage;
+namespace Tests\Unit\Storage;
 
-use App\\Models\\StorageVolume;
-use App\\Services\\Storage\\FilesIrAdapter;
-use GuzzleHttp\\Client;
-use GuzzleHttp\\Handler\\MockHandler;
-use GuzzleHttp\\HandlerStack;
-use GuzzleHttp\\Middleware;
-use GuzzleHttp\\Psr7\\Response;
+use App\Models\StorageVolume;
+use App\Services\Storage\FilesIrAdapter;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
 use RuntimeException;
-use Tests\\TestCase;
+use Tests\TestCase;
 
 class FilesIrAdapterTest extends TestCase
 {
