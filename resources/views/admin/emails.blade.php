@@ -1,34 +1,12 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
-@section('content')
-<div class="master-admin" dir="rtl">
-  <aside class="admin-sidebar">
-    <div class="admin-brand">
-      <span class="admin-logo"><i class="fa-solid fa-layer-group"></i></span>
-      <div><b>فراست</b><small>مدیریت مرکزی</small></div>
-    </div>
-    <nav>
-      <a href="{{ route('admin.index') }}"><i class="fa-solid fa-gauge-high"></i><span>نمای کلی</span></a>
-      <a href="{{ route('admin.finance') }}"><i class="fa-solid fa-wallet"></i><span>مالی</span></a>
-      <a class="active" href="{{ route('admin.emails') }}"><i class="fa-solid fa-envelope"></i><span>سیستم ایمیل</span></a>
-      <a href="{{ route('admin.social') }}"><i class="fa-solid fa-share-nodes"></i><span>شبکه‌های اجتماعی</span></a>
-    </nav>
-    <div class="admin-side-footer"><span class="live-dot"></span> سامانه عملیاتی</div>
-  </aside>
-
-  <main class="admin-main">
-    <header class="admin-header">
+@section('admin-content')
+<div class="admin-email-page" dir="rtl">
+    <header class="admin-email-heading">
       <div>
         <span class="admin-kicker">EMAIL SYSTEM</span>
         <h1>سیستم ایمیل حرفه‌ای</h1>
         <p>هسته ارسال و صف در خود FARAST است؛ فقط عامل محلی میزبان برای تحویل واقعی لازم است.</p>
-      </div>
-      <div class="admin-profile">
-        <div class="profile-avatar">م</div>
-        <div><b>مدیر اصلی</b><small>{{ auth()->user()->mobile }}</small></div>
-        <form method="post" action="{{ route('logout') }}">@csrf
-          <button title="خروج"><i class="fa-solid fa-arrow-right-from-bracket"></i></button>
-        </form>
       </div>
     </header>
 
@@ -224,6 +202,5 @@
         @endforelse
       </div>
     </section>
-  </main>
-</div>
+  </div>
 @endsection

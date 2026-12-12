@@ -226,6 +226,26 @@ class DashboardWorkbenchTest extends TestCase
     }
 
 
+    public function test_legacy_admin_pages_use_one_shared_workspace_navigation(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        foreach ([
+            route('admin.emails'),
+            route('admin.support.report'),
+            route('admin.support.sms'),
+        ] as $url) {
+            $response = $this->actingAs($admin)->get($url)->assertOk()->assertSee('farast-dashboard-nav');
+            $html = $response->getContent();
+
+            $this->assertSame(1, substr_count($html, '<aside class="farast-dashboard-nav"'));
+            $this->assertStringNotContainsString('class="master-admin"', $html);
+            $this->assertStringNotContainsString('class="admin-sidebar"', $html);
+            $this->assertStringNotContainsString('<main class="tk-main', $html);
+        }
+    }
+
+
     public function test_admin_console_navigation_uses_section_scopes_and_restores_legacy_destinations(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);

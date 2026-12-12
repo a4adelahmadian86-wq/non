@@ -20,7 +20,7 @@
         </div>
     </nav>
 
-    <main class="tk-main tk-main-wide">
+    <div class="tk-main tk-main-wide">
         @if(session('status'))
             <div class="tk-notice" style="margin-bottom:14px">
                 <div class="tk-notice-text"><span class="tk-notice-tag">OK</span><p>{{ session('status') }}</p></div>
@@ -97,7 +97,7 @@
                 <li><b>SLA</b> — هشدار نزدیک به نقض و نقض را برای اولویت بالا نگه دارید تا صف از کنترل خارج نشود.</li>
             </ul>
         </article>
-    </main>
+    </div>
 </div>
 
 <script>

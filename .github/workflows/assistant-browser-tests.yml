@@ -7,6 +7,7 @@ on:
       - 'public/js/farast-assistant.js'
       - 'public/css/farast-assistant.css'
       - 'tests/browser/assistant-voice.spec.js'
+      - 'tests/browser/assistant-lazy-load.spec.js'
       - 'playwright.config.js'
       - '.github/workflows/assistant-browser-tests.yml'
   pull_request:
@@ -37,4 +38,4 @@ jobs:
       - name: Install Chromium
         run: npx playwright install chromium
       - name: Run assistant browser regression tests
-        run: npx playwright test tests/browser/assistant-voice.spec.js --workers=1
+        run: npx playwright test tests/browser/assistant-voice.spec.js tests/browser/assistant-lazy-load.spec.js --workers=1
