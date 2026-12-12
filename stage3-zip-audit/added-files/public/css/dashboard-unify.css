@@ -1,0 +1,104 @@
+/*
+ * یکپارچه‌سازی ظاهر همه صفحات داخل پوسته داشبورد/مدیریت (کاربر، فروشگاه، ادمین).
+ * هدف: یک تایپوگرافی، یک خانواده کارت/پنل، یک سبک فرم و دکمه؛ بدون دست‌زدن به صفحه‌های عمومی و ویرایشگر.
+ * قواعد کم‌ویژگی با :where نوشته شده تا طراحی اختصاصی هر بخش را خراب نکند و فقط جاهای بی‌سبک را هماهنگ کند.
+ */
+body.dashboard-shell-body{
+  font-family:Vazirmatn,IRANSansWeb_Medium,Tahoma,sans-serif;
+  font-size:15px;line-height:1.85;color:#17233d;background:#f3f6fb;
+}
+
+/* store.css برای ویترین نوشته شده؛ داخل پوسته مدیریت نباید پس‌زمینه، حاشیه و ارتفاع جداگانه بسازد. */
+.dashboard-shell-inner .store-page{min-height:0;background:transparent;padding:0;color:inherit}
+.dashboard-shell-inner .store-container{width:100%;max-width:none}
+.dashboard-shell-inner .store-section-head{margin-bottom:20px}
+.dashboard-shell-inner .store-section-head h1,
+.dashboard-shell-inner .user-dashboard__hero h1,
+.dashboard-shell-inner .farast-admin-heading h1{font-size:clamp(22px,2.2vw,28px);font-weight:900;line-height:1.5;margin:4px 0 6px;color:#0f1b36}
+.dashboard-shell-inner .store-section-head p,
+.dashboard-shell-inner .user-dashboard__hero p,
+.dashboard-shell-inner .farast-admin-heading p{font-size:14px;color:#64748b;margin:0;max-width:78ch}
+.dashboard-shell-inner .eyebrow,
+.dashboard-shell-inner .user-dashboard__eyebrow{font-size:12px;font-weight:800;color:#64748b;letter-spacing:0}
+
+/* خانواده یکسان کارت/پنل */
+.dashboard-shell-inner .store-panel,
+.dashboard-shell-inner .user-dashboard__panel{
+  background:#fff;border:1px solid #e5eaf3;border-radius:19px;padding:clamp(16px,2vw,24px);
+  box-shadow:0 7px 24px rgba(21,40,74,.04);margin-top:16px;
+}
+.dashboard-shell-inner .store-panel h2,
+.dashboard-shell-inner .user-dashboard__panel h2{font-size:18px;font-weight:800;margin:0 0 10px;color:#0f1b36}
+.dashboard-shell-inner .store-alert{border-radius:14px;padding:12px 16px;margin:0 0 14px;font-size:14px}
+.dashboard-shell-inner .store-alert.success{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46}
+.dashboard-shell-inner .store-alert.error{background:#fef2f2;border:1px solid #fecaca;color:#991b1b}
+
+/* فرم‌ها: فقط کنترل‌هایی که سبک اختصاصی ندارند */
+:where(.farast-admin-main,.user-dashboard,.store-page) :where(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=hidden]),select,textarea){
+  width:100%;box-sizing:border-box;min-height:44px;padding:9px 13px;border:1px solid #d6dfec;border-radius:12px;
+  background:#fff;color:#17233d;font:inherit;font-size:14px;
+}
+:where(.farast-admin-main,.user-dashboard,.store-page) :where(textarea){min-height:110px;line-height:1.9}
+:where(.farast-admin-main,.user-dashboard,.store-page) :where(input,select,textarea):focus{outline:2px solid rgba(23,105,255,.25);border-color:#1769ff}
+:where(.farast-admin-main,.user-dashboard,.store-page) :where(label){font-size:13px;font-weight:700;color:#334155}
+
+/* دکمه‌های هم‌خانواده */
+.dashboard-shell-inner .store-outline-btn,
+.dashboard-shell-inner .user-dashboard__button--quiet{
+  display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 16px;border:1px solid #d6dfec;border-radius:12px;
+  background:#fff;color:#1e3a5f;font-weight:800;font-size:14px;text-decoration:none;cursor:pointer;
+}
+.dashboard-shell-inner .store-outline-btn:hover,
+.dashboard-shell-inner .user-dashboard__button--quiet:hover{border-color:#1769ff;color:#1769ff}
+
+/* جدول‌ها */
+.dashboard-shell-inner :where(table){width:100%;border-collapse:collapse;font-size:14px}
+.dashboard-shell-inner :where(th){font-size:12px;color:#64748b;font-weight:800;text-align:right;padding:10px 12px;border-bottom:1px solid #e5eaf3}
+.dashboard-shell-inner :where(td){padding:11px 12px;border-bottom:1px solid #eef2f8;vertical-align:middle}
+
+/* کارت‌های وضعیت بالای داشبورد */
+.dash-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin:0 0 20px}
+.dash-card{display:grid;grid-template-columns:auto 1fr;grid-template-areas:"icon label" "value value" "hint hint";gap:2px 10px;
+  padding:16px 18px;background:#fff;border:1px solid #e5eaf3;border-radius:18px;box-shadow:0 7px 24px rgba(21,40,74,.04);
+  color:inherit;text-decoration:none;transition:transform .15s ease,box-shadow .15s ease,border-color .15s ease}
+a.dash-card:hover{transform:translateY(-2px);border-color:#c9d8ef;box-shadow:0 12px 30px rgba(21,40,74,.08)}
+.dash-card__icon{grid-area:icon;display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#eef4ff;color:#1769ff;font-size:15px}
+.dash-card__label{grid-area:label;align-self:center;font-size:13px;font-weight:800;color:#64748b}
+.dash-card__value{grid-area:value;font-size:20px;font-weight:900;color:#0f1b36;line-height:1.6;margin-top:4px}
+.dash-card__hint{grid-area:hint;font-size:12.5px;color:#64748b;line-height:1.7}
+.dash-card--good .dash-card__icon{background:#ecfdf5;color:#0f9f6e}
+.dash-card--warn .dash-card__icon{background:#fff7ed;color:#c27a00}
+
+/* موبایل */
+@media (max-width:760px){
+  .dashboard-shell-inner .farast-admin-main,
+  .dashboard-shell-inner>.user-dashboard{padding:20px 14px 48px}
+  .dash-cards{grid-template-columns:1fr 1fr;gap:10px}
+  .dash-card{padding:13px 14px}
+  .dash-card__value{font-size:17px}
+}
+
+/* نوار بالای مشترک همه صفحه‌های داخل پوسته */
+.dash-topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;padding:10px 34px;
+  background:rgba(255,255,255,.94);backdrop-filter:blur(8px);border-bottom:1px solid #e5eaf3}
+.dash-topbar__search{position:relative;flex:1 1 320px;max-width:520px}
+.dash-topbar__search i{position:absolute;inset-inline-start:13px;top:50%;transform:translateY(-50%);color:#8a98ad;font-size:13px}
+.dash-topbar__search input{width:100%;box-sizing:border-box;min-height:42px;padding:8px 38px;border:1px solid #d6dfec;border-radius:12px;background:#f8fafd;font:inherit;font-size:14px}
+.dash-topbar__links{display:flex;gap:6px;margin-inline-start:auto}
+.dash-topbar__links a{display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:6px 13px;border-radius:11px;color:#31415c;text-decoration:none;font-size:13.5px;font-weight:800}
+.dash-topbar__links a:hover{background:#eef4ff;color:#1769ff}
+.dash-topbar__user{display:flex;align-items:center;gap:10px;padding:4px 6px 4px 12px;border:1px solid #e5eaf3;border-radius:14px;text-decoration:none;color:inherit}
+.dash-topbar__avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#1769ff;color:#fff;font-weight:900}
+.dash-topbar__who{display:grid;line-height:1.4}
+.dash-topbar__who b{font-size:13.5px}
+.dash-topbar__who small{font-size:12px;color:#64748b}
+@media (max-width:1100px){.dash-topbar{padding:10px 22px}.dash-topbar__links span{display:none}}
+@media (max-width:760px){.dash-topbar{position:static;flex-wrap:wrap;padding:10px 14px}.dash-topbar__search{flex-basis:100%;max-width:none}.dash-topbar__links{margin-inline-start:0}.dash-topbar__who{display:none}}
+
+/* صفحه‌هایی که ظرف اختصاصی ندارند، فاصله و عرض هماهنگ بگیرند */
+.dashboard-shell-inner>.finance-page,.dashboard-shell-inner>.container{max-width:1400px;margin-inline:auto;padding:28px 34px 56px}
+@media (max-width:760px){.dashboard-shell-inner>.finance-page,.dashboard-shell-inner>.container{padding:20px 14px 40px}}
+
+/* نوار بالای صفحه‌های مدیریت: کارهای تکراری (کاربر، خروج، سایت) اکنون در نوار مشترک و منوی کناری هست */
+.dashboard-shell-inner .farast-admin-top-actions{display:none}
+.dashboard-shell-inner .farast-admin-topbar{min-height:0;padding-block:6px}
