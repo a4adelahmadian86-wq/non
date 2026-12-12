@@ -62,8 +62,7 @@ class StorageOperationLedger
         if ($method === 'GET' && $key === '') {
             $updates['list_requests'] = DB::raw('list_requests + 1');
         }
-        if (in_array($method, ['POST', 'DELETE'], true)
-            && (array_key_exists('uploads', $query) || array_key_exists('uploadId', $query))) {
+        if (array_key_exists('uploads', $query) || array_key_exists('uploadId', $query)) {
             $updates['multipart_requests'] = DB::raw('multipart_requests + 1');
         }
         $uploadBytes = in_array($method, ['PUT', 'POST'], true) ? $this->requestBodyBytes($body, $headers) : 0;
