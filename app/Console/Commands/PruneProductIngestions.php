@@ -55,11 +55,15 @@ class PruneProductIngestions extends Command
 
                     $ingestion->update([
                         'status' => $pendingCancellation ? 'rejected' : 'expired',
-                        'staging_path' => $pendingCancellation ? 'cancelled' : 'expired',
+                        'staging_path' => $pendingCancellation
+                            ? ($ingestion->antivirus_status === 'infected' ? 'rejected' : 'cancelled')
+                            : 'expired',
                         'storage_disk' => null,
                         'storage_path' => null,
                         'managed_file_id' => null,
-                        'supervisor_status' => $pendingCancellation ? 'cancelled' : 'expired',
+                        'supervisor_status' => $pendingCancellation
+                            ? ($ingestion->antivirus_status === 'infected' ? 'blocked' : 'cancelled')
+                            : 'expired',
                     ]);
                     $removed++;
                 } catch (Throwable $exception) {

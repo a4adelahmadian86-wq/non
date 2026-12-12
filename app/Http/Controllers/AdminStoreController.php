@@ -1227,7 +1227,7 @@ class AdminStoreController extends Controller
         $inspection = $security->inspect($stagingPath, $ingestion->mime, $maxBytes);
         if (! ($inspection['safe'] ?? false)) {
             $ingestion->update([
-                'status' => 'rejected',
+                'status' => 'cleanup_pending',
                 'antivirus_status' => $inspection['antivirus_status'] ?? 'error',
                 'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
                 'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? now(),
@@ -1240,7 +1240,15 @@ class AdminStoreController extends Controller
                 ],
             ]);
             $session->update(['status' => 'review_attention']);
-            $disk->delete($stagingPath);
+            try {
+                $deleted = $disk->delete($stagingPath);
+            } catch (Throwable) {
+                $deleted = false;
+            }
+            if (! $deleted && $disk->exists($stagingPath)) {
+                abort(503, 'فایل آلوده رد شد، اما پاک‌سازی قرنطینه در صف تلاش مجدد قرار گرفت.');
+            }
+            $ingestion->update(['status' => 'rejected', 'staging_path' => 'rejected']);
             abort(422, 'فایل در بررسی امنیتی نهایی رد شد؛ نسخهٔ آلوده وارد محصول نمی‌شود.');
         }
         abort_unless(
@@ -1649,12 +1657,22 @@ class AdminStoreController extends Controller
         $inspection = $security->inspect($ingestion->staging_path, $ingestion->mime, 50 * 1024 * 1024);
         if (! ($inspection['safe'] ?? false)) {
             $ingestion->update([
-                'status' => 'rejected',
+                'status' => 'cleanup_pending',
                 'antivirus_status' => $inspection['antivirus_status'] ?? 'error',
                 'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
                 'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? now(),
+                'supervisor_status' => 'blocked',
+                'supervisor_review_json' => ['status' => 'blocked', 'reason' => 'final_security_scan_rejected', 'automated_publication' => false],
             ]);
-            $disk->delete($ingestion->staging_path);
+            try {
+                $deleted = $disk->delete($ingestion->staging_path);
+            } catch (Throwable) {
+                $deleted = false;
+            }
+            if (! $deleted && $disk->exists($ingestion->staging_path)) {
+                abort(503, 'فایل آلوده رد شد، اما پاک‌سازی قرنطینه در صف تلاش مجدد قرار گرفت.');
+            }
+            $ingestion->update(['status' => 'rejected', 'staging_path' => 'rejected']);
             abort(422, 'فایل در بررسی امنیتی نهایی رد شد و وارد محصول نمی‌شود.');
         }
         abort_unless(hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']), 409, 'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.');
