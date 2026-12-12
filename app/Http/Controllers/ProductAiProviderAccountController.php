@@ -294,6 +294,11 @@ class ProductAiProviderAccountController extends Controller
                 'quota_group' => 'برای Groq و Gemini گروه سهمیه سازمان/پروژه الزامی است؛ همه کلیدهای همان سازمان باید دقیقاً همین گروه را داشته باشند.',
             ]);
         }
+        if ($data['provider'] === 'groq' && ! ($data['zdr_confirmed'] ?? false)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'zdr_confirmed' => 'برای استفاده از Groq در بررسی فایل، ابتدا Zero Data Retention را در حساب ارائه‌دهنده فعال و تأیید کن.',
+            ]);
+        }
 
         $capabilities = array_values(array_unique($data['capabilities']));
         if (in_array('vision', $capabilities, true) && ! ($data['vision_privacy_confirmed'] ?? false)) {
