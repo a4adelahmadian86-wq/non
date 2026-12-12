@@ -794,4 +794,40 @@ class StaffLifecycleServiceTest extends TestCase
         }
     }
 
+    public function test_custom_secondary_senior_responsibility_cannot_bypass_governance_proposals(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $senior = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $target = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+        $authorization->createRole($root, 'secondary_senior_manager', 'مدیر ارشد فرعی', ['access.manage']);
+        $lifecycle = app(StaffLifecycleService::class);
+        $lifecycle->setPrimaryResponsibility($root, $senior, 'employee', 'کارشناس اجرایی', 'global');
+        $lifecycle->addSecondaryResponsibility($root, $senior, 'secondary_senior_manager', 'مدیر ارشد عملیات', 'global');
+
+        $senior = $senior->fresh();
+        $governance = app(GovernanceService::class);
+        $this->assertTrue($governance->isSenior($senior));
+        $this->assertTrue($authorization->allows($senior, 'access.manage'));
+
+        $proposalId = $governance->propose($senior, 'assign_role', $target->id, [
+            'role_key' => 'employee',
+            'scope' => 'own',
+        ]);
+        $this->assertDatabaseHas('access_change_proposals', [
+            'id' => $proposalId,
+            'proposed_by' => $senior->id,
+            'status' => 'pending',
+        ]);
+
+        try {
+            $lifecycle->createDepartment($senior, 'واحد آزمایشی دوم', 'test-unit-two', null);
+            $this->fail('A secondary senior manager must not apply personnel changes directly.');
+        } catch (HttpException $exception) {
+            $this->assertSame(403, $exception->getStatusCode());
+        }
+    }
+
 }
