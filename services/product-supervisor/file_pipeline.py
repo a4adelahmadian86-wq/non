@@ -1564,7 +1564,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                 account_lease = None
                 started = time.monotonic()
                 try:
-                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(7800, len(batch_text) // 2 + 2800)))
+                    account_lease = await broker_lease("text", estimated_tokens=min(24000, max(7500, len(batch_text) // 2 + 2500)))
                     provider = str(account_lease["provider"])
                     model = str(account_lease["model"])
                     if provider == "gemini":
@@ -1587,7 +1587,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                             {"role": "user", "content": json.dumps(prompt, ensure_ascii=False)},
                         ],
                         "temperature": 0.1,
-                        "max_tokens": 2800,
+                        "max_tokens": 2500,
                     }
                     # Groq documents JSON Object Mode for GPT-OSS. Cloudflare's
                     # current JSON Mode supported-model list does not include
