@@ -39,7 +39,9 @@ def test_review_requires_dedicated_bearer_token(monkeypatch):
 
 
 def test_file_review_contract_allows_intake_before_product_title_exists():
-    schema = client.get("/openapi.json").json()
+    # Keep the public OpenAPI endpoint disabled; inspect FastAPI's in-process
+    # schema object so the test does not require exposing service metadata.
+    schema = main.app.openapi()
     request_schema = schema["paths"]["/v1/reviews/files"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
     schema_name = request_schema["$ref"].rsplit("/", 1)[-1]
     form_schema = schema["components"]["schemas"][schema_name]
