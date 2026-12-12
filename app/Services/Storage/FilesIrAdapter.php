@@ -41,6 +41,9 @@ class FilesIrAdapter
         // reached Files.ir but its response was lost, verify and reuse that
         // exact object instead of creating a duplicate entry.
         $existing = $this->findEntry($volume, $key);
+        if (! $existing && $this->findEntry($volume, $key, true)) {
+            throw new RuntimeException('کلید مقصد Files.ir هنوز در زباله‌دان است؛ پیش از استفاده مجدد باید از پنل Files.ir بازیابی یا پاک‌سازی شود.');
+        }
         if ($existing) {
             if ((int) ($existing['file_size'] ?? -1) !== (int) filesize($localPath)) {
                 throw new RuntimeException('کلید مقصد Files.ir قبلاً با اندازه متفاوت استفاده شده است.');
