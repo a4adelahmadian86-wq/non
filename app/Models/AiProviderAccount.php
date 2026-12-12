@@ -13,7 +13,7 @@ class AiProviderAccount extends Model
 
     protected $fillable = [
         'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'models', 'capabilities',
-        'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
+        'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
         'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
         'priority', 'consecutive_failures', 'cooldown_until', 'last_used_at', 'last_success_at',
@@ -31,6 +31,7 @@ class AiProviderAccount extends Model
             'enabled' => 'boolean',
             'free_tier_confirmed' => 'boolean',
             'privacy_confirmed' => 'boolean',
+            'content_training_confirmed' => 'boolean',
             'vision_privacy_confirmed' => 'boolean',
             'audio_privacy_confirmed' => 'boolean',
             'provider_terms_confirmed' => 'boolean',
@@ -65,6 +66,9 @@ class AiProviderAccount extends Model
     public function isEligibleFor(string $capability): bool
     {
         if (! $this->enabled || ! $this->provider_terms_confirmed || ! $this->free_tier_confirmed || ! $this->privacy_confirmed) {
+            return false;
+        }
+        if ($this->provider === 'gemini' && ! $this->content_training_confirmed) {
             return false;
         }
         if ($this->provider === 'groq' && ! $this->zdr_confirmed) {
