@@ -862,6 +862,8 @@ class AdminSectionScopeAuthorizationTest extends TestCase
 
         $this->assignScopedAdminRole($admin, 'cross-org-team-a', ['dashboard.view'], 'team', $organizationA->id, $teamA->id);
         $this->assignScopedAdminRole($admin, 'cross-org-team-b', ['dashboard.view'], 'team', $organizationB->id, $teamB->id);
+        $admin->teams()->attach($teamA->id, ['team_role' => 'manager']);
+        $admin->teams()->attach($teamB->id, ['team_role' => 'manager']);
 
         config(['farast_admin.sections.cross_org_team_grant_test' => [
             'permission' => 'store.manage',
@@ -985,6 +987,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $team = Team::create(['organization_id' => $organization->id, 'name' => 'Explicit Admin Team', 'slug' => 'explicit-admin-team']);
 
         $this->assignScopedAdminRole($admin, 'explicit-admin-team-viewer', ['dashboard.view'], 'team', $organization->id, $team->id);
+        $admin->teams()->attach($team->id, ['team_role' => 'manager']);
 
         app(AuthorizationService::class)->grantDirectPermission(
             $root,
