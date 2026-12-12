@@ -56,6 +56,33 @@ class AdminStorageController extends Controller
         $inventory = StorageManagedFile::query()->where('status', '!=', 'deleted')
             ->selectRaw('drive_key, SUM(CASE WHEN status IN (?, ?) THEN 1 ELSE 0 END) as pending_count', ['pending_transfer', 'transfer_error'])
             ->groupBy('drive_key')->get()->keyBy('drive_key');
+        $usageLedgerAvailable = Schema::hasTable('storage_volume_usage_monthly');
+        $usageByVolume = collect();
+        if ($usageLedgerAvailable) {
+            $volumeIds = $volumes->flatten(1)->pluck('id')->all();
+            if ($volumeIds !== []) {
+                $usageByVolume = DB::table('storage_volume_usage_monthly')
+                    ->whereIn('storage_volume_id', $volumeIds)
+                    ->where('usage_month', now()->utc()->format('Y-m'))
+                    ->select('storage_volume_id')
+                    ->selectRaw('SUM(request_count) as request_count')
+                    ->selectRaw('SUM(head_requests) as head_requests')
+                    ->selectRaw('SUM(get_requests) as get_requests')
+                    ->selectRaw('SUM(list_requests) as list_requests')
+                    ->selectRaw('SUM(put_requests) as put_requests')
+                    ->selectRaw('SUM(post_requests) as post_requests')
+                    ->selectRaw('SUM(delete_requests) as delete_requests')
+                    ->selectRaw('SUM(multipart_requests) as multipart_requests')
+                    ->selectRaw('SUM(failed_requests) as failed_requests')
+                    ->selectRaw('SUM(upload_bytes) as upload_bytes')
+                    ->selectRaw('SUM(download_bytes) as download_bytes')
+                    ->selectRaw('SUM(unknown_downloads) as unknown_downloads')
+                    ->groupBy('storage_volume_id')
+                    ->get()
+                    ->keyBy('storage_volume_id');
+            }
+        }
+
 
         $reservationTotals = collect();
         if (Schema::hasTable('storage_volume_reservations')) {
@@ -80,7 +107,7 @@ class AdminStorageController extends Controller
                 ->keyBy('drive_key');
         }
 
-        $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory, $reservationTotals) {
+        $drives = collect(self::DRIVES)->map(function (array $definition, string $key) use ($volumes, $inventory, $reservationTotals, $usageByVolume, $usageLedgerAvailable) {
             $items = $volumes->get($key, collect());
             if ($items->isEmpty()) return null;
 
@@ -108,6 +135,21 @@ class AdminStorageController extends Controller
                 'reserved_bytes' => (int) ($reservations->reserved_bytes ?? 0),
                 'reserved_objects' => (int) ($reservations->reserved_objects ?? 0),
                 'cleanup_pending' => (int) ($reservations->cleanup_pending_count ?? 0),
+                'monthly_usage' => [
+                    'available' => $usageLedgerAvailable,
+                    'requests' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->request_count ?? 0)),
+                    'head' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->head_requests ?? 0)),
+                    'get' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->get_requests ?? 0)),
+                    'list' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->list_requests ?? 0)),
+                    'put' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->put_requests ?? 0)),
+                    'post' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->post_requests ?? 0)),
+                    'delete' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->delete_requests ?? 0)),
+                    'multipart' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->multipart_requests ?? 0)),
+                    'failed' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->failed_requests ?? 0)),
+                    'upload_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->upload_bytes ?? 0)),
+                    'download_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->download_bytes ?? 0)),
+                    'unknown_downloads' => (int) $items->sum(fn (StorageVolume $volume) => (int) ($usageByVolume->get($volume->id)->unknown_downloads ?? 0)),
+                ],
                 'healthy' => $items->where('status', 'healthy')->count(),
             ];
         })->filter()->values();
