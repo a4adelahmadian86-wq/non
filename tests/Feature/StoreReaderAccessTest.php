@@ -921,7 +921,7 @@ class StoreReaderAccessTest extends TestCase
         $response->assertOk()
             ->assertSee(route('store.preview.audio', $preview))
             ->assertSee('data-audio-timing')
-            ->assertSee('farast-reader-audio.js')
+            ->assertSee('farast-reader-workspace.js')
             ->assertDontSee('store/reader-audio/sample/narration.mp3');
 
         $html = new \DOMDocument();
