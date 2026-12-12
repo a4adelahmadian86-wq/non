@@ -226,6 +226,11 @@ final class ProductAiAccountBroker
         }
 
         $now = now();
+        DB::table('ai_provider_usage_events')
+            ->whereIn('ai_provider_account_id', $groupAccounts->pluck('id')->all())
+            ->where('status', 'reserved')
+            ->where('lease_expires_at', '<=', $now)
+            ->update(['status' => 'failed', 'reserved_tokens' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
         $base = DB::table('ai_provider_usage_events')
             ->join('ai_provider_accounts', 'ai_provider_accounts.id', '=', 'ai_provider_usage_events.ai_provider_account_id')
             ->where('ai_provider_accounts.provider', $account->provider)
