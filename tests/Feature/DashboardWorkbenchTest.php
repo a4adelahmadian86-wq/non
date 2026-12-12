@@ -2,7 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Organization;
 use App\Models\Permission;
+use App\Models\RolePermission;
+use App\Models\Team;
 use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\DashboardNavigationService;
@@ -202,6 +205,59 @@ class DashboardWorkbenchTest extends TestCase
 
         $this->assertNotContains('access.roles', $keys);
         $this->assertContains('workspace.overview', $keys);
+    }
+
+    public function test_scoped_support_administrator_sees_only_menu_items_matching_route_scope(): void
+    {
+        $organization = Organization::create([
+            'name' => 'Support scope organization',
+            'slug' => 'support-scope-organization',
+            'status' => 'active',
+        ]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $team = Team::create([
+            'organization_id' => $organization->id,
+            'name' => 'Support scope team',
+            'slug' => 'support-scope-team',
+            'supervisor_id' => $admin->id,
+        ]);
+        DB::table('users')->where('id', $admin->id)->update(['access_control_managed' => true]);
+        $admin->refresh();
+
+        $permission = Permission::firstOrCreate(
+            ['key' => 'support.manage'],
+            ['label' => 'Manage support', 'group' => 'test'],
+        );
+        RolePermission::firstOrCreate([
+            'role' => 'dashboard_support_admin',
+            'permission_id' => $permission->id,
+        ]);
+        $roleId = DB::table('roles')->insertGetId([
+            'key' => 'dashboard_support_admin',
+            'name' => 'Dashboard support administrator',
+            'is_system' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        DB::table('role_assignments')->insert([
+            'user_id' => $admin->id,
+            'role_id' => $roleId,
+            'scope' => 'team',
+            'organization_id' => $organization->id,
+            'team_id' => $team->id,
+            'assigned_by' => null,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $keys = $this->navKeys($admin);
+
+        $this->assertContains('support.manage', $keys);
+        $this->assertNotContains('support.report', $keys);
+        $this->assertNotContains('support.sms', $keys);
     }
 
     public function test_blocked_administrator_receives_no_dashboard_navigation(): void
