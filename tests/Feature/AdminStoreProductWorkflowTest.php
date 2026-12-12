@@ -629,7 +629,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertTrue(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override'));
         $this->assertSame(
             'منبع جلسه بررسی ساختاری شده و انتشار با مسئولیت مدیر تأیید شد.',
-            data_get($published->metadata, 'publication_workflow.manual_publication_reason')
+            data_get($published->metadata, 'publication_workflow.manual_structural_scan_override_reason')
         );
     }
 
