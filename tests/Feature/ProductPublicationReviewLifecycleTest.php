@@ -6,6 +6,7 @@ use App\Models\StoreCategory;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Models\User;
+use App\Services\ProductSupervisorSnapshotBuilder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -168,4 +169,44 @@ class ProductPublicationReviewLifecycleTest extends TestCase
 
         $this->assertSame('draft', $product->fresh()->status);
     }
+
+    public function test_manual_publication_approval_rejects_a_stale_supervisor_snapshot(): void
+    {
+        $admin = $this->admin();
+        $product = $this->product();
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $settings['enabled'] = true;
+        $settings['mode'] = 'review_gate';
+        $settings['checks'] = ['content' => true, 'pricing' => true];
+
+        $snapshotBuilder = app(ProductSupervisorSnapshotBuilder::class);
+        $snapshotHash = $snapshotBuilder->fingerprint(
+            $snapshotBuilder->buildReviewSnapshot($product, $settings)
+        );
+
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['last_review'] = [
+            'review_id' => 'manual-approval-review-'.$product->id,
+            'verdict' => 'approved',
+            'snapshot_hash' => $snapshotHash,
+        ];
+        $metadata['publication_workflow'] = [
+            'status' => 'awaiting_admin_approval',
+            'ai_verdict' => 'approved',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        // Simulate an edit after the AI report was produced but before a manager approves it.
+        $product->update(['price_rials' => 150000]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'بررسی دستی پس از تغییر قیمت',
+            ])
+            ->assertStatus(409);
+
+        $this->assertSame('draft', $product->fresh()->status);
+        $this->assertSame('awaiting_admin_approval', data_get($product->fresh()->metadata, 'publication_workflow.status'));
+    }
+
 }
