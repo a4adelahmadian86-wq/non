@@ -25,6 +25,7 @@ from provider_broker import (
     lease as broker_lease,
     report as broker_report,
     rate_limit_snapshot as broker_rate_limit_snapshot,
+    is_cloudflare_daily_quota_error as broker_quota_exhausted,
 )
 from cloudflare_provider import (
     cloudflare_auth_headers,
@@ -1276,9 +1277,14 @@ async def _analyze_image_with_single_lease(
                             rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
         return str(result.get("answer") or "")[:5000]
     except httpx.HTTPStatusError as exc:
+        quota_exhausted = broker_quota_exhausted(account_lease, exc.response)
+        rate_limits = broker_rate_limit_snapshot(exc.response.headers)
+        if quota_exhausted:
+            rate_limits["reset_seconds"] = 86400
         await broker_report(account_lease or {}, success=False, http_status=exc.response.status_code,
-                            retry_after_seconds=int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60,
-                            error_code="vision_http_error", rate_limits=broker_rate_limit_snapshot(exc.response.headers))
+                            retry_after_seconds=86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60),
+                            error_code="provider_quota_exhausted" if quota_exhausted else "vision_http_error",
+                            rate_limits=rate_limits)
         raise
     except Exception:
         if account_lease:
@@ -1365,9 +1371,14 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
                             rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
         return _bounded_transcription(raw_text)
     except httpx.HTTPStatusError as exc:
+        quota_exhausted = broker_quota_exhausted(account_lease, exc.response)
+        rate_limits = broker_rate_limit_snapshot(exc.response.headers)
+        if quota_exhausted:
+            rate_limits["reset_seconds"] = 86400
         await broker_report(account_lease or {}, success=False, http_status=exc.response.status_code,
-                            retry_after_seconds=int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60,
-                            error_code="audio_http_error", rate_limits=broker_rate_limit_snapshot(exc.response.headers))
+                            retry_after_seconds=86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60),
+                            error_code="provider_quota_exhausted" if quota_exhausted else "audio_http_error",
+                            rate_limits=rate_limits)
         raise
     except Exception:
         if account_lease:
@@ -1623,16 +1634,22 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                     break
                 except httpx.HTTPStatusError as exc:
                     status_code = exc.response.status_code
-                    retry_after = int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60
+                    quota_exhausted = broker_quota_exhausted(account_lease, exc.response)
+                    retry_after = 86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60)
+                    rate_limits = broker_rate_limit_snapshot(exc.response.headers)
+                    if quota_exhausted:
+                        rate_limits["reset_seconds"] = 86400
                     if account_lease:
                         await broker_report(
                             account_lease, success=False, http_status=status_code,
                             latency_ms=int((time.monotonic() - started) * 1000),
                             retry_after_seconds=retry_after,
-                            error_code="provider_http_error",
-                            rate_limits=broker_rate_limit_snapshot(exc.response.headers),
+                            error_code="provider_quota_exhausted" if quota_exhausted else "provider_http_error",
+                            rate_limits=rate_limits,
                         )
-                    if status_code in {401, 403}:
+                    if quota_exhausted:
+                        record_failure("provider_quota_exhausted")
+                    elif status_code in {401, 403}:
                         record_failure("provider_auth_error")
                     elif status_code == 429:
                         record_failure("provider_rate_limited")
@@ -1640,7 +1657,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                         record_failure("provider_unavailable")
                     else:
                         record_failure("provider_request_rejected")
-                    if status_code not in {401, 403, 429} and status_code < 500:
+                    if not quota_exhausted and status_code not in {401, 403, 429} and status_code < 500:
                         break
                 except httpx.HTTPError:
                     if account_lease:
