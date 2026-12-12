@@ -3,6 +3,20 @@
     // provide only the request user resolver. Support both without null access.
     $navUser = auth()->user() ?? request()->user();
     $navigation = app(\App\Services\DashboardNavigationService::class)->forUser($navUser);
+    $canViewDocumentsForNavigation = isset($canViewDocuments)
+        ? (bool) $canViewDocuments
+        : app(\App\Services\AuthorizationService::class)->allows($navUser, 'documents.view');
+    if (! $canViewDocumentsForNavigation) {
+        $documentsPath = parse_url(route('platform.documents'), PHP_URL_PATH);
+        $navigation = collect($navigation)->map(function (array $group) use ($documentsPath) {
+            $group['items'] = collect($group['items'] ?? [])
+                ->reject(fn (array $item): bool => parse_url((string) ($item['href'] ?? ''), PHP_URL_PATH) === $documentsPath)
+                ->values()
+                ->all();
+
+            return $group['items'] === [] ? null : $group;
+        })->filter()->values()->all();
+    }
     $isAdminNavigation = $navUser?->isAdmin() === true;
     $navName = $navUser?->name ?: 'کاربر فراست';
     $navMobile = $navUser?->mobile ?? '';
