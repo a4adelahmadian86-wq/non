@@ -82,6 +82,34 @@ jobs:
               raw=p.read_bytes()
               if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
               target=snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
+          # Preserve eligible newly-added text/code files for direct review.
+          added_snap=out/"added-files"
+          for name in added:
+              p=a[name]; rel=Path(name)
+              if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
+              raw=p.read_bytes()
+              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb'(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*["'][^"']{8,}',raw): continue
+              target=added_snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
+          # Emit unified diffs for eligible changed text/code files, bounded in size.
+          import difflib
+          diff_lines=[]
+          for name in changed:
+              p=a[name]; old=b[name]
+              if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
+              raw=p.read_bytes()
+              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb'(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*["'][^"']{8,}',raw): continue
+              try:
+                  old_lines=old.read_text(encoding="utf-8").splitlines(True)
+                  new_lines=p.read_text(encoding="utf-8").splitlines(True)
+              except UnicodeDecodeError:
+                  continue
+              patch=list(difflib.unified_diff(old_lines,new_lines,fromfile="baseline/"+name,tofile="zip/"+name,n=4))
+              if patch:
+                  diff_lines.extend(patch)
+                  if len(diff_lines)>18000:
+                      diff_lines.append("\n[DIFF TRUNCATED AT 18,000 LINES]\n")
+                      break
+          (out/"CHANGED_FILES_DIFF.patch").write_text("".join(diff_lines),encoding="utf-8")
           print("\n".join(lines))
           PY
       - name: Commit audit evidence to runner branch
