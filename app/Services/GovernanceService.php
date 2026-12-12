@@ -178,11 +178,12 @@ class GovernanceService
         }
         $organizationId = null;
         if ($parentId !== null) {
-            $parent = DB::table('departments'->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->first();
+            $parent = DB::table('departments')->where('id', $parentId)->where('status', 'approved')->where('is_active', true)->first();
             if (! $parent) throw ValidationException::withMessages(['parent_id' => 'دپارتمان والد باید وجود داشته و تأیید شده باشد.']);
             if ($this->depth($parentId) + 1 > (int) config('governance.max_department_depth', 8)) {
                 throw ValidationException::withMessages(['parent_id' => 'عمق سلسله‌مراتب از حد مجاز بیشتر می‌شود.']);
             }
+            $organizationId = $parent->organization_id === null ? null : (int) $parent->organization_id;
         }
         $duplicate = DB::table('departments')->where('name', $name)->where('status', '!=', 'rejected')
             ->when($parentId === null, fn ($q) => $q->whereNull('parent_id'), fn ($q) => $q->where('parent_id', $parentId))->exists();
@@ -191,12 +192,12 @@ class GovernanceService
         $approved = $actor->isAdmin();
         $key = 'department-'.bin2hex(random_bytes(6));
         $id = (int) DB::table('departments')->insertGetId([
-            'parent_id' => $parentId, 'name' => $name, 'key' => $key, 'organization_id' => null,
+            'parent_id' => $parentId, 'name' => $name, 'key' => $key, 'organization_id' => $organizationId,
             'status' => $approved ? 'approved' : 'pending', 'proposed_by' => $actor->id,
             'approved_by' => $approved ? $actor->id : null, 'approved_at' => $approved ? now() : null,
             'is_active' => true, 'created_at' => now(), 'updated_at' => now(),
         ]);
-        $this->auditGovernance($approved ? 'governance.department.created' : 'governance.department.proposed', $actor, 'department', $id, ['parent_id' => $parentId, 'key' => $key]);
+        $this->auditGovernance($approved ? 'governance.department.created' : 'governance.department.proposed', $actor, 'department', $id, ['parent_id' => $parentId, 'key' => $key, 'organization_id' => $organizationId]);
         return $id;
     }
 
@@ -333,6 +334,20 @@ class GovernanceService
 
     private function responsibilityScopeContext(User $subject): array
     {
+        $primary = DB::table('role_assignments')
+            ->where('user_id', $subject->id)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->first();
+        if ($primary) {
+            return [
+                $primary->scope,
+                $primary->organization_id === null ? null : (int) $primary->organization_id,
+                $primary->team_id === null ? null : (int) $primary->team_id,
+            ];
+        }
         if ($subject->role === User::ROLE_ORGANIZATION_MANAGER) {
             if (! $subject->organization_id) throw ValidationException::withMessages(['organization_id' => 'برای مسئولیت مدیر سازمان، سازمان باید مشخص باشد.']);
             return ['organization', (int) $subject->organization_id, null];
