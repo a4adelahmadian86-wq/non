@@ -30,28 +30,55 @@ class DashboardWorkbenchService
     /** نقش‌هایی که مدیر اصلی می‌تواند برایشان میزکار پیش‌فرض تعریف کند. */
     public function configurableRoles(): array
     {
-        return array_values(array_unique(array_merge(
+        $roles = array_merge(
             array_diff(User::DASHBOARD_ROLES, [User::ROLE_ADMIN]),
             ['user']
-        )));
+        );
+
+        if (Schema::hasTable('roles') && Schema::hasColumn('roles', 'key') && Schema::hasColumn('roles', 'is_active')) {
+            $roles = array_merge(
+                $roles,
+                DB::table('roles')->where('is_active', true)->whereNotIn('key', [User::ROLE_ADMIN, 'responsibility', 'unassigned'])
+                    ->orderBy('name')->pluck('key')->all()
+            );
+        }
+
+        return array_values(array_unique(array_filter($roles, fn ($role) => is_string($role) && $role !== '')));
     }
 
     public function roleLabel(string $role): string
     {
-        return [
+        $label = [
             'user' => 'مشتری عادی',
             User::ROLE_ORGANIZATION_MANAGER => 'مدیر ارشد / مدیر سازمان',
             User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
             User::ROLE_EMPLOYEE => 'نیروی اجرایی / کارشناس',
             User::ROLE_OBSERVER => 'ناظر',
             User::ROLE_GUEST => 'مهمان',
-        ][$role] ?? $role;
+        ][$role] ?? null;
+
+        if ($label !== null) {
+            return $label;
+        }
+
+        if (Schema::hasTable('roles')) {
+            $name = DB::table('roles')->where('key', $role)->value('name');
+            if (is_string($name) && trim($name) !== '') {
+                return $name;
+            }
+        }
+
+        return $role;
     }
 
     /** کاربران غیر از مشتری عادی امکان شخصی‌سازی دارند. */
     public function canPersonalize(User $user): bool
     {
-        return $user->isAdmin() || ($user->role !== null && $user->role !== 'user');
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return collect($this->roleKeysFor($user))->contains(fn (string $role): bool => $role !== 'user');
     }
 
     /**
@@ -93,15 +120,39 @@ class DashboardWorkbenchService
         return array_values(array_map(fn (array $w) => $w['key'], (array) config('dashboard.widgets', [])));
     }
 
+    /**
+     * Widget visibility is permission-filtered before preferences are applied.
+     * Document and library widgets must never bypass the documents.view gate.
+     *
+     * @return array<int,string>
+     */
+    public function widgetKeysFor(User $user): array
+    {
+        $keys = $this->widgetKeys();
+        try {
+            $canViewDocuments = app(AuthorizationService::class)->allows($user, 'documents.view');
+        } catch (\Throwable $exception) {
+            report($exception);
+            $canViewDocuments = false;
+        }
+
+        if (! $canViewDocuments) {
+            $keys = array_values(array_diff($keys, ['widget.documents', 'widget.library']));
+        }
+
+        return $keys;
+    }
+
     public function roleProfile(string $role): array
     {
         if (isset($this->roleCache[$role])) {
             return $this->roleCache[$role];
         }
 
-        $row = $this->ready() ? DB::table(self::TABLE)->where('scope_type', 'role')->where('scope_key', $role)->first() : null;
+        $row = $this->ready() ? DB::table(self::TABLE)->where('scope_type', 'role')->where('scope_key', $this->roleProfileScopeKey($role))->first() : null;
 
         return $this->roleCache[$role] = [
+            'configured' => $row !== null,
             'enabled' => $row && $row->enabled_items !== null ? $this->decode($row->enabled_items) : null,
             'mandatory' => $row ? ($this->decode($row->mandatory_items) ?? []) : [],
         ];
@@ -122,6 +173,100 @@ class DashboardWorkbenchService
     }
 
     /**
+     * Active assigned roles replace the legacy single role for dashboard defaults,
+     * matching AuthorizationService's role-assignment precedence.
+     *
+     * @return array<int,string>
+     */
+    public function roleKeysFor(User $user): array
+    {
+        if (app(AuthorizationService::class)->isOrdinaryCustomer($user)) {
+            return [User::ROLE_USER];
+        }
+
+        if (Schema::hasTable('role_assignments') && Schema::hasTable('roles')) {
+            $assignments = DB::table('role_assignments as assignments')
+                ->join('roles', 'roles.id', '=', 'assignments.role_id')
+                ->where('assignments.user_id', $user->id)
+                ->whereNull('assignments.ended_at')
+                ->where('roles.is_active', true)
+                ->whereNotIn('roles.key', ['responsibility', 'unassigned'])
+                ->where(fn ($query) => $query->whereNull('assignments.starts_at')->orWhere('assignments.starts_at', '<=', now()))
+                ->where(fn ($query) => $query->whereNull('assignments.expires_at')->orWhere('assignments.expires_at', '>', now()))
+                ->orderBy('roles.key')
+                ->get(['roles.key', 'assignments.is_primary']);
+
+            $assigned = $assignments->pluck('key')
+                ->filter(fn ($role) => is_string($role) && $role !== '')
+                ->unique()
+                ->values()
+                ->all();
+
+            if ($assigned !== []) {
+                return $assigned;
+            }
+        }
+
+        // Managed accounts with no active assignment must not fall back to stale legacy roles.
+        if ((bool) $user->access_control_managed) {
+            return [];
+        }
+
+        return [(string) ($user->role ?: 'user')];
+    }
+
+    /**
+     * Combine role defaults as a permission-filtered union. Mandatory items from
+     * every active role remain mandatory; an unconfigured role preserves the
+     * existing default of showing all items already authorized for the user.
+     *
+     * @param array<int,string> $authorizedKeys
+     * @return array{enabled:?array,mandatory:array,roles:array}
+     */
+    public function combinedRoleProfile(User $user, array $authorizedKeys): array
+    {
+        if ($user->isAdmin()) {
+            return ['enabled' => null, 'mandatory' => [], 'roles' => []];
+        }
+
+        $roles = $this->roleKeysFor($user);
+        if ($roles === []) {
+            return ['enabled' => [], 'mandatory' => [], 'roles' => []];
+        }
+
+        $enabled = [];
+        $mandatory = [];
+        $hasConfiguredProfile = false;
+        $hasExplicitUnrestrictedProfile = false;
+
+        foreach ($roles as $role) {
+            $profile = $this->roleProfile($role);
+            if ($profile['configured']) {
+                $hasConfiguredProfile = true;
+                if ($profile['enabled'] === null) {
+                    $hasExplicitUnrestrictedProfile = true;
+                } else {
+                    $enabled = array_merge($enabled, $profile['enabled']);
+                }
+                $mandatory = array_merge($mandatory, $profile['mandatory']);
+            }
+        }
+
+        // Preserve the legacy "show all authorized" default when no role has
+        // been configured. Once any role is configured, unconfigured secondary
+        // roles must not widen the combined menu.
+        $showAllAuthorized = ! $hasConfiguredProfile || $hasExplicitUnrestrictedProfile;
+
+        return [
+            'enabled' => $showAllAuthorized
+                ? array_values($authorizedKeys)
+                : array_values(array_intersect($authorizedKeys, array_unique($enabled))),
+            'mandatory' => array_values(array_intersect($authorizedKeys, array_unique($mandatory))),
+            'roles' => $roles,
+        ];
+    }
+
+    /**
      * @param  array<int,string> $authorizedKeys موارد مجاز (به ترتیب ثابت)
      * @return array<int,string>
      */
@@ -131,8 +276,7 @@ class DashboardWorkbenchService
             return $authorizedKeys;
         }
 
-        $role = $user->isAdmin() ? User::ROLE_ADMIN : (string) ($user->role ?: 'user');
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile($role);
+        $roleProfile = $this->combinedRoleProfile($user, $authorizedKeys);
 
         $base = $roleProfile['enabled'] === null
             ? $authorizedKeys
@@ -155,10 +299,12 @@ class DashboardWorkbenchService
     /** وضعیت ویجت‌ها برای صفحه میزکار. */
     public function state(User $user): WorkbenchState
     {
+        $authorizedKeys = $this->widgetKeysFor($user);
+
         try {
-            return new WorkbenchState($this->visibleKeys($user, $this->widgetKeys()));
+            return new WorkbenchState($this->visibleKeys($user, $authorizedKeys));
         } catch (\Throwable) {
-            return new WorkbenchState($this->widgetKeys(), true); // خطای ترجیحات نباید ویجت‌های مجاز پیش‌فرض را پنهان کند.
+            return new WorkbenchState($authorizedKeys, true); // خطای ترجیحات نباید ویجت‌های مجاز پیش‌فرض را پنهان کند.
         }
     }
 
@@ -197,7 +343,7 @@ class DashboardWorkbenchService
         // مورد اجباری باید حتماً فعال هم باشد.
         $mandatory = array_values(array_intersect($enabled, $mandatory));
 
-        $this->upsert('role', $role, [
+        $this->upsert('role', $this->roleProfileScopeKey($role), [
             'enabled_items' => json_encode($enabled),
             'mandatory_items' => json_encode($mandatory),
             'updated_by' => $actor->id,
@@ -214,8 +360,11 @@ class DashboardWorkbenchService
         if (! $actor->isAdmin()) {
             abort(403);
         }
+        if (! in_array($role, $this->configurableRoles(), true)) {
+            abort(422, 'نقش نامعتبر است.');
+        }
         if ($this->ready()) {
-            DB::table(self::TABLE)->where('scope_type', 'role')->where('scope_key', $role)->delete();
+            DB::table(self::TABLE)->where('scope_type', 'role')->where('scope_key', $this->roleProfileScopeKey($role))->delete();
         }
         unset($this->roleCache[$role]);
         $this->audit('dashboard.workbench.role_defaults_reset', $actor, 'role:'.$role, ['role' => $role]);
@@ -232,7 +381,7 @@ class DashboardWorkbenchService
             abort(403);
         }
 
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile((string) ($user->role ?: 'user'));
+        $roleProfile = $this->combinedRoleProfile($user, $authorizedKeys);
         $mandatory = array_values(array_intersect($authorizedKeys, $roleProfile['mandatory']));
         $selected = array_values(array_intersect($authorizedKeys, $selected));
 
@@ -251,10 +400,24 @@ class DashboardWorkbenchService
 
     public function resetUserPreferences(User $user): void
     {
+        // Reset is a personalization operation just like save; ordinary customers cannot bypass the rule.
+        if (! $this->canPersonalize($user)) {
+            abort(403);
+        }
+
         if ($this->ready()) {
             DB::table(self::TABLE)->where('scope_type', 'user')->where('scope_key', (string) $user->id)->delete();
         }
         unset($this->userCache[$user->id]);
+    }
+
+    /**
+     * The workbench profile key is limited to 64 characters while custom RBAC
+     * role keys may be longer. Preserve short legacy keys and hash longer ones.
+     */
+    private function roleProfileScopeKey(string $role): string
+    {
+        return strlen($role) <= 64 ? $role : hash('sha256', $role);
     }
 
     private function upsert(string $type, string $key, array $values): void
