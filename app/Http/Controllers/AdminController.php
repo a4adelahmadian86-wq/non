@@ -468,7 +468,7 @@ class AdminController extends Controller
         }
 
         $canManageStaffLifecycle = $console->sectionAllowed($actor, 'access');
-        $canEditCapabilities = app(\\App\\Services\\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
+        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
         $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
             ? DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'user', 'unassigned', 'responsibility'])->orderBy('name')->get(['key', 'name'])
             : collect();
@@ -1109,7 +1109,7 @@ class AdminController extends Controller
     public function updateUserCapabilities(Request $r, User $user, AdminConsoleService $console)
     {
         abort_if($user->isAdmin(), 403);
-        abort_unless(app(\\App\\Services\\AuthorizationService::class)->allowsWithinEffectiveScope($r->user(), 'users.edit'), 403, 'ویرایش قابلیت‌های کاربر به مجوز users.edit در دامنهٔ مجاز نیاز دارد.');
+        abort_unless(app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($r->user(), 'users.edit'), 403, 'ویرایش قابلیت‌های کاربر به مجوز users.edit در دامنهٔ مجاز نیاز دارد.');
         $console->authorizeAction($r->user(), 'users', $user->id);
 
         $data = $r->validate([
