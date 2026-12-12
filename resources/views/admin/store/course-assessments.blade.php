@@ -39,6 +39,13 @@
             <form method="post" action="{{ route('admin.store.course.assessments.publish',[$product,$assessment]) }}">@csrf<button class="store-primary-btn" type="submit" @disabled($assessment->questions_count===0)>انتشار آزمون</button></form>
           @endif
         </div>
+        <form method="post" action="{{ route('admin.store.course.assessments.certificate-policy',[$product,$assessment]) }}" class="store-panel" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+          @csrf @method('PATCH')
+          <input type="hidden" name="is_required_for_certificate" value="0">
+          <label><input type="checkbox" name="is_required_for_certificate" value="1" @checked($assessment->is_required_for_certificate) @disabled($assessment->attempts_count>0)> قبولی در این آزمون برای گواهی الزامی باشد</label>
+          <button class="store-outline-btn" type="submit" @disabled($assessment->attempts_count>0)>ذخیره سیاست گواهی</button>
+          @if($assessment->attempts_count>0)<small>پس از شروع آزمون توسط فراگیران، این سیاست قفل می‌شود تا شرایط گواهی تغییر نکند.</small>@endif
+        </form>
         <form method="post" action="{{ route('admin.store.course.assessments.questions.store',[$product,$assessment]) }}" class="store-panel" style="display:grid;gap:10px;background:#f8fafc">
           @csrf
           <strong>افزودن سؤال</strong>
