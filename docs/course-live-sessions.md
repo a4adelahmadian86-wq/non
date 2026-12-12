@@ -11,6 +11,10 @@ This phase adds live-session scheduling and a durable manual attendance ledger t
 - Preserve attendance and session history with restrictive foreign keys; deleting a course lesson/session with history is not silently cascaded.
 - Audit session creation and updates through the existing audit event service.
 
+## Authorization boundary
+
+The current management endpoints reuse the existing store-admin authorization. Teacher-scoped management is intentionally not implemented here until the in-flight account/responsibility lifecycle work is integrated; no parallel teacher-role model is introduced.
+
 ## Explicit boundary
 The application stores meeting and replay links; it does not host audio/video, record meetings, create breakout rooms, or automatically observe join/leave events. Those require a separately evaluated free/self-hosted conferencing integration. Attendance in this phase is manually marked by authorized store administrators and must not be represented as automatically verified presence.
 
