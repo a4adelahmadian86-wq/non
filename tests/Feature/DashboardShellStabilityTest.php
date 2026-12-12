@@ -44,13 +44,12 @@ class DashboardShellStabilityTest extends TestCase
 
     public function test_admin_navigation_items_remain_stable_between_admin_pages(): void
     {
-        $admin = new User();
-        $admin->name = 'Shell QA Admin';
-        $admin->email = 'shell-admin@example.test';
-        $admin->mobile = '09123456780';
-        $admin->password = 'secret';
-        $admin->role = User::ROLE_ADMIN;
-        $admin->save();
+        $admin = User::factory()->create([
+            'name' => 'Shell QA Admin',
+            'email' => 'shell-admin@example.test',
+            'mobile' => config('farast_admin.master_admin_mobile', '09120000000'),
+            'role' => User::ROLE_ADMIN,
+        ]);
 
         $overview = $this->actingAs($admin)
             ->get('/admin')
