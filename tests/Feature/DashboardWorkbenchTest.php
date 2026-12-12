@@ -468,6 +468,9 @@ class DashboardWorkbenchTest extends TestCase
         $admin->forceFill(['is_blocked' => true])->save();
 
         $this->assertSame([], app(DashboardNavigationService::class)->forUser($admin));
+
+        config(['farast_admin.multi_role_console' => false]);
+        $this->actingAs($admin)->get('/admin')->assertForbidden();
     }
 
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
