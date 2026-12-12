@@ -315,10 +315,7 @@ class DashboardWorkbenchTest extends TestCase
 
         // A narrowly scoped marketing grant is explicit delegation, not an
         // accidental side effect of merely being allowed to view users.
-        Permission::firstOrCreate(['key' => 'marketing.manage'], [
-            'label' => 'مدیریت بازاریابی و کمپین‌ها',
-            'group' => 'marketing',
-        ]);
+        $this->assertDatabaseHas('permissions', ['key' => 'marketing.manage']);
         app(\App\Services\AuthorizationService::class)->grantDirectPermission(
             $admin,
             $manager,
