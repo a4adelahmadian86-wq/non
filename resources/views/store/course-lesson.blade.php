@@ -74,7 +74,7 @@
   const deviceStatus = document.getElementById('courseLabDeviceStatus');
   if (!source || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
 
-  const requirement = @json($labVersion->device_requirement);
+  const requirement = @json($labVersion?->device_requirement ?? 'any');
   const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
   const isCompatible = () => minWidth === 0 || window.matchMedia('(min-width: ' + minWidth + 'px)').matches;
   const updateDeviceGate = () => {
