@@ -3,6 +3,8 @@
 <section class="store-page" dir="rtl">
   <div class="store-container course-student">
     <div class="store-section-head"><div><span class="eyebrow">کتابخانه آموزشی شما</span><h1>{{ $product->title }}</h1><p>{{ $enrollment->course->subtitle ?: 'مسیر یادگیری شما، جلسه به جلسه' }}</p></div><a class="store-outline-btn" href="{{ route('library') }}">بازگشت به کتابخانه</a></div>
+    @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
+    @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
     <div class="store-panel course-progress-card"><div><strong>پیشرفت یادگیری</strong><span>{{ $completed }} از {{ $total }} جلسه تکمیل شده</span></div><b>{{ $progressPercent }}٪</b><div class="course-progress-track"><i style="width:{{ $progressPercent }}%"></i></div></div>
     @if($enrollment->course->certificate_enabled)
       <section class="store-panel" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
