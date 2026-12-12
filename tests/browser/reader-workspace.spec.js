@@ -26,6 +26,7 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
     </section>
   `);
 
+  await page.addStyleTag({ url: new URL('/css/farast-reader-workspace.css', page.url()).href });
   await page.addScriptTag({ url: new URL('/js/farast-reader-storage.js', page.url()).href });
   await page.addScriptTag({ url: new URL('/js/farast-reader-workspace.js', page.url()).href });
 
