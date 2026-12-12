@@ -46,54 +46,29 @@ async function advanceProductWizardToReview(page) {
 }
 
 test.describe('Real admin product workflow', () => {
-  test('creates a product through the real UI, exposes validation errors, and persists a private draft', async ({ page }) => {
-    test.setTimeout(120_000);
-    const runId = String(process.env.GITHUB_RUN_ID || 'local').replace(/[^a-zA-Z0-9-]/g, '');
-    const productTitle = `محصول آزمون رابط ${runId}`;
-
+  test('starts a file-first intake and displays selected file metadata in the workspace', async ({ page }) => {
+    test.setTimeout(60_000);
     await signInAsSeededAdmin(page);
 
-    // The E2E database is populated with the repository's canonical demo category.
-    // Category creation has no current form in this editor, so the test does not invent one.
-    const categorySelect = page.locator('select[name="category_id"]');
-    await categorySelect.selectOption({ label: 'آزمایشی' });
-    const categoryId = await categorySelect.inputValue();
-    expect(categoryId).not.toBe('');
+    const intake = page.locator('[data-product-intake]');
+    await expect(intake).toBeVisible();
+    await expect(page.locator('[data-intake-type][value="digital_file"]')).toBeChecked();
+    await page.locator('[data-intake-type][value="course"]').check();
+    await page.locator('[data-intake-start]').click();
+    await expect(page.locator('[data-intake-upload]')).toBeVisible();
+    await expect(page.locator('[data-intake-type-label]')).toContainText('دوره آموزشی');
 
-    await page.locator('input[name="title"]').fill(productTitle);
-    await page.locator('select[name="type"]').selectOption('digital_file');
-    await categorySelect.selectOption(categoryId);
-    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
-    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await page.locator('[data-intake-file-picker]').setInputFiles({
+      name: 'course-outline.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('A small course outline used to verify local file selection.'),
+    });
+    await expect(page.locator('[data-intake-file-list]')).toContainText('course-outline.txt');
+    await expect(page.locator('[data-intake-process]')).toBeEnabled();
+    await expect(page.locator('[data-intake-stats]')).toContainText('۱');
 
-    await page.locator('input[name="price_rials"]').fill('125000');
-    await page.locator('input[name="compare_at_price_rials"]').fill('100000');
-    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
-    await advanceProductWizardToReview(page);
-    await page.locator('#productSaveButton').click();
-
+    // Selection is local until the user explicitly starts the inspection/upload step.
     await expect(page).toHaveURL(/\/admin\/store\/create(?:[?#].*)?$/);
-    await expect(page.locator('[role="alert"]')).toBeVisible();
-    await expect(page.locator('input[name="compare_at_price_rials"]')).toHaveValue('100000');
-
-    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
-    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
-    await page.locator('input[name="compare_at_price_rials"]').fill('150000');
-    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
-    await advanceProductWizardToReview(page);
-    await page.locator('#productSaveButton').click();
-
-    await expect(page).toHaveURL(/\/admin\/store\/\d+\/edit#product-files$/);
-    await expect(page.locator('.store-alert.success')).toContainText('پیش‌نویس ایجاد شد');
-    await expect(page.locator('input[name="title"]')).toHaveValue(productTitle);
-    await expect(page.locator('select[name="category_id"]')).toHaveValue(categoryId);
-    await expect(page.locator('input[name="price_rials"]')).toHaveValue('125000');
-    await expect(page.locator('input[name="compare_at_price_rials"]')).toHaveValue('150000');
-    await expect(page.locator('select[name="status"]')).toHaveValue('draft');
-    await expect(page.locator('#product-files')).toBeVisible();
-
-    await page.goto('/admin/store?q=' + encodeURIComponent(productTitle));
-    await expect(page.getByText(productTitle, { exact: true })).toBeVisible();
   });
 
   test('creates, replies to, closes, and rates a real support ticket', async ({ page }) => {
@@ -444,10 +419,10 @@ test.describe('Real admin product workflow', () => {
     }
   });
 
-  test('mobile product editor fits the viewport and its primary fields are keyboard reachable', async ({ page }) => {
+  test('mobile product intake fits the viewport and its primary controls are keyboard reachable', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/admin/store');
+    await page.goto('/admin/store/create');
     await expect(page).toHaveURL(/\/login/);
 
     await signInAsSeededAdmin(page);
@@ -457,11 +432,10 @@ test.describe('Real admin product workflow', () => {
     }));
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
 
-    const title = page.locator('input[name="title"]');
-    await title.focus();
+    const fileType = page.locator('[data-intake-type][value="digital_file"]');
+    await fileType.focus();
+    await expect(fileType).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('select[name="type"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('select[name="category_id"]')).toBeFocused();
+    await expect(page.locator('[data-intake-start]')).toBeFocused();
   });
 });
