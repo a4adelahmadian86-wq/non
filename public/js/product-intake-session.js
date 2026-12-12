@@ -15,6 +15,9 @@
   const clearButton = root.querySelector('[data-intake-clear]');
   const fileList = root.querySelector('[data-intake-file-list]');
   const reviewList = root.querySelector('[data-intake-review-list]');
+  const editorHost = root.querySelector('[data-intake-editor-host]');
+  const editorStatus = root.querySelector('[data-intake-editor-status]');
+  const detailsButton = root.querySelector('[data-intake-details]');
   const modal = document.querySelector('[data-intake-file-modal]');
   const modalTitle = modal.querySelector('[data-intake-file-title]');
   const modalReport = modal.querySelector('[data-intake-file-report]');
@@ -276,6 +279,67 @@
       message.textContent = 'بازبینی همه فایل‌ها کامل شد. اکنون می‌توانید مشخصات واقعی محصول را وارد کنید.';
     }
   };
+
+  let editorLoaded = false;
+  let editorLoading = false;
+  const loadProductEditor = async () => {
+    if (editorLoaded || editorLoading || !state.sessionId) return;
+    editorLoading = true;
+    detailsButton.disabled = true;
+    editorStatus.textContent = 'در حال آماده‌سازی فرم مشخصات در همین فضای کاری…';
+    try {
+      const target = url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
+      const response = await fetch(target, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const html = await response.text();
+      if (!response.ok) {
+        let messageText = 'بارگذاری فرم مشخصات انجام نشد.';
+        try {
+          const parsed = new DOMParser().parseFromString(html, 'text/html');
+          messageText = parsed.querySelector('[data-error-message]')?.textContent?.trim() || messageText;
+        } catch (_) {}
+        throw new Error(messageText);
+      }
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const editor = parsed.querySelector('.product-editor');
+      if (!editor || !editor.querySelector('#productEditorForm')) {
+        throw new Error('ساختار فرم محصول از پاسخ سرور دریافت نشد؛ اطلاعات این مرحله تغییر نکرده است.');
+      }
+
+      parsed.head.querySelectorAll('style').forEach((style, index) => {
+        const key = 'product-intake-editor-style-' + index;
+        if (document.getElementById(key)) return;
+        const copy = document.createElement('style');
+        copy.id = key;
+        copy.textContent = style.textContent || '';
+        document.head.appendChild(copy);
+      });
+
+      editorHost.replaceChildren(document.importNode(editor, true));
+      const editorScript = [...parsed.querySelectorAll('script')].find(script =>
+        (script.textContent || '').includes("document.getElementById('productEditorForm')")
+      );
+      if (editorScript && !document.querySelector('[data-intake-editor-runtime]')) {
+        const runtime = document.createElement('script');
+        runtime.dataset.intakeEditorRuntime = '1';
+        runtime.textContent = editorScript.textContent || '';
+        document.body.appendChild(runtime);
+      }
+
+      editorLoaded = true;
+      editorStatus.textContent = 'فرم مشخصات در همین صفحه بارگذاری شد. فایل‌ها و گزارش بررسی در بالای همین فضای کاری باقی می‌مانند.';
+      editorHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } catch (error) {
+      editorStatus.textContent = error.message || 'بارگذاری فرم مشخصات ممکن نشد؛ می‌توانید دوباره تلاش کنید.';
+    } finally {
+      editorLoading = false;
+      detailsButton.disabled = false;
+    }
+  };
+  detailsButton?.addEventListener('click', loadProductEditor);
 
   const pollProgress = async () => {
     if (!state.sessionId) return;
