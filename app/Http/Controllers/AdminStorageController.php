@@ -72,6 +72,7 @@ class AdminStorageController extends Controller
                     ->selectRaw('SUM(put_requests) as put_requests')
                     ->selectRaw('SUM(post_requests) as post_requests')
                     ->selectRaw('SUM(delete_requests) as delete_requests')
+                    ->selectRaw('SUM(other_requests) as other_requests')
                     ->selectRaw('SUM(multipart_requests) as multipart_requests')
                     ->selectRaw('SUM(failed_requests) as failed_requests')
                     ->selectRaw('SUM(upload_bytes) as upload_bytes')
@@ -111,6 +112,19 @@ class AdminStorageController extends Controller
             $items = $volumes->get($key, collect());
             if ($items->isEmpty()) return null;
 
+            $items->each(function (StorageVolume $volume) use ($usageByVolume, $usageLedgerAvailable): void {
+                $usage = $usageByVolume->get($volume->id);
+                $volume->setAttribute('monthly_usage', [
+                    'available' => $usageLedgerAvailable,
+                    'requests' => (int) data_get($usage, 'request_count', 0),
+                    'upload_bytes' => (int) data_get($usage, 'upload_bytes', 0),
+                    'download_bytes' => (int) data_get($usage, 'download_bytes', 0),
+                    'failed' => (int) data_get($usage, 'failed_requests', 0),
+                    'other' => (int) data_get($usage, 'other_requests', 0),
+                    'unknown_downloads' => (int) data_get($usage, 'unknown_downloads', 0),
+                ]);
+            });
+
             $files = $inventory->get($key);
             $reservations = $reservationTotals->get($key);
             $inventoryKnown = $items->every(function (StorageVolume $volume): bool {
@@ -144,6 +158,7 @@ class AdminStorageController extends Controller
                     'put' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'put_requests', 0)),
                     'post' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'post_requests', 0)),
                     'delete' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'delete_requests', 0)),
+                    'other' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'other_requests', 0)),
                     'multipart' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'multipart_requests', 0)),
                     'failed' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'failed_requests', 0)),
                     'upload_bytes' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'upload_bytes', 0)),

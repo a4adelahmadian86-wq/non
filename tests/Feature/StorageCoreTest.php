@@ -20,6 +20,7 @@ use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -1431,7 +1432,7 @@ class StorageCoreTest extends TestCase
             'is_active' => true,
             'priority' => 1,
         ]);
-        StorageVolume::create([
+        $arvan = StorageVolume::create([
             'drive_key' => 'iran_primary',
             'name' => 'Real Arvan bucket',
             'provider' => 'arvan',
@@ -1449,11 +1450,68 @@ class StorageCoreTest extends TestCase
             'metadata' => [],
         ]);
 
+        $secondary = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Secondary Arvan bucket',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'bucket' => 'farast-knowledge-ir-secondary',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'region' => 'ir-central1',
+            'credentials' => [],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 3,
+            'metadata' => [],
+        ]);
+
+        DB::table('storage_volume_usage_monthly')->insert([
+            'storage_volume_id' => $arvan->id,
+            'usage_month' => now()->utc()->format('Y-m'),
+            'connection_fingerprint' => str_repeat('a', 64),
+            'volume_name' => 'Real Arvan bucket',
+            'drive_key' => 'iran_primary',
+            'provider' => 'arvan',
+            'endpoint_host' => 's3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'request_count' => 4,
+            'head_requests' => 1,
+            'get_requests' => 2,
+            'other_requests' => 1,
+            'upload_bytes' => 1024,
+            'download_bytes' => 2048,
+            'failed_requests' => 1,
+            'last_request_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        DB::table('storage_volume_usage_monthly')->insert([
+            'storage_volume_id' => $secondary->id,
+            'usage_month' => now()->utc()->format('Y-m'),
+            'connection_fingerprint' => str_repeat('b', 64),
+            'volume_name' => 'Secondary Arvan bucket',
+            'drive_key' => 'iran_primary',
+            'provider' => 'arvan',
+            'endpoint_host' => 's3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir-secondary',
+            'request_count' => 2,
+            'get_requests' => 2,
+            'download_bytes' => 512,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
         $this->actingAs($admin)
             ->get(route('admin.storage.index'))
             ->assertOk()
-            ->assertSee('1 اتصال S3 ثبت‌شده')
+            ->assertSee('2 اتصال S3 ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
+            ->assertSee('مصرف همین باکت در ماه جاری: 4 درخواست')
+            ->assertSee('مصرف همین باکت در ماه جاری: 2 درخواست')
             ->assertSee('دریافت نشده')
             ->assertSee('بکاپ خارج')
             ->assertDontSee('Local staging only')
