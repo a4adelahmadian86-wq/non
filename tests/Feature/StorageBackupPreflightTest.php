@@ -125,6 +125,138 @@ class StorageBackupPreflightTest extends TestCase
     }
 
 
+    public function test_weekly_full_backup_keeps_iran_staging_guard_even_when_other_remote_reads_are_opted_in(): void
+    {
+        config([
+            'storage_management.backup.encryption_key' => '',
+            'storage_management.backup.enable_iran_replica' => false,
+            'storage_management.backup.allow_iran_primary_full_source_reads' => false,
+            'storage_management.backup.allow_unbudgeted_remote_full_source_reads' => true,
+        ]);
+
+        $source = StorageVolume::forceCreate([
+            'drive_key' => 'iran_primary',
+            'name' => 'Iran primary staging source',
+            'driver' => 's3',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'External backup destination',
+            'driver' => 's3',
+            'endpoint' => 'https://backup.example.test',
+            'bucket' => 'farast-backups',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'staging/knowledge-bundle.bin',
+            'original_name' => 'knowledge-bundle.bin',
+            'mime' => 'application/vnd.farast.knowledge-bundle',
+            'size_bytes' => 512,
+            'checksum' => str_repeat('d', 64),
+            'classification' => 'critical',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'staging_disk' => 'storage_volume:'.$source->id,
+                'staging_file_key' => 'staging/knowledge-bundle.bin',
+            ],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('uploadBackup');
+
+        try {
+            (new StorageBackupService($storage))->runWeekly('weekly');
+            $this->fail('The general remote-read opt-in must not override the separate Iran primary staging guard.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('بکاپ کامل از iran_primary غیرفعال است', $exception->getMessage());
+        }
+
+        $run = StorageBackupRun::query()
+            ->where('backup_type', 'weekly')
+            ->where('source_name', 'application')
+            ->sole();
+
+        $this->assertSame('failed', $run->status);
+        $this->assertTrue((bool) data_get($run->metadata, 'archive_skipped'));
+        $this->assertSame('iran_primary_full_read_disabled', data_get($run->metadata, 'reason'));
+    }
+
+    public function test_local_storage_volume_staging_is_not_misclassified_as_remote_s3(): void
+    {
+        config([
+            'storage_management.backup.encryption_key' => '',
+            'storage_management.backup.enable_iran_replica' => false,
+            'storage_management.backup.allow_iran_primary_full_source_reads' => false,
+            'storage_management.backup.allow_unbudgeted_remote_full_source_reads' => false,
+        ]);
+
+        $local = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Local staging volume',
+            'driver' => 'local',
+            'endpoint' => null,
+            'bucket' => null,
+            'credentials' => [],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'External backup destination',
+            'driver' => 's3',
+            'endpoint' => 'https://backup.example.test',
+            'bucket' => 'farast-backups',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'foreign_primary',
+            'file_key' => 'staging/local-source.pdf',
+            'original_name' => 'local-source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 128,
+            'checksum' => str_repeat('e', 64),
+            'classification' => 'non_critical',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'staging_disk' => 'storage_volume:'.$local->id,
+                'staging_file_key' => 'staging/local-source.pdf',
+            ],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('uploadBackup');
+
+        try {
+            (new StorageBackupService($storage))->runWeekly('weekly');
+            $this->fail('Missing encryption configuration must stop before archive creation.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('FARAST_BACKUP_ENCRYPTION_KEY', $exception->getMessage());
+            $this->assertStringNotContainsString('منابع S3 خارجی غیرفعال است', $exception->getMessage());
+        }
+    }
+
     public function test_weekly_full_backup_skips_other_remote_s3_sources_without_explicit_opt_in(): void
     {
         config([
