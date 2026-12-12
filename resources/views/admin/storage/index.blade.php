@@ -30,6 +30,13 @@
                 @if($percent !== null)<div class="storage-progress"><span style="width:{{ $percent }}%"></span></div>@else<div class="storage-muted">درصد ظرفیت نمایش داده نمی‌شود؛ سهمیه کل S3 از API قابل دریافت نیست یا موجودی هنوز خوانده نشده است.</div>@endif
                 <div class="storage-muted">رزروهای فعال یا در حال پاک‌سازی: {{ \Illuminate\Support\Number::fileSize($drive['reserved_bytes']) }} · {{ number_format($drive['reserved_objects']) }} شیء · موارد نیازمند پاک‌سازی: {{ number_format($drive['cleanup_pending']) }}</div>
                 <div class="storage-muted">باقی‌مانده سقف داخلی با احتساب رزروها: {{ $drive['internal_cap'] !== null && $drive['used'] !== null ? \Illuminate\Support\Number::fileSize(max(0, $drive['internal_cap'] - $drive['used'] - $drive['reserved_bytes'])) : 'قابل محاسبه نیست' }} · این مقدار سهمیه آروان نیست.</div>
+                @if($drive['monthly_usage']['available'])
+                    <div class="storage-muted">عملیات S3 ثبت‌شده در این ماه (آمار محلی، نه صورتحساب سرویس‌دهنده): {{ number_format($drive['monthly_usage']['requests']) }} درخواست · HEAD {{ number_format($drive['monthly_usage']['head']) }} · GET {{ number_format($drive['monthly_usage']['get']) }} · فهرست {{ number_format($drive['monthly_usage']['list']) }} · PUT {{ number_format($drive['monthly_usage']['put']) }} · POST {{ number_format($drive['monthly_usage']['post']) }} · DELETE {{ number_format($drive['monthly_usage']['delete']) }} · چندبخشی {{ number_format($drive['monthly_usage']['multipart']) }}</div>
+                    <div class="storage-muted">ترافیک ثبت‌شدهٔ این ماه: ارسال {{ \\Illuminate\\Support\\Number::fileSize($drive['monthly_usage']['upload_bytes']) }} · دریافت {{ \\Illuminate\\Support\\Number::fileSize($drive['monthly_usage']['download_bytes']) }} · درخواست‌های ناموفق {{ number_format($drive['monthly_usage']['failed']) }} · دریافت‌های بدون اندازهٔ پاسخ {{ number_format($drive['monthly_usage']['unknown_downloads']) }}</div>
+                @else
+                    <div class="storage-muted">دفتر ثبت محلی عملیات S3 نصب نشده است؛ پس از اجرای مهاجرت‌ها، شمارندهٔ درخواست‌ها و ترافیک در این صفحه نمایش داده می‌شود.</div>
+                @endif
+
                 <div class="storage-volumes">
                     @forelse($drive['volumes'] as $volume)
                         <div style="display:grid;gap:7px;padding:10px;border:1px solid var(--admin-border,#e5e9f0);border-radius:12px">
