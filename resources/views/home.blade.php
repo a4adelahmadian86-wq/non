@@ -85,8 +85,8 @@
                     class="home-hero-art"
                     src="{{ asset('images/farast-home-hero.svg') }}"
                     alt="فضای کاری روشن با نمایشگر سند، دفتر یادداشت و ابزارهای کار با فایل"
-                    width="960"
-                    height="720"
+                    width="1200"
+                    height="800"
                     fetchpriority="high"
                     decoding="async"
                 >
