@@ -257,6 +257,19 @@ class ProductAiProviderAccountController extends Controller
 
     private function modelsFor(array $data, array $capabilities): array
     {
+        $providerCapabilities = [
+            'cloudflare' => ['text', 'vision', 'audio'],
+            'groq' => ['text', 'audio'],
+            'gemini' => ['text'],
+        ];
+        foreach ($capabilities as $capability) {
+            if (! in_array($capability, $providerCapabilities[$data['provider']] ?? [], true)) {
+                throw Illuminate\Validation\ValidationException::withMessages([
+                    'capabilities' => 'این ارائه‌دهنده از قابلیت انتخاب‌شده پشتیبانی نمی‌کند.',
+                ]);
+            }
+        }
+
         $defaults = [
             'cloudflare' => [
                 'text' => '@cf/openai/gpt-oss-20b',
