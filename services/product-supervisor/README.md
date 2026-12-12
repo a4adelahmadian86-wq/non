@@ -130,6 +130,12 @@ pip install -r requirements.txt
 export SUPERVISOR_API_TOKEN='local-only-secret'
 export CLOUDFLARE_ACCOUNT_ID='your-account-id'
 export CLOUDFLARE_API_TOKEN='your-workers-ai-token'
+# Only after verifying Workers Free and accepting external text processing:
+export SUPERVISOR_EXTERNAL_AI_ENABLED=true
+export CLOUDFLARE_FREE_PLAN_CONFIRMED=true
+# Raw image/audio processing requires separate privacy approval:
+# export CLOUDFLARE_VISION_PRIVACY_CONFIRMED=true
+# export CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED=true
 # Optional fallbacks:
 # export GEMINI_API_KEY='your-own-key'
 # export GROQ_API_KEY='your-own-key'
