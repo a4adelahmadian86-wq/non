@@ -27,6 +27,7 @@ from provider_broker import (
     chat_endpoint as broker_chat_endpoint,
     status as broker_status,
     rate_limit_snapshot as broker_rate_limit_snapshot,
+    is_cloudflare_daily_quota_error as broker_quota_exhausted,
 )
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -1003,16 +1004,20 @@ async def review_product(snapshot: ProductSnapshot):
             break
         except httpx.HTTPStatusError as exc:
             status = exc.response.status_code
-            retry_after = int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60
+            quota_exhausted = broker_quota_exhausted(account_lease, exc.response)
+            retry_after = 86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60)
+            rate_limits = broker_rate_limit_snapshot(exc.response.headers)
+            if quota_exhausted:
+                rate_limits["reset_seconds"] = 86400
             if account_lease:
                 await broker_report(
                     account_lease, success=False, http_status=status,
                     retry_after_seconds=retry_after,
                     latency_ms=int((time.monotonic() - started) * 1000),
-                    error_code="product_review_http_error",
-                    rate_limits=broker_rate_limit_snapshot(exc.response.headers),
+                    error_code="provider_quota_exhausted" if quota_exhausted else "product_review_http_error",
+                    rate_limits=rate_limits,
                 )
-            if status in {401, 403, 429} or status >= 500:
+            if quota_exhausted or status in {401, 403, 429} or status >= 500:
                 continue
             break
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
