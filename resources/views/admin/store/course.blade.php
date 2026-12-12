@@ -144,7 +144,7 @@
     @endforelse
   </div>
 </section>
-<script>
+<script data-product-editor-script>
 document.querySelectorAll('[data-intake-resource-attach]').forEach((form) => {
   form.addEventListener('submit', () => {
     const lessonId = form.querySelector('[name="lesson_id"]')?.value;
