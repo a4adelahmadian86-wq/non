@@ -10,6 +10,7 @@ use App\Models\StoreCourseLiveAttendance;
 use App\Models\StoreCourseLiveSession;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
+use App\Models\Order;
 use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\StoreCourseLiveSessionService;
@@ -37,9 +38,14 @@ class StoreCourseLiveSessionTest extends TestCase
             'section_id' => $section->id, 'title' => 'Live lesson', 'slug' => $suffix.'-lesson',
             'lesson_type' => 'live', 'is_published' => true, 'sort_order' => 1,
         ]);
+        $order = Order::create([
+            'user_id' => $user->id, 'document_id' => null, 'subtotal_rials' => 0,
+            'discount_rials' => 0, 'tax_rials' => 0, 'total_rials' => 0,
+            'status' => 'paid', 'pricing_snapshot' => ['kind' => 'test'], 'paid_at' => now(),
+        ]);
         $library = StoreLibraryItem::create([
             'user_id' => $user->id, 'product_id' => $product->id,
-            'order_id' => null, 'product_file_id' => null, 'granted_at' => now(),
+            'order_id' => $order->id, 'product_file_id' => null, 'granted_at' => now(),
         ]);
         $enrollment = StoreCourseEnrollment::create([
             'course_id' => $course->id, 'product_id' => $product->id, 'user_id' => $user->id,
