@@ -22,6 +22,7 @@ from provider_broker import (
     extract_usage as broker_extract_usage,
     lease as broker_lease,
     report as broker_report,
+    rate_limit_snapshot as broker_rate_limit_snapshot,
 )
 from cloudflare_provider import (
     cloudflare_auth_headers,
@@ -1269,12 +1270,13 @@ async def _analyze_image_with_single_lease(
         if body.get("success") is False or not isinstance(result, dict):
             raise ValueError("invalid_vision_response")
         await broker_report(account_lease, success=True, http_status=response.status_code,
-                            latency_ms=int((time.monotonic() - started) * 1000))
+                            latency_ms=int((time.monotonic() - started) * 1000),
+                            rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
         return str(result.get("answer") or "")[:5000]
     except httpx.HTTPStatusError as exc:
         await broker_report(account_lease or {}, success=False, http_status=exc.response.status_code,
                             retry_after_seconds=int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60,
-                            error_code="vision_http_error")
+                            error_code="vision_http_error", rate_limits=broker_rate_limit_snapshot(exc.response.headers))
         raise
     except Exception:
         if account_lease:
@@ -1343,12 +1345,13 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
             else:
                 raise RuntimeError("audio_provider_not_supported")
         await broker_report(account_lease, success=True, http_status=response.status_code,
-                            latency_ms=int((time.monotonic() - started) * 1000))
+                            latency_ms=int((time.monotonic() - started) * 1000),
+                            rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
         return _bounded_transcription(raw_text)
     except httpx.HTTPStatusError as exc:
         await broker_report(account_lease or {}, success=False, http_status=exc.response.status_code,
                             retry_after_seconds=int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60,
-                            error_code="audio_http_error")
+                            error_code="audio_http_error", rate_limits=broker_rate_limit_snapshot(exc.response.headers))
         raise
     except Exception:
         if account_lease:
@@ -1598,6 +1601,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                         account_lease, success=True, http_status=response.status_code,
                         input_tokens=input_tokens, output_tokens=output_tokens,
                         latency_ms=int((time.monotonic() - started) * 1000),
+                        rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})),
                     )
                     parsed = parsed_candidate
                     break
@@ -1610,6 +1614,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                             latency_ms=int((time.monotonic() - started) * 1000),
                             retry_after_seconds=retry_after,
                             error_code="provider_http_error",
+                            rate_limits=broker_rate_limit_snapshot(exc.response.headers),
                         )
                     if status_code in {401, 403}:
                         record_failure("provider_auth_error")
