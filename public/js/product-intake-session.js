@@ -433,8 +433,10 @@
       cancelButton.disabled = true;
       try {
         const target = url(url(root.dataset.cancelUrlTemplate, '__SESSION__', state.sessionId), '__INGESTION__', cancelButton.dataset.intakeCancel);
-        await request(target, { method: 'DELETE' });
-        message.textContent = 'فایل از فرایند حذف شد؛ فایل‌های دیگر دست‌نخورده باقی ماندند.';
+        const cancellation = await request(target, { method: 'DELETE' });
+        message.textContent = cancellation.cleanup_pending
+          ? 'فایل از فرایند حذف شد؛ پاک‌سازی فیزیکی آن به‌دلیل اختلال موقت در صف تلاش مجدد قرار گرفت.'
+          : 'فایل از فرایند حذف شد؛ فایل‌های دیگر دست‌نخورده باقی ماندند.';
         await pollProgress();
       } catch (error) {
         message.textContent = error.message || 'حذف فایل از فرایند ممکن نشد.';
