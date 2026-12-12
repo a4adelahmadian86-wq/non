@@ -893,6 +893,40 @@ class ProductAiProviderAccountPoolTest extends TestCase
     }
 
 
+    public function test_groq_quota_inputs_cannot_raise_the_free_plan_ceiling(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'groq',
+                'account_label' => 'Groq free audio account',
+                'quota_group' => 'groq-audio-organization',
+                'api_key' => 'groq-free-audio-test-key',
+                'capabilities' => ['text', 'audio'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'zdr_confirmed' => '1',
+                'audio_privacy_confirmed' => '1',
+                'requests_per_minute' => 100,
+                'requests_per_day' => 100000,
+                'tokens_per_minute' => 1000000,
+                'tokens_per_day' => 100000000,
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $account = AiProviderAccount::query()->where('provider', 'groq')->firstOrFail();
+        $this->assertSame(20, $account->requests_per_minute);
+        $this->assertSame(900, $account->requests_per_day);
+        $this->assertSame(8000, $account->tokens_per_minute);
+        $this->assertSame(180000, $account->tokens_per_day);
+    }
+
+
     public function test_provider_probe_does_not_contact_gemini_after_training_consent_is_revoked(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
