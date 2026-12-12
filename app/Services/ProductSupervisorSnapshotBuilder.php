@@ -64,18 +64,22 @@ class ProductSupervisorSnapshotBuilder
 
         // Active seller-authored details are part of the supervisor's immutable review input.
         // Including them here also makes the snapshot fingerprint stale when either list changes.
-        $activeFaqs = $product->faqs()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get(['id', 'question', 'answer', 'sort_order'])
-            ->toArray();
-        $activeAudiences = $product->audiences()
-            ->where('is_active', true)
-            ->orderBy('sort_order')
-            ->orderBy('id')
-            ->get(['id', 'name', 'description', 'sort_order'])
-            ->toArray();
+        $activeFaqs = $product->type === 'digital_file'
+            ? $product->faqs()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get(['id', 'question', 'answer', 'sort_order'])
+                ->toArray()
+            : [];
+        $activeAudiences = $product->type === 'digital_file'
+            ? $product->audiences()
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('id')
+                ->get(['id', 'name', 'description', 'sort_order'])
+                ->toArray()
+            : [];
 
         $publishableLessons = 0;
         $courseFingerprint = null;
