@@ -144,7 +144,6 @@ class GlobalAssistantGatewayTest extends TestCase
     {
         config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
         $user = User::factory()->create();
-        app(UserKnowledgeService::class)->rememberConfirmed($user, 'writing_style', 'پاسخ کوتاه و روشن');
         Http::fake(['https://gateway.example/v1/chat/completions' => Http::response([
             'id' => 'chatcmpl-accounted', 'model' => 'farast-general',
             'choices' => [['message' => ['role' => 'assistant', 'content' => 'سلام، خوش آمدی.']]],
@@ -153,7 +152,6 @@ class GlobalAssistantGatewayTest extends TestCase
         $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertOk()->assertJsonPath('reply', 'سلام، خوش آمدی.');
         Http::assertSent(fn (ClientRequest $request): bool =>
             $request->url() === 'https://gateway.example/v1/chat/completions'
-            && str_contains((string) data_get($request->data(), 'messages.0.content', ''), 'پاسخ کوتاه و روشن')
         );
 
         $interaction = AiInteraction::where('user_id', $user->id)->where('operation', 'assistant.chat')->firstOrFail();
@@ -177,6 +175,24 @@ class GlobalAssistantGatewayTest extends TestCase
         $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertStatus(429);
         Http::assertNothingSent();
         $this->assertSame(20, AiInteraction::where('user_id', $user->id)->count());
+    }
+
+
+    public function test_public_gateway_does_not_receive_confirmed_private_user_knowledge(): void
+    {
+        config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
+        $user = User::factory()->create();
+        app(UserKnowledgeService::class)->rememberConfirmed($user, 'private_context', 'این متن محرمانه نباید به درگاه عمومی برسد');
+        Http::fake(['https://gateway.example/v1/chat/completions' => Http::response([
+            'id' => 'chatcmpl-private-safe', 'model' => 'farast-general',
+            'choices' => [['message' => ['role' => 'assistant', 'content' => 'سلام.']]],
+        ], 200)]);
+
+        $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertOk();
+        Http::assertSent(fn (ClientRequest $request): bool =>
+            $request->url() === 'https://gateway.example/v1/chat/completions'
+            && ! str_contains((string) data_get($request->data(), 'messages.0.content', ''), 'این متن محرمانه')
+        );
     }
 
     public function test_global_assistant_falls_back_to_domestic_gateway_when_primary_gateway_is_unavailable(): void
