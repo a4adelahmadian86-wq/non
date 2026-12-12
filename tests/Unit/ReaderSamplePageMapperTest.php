@@ -1,9 +1,9 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Services\\ReaderSamplePageMapper;
-use Tests\\TestCase;
+use App\Services\ReaderSamplePageMapper;
+use Tests\TestCase;
 
 class ReaderSamplePageMapperTest extends TestCase
 {
@@ -54,7 +54,7 @@ class ReaderSamplePageMapperTest extends TestCase
     {
         $mapper = new ReaderSamplePageMapper();
 
-        foreach ([true, false, '4', '0', 4.0, 0.0, null, [], new \\stdClass()] as $invalidPage) {
+        foreach ([true, false, '4', '0', 4.0, 0.0, null, [], new \stdClass()] as $invalidPage) {
             $this->assertNull(
                 $mapper->mapSourcePageToSamplePage([4, 2], $invalidPage),
                 'Expected invalid source page value to be rejected: '.get_debug_type($invalidPage),
