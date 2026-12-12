@@ -328,6 +328,9 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertContains('collaboration.proposals', $this->navKeys($admin));
         $this->assertContains('collaboration.proposals', $this->navKeys($senior));
         $this->assertNotContains('collaboration.proposals', $this->navKeys($customer));
+
+        $this->actingAs($senior)->get(route('governance.show'))->assertOk();
+        $this->actingAs($customer)->get(route('governance.show'))->assertForbidden();
     }
 
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
@@ -355,7 +358,6 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('access.users', $keys);
         $this->assertContains('collaboration.teams', $keys);
-        $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('support.report', $keys);
         $this->assertNotContains('support.sms', $keys);
         $this->assertNotContains('access.crm_marketing', $keys);
