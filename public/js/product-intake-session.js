@@ -203,6 +203,7 @@
   const preflightOne = async (file, index) => {
     const form = new FormData();
     form.append('file', file, file.name);
+    form.append('relative_path', file.relativePath || file.webkitRelativePath || file.name);
     form.append('is_primary', state.type === 'digital_file' && index === state.primaryIndex ? '1' : '0');
     const target = url(root.dataset.preflightUrlTemplate, '__SESSION__', state.sessionId);
     const preflight = await request(target, { method: 'POST', body: form });
