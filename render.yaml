@@ -16,7 +16,7 @@ services:
       - key: PRODUCT_AI_BROKER_TOKEN
         sync: false
       - key: SUPERVISOR_OFFLINE_MODE
-        value: "false"
+        value: "true"
       - key: PYTHON_VERSION
         value: "3.12.11"
 
