@@ -45,7 +45,13 @@ class AdminConsoleService
             return false;
         }
 
-        $scope = request()->attributes->get('farast.scope') ?? self::scopeOf($user);
+        // Middleware scope belongs only to the authenticated request actor.
+        // When this service inspects another user, never reuse stale request scope.
+        $requestUser = request()->user();
+        $sameRequestActor = $requestUser && (int) $requestUser->id === (int) $user->id;
+        $scope = $sameRequestActor
+            ? (request()->attributes->get('farast.scope') ?? self::scopeOf($user))
+            : ResolveAdminScope::scopeWithConfiguredOverride($user);
         $def = config("farast_admin.sections.$section");
         if (! is_array($def)) {
             return $user->isAdmin() && $scope === self::SCOPE_GLOBAL;
