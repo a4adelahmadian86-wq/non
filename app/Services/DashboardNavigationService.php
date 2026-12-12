@@ -39,7 +39,7 @@ class DashboardNavigationService
         // Keep the legacy store destination available to the main admin whenever
         // the canonical store section gate and route both exist. This fallback
         // is still subject to the same section authorization check.
-        if ($user->isAdmin() && app(AdminConsoleService::class)->sectionAllowed($user, 'store')) {
+        if ($user && $user->isAdmin() && app(AdminConsoleService::class)->sectionAllowed($user, 'store')) {
             $storeGroup = collect(config('dashboard.navigation', []))->firstWhere('key', 'store_operations');
             if (is_array($storeGroup)) {
                 $existingKeys = collect($navigation)
