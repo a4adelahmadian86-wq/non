@@ -164,9 +164,9 @@ class StoreProductDocumentPageBuilder
             $contentHtml = '';
             if ($detectedType !== 'pdf') {
                 $htmlLines = [];
-                foreach (preg_split('/\\R/u', $contentText) ?: [] as $line) {
+                foreach (preg_split('/\R/u', $contentText) ?: [] as $line) {
                     $sentenceHtml = [];
-                    $sentences = preg_split('/(?<=[.!؟۔؛])\\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+                    $sentences = preg_split('/(?<=[.!؟۔؛])\s+/u', trim($line), -1, PREG_SPLIT_NO_EMPTY) ?: [];
                     foreach ($sentences as $sentence) {
                         $safeSentence = htmlspecialchars(trim($sentence), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
                         if ($safeSentence !== '') {
