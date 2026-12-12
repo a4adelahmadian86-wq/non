@@ -32,6 +32,7 @@ class ProductAiBrokerController extends Controller
             'capability' => ['required', 'in:text,vision,audio'],
             'estimated_tokens' => ['nullable', 'integer', 'min:0', 'max:2000000'],
             'estimated_provider_units' => ['nullable', 'integer', 'min:0', 'max:100000000'],
+            'purpose' => ['nullable', 'string', 'in:file_analysis,product_metadata'],
         ]);
 
         try {
@@ -39,6 +40,7 @@ class ProductAiBrokerController extends Controller
                 $data['capability'],
                 (int) ($data['estimated_tokens'] ?? 0),
                 (int) ($data['estimated_provider_units'] ?? 0),
+                (string) ($data['purpose'] ?? 'file_analysis'),
             );
 
             return response()->json($lease)->header('Cache-Control', 'no-store, private');
