@@ -321,7 +321,7 @@
       cancelButton.disabled = true;
       try {
         const target = url(url(root.dataset.cancelUrlTemplate, '__SESSION__', state.sessionId), '__INGESTION__', cancelButton.dataset.intakeCancel);
-        await request(target, { method: 'POST' });
+        await request(target, { method: 'DELETE' });
         message.textContent = 'فایل از فرایند حذف شد؛ فایل‌های دیگر دست‌نخورده باقی ماندند.';
         await pollProgress();
       } catch (error) {
