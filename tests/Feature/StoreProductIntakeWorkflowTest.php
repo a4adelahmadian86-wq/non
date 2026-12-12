@@ -262,6 +262,9 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $snapshot = ProductSupervisorSnapshotBuilder::buildMetadataSnapshot($product->fresh(), ['checks' => ['content' => true]]);
         $this->assertSame('این محصول چه چیزی ارائه می‌کند؟', $snapshot['faqs'][0]['question']);
         $this->assertSame('دانشجویان', $snapshot['audiences'][0]['name']);
+        $this->assertFalse($snapshot['has_clean_primary_file']);
+        $this->assertFalse($snapshot['has_antivirus_clean_primary_file']);
+        $this->assertTrue($snapshot['has_structurally_valid_primary_file']);
     }
 
     public function test_prune_command_still_cleans_expired_preflight_uploads_attached_to_existing_products(): void
