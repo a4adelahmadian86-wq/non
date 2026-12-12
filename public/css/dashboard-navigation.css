@@ -262,3 +262,49 @@
 }
 
 .farast-dashboard-nav__collapse:disabled{opacity:.55;cursor:wait}
+
+/* Shared account identity retained after removing the legacy admin topbar. */
+.farast-dashboard-nav__identity{
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  margin:8px 4px 10px;
+  padding:10px;
+  border:1px solid rgba(255,255,255,.09);
+  border-radius:12px;
+  background:rgba(255,255,255,.045);
+}
+.farast-dashboard-nav__identity-avatar{
+  display:grid;
+  place-items:center;
+  flex:0 0 34px;
+  width:34px;
+  height:34px;
+  border-radius:10px;
+  background:linear-gradient(135deg,#dceaff,#b9d1ff);
+  color:#1d4f9a;
+  font-size:13px;
+  font-weight:800;
+}
+.farast-dashboard-nav__identity-copy{min-width:0}
+.farast-dashboard-nav__identity-copy strong,
+.farast-dashboard-nav__identity-copy small{
+  display:block;
+  overflow:hidden;
+  text-overflow:ellipsis;
+  white-space:nowrap;
+}
+.farast-dashboard-nav__identity-copy strong{color:#e5edfb;font-size:9px}
+.farast-dashboard-nav__identity-copy small{margin-top:3px;color:#8da2c5;font-size:8px;direction:ltr;text-align:right}
+.farast-dashboard-nav.is-collapsed .farast-dashboard-nav__identity{
+  justify-content:center;
+  padding:6px 2px;
+}
+.farast-dashboard-nav.is-collapsed .farast-dashboard-nav__identity-copy{display:none}
+@media(max-width:760px){
+  .farast-dashboard-nav__identity{margin:8px 0;flex:0 0 auto}
+  .farast-dashboard-nav__identity-copy{display:block}
+  .farast-dashboard-nav.is-collapsed .farast-dashboard-nav__identity{justify-content:flex-start;padding:6px 8px}
+  .farast-dashboard-nav.is-collapsed .farast-dashboard-nav__identity-copy{display:block}
+}
