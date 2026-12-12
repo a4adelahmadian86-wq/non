@@ -63,6 +63,7 @@ class GovernanceController extends Controller
             }
             $subject = $this->governance->findUserByMobile($mobile);
             abort_if($subject->isAdmin(), 403, 'نقش مدیر اصلی قابل تغییر نیست.');
+            abort_if($subject->role === User::ROLE_USER, 422, 'مشتری عادی از مسیر پیشنهاد نقش فرعی ارتقا نمی‌یابد؛ مسئولیت اصلی باید توسط مدیر اصلی تعیین شود.');
             $payload = [
                 'role_key' => $data['role_key'],
                 'scope' => $data['scope'],
