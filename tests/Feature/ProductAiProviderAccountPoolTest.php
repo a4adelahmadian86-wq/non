@@ -69,6 +69,31 @@ class ProductAiProviderAccountPoolTest extends TestCase
         }
     }
 
+    public function test_keys_in_one_group_are_load_balanced_without_multiplying_quota(): void
+    {
+        $first = $this->account(['account_label' => 'Round robin one', 'quota_group' => 'same-billing-group', 'requests_per_day' => 10]);
+        $second = $this->account(['account_label' => 'Round robin two', 'quota_group' => 'same-billing-group', 'requests_per_day' => 10]);
+
+        $broker = app(ProductAiAccountBroker::class);
+        $one = $broker->lease('text', 100);
+        $two = $broker->lease('text', 100);
+
+        $this->assertSame($first->id, $one['account_id']);
+        $this->assertSame($second->id, $two['account_id']);
+    }
+
+    public function test_invalid_provider_credentials_are_disabled_after_report(): void
+    {
+        $account = $this->account();
+        $broker = app(ProductAiAccountBroker::class);
+        $lease = $broker->lease('text', 100);
+
+        $broker->report($lease['request_id'], ['success' => false, 'http_status' => 401]);
+
+        $this->assertFalse($account->fresh()->enabled);
+        $this->assertFalse($account->fresh()->isEligibleFor('text'));
+    }
+
     public function test_rate_limit_cools_down_all_keys_in_the_same_account_group(): void
     {
         $first = $this->account(['account_label' => 'Key one', 'quota_group' => 'same-account']);
