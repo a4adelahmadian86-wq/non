@@ -37,7 +37,7 @@
         <div class="course-panel-title"><div><h2>{{ $session->title }}</h2><p>{{ $session->starts_at->timezone($session->timezone)->format('Y-m-d H:i') }} تا {{ $session->ends_at->timezone($session->timezone)->format('Y-m-d H:i') }} · {{ $session->timezone }}</p></div><span class="course-pill">{{ $session->status }}</span></div>
         @if($session->meeting_url)<p><a href="{{ $session->meeting_url }}" target="_blank" rel="noopener noreferrer">پیوند ورود به جلسه</a></p>@endif
         @if($session->recording_url)<p><a href="{{ $session->recording_url }}" target="_blank" rel="noopener noreferrer">مشاهده بازپخش</a></p>@endif
-        <p>حضور ثبت‌شده: {{ $session->attendance->whereIn('status',['present','late'])->count() }} از {{ $session->attendance->count() }} رکورد</p>
+        <p>حضور ثبت‌شده: {{ $session->present_attendance_count }} از {{ $session->attendance_count }} رکورد</p>
         <form method="post" action="{{ route('admin.store.course.live-sessions.update', [$product, $session]) }}" class="course-fields">
           @csrf @method('PUT')
           <label>وضعیت<select name="status"><option value="scheduled" @selected($session->status==='scheduled')>زمان‌بندی‌شده</option><option value="cancelled" @selected($session->status==='cancelled')>لغوشده</option><option value="completed" @selected($session->status==='completed')>برگزارشده</option></select></label>
@@ -61,7 +61,7 @@
           <label>یادداشت<input name="note" maxlength="500"></label>
           <button class="store-primary-btn" type="submit">ثبت حضور</button>
         </form>
-        <ul>@foreach($session->attendance as $record)<li>{{ $record->user?->name ?? 'کاربر حذف‌شده' }} — {{ $record->status }} — {{ $record->duration_seconds }} ثانیه</li>@endforeach</ul>
+        <p><small>در فهرست زیر حداکثر ۵۰ رکورد اخیر نمایش داده می‌شود.</small></p><ul>@foreach($session->attendance as $record)<li>{{ $record->user?->name ?? 'کاربر حذف‌شده' }} — {{ $record->status }} — {{ $record->duration_seconds }} ثانیه</li>@endforeach</ul>
       </article>
     @empty
       <div class="store-panel"><p>هنوز جلسه زنده‌ای برای این دوره زمان‌بندی نشده است.</p></div>
