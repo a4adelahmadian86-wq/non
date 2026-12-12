@@ -21,6 +21,7 @@ use Illuminate\Http\Request;
 class AuthorizationService
 {
     public const SCOPES = ['global', 'organization', 'team', 'own'];
+    public const ROOT_ONLY_PERMISSION = 'store.products.publish';
 
     private array $permissionIds = [];
     private array $decisionCache = [];
@@ -208,6 +209,9 @@ class AuthorizationService
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
             return false;
+        }
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            return $user->isAdmin();
         }
         // A legacy admin label is not a root identity; only the configured mobile is.
         if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
@@ -506,6 +510,9 @@ class AuthorizationService
         if (! $this->activeUser($user) || trim($permission) === '') {
             return false;
         }
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            return $user->isAdmin();
+        }
         // Record-level checks must enforce the same canonical-root identity as allows().
         if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
             return false;
@@ -556,6 +563,7 @@ class AuthorizationService
         $name = trim($name);
         abort_unless((bool) preg_match('/^[a-z][a-z0-9_.-]{2,99}$/', $key), 422, 'کلید نقش معتبر نیست.');
         abort_unless($name !== '' && mb_strlen($name) <= 160, 422, 'نام نقش معتبر نیست.');
+        $this->assertPermissionKeysAssignable($permissionKeys);
         abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'senior_manager', 'responsibility', 'unassigned', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
 
         return DB::transaction(function () use ($actor, $key, $name, $permissionKeys, $request): object {
@@ -599,6 +607,7 @@ class AuthorizationService
         abort_unless($role, 404);
         $isActive ??= (bool) $role->is_active;
         abort_if((bool) $role->is_system, 403, 'نقش سیستمی قابل ویرایش نیست.');
+        $this->assertPermissionKeysAssignable($permissionKeys);
         $name = trim($name);
         abort_unless($name !== '' && mb_strlen($name) <= 160, 422, 'نام نقش معتبر نیست.');
 
@@ -644,6 +653,7 @@ class AuthorizationService
     {
         abort_unless($this->canManageScope($actor, $actor, 'global', null, null), 403);
         abort_unless(in_array($role, User::DASHBOARD_ROLES, true) && $role !== User::ROLE_ADMIN, 422);
+        $this->assertPermissionKeysAssignable($permissionKeys);
 
         $permissionKeys = array_values(array_unique($permissionKeys));
         $permissionIds = [];
@@ -784,6 +794,7 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
+        $this->assertPermissionNotAssignable($permission, 'permission');
         if ($effect === 'allow' && $permission === 'access.manage' && $this->isOrdinaryCustomer($subject)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'permission' => 'مشتری عادی پیش از دریافت مسئولیت اصلی پرسنلی نمی‌تواند مجوز مدیریت دسترسی بگیرد.',
@@ -1190,6 +1201,22 @@ class AuthorizationService
     private function activeUser(?User $user): bool
     {
         return $user !== null && ! (bool) $user->is_blocked;
+    }
+
+    private function assertPermissionKeysAssignable(array $permissionKeys): void
+    {
+        foreach ($permissionKeys as $permissionKey) {
+            $this->assertPermissionNotAssignable((string) $permissionKey, 'permissions');
+        }
+    }
+
+    private function assertPermissionNotAssignable(string $permission, string $field): void
+    {
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            throw ValidationException::withMessages([
+                $field => 'انتشار نهایی محصول و دوره فقط از اختیار مدیر اصلی است و قابل واگذاری به نقش یا حساب دیگر نیست.',
+            ]);
+        }
     }
 
     private function permissionId(string $permission): ?int

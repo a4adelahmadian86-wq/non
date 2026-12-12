@@ -188,4 +188,53 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertFalse($authorization->allows($user, 'documents.view'));
     }
 
+
+    public function test_product_publication_is_root_only_and_cannot_be_granted_or_delegated(): void
+    {
+        config()->set('farast_admin.master_admin_mobile', '09120000000');
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN, 'mobile' => '09120000000']);
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $permissionId = (int) DB::table('permissions')->where('key', AuthorizationService::ROOT_ONLY_PERMISSION)->value('id');
+        $this->assertGreaterThan(0, $permissionId);
+
+        DB::table('role_permissions')->insertOrIgnore(['role' => User::ROLE_EMPLOYEE, 'permission_id' => $permissionId]);
+        DB::table('user_permission_grants')->insert([
+            'user_id' => $employee->id, 'permission_id' => $permissionId, 'effect' => 'allow',
+            'scope' => 'global', 'organization_id' => null, 'team_id' => null, 'granted_by' => $root->id,
+            'starts_at' => now()->subMinute(), 'expires_at' => null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        DB::table('user_permission_grants')->insert([
+            'user_id' => $root->id, 'permission_id' => $permissionId, 'effect' => 'deny',
+            'scope' => 'global', 'organization_id' => null, 'team_id' => null, 'granted_by' => $root->id,
+            'starts_at' => now()->subMinute(), 'expires_at' => null, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+
+        $this->assertTrue($authorization->allows($root, AuthorizationService::ROOT_ONLY_PERMISSION));
+        $this->assertTrue($authorization->allowsRecord($root, AuthorizationService::ROOT_ONLY_PERMISSION, $employee));
+        $this->assertFalse($authorization->allows($employee, AuthorizationService::ROOT_ONLY_PERMISSION));
+        $this->assertFalse($authorization->allowsRecord($employee, AuthorizationService::ROOT_ONLY_PERMISSION, $employee));
+
+        $authorization->createRole($root, 'publication_guard_role', 'Publication guard role', []);
+        $attempts = [
+            fn () => $authorization->createRole($root, 'cannot_publish_role', 'Cannot publish role', [AuthorizationService::ROOT_ONLY_PERMISSION]),
+            fn () => $authorization->updateRole($root, 'publication_guard_role', 'Publication guard role', [AuthorizationService::ROOT_ONLY_PERMISSION]),
+            fn () => $authorization->updateRolePermissions($root, User::ROLE_EMPLOYEE, [AuthorizationService::ROOT_ONLY_PERMISSION]),
+            fn () => $authorization->grantDirectPermission($root, $employee, AuthorizationService::ROOT_ONLY_PERMISSION, 'allow', 'global'),
+        ];
+        foreach ($attempts as $attempt) {
+            try {
+                $attempt();
+                $this->fail('The root-only publication permission must never be assignable.');
+            } catch (ValidationException $exception) {
+                $this->assertNotEmpty($exception->errors());
+            }
+        }
+
+        $this->assertDatabaseMissing('roles', ['key' => 'cannot_publish_role']);
+        $this->assertDatabaseMissing('role_permissions', ['role' => 'publication_guard_role', 'permission_id' => $permissionId]);
+    }
+
 }
