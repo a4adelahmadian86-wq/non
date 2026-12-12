@@ -19,7 +19,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function supportAgent(): User
+    private function makeScopedSupportAgent(): User
     {
         $root = $this->mainAdmin();
         $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
@@ -53,7 +53,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_global_support_agent_can_manage_tickets_and_read_internal_notes_without_admin_role(): void
     {
         config(['farast_admin.multi_role_console' => true]);
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
@@ -191,7 +191,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_global_support_operator_communication_center_can_search_internal_notes(): void
     {
         config(['farast_admin.multi_role_console' => true]);
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
@@ -216,7 +216,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     }
     public function test_support_agent_can_view_ticket_but_cannot_submit_customer_csat(): void
     {
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
