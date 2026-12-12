@@ -269,6 +269,9 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $settings['enabled'] = true;
         $settings['mode'] = 'review_gate';
         $settings['checks'] = array_replace(['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true], (array) ($settings['checks'] ?? []));
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['checks'] = $settings['checks'];
+        $product->update(['metadata' => $metadata]);
 
         $snapshotBuilder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshotHash = $snapshotBuilder->fingerprint(
