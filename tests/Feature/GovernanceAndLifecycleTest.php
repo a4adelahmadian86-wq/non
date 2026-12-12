@@ -388,4 +388,55 @@ class GovernanceAndLifecycleTest extends TestCase
         $this->assertDatabaseMissing('access_change_proposals', ['proposed_by' => $employee->id]);
     }
 
+    public function test_senior_role_definition_changes_require_main_admin_approval(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+        $accessPermissionId = (int) DB::table('permissions')->where('key', 'access.manage')->value('id');
+        DB::table('role_permissions')->insertOrIgnore([
+            'role' => 'organization_manager',
+            'permission_id' => $accessPermissionId,
+        ]);
+
+        $senior = User::factory()->create(['role' => 'organization_manager']);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $create = $this->actingAs($senior)->postJson(route('admin.access-control.roles.store'), [
+            'key' => 'governed_role',
+            'name' => 'نقش پیشنهادی',
+            'permissions' => ['documents.view'],
+        ])->assertAccepted();
+
+        $createProposalId = (int) $create->json('proposal_id');
+        $this->assertDatabaseMissing('roles', ['key' => 'governed_role']);
+        $this->assertDatabaseHas('access_change_proposals', [
+            'id' => $createProposalId,
+            'action' => 'create_role',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('governance.proposals.decide', ['id' => $createProposalId]), ['decision' => 'approve'])
+            ->assertRedirect();
+        $this->assertDatabaseHas('roles', ['key' => 'governed_role', 'name' => 'نقش پیشنهادی']);
+
+        $update = $this->actingAs($senior)->patchJson(route('admin.access-control.roles.update', ['roleKey' => 'governed_role']), [
+            'name' => 'نقش ویرایش‌شده',
+            'permissions' => ['documents.view', 'reports.view'],
+            'is_active' => true,
+        ])->assertAccepted();
+
+        $updateProposalId = (int) $update->json('proposal_id');
+        $this->assertDatabaseHas('access_change_proposals', [
+            'id' => $updateProposalId,
+            'action' => 'update_role',
+            'status' => 'pending',
+        ]);
+        $this->assertDatabaseHas('roles', ['key' => 'governed_role', 'name' => 'نقش پیشنهادی']);
+
+        $this->actingAs($admin)
+            ->post(route('governance.proposals.decide', ['id' => $updateProposalId]), ['decision' => 'approve'])
+            ->assertRedirect();
+        $this->assertDatabaseHas('roles', ['key' => 'governed_role', 'name' => 'نقش ویرایش‌شده']);
+    }
+
 }
