@@ -319,6 +319,17 @@ class DashboardWorkbenchTest extends TestCase
     }
 
     // Scoped senior roles must not inherit main-admin-only menu destinations.
+    public function test_governance_proposal_panel_is_mandatory_for_senior_managers_and_hidden_from_customers(): void
+    {
+        $admin = $this->mainAdmin();
+        $senior = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+
+        $this->assertContains('collaboration.proposals', $this->navKeys($admin));
+        $this->assertContains('collaboration.proposals', $this->navKeys($senior));
+        $this->assertNotContains('collaboration.proposals', $this->navKeys($customer));
+    }
+
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
         $admin = $this->mainAdmin();

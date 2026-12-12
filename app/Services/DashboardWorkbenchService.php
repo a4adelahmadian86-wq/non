@@ -283,6 +283,11 @@ class DashboardWorkbenchService
             : array_values(array_intersect($authorizedKeys, $roleProfile['enabled']));
         $mandatory = array_values(array_intersect($authorizedKeys, $roleProfile['mandatory']));
 
+        if (app(\\App\\Services\\GovernanceService::class)->canAccessPanel($user)
+            && in_array('collaboration.proposals', $authorizedKeys, true)) {
+            $mandatory[] = 'collaboration.proposals';
+        }
+
         if ($this->canPersonalize($user)) {
             $prefs = $this->userProfile($user);
             $extra = array_values(array_intersect($authorizedKeys, $prefs['extra']));

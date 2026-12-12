@@ -84,6 +84,7 @@ return [
                 ['key' => 'collaboration.messenger', 'label' => 'پیام‌رسان داخلی', 'icon' => 'fa-comments', 'route' => 'messenger.index', 'permission' => 'messenger.use'],
                 ['key' => 'collaboration.teams', 'label' => 'تیم‌ها و سازمان‌ها', 'icon' => 'fa-user-group', 'route' => 'admin.organizations', 'exclude_admin' => true, 'admin_section' => 'organizations'],
                 ['key' => 'collaboration.members', 'label' => 'اعضای سازمان', 'icon' => 'fa-users', 'route' => 'admin.users', 'exclude_admin' => true, 'admin_section' => 'users'],
+                ['key' => 'collaboration.proposals', 'label' => 'پیشنهادها و حاکمیت', 'icon' => 'fa-scale-balanced', 'route' => 'governance.show', 'governance_panel' => true],
                 ['key' => 'collaboration.roles', 'label' => 'نقش‌ها', 'icon' => 'fa-user-shield', 'planned' => true, 'admin_only' => true, 'permission' => 'access.manage', 'scope' => 'global'],
                 ['key' => 'collaboration.invites', 'label' => 'دعوت‌ها', 'icon' => 'fa-envelope-open-text', 'planned' => true, 'permission' => 'team.manage', 'scope' => 'organization'],
             ],
