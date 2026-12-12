@@ -163,7 +163,7 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(_FakeAsyncClient.calls[0]["files"]["file"][0], "upload.audio")
 
     async def test_all_provider_batches_failing_is_not_silent_success(self):
-        _FakeAsyncClient.responses = [_FakeResponse(429), _FakeResponse(503)]
+        _FakeAsyncClient.responses = [_FakeResponse(429), _FakeResponse(503), _FakeResponse(503), _FakeResponse(429), _FakeResponse(503), _FakeResponse(503)]
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
                 result = await analyze_extracted_content("x" * 24_001, {})
@@ -171,11 +171,11 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["successful_analysis_batches"], 0)
         self.assertEqual(result["failed_analysis_batches"], 2)
-        self.assertEqual(result["analysis_failure_categories"]["provider_rate_limited"], 1)
-        self.assertEqual(result["analysis_failure_categories"]["provider_unavailable"], 1)
+        self.assertEqual(result["analysis_failure_categories"]["provider_rate_limited"], 2)
+        self.assertEqual(result["analysis_failure_categories"]["provider_unavailable"], 4)
 
     async def test_partial_provider_failure_is_reported_with_batch_counts(self):
-        _FakeAsyncClient.responses = [_success_response(), _FakeResponse(503)]
+        _FakeAsyncClient.responses = [_success_response(), _FakeResponse(503), _FakeResponse(503), _FakeResponse(503)]
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
                 result = await analyze_extracted_content("x" * 24_001, {})
@@ -184,7 +184,7 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(result["analysis_batch_count"], 2)
         self.assertEqual(result["successful_analysis_batches"], 1)
         self.assertEqual(result["failed_analysis_batches"], 1)
-        self.assertEqual(result["analysis_failure_categories"]["provider_unavailable"], 1)
+        self.assertEqual(result["analysis_failure_categories"]["provider_unavailable"], 3)
 
     async def test_xlsx_sample_sheet_recommendations_are_returned_as_names(self):
         model_json = json.dumps({
