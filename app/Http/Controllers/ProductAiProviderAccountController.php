@@ -119,7 +119,7 @@ class ProductAiProviderAccountController extends Controller
         return $request->validate([
             'provider' => ['required', Rule::in(['cloudflare', 'groq', 'gemini'])],
             'account_label' => ['required', 'string', 'max:120'],
-            'account_identifier' => ['nullable', 'string', 'max:180'],
+            'account_identifier' => ['required_if:provider,cloudflare', 'nullable', 'string', 'max:180'],
             'quota_group' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._:-]+$/'],
             'api_key' => [$updating ? 'nullable' : 'required', 'string', 'max:5000'],
             'model' => ['required', 'string', 'max:180', 'regex:/^[A-Za-z0-9@._:\/-]+$/'],
