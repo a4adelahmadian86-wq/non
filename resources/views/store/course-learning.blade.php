@@ -6,6 +6,18 @@
     <div class="store-panel course-progress-card"><div><strong>پیشرفت یادگیری</strong><span>{{ $completed }} از {{ $total }} جلسه تکمیل شده</span></div><b>{{ $progressPercent }}٪</b><div class="course-progress-track"><i style="width:{{ $progressPercent }}%"></i></div></div>
     <div class="course-student-layout">
       <main class="store-panel"><h2>برنامه آموزشی</h2>
+        @if($bookmarkedLessons->isNotEmpty())
+          <section class="course-student-section">
+            <h3>جلسه‌های نشان‌گذاری‌شده</h3>
+            @foreach($bookmarkedLessons as $bookmark)
+              <a class="course-student-lesson" href="{{ route('store.course.lesson',[$product,$bookmark->lesson]) }}">
+                <span class="course-student-lesson-icon"><i class="fa-solid fa-bookmark"></i></span>
+                <span><b>{{ $bookmark->lesson->title }}</b><small>برای مرور بعدی ذخیره شده است</small></span>
+                <i class="fa-solid fa-arrow-left"></i>
+              </a>
+            @endforeach
+          </section>
+        @endif
         @if($assessments->isNotEmpty())
           <section class="course-student-section">
             <h3>آزمون‌ها و ارزیابی‌ها</h3>
