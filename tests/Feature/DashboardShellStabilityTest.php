@@ -2,6 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\StoreCategory;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseSection;
+use App\Models\StoreLibraryItem;
+use App\Models\StoreOrderItem;
+use App\Models\StoreProduct;
+use App\Services\StoreCourseEnrollmentService;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -91,6 +102,113 @@ class DashboardShellStabilityTest extends TestCase
         $this->assertSame(
             $this->navigationLinks($dashboard->getContent()),
             $this->navigationLinks($wallet->getContent())
+        );
+    }
+
+
+    public function test_customer_navigation_items_remain_stable_inside_course_learning_workspace(): void
+    {
+        $customer = new User();
+        $customer->name = 'Shell QA Course Customer';
+        $customer->email = 'shell-course-customer@example.test';
+        $customer->mobile = '09123456782';
+        $customer->password = 'secret';
+        $customer->role = 'user';
+        $customer->save();
+
+        $category = StoreCategory::create([
+            'name' => 'دوره آزمایشی',
+            'slug' => 'shell-course-category',
+            'is_active' => true,
+        ]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'دوره آزمایشی',
+            'slug' => 'shell-course-product',
+            'sku' => 'SHELLCOURSE001',
+            'type' => 'course',
+            'price_rials' => 12000,
+            'status' => 'published',
+            'published_at' => now()->subMinute(),
+        ]);
+        $course = StoreCourse::create([
+            'product_id' => $product->id,
+            'level' => 'beginner',
+            'language' => 'fa',
+            'drip_enabled' => false,
+        ]);
+        $section = StoreCourseSection::create([
+            'course_id' => $course->id,
+            'title' => 'فصل اول',
+            'sort_order' => 1,
+        ]);
+        $lesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه اول',
+            'slug' => 'shell-course-lesson',
+            'lesson_type' => 'article',
+            'content' => 'محتوای آموزشی آزمایشی',
+            'is_published' => true,
+            'is_preview' => false,
+            'sort_order' => 1,
+        ]);
+
+        $order = Order::create([
+            'user_id' => $customer->id,
+            'document_id' => null,
+            'subtotal_rials' => 12000,
+            'discount_rials' => 0,
+            'tax_rials' => 0,
+            'total_rials' => 12000,
+            'status' => 'paid',
+            'pricing_snapshot' => ['kind' => 'store'],
+            'paid_at' => now(),
+        ]);
+        $orderItem = StoreOrderItem::create([
+            'order_id' => $order->id,
+            'product_id' => $product->id,
+            'title_snapshot' => $product->title,
+            'sku_snapshot' => $product->sku,
+            'quantity' => 1,
+            'unit_price_rials' => 12000,
+            'discount_rials' => 0,
+            'tax_rials' => 0,
+            'total_rials' => 12000,
+            'product_snapshot' => ['title' => $product->title, 'sku' => $product->sku],
+        ]);
+        Payment::create([
+            'order_id' => $order->id,
+            'gateway' => 'test',
+            'amount_rials' => 12000,
+            'status' => 'paid',
+            'transaction_id' => 'SHELL-COURSE-PAYMENT-1',
+            'idempotency_key' => 'shell-course-payment-1',
+            'paid_at' => now(),
+        ]);
+        $libraryItem = StoreLibraryItem::create([
+            'user_id' => $customer->id,
+            'product_id' => $product->id,
+            'order_id' => $order->id,
+            'order_item_id' => $orderItem->id,
+            'product_file_id' => null,
+            'granted_at' => now(),
+        ]);
+        app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
+
+        $dashboard = $this->actingAs($customer)
+            ->get('/dashboard')
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav');
+
+        $lessonPage = $this->actingAs($customer)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('جلسه اول');
+
+        $this->assertSame(
+            $this->navigationLinks($dashboard->getContent()),
+            $this->navigationLinks($lessonPage->getContent())
         );
     }
 

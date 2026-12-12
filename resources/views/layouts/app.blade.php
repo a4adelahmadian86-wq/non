@@ -13,7 +13,8 @@ $isDashboard=request()->routeIs(
     'platform.billing', 'platform.documents', 'platform.workflows', 'platform.security',
     'platform.communications', 'platform.notifications', 'messenger.*', 'wallet', 'wallet.*',
     'checkout', 'checkout.*', 'documents.checkout', 'account.*', 'community.mine*',
-    'assistant.history', 'assistant.memories', 'library', 'library.*', 'editor', 'editor.*',
+    'assistant.history', 'assistant.memories', 'library', 'library.*',
+    'store.course.learn', 'store.course.lesson', 'store.course.assessment.show', 'editor', 'editor.*',
     'announcements'
 ) || in_array(request()->route()?->getName(), collect(config('dashboard.navigation', []))
     ->flatMap(fn ($group) => collect($group['items'] ?? [])->pluck('route'))
