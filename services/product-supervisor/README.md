@@ -18,6 +18,15 @@ Supported capabilities are deliberately constrained: Cloudflare supports text, i
 
 Optional quota values entered in the panel are conservative operator-configured caps. Provider-reported rate-limit headers and actual usage are recorded automatically when available, but not every provider exposes its full daily/monthly free allocation through an API. When an allocation is not exposed, the broker observes provider throttling and pauses the billing group on 429; it never falls back to a paid provider. A green connection test is not proof of unlimited free usage. The operator must verify the account's current free plan, terms, retention controls and any shared billing/project quota. Multiple accounts may be used only where the provider permits it; keys belonging to one billing account must share one quota-group name. A 429 pauses every key in that group.
 
+Cloudflare Workers Free has a hard daily allocation of 10,000 Neurons, resetting at 00:00 UTC. The broker reserves model-specific Neuron estimates for GPT-OSS and Moondream, estimates Whisper usage for WAV files, records actual token-derived Neurons when usage is returned, and enforces the shared 10,000-Neuron cap before new leases. Other audio containers still rely on provider throttling; on Workers Free, exceeding the daily allocation fails rather than becoming paid overage. Cloudflare model overrides are restricted to the supported free-cost models so the budget estimator remains known.
+
+Official provider references (recheck before adding an account because free tiers and retention terms can change):
+- Cloudflare Workers AI pricing and model Neuron costs: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Groq rate limits and response headers: https://console.groq.com/docs/rate-limits
+- Groq data controls and ZDR: https://console.groq.com/docs/your-data
+- Gemini API pricing and free-tier terms: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini API data use and privacy: https://ai.google.dev/gemini-api/docs/data-privacy
+
 No provider key is stored in Render environment variables. The worker needs only `PRODUCT_AI_BROKER_URL` (the Laravel base URL ending in `/api/internal/product-ai`) and `PRODUCT_AI_BROKER_TOKEN`, which must match Laravel's `PRODUCT_AI_BROKER_TOKEN`. Both values are secrets; the broker returns only one leased key over authenticated HTTPS for the duration of a request. `SUPERVISOR_OFFLINE_MODE=true` is the hard kill switch. The domestic fallback remains offline and has no provider credentials.
 
 ## File safety and privacy
