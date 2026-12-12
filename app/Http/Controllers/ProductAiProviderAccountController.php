@@ -28,7 +28,6 @@ class ProductAiProviderAccountController extends Controller
         return view('admin.product-ai-providers', [
             'accounts' => $accounts,
             'usage' => $usage,
-            'brokerStatus' => $broker->publicStatus(),
         ]);
     }
 
