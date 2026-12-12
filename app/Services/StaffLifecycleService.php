@@ -15,7 +15,7 @@ class StaffLifecycleService
         if ($actor->isAdmin()) {
             return;
         }
-        if (in_array((string) $actor->role, (array) config('governance.senior_roles', []), true)) {
+        if ($this->authorization->isSeniorManager($actor)) {
             abort(403, 'مدیر ارشد باید تغییرات پرسنلی و دسترسی را از مسیر پیشنهاد حاکمیتی ثبت کند.');
         }
         abort_unless($this->authorization->effectiveScope($actor) === 'global' && $this->authorization->allows($actor, 'access.manage'), 403);
