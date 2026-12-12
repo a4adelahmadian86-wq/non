@@ -117,7 +117,7 @@
                 <td>{{ $account->quota_group }}</td>
                 <td>
                     @if($account->provider === 'gemini' && ! $geminiFreeAllowed)
-                        <strong>مسدود در محیط تولید</strong><br><small>Gemini Free برای این محیط مجاز نیست.</small>
+                        <strong>مسدود با تنظیمات فعلی</strong><br><small>Gemini Free پیش‌فرض خاموش است؛ فقط با تأیید سیاست‌ها و تنظیم صریح برای تست محلی قابل فعال‌سازی است.</small>
                     @else
                         {{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small>
                     @endif
