@@ -93,8 +93,10 @@ class AuthorizationService
             return null;
         }
 
-        $organizationIds = $user->isAdmin() ? $this->effectiveOrganizationIds($user) : null;
-        if ($user->isAdmin() && $organizationIds === []) {
+        // Explicit organization assignments constrain team assignments for every
+        // staff identity, not only the canonical root administrator.
+        $organizationIds = $this->effectiveOrganizationIds($user);
+        if ($organizationIds === []) {
             return [];
         }
 
@@ -108,7 +110,7 @@ class AuthorizationService
             if ($assignment->organization_id !== null) {
                 $teamQuery->where('organization_id', (int) $assignment->organization_id);
             }
-            if ($user->isAdmin() && $organizationIds !== null) {
+            if ($organizationIds !== null) {
                 $teamQuery->whereIn('organization_id', $organizationIds);
             } elseif (! $user->isAdmin() && $user->organization_id !== null) {
                 $teamQuery->where('organization_id', (int) $user->organization_id);
@@ -118,12 +120,8 @@ class AuthorizationService
                 return null;
             }
 
-            // An explicit scoped assignment is the authority for an administrator;
-            // unlike an employee, the administrator need not be a team member.
-            if (! $user->isAdmin() && ! $this->userHasTeamAccess($user, $teamId)) {
-                return null;
-            }
-
+            // An explicit active team responsibility is itself the authority
+            // for that team; legacy membership checks apply only without one.
             return $teamId;
         })->filter()->unique()->values()->all();
     }
@@ -400,8 +398,7 @@ class AuthorizationService
                     // A scoped admin may be downgraded to an own-only view when
                     // an additional team assignment is outside its organization boundary.
                     // The valid organization assignment still grants the own-only section.
-                    return $user->isAdmin()
-                        && in_array((int) $assignment->organization_id, $this->consoleOrganizationIds($user), true);
+                    return in_array((int) $assignment->organization_id, $this->consoleOrganizationIds($user), true);
                 }
 
                 return $assignment->scope === 'own';
@@ -889,6 +886,10 @@ class AuthorizationService
 
     private function canManageScope(User $actor, User $subject, string $scope, ?int $organizationId, ?int $teamId): bool
     {
+        if ($actor->isAdmin()) {
+            return true;
+        }
+
         if (! $this->allows($actor, 'access.manage')) {
             return false;
         }
