@@ -40,10 +40,14 @@ class StoreProductIntakeService
 
     public function progress(StoreProductIntakeSession $session): array
     {
-        $ingestions = $session->ingestions()->get([
-            'id', 'status', 'original_name', 'mime', 'size_bytes', 'inspection_json',
-            'supervisor_status', 'antivirus_status', 'is_primary',
-        ]);
+        // Rejected/cancelled selections are retained for audit but are not
+        // part of the active file set or readiness counts.
+        $ingestions = $session->ingestions()
+            ->whereNotIn('status', ['rejected', 'deleted'])
+            ->get([
+                'id', 'status', 'original_name', 'mime', 'size_bytes', 'inspection_json',
+                'supervisor_status', 'antivirus_status', 'is_primary',
+            ]);
 
         $archiveFileCount = $ingestions->filter(function ($item) {
             $name = strtolower((string) $item->original_name);
