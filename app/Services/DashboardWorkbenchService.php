@@ -251,6 +251,12 @@ class DashboardWorkbenchService
 
     public function resetUserPreferences(User $user): void
     {
+        // Reset is a personalization operation just like save; ordinary customers
+        // must not bypass the product rule through the DELETE endpoint.
+        if (! $this->canPersonalize($user)) {
+            abort(403);
+        }
+
         if ($this->ready()) {
             DB::table(self::TABLE)->where('scope_type', 'user')->where('scope_key', (string) $user->id)->delete();
         }
