@@ -132,7 +132,7 @@ def run_supervisor(
     def start_queue_worker() -> subprocess.Popen:
         worker_command = [
             php, "artisan", "queue:work",
-            "--queue=documents,documents-audio,default",
+            "--queue=documents",
             "--sleep=3", "--timeout=900", "--tries=3",
             "--max-time=900", "--memory=256",
         ]
@@ -168,7 +168,7 @@ def run_supervisor(
 
         if queue_connection == "database":
             queue_worker = start_queue_worker()
-            print("کارگر صف اسناد، تحلیل محصول و کارهای پیش‌فرض نیز فعال شد.")
+            print("کارگر صف اختصاصی اسناد و تحلیل محصول فعال شد.")
         elif queue_connection == "sync":
             print("صف Laravel روی sync است؛ کارگر جداگانه لازم نیست.")
         else:
