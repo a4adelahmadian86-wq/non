@@ -496,6 +496,7 @@ class ProductAiProviderAccountController extends Controller
     {
         $capabilities = array_values(array_unique($data['capabilities']));
         $quotaGroup = trim((string) ($data['quota_group'] ?? ''));
+        $isGroq = $data['provider'] === 'groq';
         if ($data['provider'] === 'cloudflare') {
             // Cloudflare quota is account-wide; never allow separate keys to split the same account budget.
             $quotaGroup = 'cloudflare-'.strtolower($data['account_identifier']);
@@ -518,10 +519,12 @@ class ProductAiProviderAccountController extends Controller
             'audio_privacy_confirmed' => in_array('audio', $capabilities, true) && (bool) ($data['audio_privacy_confirmed'] ?? false),
             'provider_terms_confirmed' => (bool) ($data['provider_terms_confirmed'] ?? false),
             'zdr_confirmed' => (bool) ($data['zdr_confirmed'] ?? false),
-            'requests_per_minute' => $data['requests_per_minute'] ?? null,
-            'requests_per_day' => $data['requests_per_day'] ?? null,
+            // Conservative defaults below the published Groq Free base limits.
+            // Values are group-wide and shared by every key in the same organization.
+            'requests_per_minute' => $data['requests_per_minute'] ?? ($isGroq ? 25 : null),
+            'requests_per_day' => $data['requests_per_day'] ?? ($isGroq ? 900 : null),
             'requests_per_month' => $data['requests_per_month'] ?? null,
-            'tokens_per_day' => $data['tokens_per_day'] ?? null,
+            'tokens_per_day' => $data['tokens_per_day'] ?? ($isGroq ? 180000 : null),
             'tokens_per_month' => $data['tokens_per_month'] ?? null,
             'daily_provider_units_limit' => $data['provider'] === 'cloudflare' ? 10000 : null,
             'max_concurrency' => $data['max_concurrency'],
@@ -530,4 +533,5 @@ class ProductAiProviderAccountController extends Controller
             'cooldown_until' => null,
         ];
     }
+
 }

@@ -576,4 +576,33 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertNull($account->fresh()->last_success_at);
     }
 
+
+    public function test_new_groq_free_account_receives_conservative_group_quota_defaults(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'groq',
+                'account_label' => 'Groq free primary',
+                'quota_group' => 'groq-primary-organization',
+                'api_key' => 'groq-free-test-key',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'zdr_confirmed' => '1',
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $account = AiProviderAccount::query()->where('provider', 'groq')->firstOrFail();
+        $this->assertSame(25, $account->requests_per_minute);
+        $this->assertSame(900, $account->requests_per_day);
+        $this->assertSame(180000, $account->tokens_per_day);
+        $this->assertFalse($account->enabled);
+    }
+
 }

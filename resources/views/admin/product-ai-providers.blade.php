@@ -81,6 +81,7 @@
         <label>توکن در روز<input type="number" name="tokens_per_day" min="1"></label>
         <label>توکن در ماه<input type="number" name="tokens_per_month" min="1"></label>
         <label>حداکثر درخواست هم‌زمان<input type="number" name="max_concurrency" min="1" max="1000" value="1" required></label>
+        <small>برای Groq Free، اگر سقف‌ها را خالی بگذاری، محدودیت محافظه‌کارانهٔ مشترک گروه به‌صورت خودکار ۲۵ درخواست در دقیقه، ۹۰۰ درخواست در روز و ۱۸۰٬۰۰۰ توکن در روز است.</small>
         <label>اولویت (عدد کمتر = اولویت بیشتر)<input type="number" name="priority" min="1" value="100" required></label>
         <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
             <label><input type="checkbox" name="free_tier_confirmed" value="1" required> این حساب روی پلن رایگان است؛ ارتقای پولی، پرداخت به‌ازای مصرف یا مسیر صورتحساب پولی فعال نیست.</label>
