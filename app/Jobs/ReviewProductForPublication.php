@@ -122,11 +122,11 @@ class ReviewProductForPublication implements ShouldQueue
                 }
             }
             $locked->files()->lockForUpdate()->get(['id']);
+            \App\Models\StoreProductDocument::query()->where('product_id', $locked->id)->lockForUpdate()->get(['id']);
             $locked->images()->lockForUpdate()->get(['id']);
             $locked->previews()->lockForUpdate()->get(['id']);
             $locked->faqs()->lockForUpdate()->get(['id']);
             $locked->audiences()->lockForUpdate()->get(['id']);
-            \App\Models\StoreProductDocument::query()->where('product_id', $locked->id)->lockForUpdate()->get(['id']);
 
             $freshSettings = (array) data_get($locked->metadata, 'ai_supervisor', []);
             $freshSettings['enabled'] = true;
