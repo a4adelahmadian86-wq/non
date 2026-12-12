@@ -383,10 +383,18 @@ final class ProductAiAccountBroker
         $ready = ['text' => false, 'vision' => false, 'audio' => false];
 
         foreach ($accounts as $account) {
+            $eligibleCapabilities = array_values(array_filter(
+                array_keys($ready),
+                fn (string $capability) => $account->isEligibleFor($capability),
+            ));
+            if ($eligibleCapabilities === []) {
+                continue;
+            }
+
             $groupKey = $account->provider.'|'.$account->quota_group;
             $capacity[$groupKey] ??= $this->groupHasCapacity($account);
-            foreach (array_keys($ready) as $capability) {
-                if ($account->isEligibleFor($capability) && $capacity[$groupKey]) {
+            if ($capacity[$groupKey]) {
+                foreach ($eligibleCapabilities as $capability) {
                     $ready[$capability] = true;
                 }
             }
