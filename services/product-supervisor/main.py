@@ -287,10 +287,7 @@ async def review_product_file(
 
     # Vision stays on the selected Cloudflare model. Do not silently route
     # customer images to Groq's Qwen vision model as a fallback.
-    vision_provider = (
-        "cloudflare" if not offline_mode and cloudflare_provider_ready("vision")
-        else None
-    )
+    vision_provider = "provider_broker" if not offline_mode and broker_configured() else None
     if inspection.embedded_image_count > 0:
         if vision_provider:
             visual_parts = []
@@ -356,17 +353,11 @@ async def review_product_file(
     if inspection.visual_review_truncated:
         warnings.append("تعداد یا قالب تصاویر از سقف بررسی کامل بیشتر است؛ سند به‌عنوان بررسی‌نشده علامت می‌خورد.")
 
-    audio_provider = (
-        None if offline_mode
-        else "cloudflare" if cloudflare_provider_ready("audio")
-        else "groq" if groq_provider_ready("audio")
-        else None
-    )
+    audio_provider = "provider_broker" if not offline_mode and broker_configured() else None
     if inspection.audio_bytes:
         if audio_provider:
             try:
-                transcribe_audio = transcribe_audio_with_cloudflare if audio_provider == "cloudflare" else transcribe_audio_with_groq
-                transcription, transcription_truncated = await transcribe_audio(
+                transcription, transcription_truncated = await transcribe_audio_with_cloudflare(
                     inspection.audio_bytes,
                     "upload.audio",  # Never transmit the user's original filename to the provider.
                 )
@@ -403,7 +394,7 @@ async def review_product_file(
         combined_extracted = combined_extracted[:MAX_EXTRACTED_CHARS]
     extracted, redaction_count = redact_sensitive_content(combined_extracted)
     model_review: dict[str, Any] = {}
-    if not offline_mode and extracted.strip() and (cloudflare_provider_ready("text") or groq_provider_ready()):
+    if not offline_mode and extracted.strip() and broker_configured():
         try:
             model_review = await analyze_extracted_content(
                 extracted,
@@ -416,8 +407,9 @@ async def review_product_file(
             )
             analysis_status = model_review.get("analysis_status")
             analysis_provider = model_review.get("analysis_provider")
-            if analysis_provider in {"cloudflare", "groq"}:
-                provider_status[f"{analysis_provider}_text"] = (
+            used_providers = model_review.get("analysis_providers") or ([analysis_provider] if analysis_provider else [])
+            for used_provider in used_providers:
+                provider_status[f"{used_provider}_text"] = (
                     "completed" if analysis_status == "completed"
                     else "partial" if analysis_status == "partial"
                     else "unavailable"
