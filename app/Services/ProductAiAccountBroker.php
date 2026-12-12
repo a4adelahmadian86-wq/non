@@ -95,6 +95,11 @@ final class ProductAiAccountBroker
                 if (! $account || ! $account->isEligibleFor($capability)) {
                     return null;
                 }
+                $apiKey = $account->getApiKey();
+                if ($apiKey === '') {
+                    $account->forceFill(['enabled' => false, 'last_success_at' => null, 'last_failure_code' => 'credential_decryption_failed'])->save();
+                    return null;
+                }
 
                 $groupAccounts = AiProviderAccount::query()
                     ->where('provider', $account->provider)
@@ -187,7 +192,7 @@ final class ProductAiAccountBroker
                     'account_id' => $account->id,
                     'provider' => $account->provider,
                     'account_identifier' => $account->account_identifier,
-                    'api_key' => $account->getApiKey(),
+                    'api_key' => $apiKey,
                     'model' => (string) data_get($account->models, $capability, ''),
                     'estimated_provider_units' => max(0, $estimatedUnits),
                     'provider_unit_type' => $account->provider === 'cloudflare' ? 'neurons' : 'tokens',
