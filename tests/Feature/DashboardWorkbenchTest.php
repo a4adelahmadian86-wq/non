@@ -254,14 +254,23 @@ class DashboardWorkbenchTest extends TestCase
 
 
 
-    public function test_scoped_team_supervisor_sees_only_console_sections_with_team_compatible_permissions(): void
+    public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
-        $supervisor = User::factory()->create(['role' => User::ROLE_TEAM_SUPERVISOR]);
-        $keys = $this->navKeys($supervisor);
+        $organization = \\App\\Models\\Organization::query()->create([
+            'name' => 'Dashboard Scope Test',
+            'slug' => 'dashboard-scope-test',
+            'status' => 'active',
+        ]);
+        $manager = User::factory()->create([
+            'role' => User::ROLE_ORGANIZATION_MANAGER,
+            'organization_id' => $organization->id,
+        ]);
+        $keys = $this->navKeys($manager);
 
-        // reports.team is granted to team supervisors and the analytics section
-        // requires only team scope; global access/storage controls remain hidden.
+        // Organization managers have reports.team and support.manage, but not
+        // global access, storage, AI-provider, or other global console grants.
         $this->assertContains('reports.overview', $keys);
+        $this->assertContains('support.manage', $keys);
         $this->assertNotContains('access.roles', $keys);
         $this->assertNotContains('settings.storage', $keys);
         $this->assertNotContains('ai.providers', $keys);
