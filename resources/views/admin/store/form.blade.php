@@ -252,7 +252,7 @@
         </section>
       @endif
 
-      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
+      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit || $intakeMode ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
       <label class="product-field product-field-wide">توضیحات سئو<textarea name="seo_description" data-seo-description rows="2" maxlength="320" placeholder="خلاصه جذاب و دقیق برای نتیجه جستجو">{{ old('seo_description',$product->seo_description) }}</textarea></label>
       <label class="product-field">کلیدواژه کانونی سئو<input name="seo_focus_keyword" value="{{ old('seo_focus_keyword', data_get($product->metadata, 'seo.focus_keyword')) }}" maxlength="120" placeholder="عبارت اصلی جستجو"></label>
@@ -289,7 +289,7 @@
       <section class="product-ai-supervisor" id="product-ai-supervisor" aria-labelledby="product-ai-supervisor-title">
         <div class="product-ai-supervisor-head">
           <div class="product-ai-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div>
-          <div><span>گام {{ $isEdit ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
+          <div><span>گام {{ $isEdit || $intakeMode ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
           <label class="product-ai-switch"><input type="checkbox" name="ai_supervisor[enabled]" value="1" @checked(old('ai_supervisor.enabled', data_get($product->metadata, 'ai_supervisor.enabled', false)))><span></span><b>فعال‌سازی ناظر</b></label>
         </div>
         <div class="product-ai-supervisor-body">
@@ -802,89 +802,6 @@
       finally { if (button) { button.disabled = false; button.textContent = button.dataset.originalText || 'ثبت'; } }
     });
   });
-
-  // Progressive product wizard: only one validated section is visible at a time.
-  const editorRoot = form.closest('.product-editor');
-  const workflow = editorRoot?.querySelector('.product-workflow');
-  const markerIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-ai-supervisor'];
-  const markers = markerIds.map(id => document.getElementById(id)).filter(node => node && form.contains(node));
-  const orderedMarkers = markers.slice().sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
-  const panels = [];
-  orderedMarkers.forEach((marker,index) => {
-    const panel = document.createElement('section');
-    panel.className = 'product-wizard-panel';
-    panel.dataset.wizardPanel = String(index);
-    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\s+/g,' '));
-    marker.parentNode.insertBefore(panel,marker);
-    let node = marker;
-    while (node) {
-      const next = node.nextElementSibling;
-      if (next && orderedMarkers.includes(next)) break;
-      panel.appendChild(node);
-      node = next;
-    }
-    panels.push(panel);
-  });
-  if (panels.length > 1) {
-    const panelById = new Map(orderedMarkers.map((marker,index) => [marker.id,panels[index]]));
-    const sequenceIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-ai-supervisor'].filter(id => panelById.has(id));
-    const sequence = sequenceIds.map(id => panelById.get(id));
-    sequence.forEach(panel => form.appendChild(panel));
-    const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
-    const seenNavTargets = new Set();
-    navItems.forEach(link => {
-      const target = (link.getAttribute('href') || '').slice(1);
-      const stepIndex = sequenceIds.indexOf(target);
-      if (stepIndex < 0 || seenNavTargets.has(target)) { link.hidden = true; return; }
-      seenNavTargets.add(target);
-      link.dataset.wizardStep = String(stepIndex);
-      link.removeAttribute('href');
-      link.setAttribute('role','tab');
-      link.setAttribute('aria-controls',sequence[stepIndex].id || (sequence[stepIndex].id = 'product-wizard-panel-'+stepIndex));
-      link.setAttribute('aria-selected','false');
-      link.setAttribute('tabindex','-1');
-    });
-    let current = 0;
-    const actions = document.createElement('div');
-    actions.className = 'product-wizard-actions';
-    actions.innerHTML = '<button type="button" class="product-wizard-back" data-wizard-back>مرحله قبل</button><span class="product-wizard-count" aria-live="polite"></span><button type="button" class="product-wizard-next" data-wizard-next>مرحله بعد</button>';
-    sequence[sequence.length-1].appendChild(actions);
-    const back = actions.querySelector('[data-wizard-back]');
-    const next = actions.querySelector('[data-wizard-next]');
-    const count = actions.querySelector('.product-wizard-count');
-    const render = () => {
-      sequence.forEach((panel,index) => { panel.hidden = index !== current; panel.setAttribute('aria-hidden',index === current ? 'false' : 'true'); });
-      navItems.forEach(link => {
-        const index = Number(link.dataset.wizardStep);
-        if (!Number.isInteger(index)) return;
-        const active = index === current, complete = index < current;
-        link.setAttribute('aria-current',active ? 'step' : 'false');
-        link.setAttribute('aria-selected',active ? 'true' : 'false');
-        link.setAttribute('aria-disabled',index > current ? 'true' : 'false');
-        link.tabIndex = index <= current ? 0 : -1;
-        link.classList.toggle('is-complete',complete);
-        const badge = link.querySelector('span'); if (badge) badge.textContent = complete ? '✓' : String(index+1);
-      });
-      back.disabled = current === 0;
-      next.textContent = current === sequence.length-1 ? 'ذخیره محصول' : 'مرحله بعد';
-      count.textContent = 'مرحله '+(current+1)+' از '+sequence.length;
-    };
-    const validateCurrent = () => {
-      for (const field of sequence[current].querySelectorAll('input,select,textarea')) {
-        if (field.disabled || !field.willValidate) continue;
-        if (!field.checkValidity()) { field.reportValidity(); field.focus(); return false; }
-      }
-      return true;
-    };
-    back.addEventListener('click',() => { if (current > 0) { current--; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); } });
-    next.addEventListener('click',() => {
-      if (!validateCurrent()) return;
-      if (current < sequence.length-1) { current++; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); sequence[current].querySelector('input:not([type=hidden]),select,textarea,button')?.focus({preventScroll:true}); return; }
-      form.dataset.wizardReady = '1'; form.requestSubmit();
-    });
-    navItems.forEach(link => link.addEventListener('click',event => { event.preventDefault(); const target = Number(link.dataset.wizardStep); if (Number.isInteger(target) && target <= current) { current = target; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); } }));
-    render();
-  }
 
   form.addEventListener('submit', event => {
     const button = document.getElementById('productSaveButton');
