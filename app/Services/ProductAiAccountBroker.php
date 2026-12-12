@@ -62,7 +62,7 @@ final class ProductAiAccountBroker
         } elseif ($capability === 'audio') {
             $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('audio_privacy_confirmed', true);
         }
-        if ($purpose !== 'product_metadata') {
+        if (! in_array($purpose, ['product_metadata', 'product_metadata_with_file_knowledge'], true)) {
             $candidateQuery->where('provider', '!=', 'gemini');
         }
         $candidateQuery->where(function ($query) {
