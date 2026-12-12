@@ -233,12 +233,12 @@ class ProductAiProviderAccountController extends Controller
         ]);
 
         $modelPattern = match ($data['provider']) {
-            'cloudflare' => '/^@[A-Za-z0-9._\\/-]+$/',
-            'groq' => '/^[A-Za-z0-9._:-]+(?:\\/[A-Za-z0-9._:-]+)?$/',
+            'cloudflare' => '/^@[A-Za-z0-9._\/-]+$/',
+            'groq' => '/^[A-Za-z0-9._:-]+(?:\/[A-Za-z0-9._:-]+)?$/',
             'gemini' => '/^[A-Za-z0-9._-]+$/',
         };
         if (! preg_match($modelPattern, $data['model']) || str_contains($data['model'], '..')) {
-            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+            throw \Illuminate\Validation\ValidationException::withMessages([
                 'model' => 'شناسه مدل با قالب مجاز این ارائه‌دهنده مطابقت ندارد.',
             ]);
         }
