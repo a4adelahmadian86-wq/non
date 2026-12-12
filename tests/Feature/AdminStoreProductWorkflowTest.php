@@ -559,6 +559,40 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertDontSee('class="store-panel product-marketing-details"', false);
     }
 
+    public function test_course_intake_json_response_returns_the_same_workspace_course_url(): void
+    {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $response = $this->actingAs($admin)->postJson(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره در فضای کاری یکپارچه',
+                'type' => 'course',
+                'sku' => 'COURSE-WORKSPACE-JSON-001',
+            ])
+        )->assertOk()
+            ->assertJsonPath('created', true)
+            ->assertJsonPath('product_type', 'course');
+
+        $product = StoreProduct::query()->where('sku', 'COURSE-WORKSPACE-JSON-001')->firstOrFail();
+        $this->assertSame(route('admin.store.edit', $product), $response->json('edit_url'));
+        $this->assertSame(route('admin.store.course.edit', $product), $response->json('course_url'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $product))
+            ->assertOk()
+            ->assertSee('data-course-workspace-url', false)
+            ->assertDontSee('class="store-panel product-marketing-details"', false);
+
+        $this->get(route('admin.store.course.edit', $product))
+            ->assertOk()
+            ->assertSee('class="course-admin"', false)
+            ->assertSee('data-product-editor-script', false);
+    }
+
     public function test_product_submission_after_file_review_synchronizes_tags_and_keeps_product_private(): void
     {
         Queue::fake();
