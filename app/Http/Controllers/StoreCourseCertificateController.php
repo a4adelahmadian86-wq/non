@@ -34,7 +34,7 @@ class StoreCourseCertificateController extends Controller
                 && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())) {
                 $certificate = $certificates->request($enrollment);
                 app(\App\Services\AuditEventService::class)->record(
-                    'store.course.certificate_requested',
+                    $certificate->status === StoreCourseCertificate::STATUS_ISSUED\n                        ? 'store.course.certificate_issued'\n                        : 'store.course.certificate_requested',
                     $request->user()->id,
                     null,
                     'store_course_certificate',
