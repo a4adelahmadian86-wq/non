@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
+use App\Models\StoreCourseLessonAnnotation;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
@@ -53,12 +54,20 @@ class StoreCourseLearningController extends Controller
             return $section;
         })->filter(fn ($section) => $section->lessons->isNotEmpty())->values();
 
+        $assessments = $enrollment->course->assessments()->where('is_published', true)->withCount('questions')->orderBy('sort_order')->get();
+        $bookmarkedLessons = StoreCourseLessonAnnotation::query()
+            ->with('lesson')
+            ->where('enrollment_id', $enrollment->id)
+            ->where('is_bookmarked', true)
+            ->get()
+            ->filter(fn ($annotation) => $annotation->lesson && $annotation->lesson->is_published && $courseProgress->lessonAvailable($enrollment, $annotation->lesson))
+            ->values();
         $summary = $courseProgress->summarize($enrollment);
         $total = $summary['total'];
         $completed = $summary['completed'];
         $progressPercent = $summary['progress_percent'];
 
-        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'total', 'completed', 'progressPercent'));
+        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
     }
 
     public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
@@ -71,8 +80,12 @@ class StoreCourseLearningController extends Controller
             'enrollment_id' => $enrollment->id,
             'lesson_id' => $lesson->id,
         ]);
+        $annotation = StoreCourseLessonAnnotation::query()
+            ->where('enrollment_id', $enrollment->id)
+            ->where('lesson_id', $lesson->id)
+            ->first();
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)

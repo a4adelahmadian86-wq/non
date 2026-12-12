@@ -1,0 +1,20 @@
+<?php
+
+use App\Http\Controllers\StoreCourseLessonAnnotationController;
+use App\Http\Controllers\AdminCoursePrerequisiteController;
+use Illuminate\Support\Facades\Route;
+
+Route::middleware(['auth'])->group(function (): void {
+    Route::post('/my-courses/{product}/lessons/{lesson}/annotation', [StoreCourseLessonAnnotationController::class, 'update'])
+        ->middleware('throttle:30,10')
+        ->name('store.course.annotation.update');
+});
+
+Route::middleware(['auth', 'admin', 'admin.section:store'])
+    ->prefix('admin')->name('admin.')
+    ->group(function (): void {
+        Route::get('/store/{product}/course/prerequisites', [AdminCoursePrerequisiteController::class, 'index'])
+            ->name('store.course.prerequisites.index');
+        Route::post('/store/{product}/course/prerequisites/{lesson}', [AdminCoursePrerequisiteController::class, 'update'])
+            ->name('store.course.prerequisites.update');
+    });

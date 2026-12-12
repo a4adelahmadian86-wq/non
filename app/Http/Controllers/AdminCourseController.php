@@ -91,11 +91,23 @@ class AdminCourseController extends Controller
         $course = $this->assertCourse($product);
         abort_unless($section->course_id === $course->id, 404);
         $lessonIds = $section->lessons()->pluck('id');
+
+        if ($this->lessonSetHasPreservedHistory($product, $course, $lessonIds)) {
+            StoreCourseLesson::query()->whereIn('id', $lessonIds)->update(['is_published' => false]);
+            $this->audit('store.course.section_archived', $product, [
+                'section_id' => $section->id,
+                'lesson_ids' => $lessonIds->all(),
+                'reason' => 'preserve_enrollment_learning_history_or_dependencies',
+            ]);
+
+            return back()->with('status', 'این فصل سابقه آموزشی، محتوا یا وابستگی دارد؛ برای جلوگیری از حذف داده‌ها از مسیر انتشار خارج شد و سوابق آن حفظ شدند.');
+        }
+
         $this->audit('store.course.section_deleted', $product, ['section_id' => $section->id, 'lesson_ids' => $lessonIds->all()]);
         $this->deleteLessonFiles($product, $lessonIds);
         $section->delete();
 
-        return back()->with('status', 'فصل و جلسات آن حذف شدند.');
+        return back()->with('status', 'فصل خالی و بدون سابقه حذف شد.');
     }
 
     public function storeLesson(Request $request, StoreProduct $product, StoreCourseSection $section)
@@ -129,11 +141,23 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
+        $lessonIds = collect([$lesson->id]);
+
+        if ($this->lessonSetHasPreservedHistory($product, $course, $lessonIds)) {
+            $lesson->update(['is_published' => false]);
+            $this->audit('store.course.lesson_archived', $product, [
+                'lesson_id' => $lesson->id,
+                'reason' => 'preserve_enrollment_learning_history_or_dependencies',
+            ]);
+
+            return back()->with('status', 'این جلسه سابقه آموزشی، منبع، ارزیابی یا وابستگی دارد؛ از مسیر انتشار خارج شد و برای حفظ سوابق حذف نشد.');
+        }
+
         $this->audit('store.course.lesson_deleted', $product, ['lesson_id' => $lesson->id]);
-        $this->deleteLessonFiles($product, collect([$lesson->id]));
+        $this->deleteLessonFiles($product, $lessonIds);
         $lesson->delete();
 
-        return back()->with('status', 'جلسه و منابع آن حذف شدند.');
+        return back()->with('status', 'جلسه خالی و بدون سابقه حذف شد.');
     }
 
     public function uploadResource(Request $request, StoreProduct $product, StoreCourseLesson $lesson, UploadSecurityService $security, StorageManager $storage)
@@ -301,6 +325,25 @@ class AdminCourseController extends Controller
         }
 
         return $slug;
+    }
+
+
+    private function lessonSetHasPreservedHistory(StoreProduct $product, StoreCourse $course, $lessonIds): bool
+    {
+        if ($lessonIds->isEmpty()) {
+            return false;
+        }
+
+        return DB::table('store_course_enrollments')->where('course_id', $course->id)->exists()
+            || DB::table('store_course_lesson_progress')->whereIn('lesson_id', $lessonIds)->exists()
+            || DB::table('store_course_lesson_annotations')->whereIn('lesson_id', $lessonIds)->exists()
+            || DB::table('store_course_assessments')->whereIn('lesson_id', $lessonIds)->exists()
+            || DB::table('store_course_lessons')->whereIn('prerequisite_lesson_id', $lessonIds)->exists()
+            || DB::table('store_product_files')
+                ->where('product_id', $product->id)
+                ->where('purpose', 'lesson_resource')
+                ->whereIn('course_lesson_id', $lessonIds)
+                ->exists();
     }
 
     private function deleteLessonFiles(StoreProduct $product, $lessonIds): void

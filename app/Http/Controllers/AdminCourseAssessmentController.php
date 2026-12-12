@@ -1,0 +1,197 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\StoreCourse;
+use App\Models\StoreCourseAssessment;
+use App\Models\StoreCourseAssessmentAttempt;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreProduct;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
+use App\Services\StoreCourseAssessmentService;
+use RuntimeException;
+use Illuminate\Support\Facades\DB;
+
+class AdminCourseAssessmentController extends Controller
+{
+    private function course(StoreProduct $product): StoreCourse
+    {
+        abort_unless($product->type === 'course', 404);
+        return StoreCourse::firstOrCreate(['product_id' => $product->id]);
+    }
+
+    public function index(StoreProduct $product)
+    {
+        $course = $this->course($product);
+        $course->load('sections.lessons');
+        $assessments = $course->assessments()->withCount('questions')->orderBy('sort_order')->orderBy('id')->get();
+
+        return view('admin.store.course-assessments', compact('product', 'course', 'assessments'));
+    }
+
+    public function store(Request $request, StoreProduct $product)
+    {
+        $course = $this->course($product);
+        $data = $request->validate([
+            'title' => 'required|string|max:180',
+            'description' => 'nullable|string|max:4000',
+            'lesson_id' => 'nullable|integer',
+            'pass_percentage' => 'required|integer|min:1|max:100',
+            'max_attempts' => 'nullable|integer|min:1|max:100',
+            'time_limit_minutes' => 'nullable|integer|min:1|max:600',
+            'sort_order' => 'nullable|integer|min:0|max:999999',
+        ]);
+        if (! empty($data['lesson_id'])) {
+            abort_unless(
+                StoreCourseLesson::query()->whereKey($data['lesson_id'])
+                    ->whereHas('section', fn ($query) => $query->where('course_id', $course->id))
+                    ->exists(),
+                404
+            );
+        }
+        $data['is_published'] = false;
+        $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.assessment_created',
+            auth()->id(),
+            null,
+            'store_product',
+            $product->id,
+            ['assessment_id' => $assessment->id],
+            'admin_console'
+        );
+
+        return redirect()->route('admin.store.course.assessments.index', $product)
+            ->with('status', 'آزمون ایجاد شد؛ پس از افزودن سؤال‌ها می‌توانید آن را منتشر کنید.');
+    }
+
+    public function storeQuestion(Request $request, StoreProduct $product, StoreCourseAssessment $assessment)
+    {
+        $course = $this->course($product);
+        abort_unless((int) $assessment->course_id === (int) $course->id, 404);
+
+        $data = $request->validate([
+            'prompt' => 'required|string|max:5000',
+            'question_type' => ['required', Rule::in(['single_choice', 'multiple_choice', 'short_answer'])],
+            'options' => 'nullable|array|max:8',
+            'options.*' => 'nullable|string|max:500',
+            'correct_options' => 'nullable|array',
+            'correct_options.*' => 'integer|min:0|max:7',
+            'points' => 'required|integer|min:1|max:1000',
+            'sort_order' => 'nullable|integer|min:0|max:999999',
+        ]);
+
+        $options = collect();
+        $correctIds = [];
+        if ($data['question_type'] !== 'short_answer') {
+            $options = collect($data['options'] ?? [])
+                ->values()
+                ->map(fn (?string $text, int $index): array => ['id' => (string) ($index + 1), 'text' => trim((string) $text)])
+                ->filter(fn (array $option): bool => $option['text'] !== '')
+                ->values();
+
+            abort_if($options->count() < 2, 422, 'حداقل دو گزینه غیرخالی برای سؤال لازم است.');
+            $correctIndexes = array_values(array_unique(array_map('intval', $data['correct_options'] ?? [])));
+            if ($data['question_type'] === 'single_choice' && count($correctIndexes) !== 1) {
+                abort(422, 'برای سؤال تک‌گزینه‌ای دقیقاً یک پاسخ صحیح انتخاب کنید.');
+            }
+            abort_if(count($correctIndexes) < 1, 422, 'حداقل یک گزینه صحیح انتخاب کنید.');
+
+            $correctIds = collect($correctIndexes)
+                ->map(fn (int $index): string => (string) ($index + 1))
+                ->all();
+            abort_if(array_diff($correctIds, $options->pluck('id')->all()), 422, 'گزینه صحیح انتخاب‌شده معتبر نیست.');
+        }
+
+        DB::transaction(function () use ($assessment, $course, $data, $options, $correctIds): void {
+            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
+            abort_if($lockedAssessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
+
+            $lockedAssessment->questions()->create([
+                'prompt' => $data['prompt'],
+                'question_type' => $data['question_type'],
+                'options' => $options->all(),
+                'correct_answers' => $correctIds,
+                'points' => $data['points'],
+                'sort_order' => $data['sort_order'] ?? 0,
+            ]);
+        }, 3);
+
+        return back()->with('status', 'سؤال به آزمون اضافه شد.');
+    }
+
+
+    public function reviewIndex(StoreProduct $product)
+    {
+        $course = $this->course($product);
+        $attempts = StoreCourseAssessmentAttempt::query()
+            ->where('review_status', 'pending_review')
+            ->whereHas('assessment', fn ($query) => $query->where('course_id', $course->id))
+            ->with(['assessment.questions', 'user'])
+            ->orderBy('submitted_at')
+            ->get();
+
+        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts'));
+    }
+
+    public function grade(Request $request, StoreProduct $product, StoreCourseAssessmentAttempt $attempt, StoreCourseAssessmentService $service)
+    {
+        $course = $this->course($product);
+        abort_unless($attempt->assessment()->where('course_id', $course->id)->exists(), 404);
+
+        $data = $request->validate([
+            'grades' => 'required|array|min:1',
+            'grades.*' => 'required|integer|min:0|max:1000',
+            'feedback' => 'nullable|string|max:5000',
+        ]);
+
+        try {
+            $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+        } catch (RuntimeException $exception) {
+            return back()->withErrors(['review' => match ($exception->getMessage()) {
+                'assessment_manual_grade_incomplete' => 'برای تمام پاسخ‌های تشریحی باید نمره ثبت شود.',
+                'assessment_manual_grade_out_of_range' => 'نمره واردشده از سقف امتیاز سؤال بیشتر است.',
+                default => 'این پاسخ قبلاً بررسی شده یا دیگر در صف بررسی قرار ندارد.',
+            }]);
+        }
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.assessment_attempt_graded',
+            auth()->id(),
+            null,
+            'store_product',
+            $product->id,
+            ['attempt_id' => $attempt->id],
+            'admin_console'
+        );
+
+        return redirect()->route('admin.store.course.assessments.review', $product)
+            ->with('status', 'ارزیابی دستی ثبت شد و نتیجه نهایی برای فراگیر قابل مشاهده است.');
+    }
+
+    public function publish(StoreProduct $product, StoreCourseAssessment $assessment)
+    {
+        $course = $this->course($product);
+        DB::transaction(function () use ($assessment, $course): void {
+            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
+            abort_if($lockedAssessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
+            $lockedAssessment->update(['is_published' => true]);
+        }, 3);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.assessment_published',
+            auth()->id(),
+            null,
+            'store_product',
+            $product->id,
+            ['assessment_id' => $assessment->id],
+            'admin_console'
+        );
+
+        return back()->with('status', 'آزمون منتشر شد.');
+    }
+}

@@ -579,4 +579,284 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_published_course_assessment_is_auto_graded_and_attempt_limit_is_enforced(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-auto-grade', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون مبانی', 'pass_percentage' => 70,
+            'max_attempts' => 1, 'is_published' => true,
+        ]);
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'پاسخ درست کدام است؟',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'گزینه درست'], ['id' => '2', 'text' => 'گزینه نادرست']],
+            'correct_answers' => ['1'], 'points' => 10,
+        ]);
+
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $result = $service->submit($attempt, $enrollment, [$question->id => '1']);
+        $this->assertSame(100, $result->score_percentage);
+        $this->assertTrue($result->passed);
+        $this->assertNotNull($result->submitted_at);
+
+        try {
+            $service->start($assessment, $enrollment);
+            $this->fail('The configured maximum number of attempts must be enforced.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('assessment_attempt_limit_reached', $exception->getMessage());
+        }
+    }
+
+    public function test_learner_can_only_open_published_assessments_for_an_active_course_enrollment(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-route', 10000);
+        $this->grantCourse($user, $product);
+        $published = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون منتشرشده', 'is_published' => true,
+        ]);
+        $draft = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون پیش‌نویس', 'is_published' => false,
+        ]);
+
+        $this->actingAs($user)->get(route('store.course.assessment.show', [$product, $published]))
+            ->assertOk()->assertSee('آزمون منتشرشده');
+        $this->actingAs($user)->get(route('store.course.assessment.show', [$product, $draft]))
+            ->assertNotFound();
+    }
+
+    public function test_submitted_course_assessment_attempt_history_cannot_be_rewritten(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-immutable', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+        $assessment = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون تاریخچه', 'pass_percentage' => 50, 'is_published' => true,
+        ]);
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'سؤال', 'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'الف'], ['id' => '2', 'text' => 'ب']],
+            'correct_answers' => ['1'], 'points' => 1,
+        ]);
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $result = $service->submit($attempt, $enrollment, [$question->id => '1']);
+
+        try {
+            $result->update(['answers' => []]);
+            $this->fail('Submitted assessment history must be immutable.');
+        } catch (\LogicException $exception) {
+            $this->assertSame('submitted_course_assessment_attempt_is_immutable', $exception->getMessage());
+        }
+    }
+
+
+
+    public function test_written_assessment_answers_wait_for_manual_grading_before_pass_result_is_final(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-manual-grade', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون تشریحی', 'pass_percentage' => 70, 'is_published' => true,
+        ]);
+        $written = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'پاسخ خود را توضیح دهید.',
+            'question_type' => 'short_answer', 'options' => [], 'correct_answers' => [], 'points' => 5,
+        ]);
+        $objective = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'گزینه صحیح را انتخاب کنید.',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
+            'correct_answers' => ['1'], 'points' => 5,
+        ]);
+
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $submitted = $service->submit($attempt, $enrollment, [
+            $written->id => 'توضیح فراگیر',
+            $objective->id => '1',
+        ]);
+
+        $this->assertSame('pending_review', $submitted->review_status);
+        $this->assertNull($submitted->score_percentage);
+        $this->assertNull($submitted->passed);
+
+        $graded = $service->grade($submitted, [$written->id => 4], $user->id, 'توضیح مناسب است.');
+        $this->assertSame('graded', $graded->review_status);
+        $this->assertSame(90, $graded->score_percentage);
+        $this->assertTrue($graded->passed);
+        $this->assertSame($user->id, $graded->reviewed_by);
+        $this->assertSame('توضیح مناسب است.', $graded->review_feedback);
+
+        try {
+            $service->grade($graded, [$written->id => 5], $user->id);
+            $this->fail('A graded attempt must not be graded a second time.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('assessment_attempt_not_pending_review', $exception->getMessage());
+        }
+    }
+
+
+
+    public function test_learner_notes_and_bookmarks_are_private_to_their_course_enrollment(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = User::create([
+            'name' => 'Other Course Learner',
+            'mobile' => '09123456782',
+            'password' => 'secret',
+        ]);
+        [$product, , , $lesson] = $this->makeCourse('lesson-private-annotation', 10000);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => 'نکته اختصاصی من',
+                'is_bookmarked' => '1',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_course_lesson_annotations', [
+            'lesson_id' => $lesson->id,
+            'is_bookmarked' => true,
+            'note' => 'نکته اختصاصی من',
+        ]);
+
+        $this->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('نکته اختصاصی من');
+
+        $this->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('جلسه‌های نشان‌گذاری‌شده');
+
+        $this->actingAs($otherUser)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => 'یادداشت غیرمجاز',
+                'is_bookmarked' => '1',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => '',
+                'is_bookmarked' => '0',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('store_course_lesson_annotations', [
+            'enrollment_id' => \App\Models\StoreCourseEnrollment::query()->where('user_id', $user->id)->where('product_id', $product->id)->value('id'),
+            'lesson_id' => $lesson->id,
+        ]);
+    }
+
+
+
+    public function test_lesson_prerequisite_is_enforced_until_the_required_lesson_is_completed(): void
+    {
+        $user = $this->makeUser();
+        [$product, , $section, $firstLesson] = $this->makeCourse('lesson-prerequisite-flow', 10000);
+        $secondLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'prerequisite_lesson_id' => $firstLesson->id,
+            'title' => 'جلسه دوم وابسته',
+            'slug' => 'lesson-prerequisite-flow-second',
+            'lesson_type' => 'article',
+            'content' => 'محتوای جلسه دوم',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->get(route('store.course.lesson', [$product, $secondLesson]))
+            ->assertForbidden();
+
+        $this->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee($firstLesson->title)
+            ->assertDontSee($secondLesson->title);
+
+        $this->postJson(route('store.course.progress', [$product, $firstLesson]), ['completed' => true])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => true]);
+
+        $this->get(route('store.course.lesson', [$product, $secondLesson]))
+            ->assertOk()
+            ->assertSee($secondLesson->title);
+    }
+
+
+
+    public function test_course_lesson_prerequisite_manager_rejects_dependency_cycles(): void
+    {
+        $admin = $this->makeUser();
+        [$product, , $section, $firstLesson] = $this->makeCourse('lesson-prerequisite-cycle', 10000);
+        $secondLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'prerequisite_lesson_id' => $firstLesson->id,
+            'title' => 'جلسه دوم',
+            'slug' => 'lesson-prerequisite-cycle-second',
+            'lesson_type' => 'article',
+            'content' => 'محتوا',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $this->actingAs($admin);
+        $request = \Illuminate\Http\Request::create('/', 'POST', [
+            'prerequisite_lesson_id' => $secondLesson->id,
+        ]);
+
+        try {
+            app(\App\Http\Controllers\AdminCoursePrerequisiteController::class)
+                ->update($request, $product, $firstLesson);
+            $this->fail('A prerequisite cycle must be rejected.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertNull($firstLesson->fresh()->prerequisite_lesson_id);
+    }
+
+
+
+    public function test_lesson_with_learner_notes_is_archived_instead_of_hard_deleted(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('lesson-preservation', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+        \App\Models\StoreCourseLessonAnnotation::create([
+            'enrollment_id' => $enrollment->id,
+            'lesson_id' => $lesson->id,
+            'note' => 'یادداشت باید حفظ شود',
+            'is_bookmarked' => true,
+        ]);
+
+        $this->actingAs($user);
+        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+
+        $this->assertDatabaseHas('store_course_lessons', [
+            'id' => $lesson->id,
+            'is_published' => false,
+        ]);
+        $this->assertDatabaseHas('store_course_lesson_annotations', [
+            'enrollment_id' => $enrollment->id,
+            'lesson_id' => $lesson->id,
+            'note' => 'یادداشت باید حفظ شود',
+            'is_bookmarked' => true,
+        ]);
+    }
+
+
 }
