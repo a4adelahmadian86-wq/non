@@ -238,6 +238,21 @@ class DashboardWorkbenchTest extends TestCase
     }
 
 
+
+    public function test_scoped_team_supervisor_sees_only_console_sections_with_team_compatible_permissions(): void
+    {
+        $supervisor = User::factory()->create(['role' => User::ROLE_TEAM_SUPERVISOR]);
+        $keys = $this->navKeys($supervisor);
+
+        // reports.team is granted to team supervisors and the analytics section
+        // requires only team scope; global access/storage controls remain hidden.
+        $this->assertContains('reports.overview', $keys);
+        $this->assertNotContains('access.roles', $keys);
+        $this->assertNotContains('settings.storage', $keys);
+        $this->assertNotContains('ai.providers', $keys);
+    }
+
+
     public function test_blocked_administrator_receives_no_dashboard_navigation(): void
     {
         $admin = User::factory()->create([
