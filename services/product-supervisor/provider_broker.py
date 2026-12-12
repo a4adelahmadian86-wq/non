@@ -17,12 +17,14 @@ def _broker_url_is_safe(value: str) -> bool:
             return False
         if not parsed.hostname or not parsed.path.rstrip("/").endswith("/api/internal/product-ai"):
             return False
+        host = parsed.hostname.lower().rstrip(".")
+        if host in {"metadata", "metadata.google.internal", "metadata.azure.internal", "instance-data"} or host.startswith("metadata."):
+            return False
         if parsed.scheme == "https":
             return True
         if parsed.scheme != "http":
             return False
 
-        host = parsed.hostname.lower().rstrip(".")
         if host == "localhost" or host.endswith((".internal", ".local", ".svc", ".cluster.local", ".test")):
             return True
         try:
