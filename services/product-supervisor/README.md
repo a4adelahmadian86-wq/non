@@ -34,7 +34,7 @@ The service never sends private user profiles, behavioral observations or accoun
 
 ## Deployment model
 
-The service is stateless. Uploaded files are inspected in request-scoped temporary storage and removed after processing; no product files or customer data are kept on the container filesystem. The Laravel queue remains the durable source of truth and retries when this worker is unavailable.
+The service is stateless. Uploaded files are inspected in request-scoped temporary storage and removed after processing; no product files or customer data are kept on the container filesystem. The Laravel queue remains the durable source of truth and retries when this worker is unavailable. Laravel defaults `FARAST_PRODUCT_SUPERVISOR_LOCAL_ONLY=true`, which blocks public supervisor endpoints. Set it to `false` only after explicitly accepting that the selected external host will transiently receive the original uploaded file for inspection; the endpoint is not a private/local deployment merely because model-provider calls are disabled.
 
 ### External primary endpoint: existing Render Blueprint
 
