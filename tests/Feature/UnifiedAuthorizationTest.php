@@ -230,7 +230,7 @@ class UnifiedAuthorizationTest extends TestCase
 
     public function test_custom_role_assignment_is_resolved_and_expiry_is_enforced(): void
     {
-        $user = User::factory()->create(['role' => 'user']);
+        $user = User::factory()->create(['role' => 'employee']);
         $permission = $this->permission('workflows.manage');
         $roleId = DB::table('roles')->insertGetId([
             'key' => 'workflow_operator',
