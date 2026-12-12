@@ -182,7 +182,6 @@ class ProductAiProviderAccountController extends Controller
                 default => throw new \RuntimeException('unsupported_provider'),
             };
 
-            $latency = (int) round((microtime(true) - $started) * 1000);
             $modelAvailable = false;
             if ($http->successful()) {
                 $body = $http->json();
@@ -200,7 +199,58 @@ class ProductAiProviderAccountController extends Controller
                 });
             }
 
-            if ($http->successful() && $modelAvailable) {
+            $failureResponse = $http;
+            $failureCode = 'http_'.$http->status().'_model_missing';
+            $probeSucceeded = $http->successful() && $modelAvailable;
+            $hasTextCapability = in_array('text', (array) $account->capabilities, true);
+
+            // A catalog lookup alone does not prove that an account can perform inference.
+            // Run one tiny, content-free text probe before marking a text account verified.
+            if ($probeSucceeded && $hasTextCapability) {
+                $model = (string) data_get($account->models, 'text', '');
+                $probe = match ($account->provider) {
+                    'gemini' => \Illuminate\Support\Facades\Http::withHeaders([
+                        'x-goog-api-key' => $key,
+                        'Accept' => 'application/json',
+                    ])->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                        ->post('https://generativelanguage.googleapis.com/v1beta/models/'.rawurlencode($model).':generateContent', [
+                            'contents' => [[
+                                'role' => 'user',
+                                'parts' => [['text' => 'Reply with exactly: FARAST_PROVIDER_OK']],
+                            ]],
+                            'generationConfig' => ['maxOutputTokens' => 8, 'temperature' => 0],
+                        ]),
+                    'groq' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
+                        ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                        ->post('https://api.groq.com/openai/v1/chat/completions', [
+                            'model' => $model,
+                            'messages' => [['role' => 'user', 'content' => 'Reply with exactly: FARAST_PROVIDER_OK']],
+                            'max_tokens' => 8,
+                            'temperature' => 0,
+                        ]),
+                    'cloudflare' => \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
+                        ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(20)
+                        ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/v1/chat/completions', [
+                            'model' => $model,
+                            'messages' => [['role' => 'user', 'content' => 'Reply with exactly: FARAST_PROVIDER_OK']],
+                            'max_tokens' => 8,
+                            'temperature' => 0,
+                        ]),
+                    default => throw new \RuntimeException('unsupported_provider'),
+                };
+
+                $probeOutput = $account->provider === 'gemini'
+                    ? $probe->json('candidates.0.content.parts.0.text')
+                    : $probe->json('choices.0.message.content');
+                $probeSucceeded = $probe->successful() && is_string($probeOutput) && trim($probeOutput) !== '';
+                if (! $probeSucceeded) {
+                    $failureResponse = $probe;
+                    $failureCode = 'http_'.$probe->status().'_inference_probe_failed';
+                }
+            }
+
+            $latency = (int) round((microtime(true) - $started) * 1000);
+            if ($probeSucceeded) {
                 $account->forceFill([
                     'last_success_at' => now(),
                     'last_failure_at' => null,
@@ -210,16 +260,20 @@ class ProductAiProviderAccountController extends Controller
                     'cooldown_until' => null,
                 ])->save();
 
-                return back()->with('status', 'تست اتصال موفق بود؛ مدل قابل دسترسی است. حساب اکنون آماده فعال‌سازی است.');
+                return back()->with('status', $hasTextCapability
+                    ? 'تست واقعی تولید متن موفق بود؛ کلید و مدل قابل استفاده‌اند و حساب آماده فعال‌سازی است.'
+                    : 'کلید و مدل‌های انتخاب‌شده در فهرست ارائه‌دهنده تأیید شدند؛ چون قابلیت متن فعال نیست، آزمون تولید متن اجرا نشد.');
             }
 
-            $status = $http->status();
-            $retry = min(3600, max(30, (int) $http->header('Retry-After', 60)));
+            $status = $failureResponse->status();
+            $retry = min(3600, max(30, (int) $failureResponse->header('Retry-After', 60)));
+            $invalidCredentialOrModel = in_array($status, [400, 401, 402, 403, 404], true)
+                || ($failureResponse->successful() && ($status === 200));
             $account->forceFill([
-                'enabled' => (in_array($status, [400, 401, 402, 403, 404], true) || $http->successful()) ? false : $account->enabled,
-                'last_success_at' => (in_array($status, [400, 401, 402, 403, 404], true) || $http->successful()) ? null : $account->last_success_at,
+                'enabled' => $invalidCredentialOrModel ? false : $account->enabled,
+                'last_success_at' => $invalidCredentialOrModel ? null : $account->last_success_at,
                 'last_failure_at' => now(),
-                'last_failure_code' => 'http_'.$status.($http->successful() ? '_model_missing' : ''),
+                'last_failure_code' => $failureCode,
                 'cooldown_until' => $status === 429 ? now()->addSeconds($retry) : $account->cooldown_until,
                 'consecutive_failures' => $account->consecutive_failures + 1,
             ])->save();
@@ -233,7 +287,9 @@ class ProductAiProviderAccountController extends Controller
             return back()->withErrors([
                 'provider_test' => $status === 429
                     ? 'ارائه‌دهنده محدودیت سهمیه یا نرخ اعلام کرد؛ تمام کلیدهای همین گروه سهمیه موقتاً متوقف شدند.'
-                    : ($http->successful() ? 'API در دسترس است اما مدل انتخاب‌شده تأیید نشد.' : 'اتصال یا اعتبار کلید تأیید نشد.'),
+                    : ($failureResponse->successful()
+                        ? 'کلید پاسخ داد اما آزمون واقعی مدل موفق نشد؛ حساب فعال نشد.'
+                        : 'اتصال یا اعتبار کلید تأیید نشد.'),
             ]);
         } catch (\Throwable $exception) {
             $account->forceFill([
