@@ -1,0 +1,183 @@
+@extends('layouts.admin')
+@section('admin-content')
+<style>
+.farast-control-page{max-width:1500px;margin:0 auto;padding:24px;color:var(--text-primary,#172033)}
+.farast-control-page header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:24px}
+.farast-control-page h1{margin:6px 0 8px;font-size:1.55rem}
+.farast-control-page h2{font-size:1.15rem;margin:0 0 12px}
+.farast-control-page p,.farast-control-page small{color:var(--text-secondary,#64748b);line-height:1.8}
+.farast-control-page .eyebrow{font-size:.72rem;letter-spacing:.08em;color:#64748b}
+.farast-control-page .provider-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
+.farast-control-page .provider-summary-card{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--border,#dbe2ea);border-radius:12px;background:var(--surface,#fff);color:inherit;text-decoration:none}
+.farast-control-page .provider-summary-card.is-active{border-color:var(--primary,#2563eb);box-shadow:0 0 0 1px var(--primary,#2563eb)}
+.farast-control-page .provider-summary-card strong{font-size:1.6rem;color:var(--text-primary,#172033)}
+.farast-control-page .provider-summary-card span{font-size:.8rem;color:var(--text-secondary,#64748b)}
+.farast-control-page .control-card{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ea);border-radius:14px;padding:20px;margin:18px 0}
+.farast-control-page .control-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.farast-control-page label{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.farast-control-page input,.farast-control-page select{width:100%;min-width:0;border:1px solid var(--border,#cbd5e1);border-radius:8px;padding:10px;background:var(--surface,#fff);color:inherit}
+.farast-control-page fieldset{border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:14px}
+.farast-control-page fieldset label,.farast-control-page .inline-check{display:flex;flex-direction:row;align-items:center;gap:7px}
+.farast-control-page fieldset input,.farast-control-page .inline-check input{width:auto}
+.farast-control-page button{border:0;border-radius:8px;padding:9px 14px;background:#1d4ed8;color:#fff;cursor:pointer}
+.farast-control-page button.danger{background:#b91c1c}
+.farast-control-page .control-success,.farast-control-page .control-error{padding:12px 16px;border-radius:9px;margin:12px 0}
+.farast-control-page .control-success{background:#ecfdf5;color:#065f46}
+.farast-control-page .control-error{background:#fef2f2;color:#991b1b}
+.farast-control-page .table-wrap{overflow:auto}
+.farast-control-page table{width:100%;border-collapse:collapse;min-width:950px}
+.farast-control-page th,.farast-control-page td{padding:12px;border-bottom:1px solid var(--border,#e2e8f0);text-align:right;vertical-align:top}
+.farast-control-page td form{display:inline-block;margin:3px}
+.farast-control-page details{min-width:180px}
+.farast-control-page details form{display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:10px;padding:12px 0}
+.farast-control-page .wide{grid-column:1/-1}
+@media(max-width:700px){.farast-control-page header{display:block}.farast-control-page{padding:12px}}
+</style>
+<div class="farast-control-page" dir="rtl">
+<header>
+    <div><span class="eyebrow">PRODUCT AI / PROVIDER POOLS</span><h1>مدیریت موتورهای هوش مصنوعی فراست</h1>
+    <p>این بخش فقط برای بررسی فایل‌ها و ناظر محصولات است و از حساب‌ها و تنظیمات دستیار صوتی مستقل می‌ماند.</p></div>
+    <a href="{{ route('admin.integrations') }}">بازگشت به یکپارچه‌سازی‌ها</a>
+</header>
+@if(session('status'))<div class="control-success">{{ session('status') }}</div>@endif
+@if($errors->any())<div class="control-error"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+
+<section class="control-card">
+    <h2>افزودن حساب و کلید جدید</h2>
+    <p>برای هر کلید یک رکورد مستقل بساز. چند کلید از یک سازمان فقط برای مدیریت امن کلیدها و دسترس‌پذیری‌اند و سهمیه را افزایش نمی‌دهند. برای هر ارائه‌دهنده فقط یک حساب/گروه سهمیه مجاز است؛ می‌توانی کلیدهای متعدد همان حساب را برای پایداری ثبت کنی. Cloudflare به‌صورت خودکار بر اساس شناسه حساب گروه‌بندی می‌شود؛ برای Groq و Gemini گروه سهمیه سازمان/پروژه اجباری است. ساخت یا چرخاندن حساب‌های جداگانه برای افزایش مصنوعی سهمیه رایگان انجام نمی‌شود. سقف‌های دستی فقط می‌توانند محدودیت را کمتر کنند.</p>
+    <div class="provider-summary-grid">
+        <a href="{{ route('admin.product-ai-providers.index') }}" class="provider-summary-card {{ $selectedProvider === null ? 'is-active' : '' }}">
+            <small>همه موتورهای هوش مصنوعی</small>
+            <strong>{{ (int) $providerCounts->sum() }}</strong>
+            <span>کلید ثبت‌شده</span>
+        </a>
+        @foreach(['cloudflare'=>'Cloudflare Workers AI','groq'=>'Groq','gemini'=>'Gemini'] as $provider=>$label)
+            <a href="{{ route('admin.product-ai-providers.index', ['provider' => $provider]) }}" class="provider-summary-card {{ $selectedProvider === $provider ? 'is-active' : '' }}">
+                <small>{{ $label }}</small>
+                <strong>{{ (int) ($providerCounts[$provider] ?? 0) }}</strong>
+                <span>کلید ثبت‌شده</span>
+            </a>
+        @endforeach
+    </div>
+    <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
+        <label>ارائه‌دهنده
+            <select name="provider" required><option value="cloudflare" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'cloudflare')>Cloudflare Workers AI</option><option value="groq" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'groq')>Groq</option><option value="gemini" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'gemini')>Google Gemini</option></select>
+        </label>
+        <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
+        <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="برای Groq/Gemini الزامی؛ برای Cloudflare خودکار"><small>گروه Cloudflare همیشه از شناسه حساب ساخته می‌شود؛ برای Groq/Gemini کلیدهای یک سازمان/پروژه را با گروه یکسان ثبت کن. مقدار دستی برای Cloudflare نادیده گرفته می‌شود.</small></label>
+        <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
+        <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
+        <label>مدل تحلیل متن (اختیاری)<input name="text_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
+        <label>مدل تحلیل تصویر (اختیاری)<input name="vision_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
+        <label>مدل پردازش صوت (اختیاری)<input name="audio_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
+        <fieldset><legend>قابلیت‌های مجاز</legend>
+            <label><input type="checkbox" name="capabilities[]" value="text" checked> تحلیل متن</label>
+            <label><input type="checkbox" name="capabilities[]" value="vision"> تحلیل تصویر</label>
+            <label><input type="checkbox" name="capabilities[]" value="audio"> پردازش صوت</label>
+        </fieldset>
+        <label>درخواست در دقیقه<input type="number" name="requests_per_minute" min="1"></label>
+        <label>درخواست در روز<input type="number" name="requests_per_day" min="1"></label>
+        <label>درخواست در ماه<input type="number" name="requests_per_month" min="1"></label>
+        <label>توکن در روز<input type="number" name="tokens_per_day" min="1"></label>
+        <label>توکن در ماه<input type="number" name="tokens_per_month" min="1"></label>
+        <label>حداکثر درخواست هم‌زمان<input type="number" name="max_concurrency" min="1" max="1000" value="1" required></label>
+        <label>اولویت (عدد کمتر = اولویت بیشتر)<input type="number" name="priority" min="1" value="100" required></label>
+        <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
+            <label><input type="checkbox" name="free_tier_confirmed" value="1" required> این حساب روی پلن رایگان است؛ ارتقای پولی، پرداخت به‌ازای مصرف یا مسیر صورتحساب پولی فعال نیست.</label>
+            <small>Cloudflare Workers Free روزانه ۱۰٬۰۰۰ Neurons برای کل حساب دارد؛ مصرف سرویس‌های دیگر هم از همین سهمیه کم می‌کند و شمارندهٔ فراست فقط درخواست‌های همین broker را می‌بیند. برای جلوگیری از هزینه، فقط حساب Workers Free اختصاصی و بدون صورتحساب پولی ثبت کن. Workers Paid و Groq Developer می‌توانند هزینه ایجاد کنند.</small>
+            <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> این کلید متعلق به سازمان/پروژهٔ واقعی است؛ کلیدهای همان سازمان در یک گروه سهمیه مشترک ثبت می‌شوند و از حساب‌های جداگانه برای دورزدن سقف رایگان استفاده نمی‌کنم.</label>
+            <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
+            <label><input type="checkbox" name="content_training_confirmed" value="1"> برای Gemini Free، استفاده از داده‌های ارسالی برای بهبود محصولات Google را جداگانه می‌پذیرم.</label>
+            <label><input type="checkbox" name="zdr_confirmed" value="1"> برای حساب Groq، فعال‌بودن Zero Data Retention را در خود حساب بررسی و تأیید کرده‌ام.</label>
+            <label><input type="checkbox" name="vision_privacy_confirmed" value="1"> ارسال محتوای خام تصویر به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
+            <label><input type="checkbox" name="audio_privacy_confirmed" value="1"> ارسال بایت‌های صوتی به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
+        </fieldset>
+        <div class="control-wide"><button type="submit">ذخیره حساب به‌صورت غیرفعال</button></div>
+    </form>
+</section>
+
+<section class="control-card" style="margin-top:18px">
+    <h2>حساب‌های ثبت‌شده</h2>
+    <p>کلیدها فقط به‌صورت رمزنگاری‌شده در پایگاه داده نگهداری می‌شوند؛ مقدار اصلی هیچ‌گاه در صفحه نمایش داده نمی‌شود. حساب جدید پس از ثبت باید جداگانه تست و فعال شود.</p>
+    <div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
+        <thead><tr><th>ارائه‌دهنده / حساب</th><th>مدل و قابلیت‌ها</th><th>گروه سهمیه</th><th>وضعیت</th><th>مصرف امروز</th><th>عملیات</th></tr></thead>
+        <tbody>
+        @forelse($accounts as $account)
+            <tr>
+                <td><strong>{{ strtoupper($account->provider) }}</strong><br>{{ $account->account_label }}</td>
+                <td>
+                    @foreach(($account->models ?? []) as $capability=>$model)
+                        <small>{{ $capability }}: {{ $model }}</small><br>
+                    @endforeach
+                    <small>{{ implode(', ', $account->capabilities ?? []) }}</small>
+                </td>
+                <td>{{ $account->quota_group }}</td>
+                <td>{{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small></td>
+                <td>{{ (int) ($usage[$account->provider.'|'.$account->quota_group]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->provider.'|'.$account->quota_group]->tokens ?? 0)) }} توکن
+                    <br><small>سقف روزانه: {{ $account->requests_per_day ?? 'اعلام‌نشده' }} درخواست</small>
+                    @if($account->provider === 'cloudflare')
+                        <br><small>Neurons امروز: {{ number_format((int) ($usage[$account->provider.'|'.$account->quota_group]->provider_units ?? 0)) }} / {{ number_format(min(10000, (int) ($account->daily_provider_units_limit ?? 10000))) }} (سقف رایگان سخت)</small>
+                    @endif
+                    @if(data_get($account->metadata, 'last_rate_limits'))
+                        <br><small>باقی‌مانده اعلامی API: {{ data_get($account->metadata, 'last_rate_limits.requests_remaining', 'ناموجود') }} درخواست / {{ data_get($account->metadata, 'last_rate_limits.tokens_remaining', 'ناموجود') }} توکن</small>
+                    @endif
+                </td>
+                <td>
+                    <details><summary>تنظیمات حساب</summary>
+                    <form method="post" action="{{ route('admin.product-ai-providers.update', $account) }}">@csrf @method('PUT')
+                        <input type="hidden" name="provider" value="{{ $account->provider }}">
+                        <label>نام حساب<input name="account_label" value="{{ $account->account_label }}" required></label>
+                        <label>شناسه حساب<input name="account_identifier" value="{{ $account->account_identifier }}"></label>
+                        <label>گروه سهمیه<input name="quota_group" value="{{ $account->quota_group }}" required></label>
+                        <label>کلید جدید (خالی = بدون تغییر)<input type="password" name="api_key" autocomplete="new-password"></label>
+                        <label>مدل متن<input name="text_model" value="{{ data_get($account->models, 'text') }}"></label>
+                        <label>مدل تصویر<input name="vision_model" value="{{ data_get($account->models, 'vision') }}"></label>
+                        <label>مدل صوت<input name="audio_model" value="{{ data_get($account->models, 'audio') }}"></label>
+                        <fieldset><legend>قابلیت‌ها</legend>
+                            @foreach(['text'=>'متن','vision'=>'تصویر','audio'=>'صوت'] as $cap=>$label)
+                                <label><input type="checkbox" name="capabilities[]" value="{{ $cap }}" @checked(in_array($cap, $account->capabilities ?? [], true))>{{ $label }}</label>
+                            @endforeach
+                        </fieldset>
+                        <label>درخواست/دقیقه<input type="number" name="requests_per_minute" value="{{ $account->requests_per_minute }}"></label>
+                        <label>درخواست/روز<input type="number" name="requests_per_day" value="{{ $account->requests_per_day }}"></label>
+                        <label>درخواست/ماه<input type="number" name="requests_per_month" value="{{ $account->requests_per_month }}"></label>
+                        <label>توکن/روز<input type="number" name="tokens_per_day" value="{{ $account->tokens_per_day }}"></label>
+                        <label>توکن/ماه<input type="number" name="tokens_per_month" value="{{ $account->tokens_per_month }}"></label>
+                        <label>هم‌زمان<input type="number" name="max_concurrency" min="1" value="{{ $account->max_concurrency }}" required></label>
+                        <label>اولویت<input type="number" name="priority" min="1" value="{{ $account->priority }}" required></label>
+                        <input type="hidden" name="free_tier_confirmed" value="0">
+                        <label><input type="checkbox" name="free_tier_confirmed" value="1" @checked($account->free_tier_confirmed)> طرح رایگان تأیید شده</label>
+                        <input type="hidden" name="provider_terms_confirmed" value="0">
+                        <label><input type="checkbox" name="provider_terms_confirmed" value="1" @checked($account->provider_terms_confirmed)> شرایط استفاده تأیید شده</label>
+                        <input type="hidden" name="privacy_confirmed" value="0">
+                        <label><input type="checkbox" name="privacy_confirmed" value="1" @checked($account->privacy_confirmed)> حریم خصوصی تأیید شده</label>
+                        <input type="hidden" name="content_training_confirmed" value="0">
+                        <label><input type="checkbox" name="content_training_confirmed" value="1" @checked($account->content_training_confirmed)> استفاده از داده برای بهبود محصولات Google (Gemini Free)</label>
+                        <input type="hidden" name="vision_privacy_confirmed" value="0">
+                        <label><input type="checkbox" name="vision_privacy_confirmed" value="1" @checked($account->vision_privacy_confirmed)> ارسال تصویر مجاز</label>
+                        <input type="hidden" name="audio_privacy_confirmed" value="0">
+                        <label><input type="checkbox" name="audio_privacy_confirmed" value="1" @checked($account->audio_privacy_confirmed)> ارسال صوت مجاز</label>
+                        <input type="hidden" name="zdr_confirmed" value="0">
+                        <label><input type="checkbox" name="zdr_confirmed" value="1" @checked($account->zdr_confirmed)> ZDR حساب Groq تأیید شده</label>
+                        <button type="submit">ذخیره تنظیمات (حساب غیرفعال می‌شود تا دوباره تست شود)</button>
+                    </form></details>
+                    <form method="post" action="{{ route('admin.product-ai-providers.test', $account) }}">@csrf
+                        <button type="submit">تست کلید و مدل</button>
+                    </form>
+                    <form method="post" action="{{ route('admin.product-ai-providers.toggle', $account) }}">@csrf @method('PATCH')
+                        <button type="submit">{{ $account->enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button>
+                    </form>
+                    <form method="post" action="{{ route('admin.product-ai-providers.destroy', $account) }}" onsubmit="return confirm('حذف این حساب و کلید آن؟')">@csrf @method('DELETE')
+                        <button type="submit">حذف</button>
+                    </form>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6">هنوز حسابی برای سرویس بررسی فایل‌ها ثبت نشده است.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+    <div>{{ $accounts->links() }}</div>
+</section>
+</div>
+@endsection

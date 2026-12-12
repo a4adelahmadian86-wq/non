@@ -2,21 +2,38 @@
 
 An isolated, stateless product-quality review service. It is separate from the existing voice/AI gateway and never publishes a product.
 
-## Provider routing
+## Provider routing and account pools
 
-| Task | Primary free provider | Data sent |
-|---|---|---|
-| Product metadata, SEO and review of persisted reports | Cloudflare Workers AI GPT-OSS 120B | Redacted product metadata plus bounded DB summaries, findings and short evidence-backed facts; never raw source chunks in this endpoint |
-| Extracted file text and content quality | Cloudflare Workers AI GPT-OSS 20B | Redacted extracted text in bounded batches |
-| Product image understanding | Cloudflare Workers AI Moondream 3.1 | Resized image plus redacted product context |
-| Audio transcription | Cloudflare Workers AI Whisper Large V3 Turbo | Extracted audio bytes; no original filename |
-| Optional product-metadata fallback | Gemini | Used only when Cloudflare Workers AI is not configured; never receives raw file text or original files |
-| Optional text/audio fallback | Groq | Used only when account-level ZDR is enabled and `GROQ_ZDR_CONFIRMED=true`; image analysis is not routed to Groq |
-| Optional audio provider | Gladia | Disabled; no Gladia request is made |
+All Product Supervisor provider credentials are managed in Laravel, not in this worker's environment. The admin page is `/admin/product-ai-providers` (Integrations → Product AI). It supports an unbounded number of account/key records with pagination, encrypted secrets, model/capability selection, explicit privacy and free-tier acknowledgements, per-account tests, enable/disable, and retirement.
 
-Cloudflare Workers AI is the preferred inference provider. The selected models are `@cf/openai/gpt-oss-120b` for compact final product metadata review, `@cf/openai/gpt-oss-20b` for bulk file-text analysis, `@cf/moondream/moondream3.1-9B-A2B` for images and `@cf/openai/whisper-large-v3-turbo` for audio. Its Free plan includes 10,000 neurons per day across the account's Workers AI usage (shared with the site's assistant/editor if they use the same account). GPT-OSS 120B uses more neurons, so it is reserved for the short final metadata review; GPT-OSS 20B handles bulk document text. When the allowance is exhausted, the primary endpoint returns a retryable rate-limit response; Laravel may use the domestic offline node for extraction only, then the scheduled recovery command requeues the full AI review after the primary provider is ready. No automatic paid-provider fallback is performed after a Cloudflare error.
+The worker obtains a short-lived account lease from Laravel for each model request. The broker:
+- chooses only a recently verified, enabled account whose provider terms, free-tier and privacy confirmations are present;
+- enforces separate raw-image/audio approval and requires account-level ZDR for Groq;
+- groups keys that share one provider billing account so their quota is counted once;
+- reserves requests/tokens atomically before sending data, distributes work across keys in the same billing group, and tracks actual token usage where the provider reports it;
+- reads supported rate-limit response headers, cools down a depleted billing group, and tries another eligible provider/group rather than rotating keys to evade a quota;
+- disables credentials after authentication failures and preserves non-secret usage history when a key is retired.
 
-The service never sends private user profiles, behavioral observations or account memory to these provider calls. Product metadata and product-file content are separate from those user records. Cloudflare Workers AI inference is not used to train models and is processed under Cloudflare's Workers AI data-handling policy. The later AI Search index is a separate persistent knowledge store; only verified product knowledge and explicitly approved, sanitized experiences may be indexed there.
+Supported capabilities are deliberately constrained: Cloudflare supports text, image and audio; Groq supports text and audio only and requires confirmed ZDR; Gemini is currently used for text/product metadata review only and its Free tier requires a separate explicit opt-in because submitted content may be used to improve Google's products. A default model is selected automatically for each enabled capability, and the admin can override text, vision and audio models independently. More providers can be added through the same broker contract without creating another queue or credential store.
+
+Optional quota values entered in the panel are conservative operator-configured caps. Provider-reported rate-limit headers and actual usage are recorded automatically when available, but not every provider exposes its full daily/monthly free allocation through an API. When an allocation is not exposed, the broker observes provider throttling and pauses the billing group on 429; it never falls back to a paid provider. A green connection test is not proof of unlimited free usage. The operator must verify the account's current free plan, terms, retention controls and any shared billing/project quota. Multiple API keys may be used within the same billing organization for key-level redundancy, but separate free accounts must not be rotated or pooled to multiply a provider's free quota. The current broker enforces one quota group per provider; all keys for that provider must share the same billing organization/project. A 429 pauses every key in that group.
+
+Cloudflare Workers Free has a hard daily allocation of 10,000 Neurons per Cloudflare account, resetting at 00:00 UTC. This allocation is shared with every other Workers AI workload on that account; the broker can count only FARAST requests, so use a dedicated Workers Free account with no paid billing and no other AI workloads. The broker reserves model-specific Neuron estimates for GPT-OSS and Moondream, estimates Whisper usage for WAV files, calculates Neuron usage from provider-reported token counts when available, and enforces the shared 10,000-Neuron cap before new leases. If an audio container's duration cannot be estimated safely, the Cloudflare audio lease is rejected before inference and the broker may try an eligible Groq account with confirmed ZDR; no unmetered Cloudflare audio request is sent. Cloudflare model overrides are restricted to the supported free-cost models so the budget estimator remains known.
+
+Privacy terms checked against the providers' current documentation on 2026-12-12:
+- Cloudflare Workers AI states that standard inference is zero-retention after request processing and Customer Content is not used to train models. Do not enable stateful features, storage integrations, AI Gateway logging, payload collection or caching for this pipeline; legal/security exceptions still apply.
+- Groq does not retain ordinary inference inputs/outputs by default, but may temporarily retain them for reliability or abuse investigations for up to 30 days. The account must have ZDR enabled to be eligible in FARAST; usage metadata remains collected.
+- Gemini Developer API Free explicitly allows submitted content to be used to improve Google's products. FARAST therefore keeps Gemini disabled unless the administrator separately acknowledges this condition, and restricts it to redacted product metadata and compact persisted review reports—not original files, extracted raw chunks, image bytes or audio.
+- These provider controls do not replace the operator's legal basis, notices, minimization duties or review of current terms. Do not send sensitive or regulated data to an external provider merely because a privacy checkbox is available.
+
+Official provider references (recheck before adding an account because free tiers and retention terms can change):
+- Cloudflare Workers AI pricing and model Neuron costs: https://developers.cloudflare.com/workers-ai/platform/pricing/
+- Groq rate limits and response headers: https://console.groq.com/docs/rate-limits
+- Groq data controls and ZDR: https://console.groq.com/docs/your-data
+- Gemini API pricing and free-tier terms: https://ai.google.dev/gemini-api/docs/pricing
+- Gemini API data use and privacy: https://ai.google.dev/gemini-api/docs/data-privacy
+
+No provider key is stored in the supervisor environment. The worker needs `PRODUCT_AI_BROKER_URL` (the Laravel base URL ending in `/api/internal/product-ai`), `PRODUCT_AI_BROKER_TOKEN`, and `PRODUCT_AI_BROKER_ALLOWED_HOSTS`. For a public HTTPS URL, the latter must contain the exact hostname (or comma-separated exact hostnames); wildcards, suffix matches and non-standard HTTPS ports are rejected before the shared broker token is sent. The token must match Laravel's `PRODUCT_AI_BROKER_TOKEN`. Both values are secrets; the broker returns only one leased key over authenticated HTTPS for the duration of a request. `SUPERVISOR_OFFLINE_MODE=true` is the hard kill switch. The domestic fallback remains offline and has no provider credentials.
 
 ## File safety and privacy
 
@@ -24,43 +41,30 @@ The service never sends private user profiles, behavioral observations or accoun
 - Maximum upload size is 25 MiB. Request bodies are bounded. File type is determined from content signatures, not just the supplied extension or MIME type.
 - Executables and scripts are rejected. ZIP archives have entry-count, expanded-size, compression-ratio, encryption and path-traversal checks. DOCX, XLSX and PPTX are parsed only after archive checks; spreadsheet and slide extraction are capped. PDF page count and extracted text are bounded. Images are decoded, dimension-checked and resized before provider submission.
 - Common private keys, bearer tokens, API keys, email addresses and phone-like values are redacted from extracted text before model submission. Redaction is best-effort and is not a guarantee that all personal or confidential information is removed.
+- The raw uploaded file is sent only to the explicitly configured Product Supervisor endpoint for transient inspection. Model calls require a short-lived lease from Laravel's encrypted account pool. Extracted text and metadata are redacted on a best-effort basis; image pixels and audio bytes are not content-redacted and each requires separate per-account privacy approval. If no eligible account has capacity, the endpoint returns a retryable failure and Laravel retains the job for later retry.
+- The Product Supervisor endpoint's privacy/local-only policy is independent of every voice-assistant setting. Private local endpoints may use HTTP only on a trusted private network; public endpoints must use HTTPS.
 - Laravel invokes this endpoint only after its primary upload scanner has marked the asset clean. If the optional secondary ClamAV scanner in this service is unavailable, the response says `upstream_scan_verified` and separately reports `antivirus_status: not_configured`; it does not pretend a second scan ran. An infected result from the secondary scanner is rejected.
 - A successful AI review is advisory only. The endpoint always returns `publication_authorized: false` and `automated_publication: false`.
-- Cloudflare Workers AI is the default when configured. Gemini is restricted to product metadata and compact database reports and is used only when Cloudflare is not configured. Groq file processing is disabled unless the operator has independently enabled account-level ZDR and then explicitly sets `GROQ_ZDR_CONFIRMED=true`. That variable is only an operator assertion, not proof supplied by Groq. Never assume a free tier is confidential.
+- Cloudflare Workers AI is the preferred provider only after the explicit external-AI and Workers Free confirmations. Gemini is restricted to product metadata and compact database reports and requires separate free-tier and privacy-review confirmations. Groq file processing requires separate free-tier and account-level ZDR confirmations. These flags are operator assertions, not provider-verified proofs. Never assume a free tier is confidential.
+- The Product Supervisor calls the Workers AI account API directly and does not route requests through AI Gateway; no gateway ID or AI Gateway logging headers are sent. Do not add an AI Gateway route or Logpush export to this pipeline without a separate privacy review.
 - Gladia remains disabled because its free tier/data-retention terms are not appropriate as a default path for sensitive product uploads.
 
 ## Deployment model
 
-The service is stateless. Uploaded files are inspected in request-scoped temporary storage and removed after processing; no product files or customer data are kept on the container filesystem. The Laravel queue remains the durable source of truth and retries when this worker is unavailable.
+The service is stateless. Uploaded files are inspected in request-scoped temporary storage and removed after processing; no product files or customer data are kept on the container filesystem. The Laravel queue remains the durable source of truth and retries when this worker is unavailable. Laravel defaults `FARAST_PRODUCT_SUPERVISOR_LOCAL_ONLY=true`, which blocks public supervisor endpoints. Set it to `false` only after explicitly accepting that the selected external host will transiently receive the original uploaded file for inspection; the endpoint is not a private/local deployment merely because model-provider calls are disabled.
 
-### External primary endpoint: existing Render Blueprint
+### Deployment endpoint selection (intentionally not selected)
 
-The repository already contains `render.yaml` with the `farast-product-supervisor` service. Reuse that definition; do not create another supervisor implementation.
+This infrastructure change does not select or deploy an external host. Keep `FARAST_PRODUCT_SUPERVISOR_LOCAL_ONLY=true` until the operator explicitly chooses a private/local endpoint or approves a no-card external host. No provider API key belongs in the supervisor host's environment; only the Laravel broker URL and shared server-to-server token are needed after a host is selected.
 
-The Render Free web service is the current no-card external-host candidate:
-- 0.1 CPU, 512 MiB RAM and 750 free instance hours per workspace per calendar month.
-- Free web services sleep after 15 minutes without traffic and wake on the next request; cold start can take about a minute.
-- Free services have no persistent disk and are not covered by a production SLA. This is acceptable only because the supervisor is stateless and Laravel keeps the durable jobs and source data.
-- Render's official first-deploy guide says no payment is required. The free tier is a best-effort endpoint, not an uptime guarantee.
+The repository's existing `render.yaml` remains an optional deployment reference with automatic deployment disabled; it is not a decision to use Render. The host must be stateless, avoid persistent storage of uploaded files, support HTTPS for public connections, and permit secrets to be configured outside Git. If the chosen host is public, Laravel must remain in local-only mode until the operator knowingly accepts transient transfer of original uploaded files to that host.
 
-The existing `render.yaml` configures Cloudflare Workers AI as the preferred inference provider and keeps automatic deployment disabled. Configure secrets in the Render dashboard only:
-- `SUPERVISOR_API_TOKEN`: generated by the Blueprint; copy it into Laravel's primary supervisor token setting.
-- `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`: dedicated Workers AI token for this service; no R2 permissions are needed.
-- `GEMINI_API_KEY`: optional metadata-only fallback.
-- `GROQ_API_KEY`: optional file fallback only if account-level ZDR is enabled and `GROQ_ZDR_CONFIRMED=true`.
+When a host is eventually chosen, configure only:
+- `SUPERVISOR_API_TOKEN`: shared with Laravel's Product Supervisor endpoint token.
+- `PRODUCT_AI_BROKER_URL`: HTTPS URL ending in `/api/internal/product-ai` on the deployed FARAST Laravel site.
+- `PRODUCT_AI_BROKER_TOKEN`: the same long random secret as Laravel's `PRODUCT_AI_BROKER_TOKEN`.
 
-The model identifiers and gateway ID are set in `render.yaml`; do not put credentials in Git. After deploying, verify `/health` and authenticated `/v1/ready`, then run a test product and a test file before configuring the Production primary URL.
-
-Back4App Containers is not selected for a persistent endpoint: Back4App's own September 2026 engineering guide says the free URL expires 60 minutes after deployment. Northflank and Koyeb are excluded because their current official signup/billing guidance requires a valid payment method. Hugging Face's free CPU hardware does not permit creating a Docker/Gradio compute Space on a free plan.
-
-Sources:
-- https://render.com/docs/your-first-deploy
-- https://render.com/docs/free
-- https://render.com/changelog/free-web-services-now-remain-active-while-receiving-websocket-messages
-- https://www.back4app.com/blog/deploy-node-app-dockerfile-back4app
-- https://northflank.com/pricing
-- https://www.koyeb.com/docs/faqs/pricing
-- https://huggingface.co/docs/hub/spaces-overview
+Provider keys, model identifiers, free-tier/privacy confirmations and quota caps stay in Laravel at `/admin/product-ai-providers`; never add them to the host environment or Git. After the host is selected and configured, verify `/health` and authenticated `/v1/ready`, test each account in the admin panel, then run a test product and a test file before enabling production traffic.
 
 ### Queue recovery after offline processing
 
@@ -124,13 +128,10 @@ python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
 export SUPERVISOR_API_TOKEN='local-only-secret'
-export CLOUDFLARE_ACCOUNT_ID='your-account-id'
-export CLOUDFLARE_API_TOKEN='your-workers-ai-token'
-# Optional fallbacks:
-# export GEMINI_API_KEY='your-own-key'
-# export GROQ_API_KEY='your-own-key'
-# Set only after enabling account-level Groq ZDR:
-# export GROQ_ZDR_CONFIRMED=true
+export SUPERVISOR_OFFLINE_MODE=false
+export PRODUCT_AI_BROKER_URL='https://your-farast-domain/api/internal/product-ai'
+export PRODUCT_AI_BROKER_TOKEN='same-long-random-secret-as-laravel'
+# Provider API keys are entered only in the FARAST admin account-pool page.
 uvicorn main:app --reload --port 8091
 ```
 

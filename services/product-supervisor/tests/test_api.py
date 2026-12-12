@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import io
 import json
+import httpx
 import threading
 import os
 import unittest
@@ -21,11 +22,24 @@ from main import app, validate_evidence_facts
 class ProductSupervisorFileApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.env = patch.dict(os.environ, {"SUPERVISOR_API_TOKEN": "test-token"}, clear=False)
+        self.env = patch.dict(os.environ, {
+            "SUPERVISOR_API_TOKEN": "test-token",
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "false",
+            "SUPERVISOR_OFFLINE_MODE": "true",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "false",
+            "GROQ_FREE_PLAN_CONFIRMED": "false",
+            "GEMINI_FREE_PLAN_CONFIRMED": "false",
+            "GEMINI_PRIVACY_REVIEW_CONFIRMED": "false",
+        }, clear=False)
         self.env.start()
 
     def tearDown(self):
         self.env.stop()
+
+    def test_missing_offline_mode_defaults_to_safe_offline_processing(self):
+        from main import _offline_mode_enabled
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(_offline_mode_enabled())
 
     def test_cpu_bound_file_inspection_does_not_block_the_asgi_event_loop(self):
         from file_pipeline import Inspection
@@ -135,10 +149,11 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["inspection"]["upstream_scan_status"], "clean")
         self.assertEqual(body["provider_status"]["gladia"], "disabled")
         self.assertEqual(body["provider_status"]["gemini"], "not_requested")
-        self.assertEqual(body["provider_status"]["groq_text"], "not_configured")
-        self.assertTrue(any("هیچ متن فایلی" in warning for warning in body["warnings"]))
+        self.assertEqual(body["provider_status"]["groq_text"], "not_requested")
+        self.assertTrue(any("حالت آفلاین فعال است" in warning for warning in body["warnings"]))
         self.assertEqual(body["analysis_batch_count"], 0)
         self.assertEqual(body["failed_analysis_batches"], 0)
+        self.assertEqual(body["processing_mode"], "offline_structural_only")
 
 
     def test_mixed_document_images_fail_closed_without_groq_zdr_and_never_use_gemini(self):
@@ -154,7 +169,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "GEMINI_API_KEY": "AIza-test-only-not-a-real-key",
             "GROQ_API_KEY": "test-groq-key",
             "GROQ_ZDR_CONFIRMED": "",
-        }, clear=False), patch("file_pipeline.analyze_image_with_groq", new_callable=AsyncMock) as vision, patch(
+        }, clear=False), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
             "file_pipeline.analyze_extracted_content", new_callable=AsyncMock
         ) as text_review:
             response = self.client.post(
@@ -172,8 +187,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["provider_status"]["gemini"], "not_requested")
-        self.assertEqual(body["provider_status"]["groq_vision"], "not_configured")
-        self.assertEqual(body["provider_status"]["groq_text"], "not_configured")
+        self.assertEqual(body["provider_status"]["groq_vision"], "disabled_offline")
+        self.assertEqual(body["provider_status"]["groq_text"], "not_requested")
         self.assertEqual(body["inspection"]["embedded_image_count"], 1)
         self.assertTrue(body["inspection"]["visual_review_required"])
         self.assertTrue(body["inspection"]["visual_inventory_complete"])
@@ -201,10 +216,16 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "sample_pages": [],
         }
         with patch.dict(os.environ, {
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "SUPERVISOR_OFFLINE_MODE": "false",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
+            "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "test-cloudflare-account",
             "CLOUDFLARE_API_TOKEN": "test-cloudflare-token",
             "CLOUDFLARE_VISION_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
-        }, clear=False), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
+        }, clear=False), patch("main.broker_configured", return_value=True), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
             "file_pipeline.analyze_extracted_content", new_callable=AsyncMock, return_value=review
         ):
             vision.return_value = "روی تصویر شماره تماس 09121234567 درج شده است."
@@ -264,10 +285,14 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(source["facts"][0]["verification_status"], "evidence_backed")
         self.assertEqual(source["facts"][0]["locator"]["page"], 3)
 
-    def test_gemini_model_identifier_is_not_accepted_as_api_key(self):
-        from main import _gemini_api_key_is_configured
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-2.5-flash", "GEMINI_MODEL": "gemini-2.5-flash"}, clear=False):
-            self.assertFalse(_gemini_api_key_is_configured())
+    def test_legacy_gemini_environment_key_does_not_configure_the_provider_pool(self):
+        from provider_broker import broker_configured
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "gemini-3.8-flash",
+            "PRODUCT_AI_BROKER_URL": "",
+            "PRODUCT_AI_BROKER_TOKEN": "",
+        }, clear=False):
+            self.assertFalse(broker_configured())
 
     def test_docx_reader_source_keeps_semantic_blocks_while_pdf_remains_visual_artifact(self):
         document = Document()
@@ -311,24 +336,47 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["content_chunks"][0]["locator"]["heading_level"], 1)
         self.assertEqual(body["content_chunks"][2]["locator"]["cells"], ["عنوان", "مقدار"])
 
-    def test_product_metadata_review_prefers_cloudflare_gpt_oss_without_gemini(self):
+    def test_product_metadata_review_uses_laravel_managed_provider_lease(self):
         response_text = json.dumps({
             "verdict": "approved",
             "score": 92,
             "summary": "اطلاعات محصول برای بررسی کافی است.",
             "findings": [],
         }, ensure_ascii=False)
-        with patch.dict(os.environ, {
-            "CLOUDFLARE_ACCOUNT_ID": "account-test",
-            "CLOUDFLARE_API_TOKEN": "cloudflare-test-token",
-            "CLOUDFLARE_TEXT_MODEL": "@cf/openai/gpt-oss-20b",
-            "GEMINI_API_KEY": "",
-            "GROQ_API_KEY": "",
-        }, clear=False), patch(
-            "main.cloudflare_chat_completion",
-            new_callable=AsyncMock,
-            return_value=response_text,
-        ) as cloudflare_review:
+
+        class FakeProviderClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                return httpx.Response(
+                    200,
+                    json={"choices": [{"message": {"content": response_text}}], "usage": {"prompt_tokens": 10, "completion_tokens": 20}},
+                    request=httpx.Request("POST", url),
+                )
+
+        lease = {
+            "request_id": "00000000-0000-4000-8000-000000000001",
+            "provider": "cloudflare",
+            "account_identifier": "0123456789abcdef0123456789abcdef",
+            "api_key": "lease-only-test-key",
+            "model": "@cf/openai/gpt-oss-20b",
+        }
+        with patch.dict(os.environ, {"SUPERVISOR_OFFLINE_MODE": "false"}, clear=False), patch(
+            "main.broker_configured", return_value=True
+        ), patch("main.broker_lease", new_callable=AsyncMock, return_value=lease
+        ) as broker_lease, patch(
+            "main.broker_chat_endpoint",
+            return_value=("https://provider.test/chat/completions", {"Authorization": "Bearer lease-only-test-key"}, "@cf/openai/gpt-oss-20b"),
+        ), patch("main.broker_extract_usage", return_value=(10, 20)), patch(
+            "main.broker_report", new_callable=AsyncMock
+        ) as broker_report, patch("main.httpx.AsyncClient", FakeProviderClient):
             response = self.client.post(
                 "/v1/reviews/products",
                 headers={"Authorization": "Bearer test-token"},
@@ -346,15 +394,37 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(response.json()["verdict"], "approved")
-        cloudflare_review.assert_awaited_once()
+        broker_lease.assert_awaited_once_with("text", estimated_tokens=10000, purpose="product_metadata")
+        broker_report.assert_awaited_once()
 
     def test_health_does_not_disclose_secret(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("test-token", response.text)
-        self.assertEqual(response.json()["providers"]["gemini"]["configured"], bool(os.getenv("GEMINI_API_KEY", "").strip()) and not os.getenv("GEMINI_API_KEY", "").strip().lower().startswith("gemini-"))
-        self.assertEqual(response.json()["providers"]["groq"]["configured"], bool(os.getenv("GROQ_API_KEY", "").strip()))
+        self.assertIn("product_ai_broker", response.json()["providers"])
+        self.assertFalse(response.json()["provider_policy"]["legacy_direct_env_routing"])
 
+
+    def test_online_file_review_fails_closed_when_provider_broker_is_missing(self):
+        with patch.dict(os.environ, {
+            "SUPERVISOR_OFFLINE_MODE": "false",
+            "PRODUCT_AI_BROKER_URL": "",
+            "PRODUCT_AI_BROKER_TOKEN": "",
+        }, clear=False), patch("file_pipeline.inspect_file") as inspect:
+            response = self.client.post(
+                "/v1/reviews/files",
+                headers={"Authorization": "Bearer test-token"},
+                data={
+                    "product_id": "p-no-broker",
+                    "product_title": "آزمون بدون موتور",
+                    "product_type": "digital_file",
+                    "primary_scan_status": "clean",
+                },
+                files={"file": ("sample.txt", b"private file content", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        inspect.assert_not_called()
 
     def test_authenticated_readiness_verifies_shared_token_without_provider_call(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}):
@@ -364,8 +434,10 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(response.json()["authenticated"])
-        self.assertFalse(response.json()["providers"]["gemini"]["ready_for_product_review"])
-        self.assertFalse(response.json()["providers"]["groq"]["ready_for_file_review"])
+        self.assertIn("product_ai_broker", response.json()["providers"])
+        self.assertFalse(response.json()["providers"]["product_ai_broker"]["ready_for_text"])
+        self.assertFalse(response.json()["providers"]["product_ai_broker"]["ready_for_text"])
+        self.assertFalse(response.json()["provider_policy"]["legacy_direct_env_routing"])
 
     def test_authenticated_readiness_rejects_missing_token(self):
         response = self.client.get("/v1/ready")
@@ -388,7 +460,9 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "CLOUDFLARE_ACCOUNT_ID": "",
             "CLOUDFLARE_API_TOKEN": "",
             "GEMINI_API_KEY": "",
-        }, clear=False), patch("main.cloudflare_chat_completion", new_callable=AsyncMock) as model:
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
+        }, clear=False), patch("main.broker_configured", return_value=True) as broker:
             response = self.client.post(
                 "/v1/reviews/products",
                 headers={"Authorization": "Bearer test-token"},
@@ -401,8 +475,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["score"], 0)
         self.assertEqual(body["model"], "offline-structural-only")
         self.assertFalse(body["automated_publication"])
-        self.assertIn("حالت آفلاین", body["summary"])
-        model.assert_not_awaited()
+        self.assertIn("بازبینی انسانی", body["summary"])
+        broker.assert_not_called()
 
     def test_offline_mode_file_review_extracts_without_calling_external_models(self):
         with patch.dict(os.environ, {
@@ -446,12 +520,10 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         forbidden = httpx.HTTPStatusError("forbidden", request=request, response=response_error)
         with patch.dict(os.environ, {
             "SUPERVISOR_OFFLINE_MODE": "",
-            "CLOUDFLARE_ACCOUNT_ID": "account-test",
-            "CLOUDFLARE_API_TOKEN": "token-test",
             "GEMINI_API_KEY": "",
             "GROQ_API_KEY": "",
         }, clear=False), patch(
-            "main.cloudflare_provider_ready", side_effect=lambda task=None: task == "text"
+            "main.broker_configured", return_value=True
         ), patch(
             "file_pipeline.analyze_extracted_content", new_callable=AsyncMock, side_effect=forbidden
         ):

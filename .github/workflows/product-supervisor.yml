@@ -54,7 +54,7 @@ jobs:
       - name: Run service tests
         run: pytest -q
       - name: Compile provider modules
-        run: python -m py_compile main.py file_pipeline.py cloudflare_provider.py
+        run: python -m py_compile main.py file_pipeline.py provider_broker.py
       - name: Build stateless Product Supervisor container
         run: docker build -t farast-product-supervisor .
       - name: Smoke-test container at Back4App free resource limits
@@ -64,6 +64,7 @@ jobs:
           docker run -d --name farast-product-supervisor-ci \
             --memory=256m --memory-swap=256m --cpus=0.25 \
             -e SUPERVISOR_API_TOKEN=ci-only-token \
+            -e SUPERVISOR_OFFLINE_MODE=true \
             -p 8099:8000 farast-product-supervisor
           cleanup() {
             docker logs farast-product-supervisor-ci || true
