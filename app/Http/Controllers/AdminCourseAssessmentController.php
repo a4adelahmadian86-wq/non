@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentQuestion;
+use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -20,6 +21,7 @@ class AdminCourseAssessmentController extends Controller
     public function index(StoreProduct $product)
     {
         $course = $this->course($product);
+        $course->load('sections.lessons');
         $assessments = $course->assessments()->withCount('questions')->orderBy('sort_order')->orderBy('id')->get();
 
         return view('admin.store.course-assessments', compact('product', 'course', 'assessments'));
@@ -31,11 +33,20 @@ class AdminCourseAssessmentController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'description' => 'nullable|string|max:4000',
+            'lesson_id' => 'nullable|integer',
             'pass_percentage' => 'required|integer|min:1|max:100',
             'max_attempts' => 'nullable|integer|min:1|max:100',
             'time_limit_minutes' => 'nullable|integer|min:1|max:600',
             'sort_order' => 'nullable|integer|min:0|max:999999',
         ]);
+        if (! empty($data['lesson_id'])) {
+            abort_unless(
+                StoreCourseLesson::query()->whereKey($data['lesson_id'])
+                    ->whereHas('section', fn ($query) => $query->where('course_id', $course->id))
+                    ->exists(),
+                404
+            );
+        }
         $data['is_published'] = false;
         $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
 
@@ -57,6 +68,7 @@ class AdminCourseAssessmentController extends Controller
     {
         $course = $this->course($product);
         abort_unless((int) $assessment->course_id === (int) $course->id, 404);
+        abort_if($assessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
 
         $data = $request->validate([
             'prompt' => 'required|string|max:5000',
