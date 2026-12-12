@@ -552,6 +552,11 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('course', $product->type);
         $this->assertSame(0, $product->faqs()->count());
         $this->assertSame(0, $product->audiences()->count());
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $product))
+            ->assertOk()
+            ->assertDontSee('data-product-marketing-details', false);
     }
 
     public function test_product_submission_after_file_review_synchronizes_tags_and_keeps_product_private(): void
