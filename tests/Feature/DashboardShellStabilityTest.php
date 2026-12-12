@@ -52,6 +52,10 @@ class DashboardShellStabilityTest extends TestCase
 
     public function test_customer_navigation_items_remain_stable_between_dashboard_and_wallet(): void
     {
+        $this->get('/pricing')
+            ->assertOk()
+            ->assertSee('/css/finance.css', false);
+
         $customer = new User();
         $customer->name = 'Shell QA Customer';
         $customer->email = 'shell-customer@example.test';
