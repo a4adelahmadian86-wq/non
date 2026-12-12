@@ -23,36 +23,43 @@ class PruneProductIngestions extends Command
 
         StoreProductIngestion::query()
             ->where(function ($query): void {
-                // Existing-product uploads still use the original preflight
-                // flow and have a non-null product_id. Intake uploads are
-                // product-less until the catalog record is committed.
-                $query->where('status', 'inspected')
-                    ->orWhere(function ($intake): void {
-                        $intake->whereNull('product_id')->where('status', 'uploaded');
+                // Expired preflight assets and post-commit cancellation cleanup
+                // are both retried here. A pending cancellation is independent
+                // of the original upload expiry.
+                $query->where('status', 'cleanup_pending')
+                    ->orWhere(function ($expired): void {
+                        $expired->where(function ($active): void {
+                            $active->where('status', 'inspected')
+                                ->orWhere(function ($intake): void {
+                                    $intake->whereNull('product_id')->where('status', 'uploaded');
+                                });
+                        })->where('expires_at', '<=', now());
                     });
             })
-            ->where('expires_at', '<=', now())
             ->orderBy('expires_at')
             ->limit($limit)
             ->get()
             ->each(function (StoreProductIngestion $ingestion) use ($storage, &$removed, &$failed) {
                 try {
-                    if ($ingestion->status === 'uploaded' && filled($ingestion->storage_disk) && filled($ingestion->storage_path)) {
+                    $pendingCancellation = $ingestion->status === 'cleanup_pending';
+                    if (filled($ingestion->storage_disk) && filled($ingestion->storage_path)) {
                         $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
+                    } elseif ($pendingCancellation && $ingestion->managed_file_id) {
+                        throw new \\RuntimeException('intake_managed_file_reference_incomplete');
                     } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
                         $disk = Storage::disk($ingestion->staging_disk ?: 'private');
                         if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
-                            throw new \RuntimeException('expired_intake_quarantine_delete_failed');
+                            throw new \\RuntimeException('expired_intake_quarantine_delete_failed');
                         }
                     }
 
                     $ingestion->update([
-                        'status' => 'expired',
-                        'staging_path' => 'expired',
+                        'status' => $pendingCancellation ? 'rejected' : 'expired',
+                        'staging_path' => $pendingCancellation ? 'cancelled' : 'expired',
                         'storage_disk' => null,
                         'storage_path' => null,
                         'managed_file_id' => null,
-                        'supervisor_status' => 'expired',
+                        'supervisor_status' => $pendingCancellation ? 'cancelled' : 'expired',
                     ]);
                     $removed++;
                 } catch (Throwable $exception) {
