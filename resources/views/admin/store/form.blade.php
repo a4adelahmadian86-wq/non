@@ -193,14 +193,16 @@
       <label class="product-field product-field-wide">معرفی کوتاه<textarea name="short_description" data-product-short-description rows="2" maxlength="2000" placeholder="در یک یا دو جمله بگویید این محصول چه ارزشی برای مشتری ایجاد می‌کند.">{{ old('short_description',$product->short_description) }}</textarea></label>
       <label class="product-field product-field-wide">توضیحات کامل<textarea name="description" rows="6" maxlength="20000" placeholder="شرح کامل محتوا، کاربردها، پیش‌نیازها و آنچه خریدار دریافت می‌کند.">{{ old('description',$product->description) }}</textarea></label>
 
-      @if($intakeMode)
+      @if($intakeMode || $isEdit)
         <section class="store-panel product-marketing-details" data-product-marketing-details aria-labelledby="product-marketing-details-title">
           <div class="product-editor-heading">
             <div><span>مشخصات تکمیلی در همین فرایند</span><h2 id="product-marketing-details-title">پرسش‌های متداول و مخاطبان</h2><p>این اطلاعات همراه محصول و فایل‌های بررسی‌شده، در یک تراکنش ذخیره و به ناظر محصول ارسال می‌شوند.</p></div>
           </div>
           <div class="product-editor-subhead"><strong>پرسش‌های متداول</strong><small>پاسخ‌های دقیق و مبتنی بر محتوای واقعی محصول وارد کنید.</small></div>
+          <input type="hidden" name="faqs_present" value="1">
+          <input type="hidden" name="audiences_present" value="1">
           <div data-faq-rows>
-            @foreach(old('faqs', []) as $index => $faq)
+            @foreach(old('faqs', $product->faqs->toArray()) as $index => $faq)
               <div class="product-editor-grid" data-marketing-row>
                 <label class="product-field">پرسش<input name="faqs[{{ $index }}][question]" value="{{ $faq['question'] ?? '' }}" maxlength="500" required></label>
                 <label class="product-field product-field-wide">پاسخ<textarea name="faqs[{{ $index }}][answer]" rows="2" maxlength="10000" required>{{ $faq['answer'] ?? '' }}</textarea></label>
@@ -212,7 +214,7 @@
           <button type="button" class="store-outline-btn" data-add-faq>افزودن پرسش متداول</button>
           <div class="product-editor-subhead"><strong>مخاطبان هدف</strong><small>گروه‌هایی که این محصول برای نیازهایشان طراحی شده است.</small></div>
           <div data-audience-rows>
-            @foreach(old('audiences', []) as $index => $audience)
+            @foreach(old('audiences', $product->audiences->toArray()) as $index => $audience)
               <div class="product-editor-grid" data-marketing-row>
                 <label class="product-field">نام گروه مخاطب<input name="audiences[{{ $index }}][name]" value="{{ $audience['name'] ?? '' }}" maxlength="160" required></label>
                 <label class="product-field product-field-wide">توضیح<textarea name="audiences[{{ $index }}][description]" rows="2" maxlength="2000">{{ $audience['description'] ?? '' }}</textarea></label>
