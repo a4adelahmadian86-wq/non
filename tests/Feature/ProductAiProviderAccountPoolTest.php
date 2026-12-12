@@ -384,6 +384,14 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($updated->enabled);
         $this->assertNull($updated->last_success_at);
         $this->assertFalse($updated->isEligibleFor('text', 'product_metadata'));
+
+        // Even after a fresh connection probe, revoked Gemini data consent must block reactivation.
+        $updated->forceFill(['last_success_at' => now()])->save();
+        $this->actingAs($admin)
+            ->patch(route('admin.product-ai-providers.toggle', $updated))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_account');
+        $this->assertFalse($updated->fresh()->enabled);
     }
 
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
