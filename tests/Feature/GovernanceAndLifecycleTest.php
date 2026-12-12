@@ -270,4 +270,14 @@ class GovernanceAndLifecycleTest extends TestCase
         $this->assertFalse($governance->requiresApproval($admin->fresh()));
     }
 
+
+    public function test_legacy_senior_role_remains_supported_until_primary_responsibility_is_recorded(): void
+    {
+        $person = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
+        $governance = app(GovernanceService::class);
+
+        $this->assertTrue($governance->isSenior($person));
+        $this->assertTrue($governance->requiresApproval($person));
+    }
+
 }
