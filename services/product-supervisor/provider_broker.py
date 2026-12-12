@@ -114,6 +114,20 @@ def chat_endpoint(account_lease: dict[str, Any]) -> tuple[str, dict[str, str], s
     raise RuntimeError("provider_does_not_support_openai_chat")
 
 
+async def status() -> dict[str, Any]:
+    if not broker_configured():
+        return {"configured": False, "ready_for_text": False, "ready_for_vision": False, "ready_for_audio": False}
+    try:
+        timeout = httpx.Timeout(8, connect=3)
+        async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
+            response = await client.get(f"{_base_url()}/status", headers=_headers())
+            response.raise_for_status()
+            payload = response.json()
+        return payload if isinstance(payload, dict) else {"configured": True}
+    except httpx.HTTPError:
+        return {"configured": True, "reachable": False, "ready_for_text": False, "ready_for_vision": False, "ready_for_audio": False}
+
+
 def extract_usage(provider: str, envelope: dict[str, Any]) -> tuple[int, int]:
     if provider == "gemini":
         usage = envelope.get("usageMetadata") or {}
