@@ -254,7 +254,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $this->get('/admin/organizations')->assertForbidden();
     }
 
-    public function test_global_admin_scope_override_restricts_both_queries_and_global_sections(): void
+    public function test_organization_manager_scope_restricts_queries_but_cannot_suspend_accounts(): void
     {
         $organization = Organization::create(['name' => 'Restricted Org', 'slug' => 'restricted-org', 'status' => 'active']);
         $otherOrganization = Organization::create(['name' => 'Other Org', 'slug' => 'other-org', 'status' => 'active']);
@@ -274,8 +274,10 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $this->post('/admin/users/'.$outsideUser->id.'/block')->assertForbidden();
         $this->assertDatabaseHas('users', ['id' => $outsideUser->id, 'is_blocked' => false]);
 
-        $this->post('/admin/users/'.$insideUser->id.'/block')->assertRedirect();
-        $this->assertDatabaseHas('users', ['id' => $insideUser->id, 'is_blocked' => true]);
+        // Account suspension is reserved to the canonical main admin, even
+        // when a senior manager has an organization-scoped user directory.
+        $this->post('/admin/users/'.$insideUser->id.'/block')->assertForbidden();
+        $this->assertDatabaseHas('users', ['id' => $insideUser->id, 'is_blocked' => false]);
 
         $this->post('/admin/users/'.$insideUser->id.'/role', ['role' => User::ROLE_ADMIN])->assertForbidden();
         $this->assertDatabaseHas('users', ['id' => $insideUser->id, 'role' => User::ROLE_EMPLOYEE]);
