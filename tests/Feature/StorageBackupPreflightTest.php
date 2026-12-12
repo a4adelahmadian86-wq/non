@@ -191,6 +191,75 @@ class StorageBackupPreflightTest extends TestCase
         $this->assertSame('unbudgeted_remote_source_read_disabled', data_get($run->metadata, 'reason'));
     }
 
+    public function test_weekly_full_backup_skips_remote_s3_staging_sources_without_explicit_opt_in(): void
+    {
+        config([
+            'storage_management.backup.encryption_key' => '',
+            'storage_management.backup.enable_iran_replica' => false,
+            'storage_management.backup.allow_iran_primary_full_source_reads' => true,
+            'storage_management.backup.allow_unbudgeted_remote_full_source_reads' => false,
+        ]);
+
+        $source = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Remote staging source',
+            'driver' => 's3',
+            'endpoint' => 'https://foreign.example.test',
+            'bucket' => 'farast-product-files',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'External backup destination',
+            'driver' => 's3',
+            'endpoint' => 'https://backup.example.test',
+            'bucket' => 'farast-backups',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageManagedFile::create([
+            'storage_volume_id' => null,
+            'drive_key' => 'foreign_primary',
+            'file_key' => 'staging/source.pdf',
+            'original_name' => 'source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 1024,
+            'checksum' => str_repeat('c', 64),
+            'classification' => 'non_critical',
+            'status' => 'pending_transfer',
+            'metadata' => [
+                'staging_disk' => 'storage_volume:'.$source->id,
+                'staging_file_key' => 'staging/source.pdf',
+            ],
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('uploadBackup');
+
+        try {
+            (new StorageBackupService($storage))->runWeekly('weekly');
+            $this->fail('A full backup must not read remote S3 staging sources without explicit approval.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('بکاپ کامل از منابع S3 خارجی غیرفعال است', $exception->getMessage());
+        }
+
+        $run = StorageBackupRun::query()
+            ->where('backup_type', 'weekly')
+            ->where('source_name', 'application')
+            ->sole();
+
+        $this->assertSame('failed', $run->status);
+        $this->assertSame('unbudgeted_remote_source_read_disabled', data_get($run->metadata, 'reason'));
+    }
+
     public function test_arvan_endpoint_is_never_accepted_as_a_backup_destination(): void
     {
         config([
