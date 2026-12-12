@@ -1,0 +1,74 @@
+@extends('layouts.admin')
+@section('admin-content')
+<div class="farast-control-page" dir="rtl">
+<header>
+    <div><span class="eyebrow">PRODUCT AI / PROVIDER POOLS</span><h1>مدیریت موتورهای هوش مصنوعی فراست</h1>
+    <p>این بخش فقط برای بررسی فایل‌ها و ناظر محصولات است و از حساب‌ها و تنظیمات دستیار صوتی مستقل می‌ماند.</p></div>
+    <a href="{{ route('admin.integrations') }}">بازگشت به یکپارچه‌سازی‌ها</a>
+</header>
+@if(session('status'))<div class="control-success">{{ session('status') }}</div>@endif
+@if($errors->any())<div class="control-error"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+
+<section class="control-card">
+    <h2>افزودن حساب و کلید جدید</h2>
+    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه دقیقاً یک «گروه سهمیه» یکسان وارد کن.</p>
+    <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
+        <label>ارائه‌دهنده
+            <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
+        </label>
+        <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
+        <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" required pattern="[A-Za-z0-9._:-]+" placeholder="مثلاً cf-account-main"><small>کلیدهای یک حساب باید گروه یکسان داشته باشند؛ نام گروه محرمانه نیست.</small></label>
+        <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
+        <label>مدل<input name="model" maxlength="180" required placeholder="شناسه دقیق مدل در ارائه‌دهنده"></label>
+        <fieldset><legend>قابلیت‌های مجاز</legend>
+            <label><input type="checkbox" name="capabilities[]" value="text" checked> تحلیل متن</label>
+            <label><input type="checkbox" name="capabilities[]" value="vision"> تحلیل تصویر</label>
+            <label><input type="checkbox" name="capabilities[]" value="audio"> پردازش صوت</label>
+        </fieldset>
+        <label>درخواست در دقیقه<input type="number" name="requests_per_minute" min="1"></label>
+        <label>درخواست در روز<input type="number" name="requests_per_day" min="1"></label>
+        <label>درخواست در ماه<input type="number" name="requests_per_month" min="1"></label>
+        <label>توکن در روز<input type="number" name="tokens_per_day" min="1"></label>
+        <label>توکن در ماه<input type="number" name="tokens_per_month" min="1"></label>
+        <label>حداکثر درخواست هم‌زمان<input type="number" name="max_concurrency" min="1" max="1000" value="1" required></label>
+        <label>اولویت (عدد کمتر = اولویت بیشتر)<input type="number" name="priority" min="1" value="100" required></label>
+        <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
+            <label><input type="checkbox" name="free_tier_confirmed" value="1" required> طرح و محدودیت‌های رایگان همین حساب را بررسی کرده‌ام.</label>
+            <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> استفاده از چند کلید/حساب و شیوه مسیریابی با شرایط ارائه‌دهنده سازگار است؛ از کلیدها برای دورزدن سهمیه استفاده نمی‌شود.</label>
+            <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
+            <label><input type="checkbox" name="raw_media_privacy_confirmed" value="1"> ارسال محتوای خام تصویر/صوت به این ارائه‌دهنده را جداگانه تأیید می‌کنم (فقط در صورت انتخاب قابلیت مربوط).</label>
+        </fieldset>
+        <div class="control-wide"><button type="submit">ذخیره حساب به‌صورت غیرفعال</button></div>
+    </form>
+</section>
+
+<section class="control-card" style="margin-top:18px">
+    <h2>حساب‌های ثبت‌شده</h2>
+    <p>کلیدها فقط به‌صورت رمزنگاری‌شده در پایگاه داده نگهداری می‌شوند؛ مقدار اصلی هیچ‌گاه در صفحه نمایش داده نمی‌شود. حساب جدید پس از ثبت باید جداگانه تست و فعال شود.</p>
+    <div style="overflow:auto"><table style="width:100%;border-collapse:collapse">
+        <thead><tr><th>ارائه‌دهنده / حساب</th><th>مدل و قابلیت‌ها</th><th>گروه سهمیه</th><th>وضعیت</th><th>مصرف امروز</th><th>عملیات</th></tr></thead>
+        <tbody>
+        @forelse($accounts as $account)
+            <tr>
+                <td><strong>{{ strtoupper($account->provider) }}</strong><br>{{ $account->account_label }}<br><small>اثر انگشت کلید: {{ $account->key_fingerprint ?: 'ناموجود' }}</small></td>
+                <td>{{ $account->model }}<br><small>{{ implode(', ', $account->capabilities ?? []) }}</small></td>
+                <td>{{ $account->quota_group }}</td>
+                <td>{{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small></td>
+                <td>{{ (int) ($usage[$account->id]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->id]->tokens ?? 0)) }} توکن</td>
+                <td>
+                    <form method="post" action="{{ route('admin.product-ai-providers.toggle', $account) }}">@csrf @method('PATCH')
+                        <button type="submit">{{ $account->enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button>
+                    </form>
+                    <form method="post" action="{{ route('admin.product-ai-providers.destroy', $account) }}" onsubmit="return confirm('حذف این حساب و کلید آن؟')">@csrf @method('DELETE')
+                        <button type="submit">حذف</button>
+                    </form>
+                </td>
+            </tr>
+        @empty
+            <tr><td colspan="6">هنوز حسابی برای سرویس بررسی فایل‌ها ثبت نشده است.</td></tr>
+        @endforelse
+        </tbody>
+    </table></div>
+</section>
+</div>
+@endsection
