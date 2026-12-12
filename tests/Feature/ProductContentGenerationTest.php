@@ -330,6 +330,70 @@ class ProductContentGenerationTest extends TestCase
         $this->assertTrue(app(ProductMetadataReviewGate::class)->check($saved)['approved']);
     }
 
+    public function test_approved_bundle_hydration_avoids_eager_sql_chunk_fact_and_page_reads(): void
+    {
+        $data = $this->productWithKnowledge();
+
+        $reader = \\Mockery::mock(ProductKnowledgeBundleReader::class);
+        $reader->shouldReceive('hydrateDocument')->twice()->andReturnUsing(function (StoreProductDocument $document): bool {
+            $chunkText = 'BUNDLE_ONLY_CHUNK: validated bundle content';
+            $document->setRelation('chunks', collect([
+                new StoreProductDocumentChunk([
+                    'document_id' => $document->id,
+                    'chunk_index' => 0,
+                    'chunk_type' => 'page',
+                    'locator_json' => ['page' => 1],
+                    'content_text' => $chunkText,
+                    'content_sha256' => hash('sha256', $chunkText),
+                ]),
+            ]));
+            $document->setRelation('facts', collect([
+                new StoreProductDocumentFact([
+                    'document_id' => $document->id,
+                    'source_sha256' => $document->source_sha256,
+                    'fact_type' => 'feature',
+                    'fact_key' => 'bundle_fact',
+                    'fact_value' => 'bundle_value',
+                    'evidence_text' => 'evidence from approved bundle',
+                    'locator_json' => ['page' => 1],
+                    'verification_status' => 'evidence_backed',
+                ]),
+            ]));
+            $document->setRelation('pages', collect());
+
+            return true;
+        });
+        $this->app->instance(ProductKnowledgeBundleReader::class, $reader);
+
+        $gate = \\Mockery::mock(ProductMetadataReviewGate::class);
+        $gate->shouldReceive('check')->twice()->andReturn(['approved' => true]);
+        $gate->shouldReceive('checkKnowledge')->twice()->andReturn(['approved' => true]);
+        $this->app->instance(ProductMetadataReviewGate::class, $gate);
+
+        $service = app(ProductKnowledgeService::class);
+        $connection = DB::connection();
+        $connection->enableQueryLog();
+        $connection->flushQueryLog();
+
+        $service->contextForProduct($data['product']->fresh());
+        $firstQueries = $connection->getQueryLog();
+
+        $connection->flushQueryLog();
+        $service->contentGenerationContext($data['product']->fresh());
+        $secondQueries = $connection->getQueryLog();
+        $connection->disableQueryLog();
+
+        $queries = collect(array_merge($firstQueries, $secondQueries))
+            ->pluck('query')
+            ->implode("\\n");
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/store_product_document_(?:chunks|facts|pages)/i',
+            $queries,
+            'A validated bundle must hydrate these relations before SQL fallback is considered.'
+        );
+    }
+
     public function test_unapproved_product_metadata_is_hidden_from_normal_ai_context_but_visible_to_reviewer(): void
     {
         $data = $this->productWithKnowledge();
