@@ -261,6 +261,19 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($account->isEligibleFor('audio'));
     }
 
+    public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account(['enabled' => false, 'last_success_at' => null]);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.product-ai-providers.toggle', $account))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_account');
+
+        $this->assertFalse($account->fresh()->enabled);
+    }
+
     public function test_admin_pool_page_does_not_render_provider_secrets(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
