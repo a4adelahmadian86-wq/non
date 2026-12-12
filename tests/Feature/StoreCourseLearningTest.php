@@ -1276,7 +1276,7 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
-    public function test_lesson_displays_structurally_scanned_resources_from_file_first_intake(): void
+    public function test_lesson_hides_structurally_scanned_resources_until_antivirus_clean(): void
     {
         $user = $this->makeUser();
         [$product, , , $lesson] = $this->makeCourse('structural-resource-course');
@@ -1302,7 +1302,11 @@ class StoreCourseLearningTest extends TestCase
         $this->actingAs($user)
             ->get(route('store.course.lesson', [$product, $lesson]))
             ->assertOk()
-            ->assertViewHas('lesson', fn ($loadedLesson): bool => $loadedLesson->resources->contains('id', $file->id));
+            ->assertViewHas('lesson', fn ($loadedLesson): bool => ! $loadedLesson->resources->contains('id', $file->id));
+
+        $this->actingAs($user)
+            ->get(route('store.course.resource', [$product, $lesson, $file]))
+            ->assertNotFound();
     }
 
 }
