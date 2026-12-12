@@ -319,7 +319,7 @@ class StaffLifecycleServiceTest extends TestCase
         app(StaffLifecycleService::class)->endResponsibility($actor, $assignment->id);
     }
 
-    public function test_first_legacy_role_assignment_becomes_primary_and_following_assignments_are_secondary(): void
+    public function test_primary_responsibility_enables_following_role_assignments_as_secondary(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
