@@ -84,9 +84,30 @@ class StoreCourseAssessmentService
 
             $earned = 0;
             $possible = 0;
+            $requiresManualReview = false;
             $normalized = [];
+
             foreach ($assessment->questions as $question) {
                 $possible += (int) $question->points;
+
+                if ($question->question_type === 'short_answer') {
+                    $response = $answers[$question->id] ?? '';
+                    if (is_array($response)) {
+                        throw new RuntimeException('assessment_short_answer_invalid');
+                    }
+                    $response = trim((string) $response);
+                    if (mb_strlen($response) > 10000) {
+                        throw new RuntimeException('assessment_short_answer_too_long');
+                    }
+                    $normalized[(string) $question->id] = [
+                        'response' => $response,
+                        'manual_review' => true,
+                        'awarded_points' => null,
+                    ];
+                    $requiresManualReview = true;
+                    continue;
+                }
+
                 $provided = $answers[$question->id] ?? [];
                 $provided = is_array($provided) ? array_map('strval', $provided) : [(string) $provided];
                 $provided = array_values(array_unique(array_filter($provided, fn ($value) => $value !== '')));
@@ -108,14 +129,81 @@ class StoreCourseAssessmentService
                 ];
             }
 
-            $percentage = $possible > 0 ? (int) floor(($earned * 100) / $possible) : 0;
+            $percentage = ! $requiresManualReview && $possible > 0
+                ? (int) floor(($earned * 100) / $possible)
+                : null;
+
             $lockedAttempt->forceFill([
                 'answers' => $normalized,
                 'earned_points' => $earned,
                 'total_points' => $possible,
                 'score_percentage' => $percentage,
-                'passed' => $percentage >= (int) $assessment->pass_percentage,
+                'passed' => $percentage === null ? null : $percentage >= (int) $assessment->pass_percentage,
+                'review_status' => $requiresManualReview ? 'pending_review' : 'auto_graded',
                 'submitted_at' => now(),
+            ])->save();
+
+            return $lockedAttempt->fresh();
+        }, 3);
+    }
+
+    public function grade(
+        StoreCourseAssessmentAttempt $attempt,
+        array $grades,
+        int $reviewerId,
+        ?string $feedback = null
+    ): StoreCourseAssessmentAttempt {
+        return DB::transaction(function () use ($attempt, $grades, $reviewerId, $feedback): StoreCourseAssessmentAttempt {
+            $lockedAttempt = StoreCourseAssessmentAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
+            if ($lockedAttempt->submitted_at === null || $lockedAttempt->review_status !== 'pending_review') {
+                throw new RuntimeException('assessment_attempt_not_pending_review');
+            }
+
+            $assessment = StoreCourseAssessment::query()->with('questions')->whereKey($lockedAttempt->assessment_id)->firstOrFail();
+            $answers = (array) $lockedAttempt->answers;
+            $manualQuestions = $assessment->questions->where('question_type', 'short_answer');
+            $manualIds = $manualQuestions->pluck('id')->map(fn ($id) => (string) $id)->all();
+
+            if (array_diff(array_map('strval', array_keys($grades)), $manualIds)) {
+                throw new RuntimeException('assessment_grade_contains_unknown_question');
+            }
+
+            $earned = 0;
+            $possible = 0;
+            foreach ($assessment->questions as $question) {
+                $possible += (int) $question->points;
+                $key = (string) $question->id;
+                $answer = $answers[$key] ?? [];
+
+                if ($question->question_type === 'short_answer') {
+                    if (! array_key_exists($question->id, $grades) && ! array_key_exists($key, $grades)) {
+                        throw new RuntimeException('assessment_manual_grade_incomplete');
+                    }
+                    $points = (int) ($grades[$question->id] ?? $grades[$key]);
+                    if ($points < 0 || $points > (int) $question->points) {
+                        throw new RuntimeException('assessment_manual_grade_out_of_range');
+                    }
+                    $answer['awarded_points'] = $points;
+                    $answer['reviewed'] = true;
+                    $earned += $points;
+                } else {
+                    $earned += (int) ($answer['awarded_points'] ?? 0);
+                }
+
+                $answers[$key] = $answer;
+            }
+
+            $percentage = $possible > 0 ? (int) floor(($earned * 100) / $possible) : 0;
+            $lockedAttempt->forceFill([
+                'answers' => $answers,
+                'earned_points' => $earned,
+                'total_points' => $possible,
+                'score_percentage' => $percentage,
+                'passed' => $percentage >= (int) $assessment->pass_percentage,
+                'review_status' => 'graded',
+                'reviewed_by' => $reviewerId,
+                'reviewed_at' => now(),
+                'review_feedback' => $feedback,
             ])->save();
 
             return $lockedAttempt->fresh();
@@ -136,6 +224,7 @@ class StoreCourseAssessmentService
             'total_points' => (int) $assessment->questions()->sum('points'),
             'score_percentage' => 0,
             'passed' => false,
+            'review_status' => 'auto_graded',
             'submitted_at' => now(),
         ])->save();
 
