@@ -210,6 +210,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         with patch.dict(os.environ, {
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
+            "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "test-cloudflare-account",
             "CLOUDFLARE_API_TOKEN": "test-cloudflare-token",
             "CLOUDFLARE_VISION_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
