@@ -608,3 +608,23 @@ This addendum preserves the historical 2026-11-28 audit above and records the su
 1. Reconcile PR #767's incremental writer, encrypted manifest, usage ledgers, capacity reservations and restore path against current main without losing the #826 source-read guards and retry semantics. Keep the feature disabled until all required checks and restore tests pass.
 2. Complete the storage-operation and byte-accounting audit against the current main, including actual request ledger coverage, capacity reservation release paths, and multi-zone cost treatment. Local ledger figures must not be represented as provider billing guarantees.
 3. Complete the Arvan-side code gates and confirm the exact active endpoint and bucket settings before any live connection. Only after those gates should a single controlled provider connectivity test be considered; never run bulk migration or delete SQL knowledge rows before end-to-end bundle consumer and restore verification.
+
+
+### 15. Code-level usage and capacity accounting review — 2026-12-12
+
+A read-only pass over the merged `main` implementation confirmed these behaviors:
+
+- `S3CompatibleAdapter::request()` calls `StorageOperationLedger::recordRequest()` before network I/O. If the monthly usage table or the initial request-counter write is unavailable, the S3 request is not sent. The ledger identifies a volume/connection/month and counts HEAD, GET, LIST (GET on the bucket root), PUT, POST, DELETE, other requests, multipart sub-requests, failed requests and upload bytes.
+- Because the ledger is invoked inside the common S3 request method, multipart initiation, each uploaded part, completion and abort are individually counted. Each retry re-enters that method and is counted as another provider request. The merged #826 retry wrapper therefore does not hide repeated S3 attempts from the request counter.
+- GET responses with a valid Content-Length add that value to download bytes; responses without a usable length increment `unknown_downloads`. This is an honest unknown indicator, not a measured byte total. A response-accounting database error is reported but does not fail the already completed provider request, so download-byte totals can still undercount if that secondary ledger update fails. Provider-side usage remains authoritative.
+- Upload byte accounting uses Content-Length when available, otherwise the body string/resource size. For streaming requests without a discoverable length, it can record zero upload bytes even though the request counter still increments. This must remain a known limitation until an explicit streaming byte counter is added.
+- Backup destination capacity uses a transactional reservation with volume row locking, byte/object ceilings, connection fingerprint, expiry and cleanup-pending handling. A successful verified upload commits bytes and object count; failure attempts remote cleanup and retains a cleanup-pending reservation if deletion cannot be confirmed. Retention decrements local usage only after remote deletion succeeds.
+
+**Remaining accounting gaps before claiming complete cost control:**
+
+1. The ledger is a local request/transfer instrument, not a provider invoice or guaranteed hard quota. Failed GET/PUT attempts and provider-side billing semantics may differ from the local byte totals.
+2. The current ledger schema and admin summary do not calculate multi-zone storage billing as `stored bytes × active zones`. The configured Arvan bucket is Multi-zone OFF; keep it that way. If any future volume is multi-zone, the UI and cost projection must show the zone multiplier explicitly rather than treating logical object bytes as billed bytes.
+3. Streaming upload bodies with unknown length and GET responses without Content-Length are counted as unknown/zero bytes rather than measured from the live stream. Preserve these uncertainty indicators; do not display them as zero usage.
+4. The current implementation does not independently reconcile the local ledger against Arvan's account billing dashboard. Provider metrics/invoices must be checked before any real migration or sustained traffic.
+
+No live request, provider inventory, credential access or bucket change was performed during this code review.
