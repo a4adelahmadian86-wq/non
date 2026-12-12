@@ -131,6 +131,49 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
         $this->assertSame([], $workbench->visibleKeys($user->fresh(), ['workspace.overview', 'notifications.inbox']));
     }
 
+    public function test_legacy_secondary_staff_role_does_not_personalize_customer_workbench(): void
+    {
+        $user = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'access_control_managed' => true,
+        ]);
+        $customerRoleId = (int) DB::table('roles')->where('key', User::ROLE_USER)->value('id');
+        $staffRoleId = $this->createRole('legacy_customer_dashboard_role', 'Legacy customer dashboard role');
+        $now = now();
+
+        DB::table('role_assignments')->insert([
+            [
+                'user_id' => $user->id,
+                'role_id' => $customerRoleId,
+                'scope' => 'own',
+                'is_primary' => true,
+                'active_primary_user_id' => $user->id,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'user_id' => $user->id,
+                'role_id' => $staffRoleId,
+                'scope' => 'global',
+                'is_primary' => false,
+                'active_primary_user_id' => null,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        ]);
+
+        $workbench = app(DashboardWorkbenchService::class);
+
+        $this->assertSame([User::ROLE_USER], $workbench->roleKeysFor($user));
+        $this->assertFalse($workbench->canPersonalize($user));
+    }
+
     public function test_reserved_responsibility_roles_do_not_enable_personalization_or_role_defaults(): void
     {
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
