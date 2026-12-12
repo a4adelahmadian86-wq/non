@@ -59,17 +59,46 @@ def _success_response():
 
 
 class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.broker_configured = patch("file_pipeline.broker_configured", return_value=True)
+        self.broker_configured_mock = self.broker_configured.start()
+        self.broker_lease = patch("file_pipeline.broker_lease", new_callable=AsyncMock, side_effect=self._lease)
+        self.broker_lease_mock = self.broker_lease.start()
+        self.broker_report = patch("file_pipeline.broker_report", new_callable=AsyncMock)
+        self.broker_report_mock = self.broker_report.start()
+        self.broker_chat = patch(
+            "file_pipeline.broker_chat_endpoint",
+            return_value=("https://api.groq.com/openai/v1/chat/completions", {"Authorization": "Bearer broker-groq-key"}, "openai/gpt-oss-20b"),
+        )
+        self.broker_chat.start()
+        self.broker_usage = patch("file_pipeline.broker_extract_usage", return_value=(100, 20))
+        self.broker_usage.start()
+        self.broker_limits = patch("file_pipeline.broker_rate_limit_snapshot", return_value={})
+        self.broker_limits.start()
+        self.broker_quota = patch("file_pipeline.broker_quota_exhausted", return_value=False)
+        self.broker_quota.start()
+
+    def tearDown(self):
+        patch.stopall()
+
+    async def _lease(self, capability, **kwargs):
+        return {
+            "request_id": "00000000-0000-4000-8000-000000000001",
+            "provider": "groq",
+            "api_key": "broker-groq-key",
+            "model": "whisper-large-v3-turbo" if capability == "audio" else "openai/gpt-oss-20b",
+            "capability": capability,
+        }
+
     async def test_missing_groq_key_is_reported_as_not_configured(self):
-        with patch.dict(os.environ, {"GROQ_API_KEY": ""}, clear=False):
+        self.broker_configured_mock.return_value = False
+        with patch.dict(os.environ, {"GROQ_API_KEY": "legacy-key"}, clear=False):
             result = await analyze_extracted_content("متن محصول", {})
         self.assertEqual(result["analysis_status"], "not_configured")
 
     async def test_file_analyzer_uses_groq_not_gemini(self):
         _FakeAsyncClient.responses = [_success_response()]
         with patch.dict(os.environ, {
-            "GROQ_API_KEY": "groq-test-key",
-            "GROQ_ZDR_CONFIRMED": "true",
-            "GROQ_TEXT_MODEL": "openai/gpt-oss-20b",
             "GEMINI_API_KEY": "must-not-be-used",
         }, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
@@ -78,20 +107,22 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(result["analysis_status"], "completed")
         call = _FakeAsyncClient.calls[0]
         self.assertEqual(call["url"], "https://api.groq.com/openai/v1/chat/completions")
-        self.assertEqual(call["headers"]["Authorization"], "Bearer groq-test-key")
+        self.assertEqual(call["headers"]["Authorization"], "Bearer broker-groq-key")
         self.assertEqual(call["json"]["model"], "openai/gpt-oss-20b")
 
-    async def test_groq_is_blocked_until_zdr_is_confirmed(self):
+    async def test_unapproved_provider_account_is_rejected_by_broker_before_file_submission(self):
         _FakeAsyncClient.calls = []
-        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": ""}, clear=False):
+        self.broker_lease_mock.side_effect = RuntimeError("no_eligible_ai_provider_capacity")
+        with patch.dict(os.environ, {"GROQ_API_KEY": "legacy-key", "GROQ_ZDR_CONFIRMED": ""}, clear=False):
             result = await analyze_extracted_content("متن محرمانه", {})
-        self.assertEqual(result["analysis_status"], "privacy_not_confirmed")
-        self.assertFalse(groq_provider_ready())
+        self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(_FakeAsyncClient.calls, [])
+        self.assertFalse(groq_provider_ready())
 
     async def test_groq_image_and_audio_are_blocked_until_zdr_is_confirmed(self):
         _FakeAsyncClient.calls = []
-        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": ""}, clear=False):
+        self.broker_lease_mock.side_effect = RuntimeError("no_eligible_ai_provider_capacity")
+        with patch.dict(os.environ, {"GROQ_API_KEY": "legacy-key", "GROQ_ZDR_CONFIRMED": ""}, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
                 image_result = await analyze_image_with_groq(b"image-bytes", "image/jpeg")
                 audio_result = await transcribe_audio_with_groq(b"audio-bytes", "sample.wav")
