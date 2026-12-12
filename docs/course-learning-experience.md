@@ -22,3 +22,9 @@ The learner experience reuses the existing course enrollment and lesson records.
 - Prerequisites are enforced by the shared server-side lesson availability service, so direct lesson, assessment, and annotation routes cannot bypass them.
 - Admins configure prerequisites in the course product editor's prerequisite manager.
 - Self-dependencies and dependency cycles are rejected.
+
+## Preservation when removing curriculum content
+
+- A lesson or section with enrollments, progress, learner notes/bookmarks, assessments, dependent lessons, or attached resources is unpublished/archived rather than hard-deleted.
+- Empty curriculum records without dependent history or resources may still be deleted.
+- This prevents course editing from cascading away learner history or silently releasing dependent lessons.
