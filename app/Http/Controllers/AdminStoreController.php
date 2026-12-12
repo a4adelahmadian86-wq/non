@@ -1055,7 +1055,18 @@ class AdminStoreController extends Controller
             'supervisor_status' => 'cancelled',
         ]);
 
-        $session->update(['status' => 'selecting_files']);
+        $remainingStatuses = $session->ingestions()
+            ->whereNull('product_id')
+            ->whereNotIn('status', ['rejected', 'deleted'])
+            ->pluck('supervisor_status');
+
+        $nextSessionStatus = match (true) {
+            $remainingStatuses->isEmpty() => 'selecting_files',
+            $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
+            $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
+            default => 'review_pending',
+        };
+        $session->update(['status' => $nextSessionStatus]);
 
         return response()->json(['success' => true, 'progress' => $intake->progress($session->fresh())]);
     }
