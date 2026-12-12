@@ -110,7 +110,7 @@
                 <td>{{ (int) ($usage[$account->id]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->id]->tokens ?? 0)) }} توکن
                     <br><small>سقف روزانه: {{ $account->requests_per_day ?? 'اعلام‌نشده' }} درخواست</small>
                     @if($account->provider === 'cloudflare')
-                        <br><small>Neurons امروز: {{ number_format((int) ($usage[$account->id]->provider_units ?? 0)) }} / {{ number_format((int) $account->daily_provider_units_limit) }}</small>
+                        <br><small>Neurons امروز: {{ number_format((int) ($usage[$account->id]->provider_units ?? 0)) }} / {{ number_format(min(10000, (int) ($account->daily_provider_units_limit ?? 10000))) }} (سقف رایگان سخت)</small>
                     @endif
                     @if(data_get($account->metadata, 'last_rate_limits'))
                         <br><small>باقی‌مانده اعلامی API: {{ data_get($account->metadata, 'last_rate_limits.requests_remaining', 'ناموجود') }} درخواست / {{ data_get($account->metadata, 'last_rate_limits.tokens_remaining', 'ناموجود') }} توکن</small>
