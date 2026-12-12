@@ -323,6 +323,72 @@ class StorageBackupPreflightTest extends TestCase
         $this->assertSame('unbudgeted_remote_source_read_disabled', data_get($run->metadata, 'reason'));
     }
 
+    public function test_weekly_full_backup_skips_files_ir_sources_without_explicit_opt_in(): void
+    {
+        config([
+            'storage_management.backup.encryption_key' => '',
+            'storage_management.backup.enable_iran_replica' => false,
+            'storage_management.backup.allow_iran_primary_full_source_reads' => true,
+            'storage_management.backup.allow_unbudgeted_remote_full_source_reads' => false,
+        ]);
+
+        $source = StorageVolume::forceCreate([
+            'drive_key' => 'foreign_primary',
+            'name' => 'Files.ir primary source',
+            'provider' => 'files.ir',
+            'driver' => 'files_ir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'credentials' => ['token' => 'encrypted-test-token', 'workspace_id' => 12, 'parent_id' => 0],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'External backup destination',
+            'driver' => 's3',
+            'endpoint' => 'https://backup.example.test',
+            'bucket' => 'farast-backups',
+            'credentials' => ['key' => 'test', 'secret' => 'test'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+        ]);
+
+        StorageManagedFile::create([
+            'storage_volume_id' => $source->id,
+            'drive_key' => 'foreign_primary',
+            'file_key' => 'products/private/files-ir-source.pdf',
+            'original_name' => 'files-ir-source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 1024,
+            'checksum' => str_repeat('c', 64),
+            'classification' => 'non_critical',
+            'status' => 'active',
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('uploadBackup');
+
+        try {
+            (new StorageBackupService($storage))->runWeekly('weekly');
+            $this->fail('A full backup must not read Files.ir sources without explicit approval.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('بکاپ کامل از منابع راه دور خارج از ایران غیرفعال است', $exception->getMessage());
+        }
+
+        $run = StorageBackupRun::query()
+            ->where('backup_type', 'weekly')
+            ->where('source_name', 'application')
+            ->sole();
+
+        $this->assertSame('failed', $run->status);
+        $this->assertTrue((bool) data_get($run->metadata, 'archive_skipped'));
+        $this->assertSame('unbudgeted_remote_source_read_disabled', data_get($run->metadata, 'reason'));
+    }
+
     public function test_weekly_full_backup_skips_remote_s3_staging_sources_without_explicit_opt_in(): void
     {
         config([
