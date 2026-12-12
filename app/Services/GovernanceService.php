@@ -285,7 +285,7 @@ class GovernanceService
         abort_if(app(AuthorizationService::class)->isOrdinaryCustomer($subject), 422, 'مشتری عادی نمی‌تواند مسئولیت ثانویه دریافت کند.');
         [$scope, $organizationId, $teamId] = $this->responsibilityScopeContext($subject);
         $assignment = $this->staffLifecycle->addSecondaryResponsibility(
-            $admin, $subject, 'responsibility', $this->seniorTitle($title, $seniorPost),
+            $admin, $subject, $seniorPost ? 'senior_manager' : 'responsibility', $this->seniorTitle($title, $seniorPost),
             $scope, $organizationId, $teamId, $departmentId,
         );
         $this->auditGovernance('governance.responsibility.secondary_added', $admin, 'role_assignment', (int) $assignment->id, ['user_id' => $subject->id, 'senior' => $seniorPost]);

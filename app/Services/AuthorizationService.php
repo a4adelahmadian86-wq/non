@@ -1148,6 +1148,20 @@ class AuthorizationService
                 ]);
             }
         }
+
+        // Senior manager is a first-class, non-privileged designation role.
+        // Its governance access is derived from this role key, while operational
+        // permissions remain explicitly assigned through the unified engine.
+        if (DB::getSchemaBuilder()->hasTable('roles')) {
+            DB::table('roles')->insertOrIgnore([
+                'key' => 'senior_manager',
+                'name' => 'مدیر ارشد',
+                'is_system' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
         $this->permissionIds = [];
         $this->decisionCache = [];
     }

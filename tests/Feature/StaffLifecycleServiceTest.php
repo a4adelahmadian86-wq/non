@@ -794,6 +794,41 @@ class StaffLifecycleServiceTest extends TestCase
         }
     }
 
+
+    public function test_governance_secondary_senior_post_uses_the_designation_role_and_proposal_only_access(): void
+    {
+        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $lifecycle = app(StaffLifecycleService::class);
+        $lifecycle->setPrimaryResponsibility($root, $employee, User::ROLE_EMPLOYEE, 'کارشناس اجرایی', 'own');
+        $governance = app(GovernanceService::class);
+        $governance->addSecondary($root, $employee, 'مدیر ارشد عملیات', null, true);
+
+        $employee = $employee->fresh();
+        $this->assertTrue($authorization->isSeniorManager($employee));
+        $this->assertTrue($governance->canAccessPanel($employee));
+        $this->assertFalse($authorization->allows($employee, 'access.manage'));
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $employee->id,
+            'is_primary' => false,
+            'title' => 'مدیر ارشد عملیات',
+            'role_id' => DB::table('roles')->where('key', 'senior_manager')->value('id'),
+        ]);
+
+        $proposalId = $governance->propose($employee, 'assign_role', $root->id, [
+            'role_key' => User::ROLE_EMPLOYEE,
+            'scope' => 'own',
+        ]);
+        $this->assertDatabaseHas('access_change_proposals', [
+            'id' => $proposalId,
+            'proposed_by' => $employee->id,
+            'status' => 'pending',
+        ]);
+    }
+
     public function test_custom_secondary_senior_responsibility_cannot_bypass_governance_proposals(): void
     {
         $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
