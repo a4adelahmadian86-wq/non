@@ -65,7 +65,7 @@
   const run = document.getElementById('courseLabRun');
   const stop = document.getElementById('courseLabStop');
   if (!source || !frame || !run || !stop) return;
-  const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
+  const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
   const render = () => {
     frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style></head><body>' + source.value + '</body></html>';
   };
