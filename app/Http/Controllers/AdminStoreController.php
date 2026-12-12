@@ -351,7 +351,11 @@ class AdminStoreController extends Controller
                     abort_unless($storage->exists($disk, $path), 409, 'یکی از فایل‌های مدیریت‌شده دیگر در دسترس نیست.');
 
                     $purpose = $product->type === 'course' ? 'course_resource' : 'product_download';
-                    $scanStatus = $ingestion->antivirus_status === 'clean' ? 'clean' : 'structural';
+                    $antivirusClean = $ingestion->antivirus_status === 'clean';
+                    $riskLevel = (string) data_get($ingestion->inspection_json, 'risk_level', 'low');
+                    $scanStatus = $antivirusClean && $riskLevel !== 'warning'
+                        ? 'clean'
+                        : ($riskLevel === 'warning' ? 'warning' : 'structural');
                     $file = StoreProductFile::create([
                         'product_id' => $product->id,
                         'course_lesson_id' => null,
@@ -1292,6 +1296,9 @@ class AdminStoreController extends Controller
                     'confirmed_at' => now(),
                     'supervisor_status' => $reviewStatus,
                     'supervisor_review_json' => $reviewJson,
+                    'antivirus_status' => $inspection['antivirus_status'] ?? 'not_configured',
+                    'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
+                    'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? null,
                 ]);
                 $lockedSession->update([
                     'status' => $reviewStatus === 'queued' ? 'review_pending' : 'review_attention',
