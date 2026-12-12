@@ -155,7 +155,10 @@ def run_supervisor(
         )
 
     try:
-        deadline = time.monotonic() + 25
+        # Broker status may take up to eight seconds while Laravel checks
+        # account quotas; allow that request to finish instead of timing out
+        # a healthy service during first startup.
+        deadline = time.monotonic() + 60
         opener = local_http_opener()
         while time.monotonic() < deadline:
             return_code = process.poll()
@@ -163,7 +166,7 @@ def run_supervisor(
                 raise RuntimeError(f"سرویس ناظر پیش از تأیید سلامت متوقف شد (exit={return_code}).")
             try:
                 request = Request("http://127.0.0.1:8091/health", headers={"Accept": "application/json"})
-                with opener.open(request, timeout=2) as response:
+                with opener.open(request, timeout=12) as response:
                     payload = json.load(response)
                     if (
                         response.status == 200
