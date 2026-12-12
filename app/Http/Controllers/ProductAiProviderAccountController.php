@@ -103,13 +103,13 @@ class ProductAiProviderAccountController extends Controller
         $started = microtime(true);
         try {
             $http = match ($account->provider) {
-                'gemini' => \\Illuminate\\Support\\Facades\\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
+                'gemini' => \Illuminate\Support\\Facades\\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://generativelanguage.googleapis.com/v1beta/models'),
-                'groq' => \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                'groq' => \Illuminate\Support\\Facades\\Http::withToken($key)->acceptJson()
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://api.groq.com/openai/v1/models'),
-                'cloudflare' => \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                'cloudflare' => \Illuminate\Support\\Facades\\Http::withToken($key)->acceptJson()
                     ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
                     ->get('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/models/search'),
                 default => throw new \\RuntimeException('unsupported_provider'),
