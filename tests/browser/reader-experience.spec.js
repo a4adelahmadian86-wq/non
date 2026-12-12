@@ -176,7 +176,7 @@ function makePdfFixture(pageCount = 1, withAnnotations = false) {
   return Buffer.from(pdf, 'binary');
 }
 
-async function mountPdfReader(page, pageCount = 1, withAnnotations = false, withLayers = false, beforeReaderScript = null) {
+async function mountPdfReader(page, pageCount = 1, withAnnotations = false, withLayers = false, beforeReaderScript = null, pdfUrl = '/reader-fixture.pdf') {
   page.on('console', message => console.log('[PDF QA console]', message.type(), message.text()));
   page.on('pageerror', error => console.log('[PDF QA pageerror]', error.message));
   page.on('requestfailed', request => console.log('[PDF QA requestfailed]', request.url(), request.failure()?.errorText));
@@ -192,11 +192,36 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
       throw new Error('Known-good PDF 1.7 optional-content fixture is invalid');
     }
   }
-  await page.route('**/reader-fixture.pdf', route => route.fulfill({
-    status: 200,
-    contentType: 'application/pdf',
-    body: fixturePdf,
-  }));
+  await page.route('**' + pdfUrl, async route => {
+    const range = route.request().headers()['range'];
+    if (range) {
+      const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+      if (!match || (match[1] === '' && match[2] === '')) {
+        await route.fulfill({ status: 416, headers: { 'Content-Range': 'bytes */' + fixturePdf.length, 'Accept-Ranges': 'bytes' }, body: '' });
+        return;
+      }
+      const start = match[1] === '' ? Math.max(0, fixturePdf.length - Number(match[2])) : Number(match[1]);
+      const end = match[1] === '' ? fixturePdf.length - 1 : Math.min(fixturePdf.length - 1, match[2] === '' ? fixturePdf.length - 1 : Number(match[2]));
+      if (start >= fixturePdf.length || end < start) {
+        await route.fulfill({ status: 416, headers: { 'Content-Range': 'bytes */' + fixturePdf.length, 'Accept-Ranges': 'bytes' }, body: '' });
+        return;
+      }
+      const body = fixturePdf.subarray(start, end + 1);
+      await route.fulfill({
+        status: 206,
+        contentType: 'application/pdf',
+        headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(body.length), 'Content-Range': 'bytes ' + start + '-' + end + '/' + fixturePdf.length, 'Content-Disposition': 'inline; filename="document.pdf"' },
+        body,
+      });
+      return;
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/pdf',
+      headers: { 'Accept-Ranges': 'bytes', 'Content-Length': String(fixturePdf.length), 'Content-Disposition': 'inline; filename="document.pdf"' },
+      body: fixturePdf,
+    });
+  });
   await page.goto('/reader-fixture.html');
   await page.setContent(
     '<section class="farast-reader" data-reader-root data-product-id="pdf-notes-fixture" data-theme="dark">' +
@@ -218,7 +243,7 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
         '<section class="farast-reader-outline" id="reader-outline" hidden><strong>فهرست مطالب</strong><div id="reader-outline-list"></div></section>' +
         '<section class="farast-reader-layers" id="reader-layers" hidden><strong>لایه‌های سند</strong><div id="reader-layers-list"></div></section></aside>' +
         '<main class="farast-reader-canvas"><article class="farast-reader-page-item is-active is-pdf" data-index="0">' +
-          '<div class="farast-reader-page-content"><div class="farast-pdf-document" data-pdf-url="/reader-fixture.pdf">' +
+          '<div class="farast-reader-page-content"><div class="farast-pdf-document" data-pdf-url="' + pdfUrl + '">' +
             '<canvas class="farast-pdf-canvas"></canvas><div class="farast-pdf-text-layer"></div><div class="farast-pdf-annotation-layer annotationLayer"></div>' +
             '<div class="farast-pdf-continuous-pages" hidden></div><div class="farast-pdf-loading" role="status">در حال آماده‌سازی PDF…</div>' +
           '</div></div></article></main></div></section>'
@@ -232,6 +257,18 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
   });
   await page.addScriptTag({ url: new URL('/js/farast-reader.js', page.url()).href });
 }
+
+test('renders a protected paid-PDF endpoint as a PDF canvas, not an HTML page', async ({ page }) => {
+  const paidPdfUrl = '/store/product/1/reader/pdf';
+  await mountPdfReader(page, 2, false, false, null, paidPdfUrl);
+
+  const root = page.locator('[data-reader-root]');
+  await expect(root.locator('.farast-pdf-loading')).toBeHidden({ timeout: 45000 });
+  await expect.poll(() => root.locator('.farast-pdf-canvas').evaluate(canvas => canvas.width)).toBeGreaterThan(0);
+  await expect(root.locator('.farast-pdf-document[data-pdf-url="' + paidPdfUrl + '"]')).toBeVisible();
+  await expect(root.locator('[data-reader-document-page]')).toHaveCount(0);
+  await expect(root.locator('.farast-pdf-text-layer')).toContainText('FARAST PDF PAGE 1');
+});
 
 test('retries a failed initial PDF request without reusing the rejected loading task', async ({ page }) => {
   let attempts = 0;
@@ -1804,8 +1841,10 @@ test('personal reading light, font preferences, highlights and annotations stay 
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  page.once('dialog', dialog => dialog.accept('یادداشت محلی'));
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت محلی');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   await expect(page.locator('.farast-reader-note:not(.farast-reader-highlight-entry)')).toContainText('یادداشت محلی');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:personal-tools-fixture')));
   expect(saved.light).toBe(true);
@@ -2102,8 +2141,10 @@ test('PDF reader notes preserve their internal page and jump to the selected pas
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  page.once('dialog', dialog => dialog.accept('یادداشت صفحه دوم'));
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت صفحه دوم');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:pdf-notes-fixture')));
   expect(saved.notes[0].page).toBe(2);
   expect(saved.notes[0].section).toBe(0);
@@ -2133,7 +2174,6 @@ test('saved reader notes navigate back to their exact anchored text', async ({ p
   `);
   await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-personal-tools.js') });
   await page.locator('.farast-reader-preferences-panel > summary').click();
-  await page.evaluate(() => { window.prompt = () => 'یادداشت برای عبارت دوم'; });
   await page.evaluate(() => {
     const text = document.querySelector('.farast-reader-document p').firstChild;
     const start = text.nodeValue.lastIndexOf('عبارت دوم');
@@ -2145,6 +2185,9 @@ test('saved reader notes navigate back to their exact anchored text', async ({ p
     selection.addRange(range);
   });
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت برای عبارت دوم');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   await expect(page.locator('.farast-reader-local-notes')).toBeVisible();
   await page.locator('.farast-reader-note:not(.farast-reader-highlight-entry) [aria-label^="رفتن به محل یادداشت"]').click({ force: true });
   await expect.poll(() => page.evaluate(() => window.getSelection().toString())).toBe('عبارت دوم');
@@ -2162,7 +2205,6 @@ test('reader notes preserve the exact selected occurrence offset', async ({ page
   `);
   await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-personal-tools.js') });
   await page.locator('.farast-reader-preferences-panel > summary').click();
-  await page.evaluate(() => { window.prompt = () => 'یادداشت آزمایشی'; });
   const phrase = 'عبارت';
   await page.evaluate(phrase => {
     const text = document.querySelector('.farast-reader-document p').firstChild;
@@ -2175,6 +2217,9 @@ test('reader notes preserve the exact selected occurrence offset', async ({ page
     selection.addRange(range);
   }, phrase);
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت آزمایشی');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:anchored-note-fixture')));
   const expected = await page.locator('.farast-reader-document p').evaluate(node => node.textContent.lastIndexOf('عبارت'));
   expect(stored.notes).toHaveLength(1);

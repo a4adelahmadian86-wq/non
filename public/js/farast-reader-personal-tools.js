@@ -244,13 +244,58 @@
     persist(); renderHighlights(); if (!notesPanel.hidden) renderNotes(); announce('هایلایت در همین مرورگر ذخیره شد.');
     window.getSelection()?.removeAllRanges();
   });
-  noteButton.addEventListener('click', () => {
+  const askPersonalNote = () => new Promise(resolve => {
+    const dialog = document.createElement('dialog');
+    dialog.className = 'farast-reader-text-dialog';
+    dialog.setAttribute('aria-label', 'یادداشت شخصی');
+    const form = document.createElement('form');
+    form.className = 'farast-reader-text-form';
+    const title = document.createElement('strong');
+    title.textContent = 'یادداشت شخصی برای متن انتخاب‌شده';
+    const textarea = document.createElement('textarea');
+    textarea.rows = 4;
+    textarea.maxLength = 4000;
+    textarea.placeholder = 'یادداشت خود را بنویسید…';
+    textarea.setAttribute('aria-label', 'متن یادداشت');
+    const actions = document.createElement('div');
+    actions.className = 'farast-reader-text-actions';
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'انصراف';
+    const submit = document.createElement('button');
+    submit.type = 'submit';
+    submit.textContent = 'ذخیره یادداشت';
+    actions.append(cancel, submit);
+    form.append(title, textarea, actions);
+    dialog.append(form);
+    root.append(dialog);
+    let settled = false;
+    const finish = value => {
+      if (settled) return;
+      settled = true;
+      dialog.close();
+      dialog.remove();
+      resolve(value);
+    };
+    cancel.addEventListener('click', () => finish(null));
+    form.addEventListener('submit', event => {
+      event.preventDefault();
+      finish(textarea.value);
+    });
+    dialog.addEventListener('cancel', event => {
+      event.preventDefault();
+      finish(null);
+    });
+    dialog.showModal();
+    textarea.focus();
+  });
+  noteButton.addEventListener('click', async () => {
     const context = getContext();
     if (!context) return announce('برای حاشیه‌نویسی ابتدا متن موردنظر را انتخاب کنید.');
-    const note = window.prompt('یادداشت شخصی برای این بخش:');
+    const note = await askPersonalNote();
     if (note === null || !note.trim()) return;
     state.notes.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2), quote: context.text, page: context.page, section: context.section, startOffset: context.startOffset, endOffset: context.endOffset, note: note.trim().slice(0, 4000), created: Date.now() });
-    persist(); renderNotes(); notesPanel.hidden = false; notesButton.setAttribute('aria-expanded', 'true'); announce('یادداشت فقط در مرورگر شما ذخیره شد.');
+    persist(); renderNotes(); notesPanel.hidden = false; notesButton.setAttribute('aria-expanded', 'true'); announce('یادداشت فقط در مرورگر شما ذخیره شد.'); window.getSelection()?.removeAllRanges();
   });
   const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const renderHighlights = () => {
