@@ -653,10 +653,11 @@ class StaffLifecycleServiceTest extends TestCase
         );
 
         $this->assertFalse((bool) $secondary->is_primary);
+        $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
         $this->assertDatabaseHas('role_assignments', [
             'id' => $secondary->id,
             'user_id' => $customer->id,
-            'role_key' => null,
+            'role_id' => $responsibilityRoleId,
         ]);
     }
 
