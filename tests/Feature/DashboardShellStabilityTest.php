@@ -236,6 +236,8 @@ class DashboardShellStabilityTest extends TestCase
 
     private function navigationLinks(string $html): array
     {
+        $this->assertStringNotContainsString('farast-admin-topbar', $html, 'Admin pages must use the shared workspace chrome.');
+        $this->assertStringNotContainsString('farast-admin-nav', $html, 'The legacy admin sidebar must not be rendered beside shared navigation.');
         $this->assertMatchesRegularExpression(
             '/<aside class="farast-dashboard-nav"[\s\S]*?<\/aside>/',
             $html
