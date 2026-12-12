@@ -166,7 +166,9 @@
       panelFor.get('preferences').append(preferences);
     }
     const audio = root.querySelector('.farast-audio-dock,[data-reader-audio]');
-    if (audio && audio.parentElement !== panelFor.get('audio')) {
+    if (audio?.classList.contains('is-playing')) {
+      if (audio.parentElement !== root) root.append(audio);
+    } else if (audio && audio.parentElement !== panelFor.get('audio')) {
       panelFor.get('audio').append(audio);
     }
     const annotationDetails = root.querySelector('.farast-reader-annotation-panel');
@@ -386,6 +388,7 @@
 
   const observer = new MutationObserver(() => placeOwnedPanels());
   observer.observe(root, { childList: true, subtree: true });
+  root.addEventListener('farast:reader-audio-state', placeOwnedPanels);
 
   const discussionSection = root.querySelector('#reader-discussions');
   let discussionObserver = null;
