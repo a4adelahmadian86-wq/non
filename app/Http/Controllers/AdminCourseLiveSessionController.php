@@ -11,13 +11,22 @@ use Illuminate\Validation\Rule;
 
 class AdminCourseLiveSessionController extends Controller
 {
-    public function index(StoreProduct $product)
+    public function index(Request $request, StoreProduct $product)
     {
         abort_unless($product->type === 'course' && $product->course, 404);
         $course = $product->course;
         $course->load(['sections.lessons']);
-        $course->setRelation('enrollments', StoreCourseEnrollment::query()
-            ->where('course_id', $course->id)->with('user')->orderBy('id')->get());
+        $learnerQuery = trim((string) $request->query('learner', ''));
+        $enrollmentQuery = StoreCourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->with('user')
+            ->orderByDesc('id');
+        if ($learnerQuery !== '') {
+            $enrollmentQuery->whereHas('user', fn ($query) => $query
+                ->where('name', 'like', '%'.$learnerQuery.'%')
+                ->orWhere('mobile', 'like', '%'.$learnerQuery.'%'));
+        }
+        $course->setRelation('enrollments', $enrollmentQuery->limit(100)->get());
 
         $sessions = StoreCourseLiveSession::query()
             ->where('course_id', $course->id)
@@ -25,7 +34,7 @@ class AdminCourseLiveSessionController extends Controller
             ->orderByDesc('starts_at')
             ->paginate(25);
 
-        return view('admin.store.course-live-sessions', compact('product', 'course', 'sessions'));
+        return view('admin.store.course-live-sessions', compact('product', 'course', 'sessions', 'learnerQuery'));
     }
 
     public function store(Request $request, StoreProduct $product)
@@ -96,9 +105,19 @@ class AdminCourseLiveSessionController extends Controller
             ->whereKey($data['enrollment_id'])
             ->firstOrFail();
 
-        $attendance->markAttendance(
+        $record = $attendance->markAttendance(
             $session, $enrollment, $data['status'], $request->user()->id,
             $data['note'] ?? null, $data['duration_seconds'] ?? null
+        );
+        app(\\App\\Services\\AuditEventService::class)->record(
+            'store.course.live_attendance_marked', $request->user()->id, null, 'store_course_live_attendance',
+            $record->id, [
+                'course_id' => $course->id,
+                'session_id' => $session->id,
+                'enrollment_id' => $enrollment->id,
+                'status' => $record->status,
+                'duration_seconds' => $record->duration_seconds,
+            ], 'admin_console'
         );
 
         return redirect()->route('admin.store.course.live-sessions.index', $product)->with('status', 'وضعیت حضور فراگیر ثبت شد.');
