@@ -107,9 +107,10 @@ class UnifiedAuthorizationTest extends TestCase
         ]);
     }
 
-    public function test_admin_with_a_limited_assignment_cannot_bypass_record_scope(): void
+    public function test_scoped_manager_with_a_limited_assignment_cannot_bypass_record_scope(): void
     {
-        $admin = User::factory()->create(['role' => 'admin']);
+        $root = User::factory()->create(['role' => 'admin']);
+        $limited = User::factory()->create(['role' => 'employee']);
         $other = User::factory()->create(['role' => 'employee']);
         $permission = $this->permission('documents.view');
         $accessPermission = $this->permission('access.manage');
@@ -123,32 +124,39 @@ class UnifiedAuthorizationTest extends TestCase
         ]);
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $permission->id]);
         RolePermission::firstOrCreate(['role' => 'limited_admin', 'permission_id' => $accessPermission->id]);
+        app(\App\Services\StaffLifecycleService::class)->setPrimaryResponsibility($root, $limited, 'guest', 'مهمان');
         $assignment = app(AuthorizationService::class)->assignRole(
-            $admin,
-            $admin,
+            $root,
+            $limited,
             'limited_admin',
             'own',
         );
         $assignmentId = (int) $assignment->id;
 
         self::assertFalse(app(AuthorizationService::class)->allowsRecord(
-            $admin,
+            $limited,
             'documents.view',
             $this->record(['user_id' => $other->id]),
         ));
         $authorization = app(AuthorizationService::class);
-        $authorization->revokeRoleAssignment($admin, $assignmentId);
-        self::assertFalse($authorization->allows($admin, 'access.manage'));
-        self::assertFalse($authorization->allowsRecord(
-            $admin,
+        $authorization->revokeRoleAssignment($root, $assignmentId);
+        self::assertFalse($authorization->allows($limited, 'access.manage'));
+        // The surviving primary guest responsibility still grants own-document view;
+        // revoking the secondary scoped role must not remove the primary role's access.
+        self::assertTrue($authorization->allowsRecord(
+            $limited,
             'documents.view',
-            $this->record(['user_id' => $admin->id]),
+            $this->record(['user_id' => $limited->id]),
+        ));
+        self::assertFalse($authorization->allowsRecord(
+            $limited,
+            'documents.view',
+            $this->record(['user_id' => $other->id]),
         ));
 
-        $root = User::factory()->create(['role' => 'admin']);
-        $authorization->grantDirectPermission($root, $admin, 'access.manage', 'allow', 'own');
+        $authorization->grantDirectPermission($root, $limited, 'access.manage', 'allow', 'own');
         $this->expectException(\Symfony\Component\HttpKernel\Exception\HttpException::class);
-        $authorization->assignRole($admin, $admin, 'employee', 'global');
+        $authorization->assignRole($limited, $limited, 'employee', 'global');
     }
 
     public function test_team_assignment_limits_console_scope_and_record_access(): void
@@ -353,17 +361,20 @@ class UnifiedAuthorizationTest extends TestCase
             'event' => 'permission.direct_revoked',
         ]);
 
-        $limitedAdmin = User::factory()->create(['role' => 'admin']);
-        $adminGrant = $authorization->grantDirectPermission(
-            $admin,
-            $limitedAdmin,
-            'reports.view',
-            'allow',
-            'own',
-        );
-        self::assertTrue($authorization->allows($limitedAdmin, 'reports.view'));
-        $authorization->revokeDirectPermission($admin, (int) $adminGrant->id);
-        self::assertFalse($authorization->allows($limitedAdmin, 'reports.view'));
+        $protectedAdmin = User::factory()->create(['role' => 'admin']);
+        try {
+            $authorization->grantDirectPermission(
+                $admin,
+                $protectedAdmin,
+                'reports.view',
+                'allow',
+                'own',
+            );
+            self::fail('The protected master-admin identity must not receive scoped direct grants.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            self::assertSame(422, $exception->getStatusCode());
+        }
+        self::assertSame('global', $authorization->effectiveScope($protectedAdmin));
     }
 
     public function test_admin_can_create_and_assign_a_custom_role_with_an_audit_record(): void
