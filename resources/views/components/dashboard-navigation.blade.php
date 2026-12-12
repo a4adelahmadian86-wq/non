@@ -33,6 +33,13 @@
             </details>
         @endforeach
     </nav>
+    <div class="farast-dashboard-nav__identity" aria-label="حساب کاربری">
+        <span class="farast-dashboard-nav__identity-avatar" aria-hidden="true">{{ mb_substr(auth()->user()->name ?: 'ف', 0, 1) }}</span>
+        <div class="farast-dashboard-nav__identity-copy">
+            <strong>{{ auth()->user()->name ?: 'کاربر فراست' }}</strong>
+            <small>{{ auth()->user()->mobile }}</small>
+        </div>
+    </div>
     <div class="farast-dashboard-nav__footer">
         <a href="{{ route('dashboard.workbench') }}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>{{ $isAdminNavigation ? 'مدیریت میزکارها' : 'میزکار من' }}</span></a>
         @if(app(\App\Services\GovernanceService::class)->canAccessPanel(auth()->user()))
