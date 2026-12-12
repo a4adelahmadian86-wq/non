@@ -91,6 +91,17 @@ return [
             ],
         ],
         [
+            'key' => 'store', 'label' => 'فروشگاه و محصولات', 'icon' => 'fa-store',
+            'items' => [
+                ['key' => 'store.products', 'label' => 'محصولات و دوره‌ها', 'icon' => 'fa-boxes-stacked', 'route' => 'admin.store.index', 'admin_only' => true],
+                ['key' => 'store.operations', 'label' => 'عملیات و پردازش محصولات', 'icon' => 'fa-gears', 'route' => 'admin.store.operations', 'admin_only' => true],
+                ['key' => 'store.discussions', 'label' => 'نظرات و پرسش‌ها', 'icon' => 'fa-comments', 'route' => 'admin.discussions.index', 'admin_only' => true],
+                ['key' => 'store.discussion_reports', 'label' => 'گزارش‌های جامعه', 'icon' => 'fa-flag', 'route' => 'admin.discussion-reports.index', 'admin_only' => true],
+                ['key' => 'store.coupons', 'label' => 'کدهای تخفیف و پیشنهاد هوشمند', 'icon' => 'fa-ticket', 'route' => 'admin.store-coupons.index', 'admin_only' => true],
+                ['key' => 'store.create', 'label' => 'افزودن محصول جدید', 'icon' => 'fa-circle-plus', 'route' => 'admin.store.create', 'admin_only' => true],
+            ],
+        ],
+        [
             'key' => 'reports', 'label' => 'گزارش‌ها و تحلیل‌ها', 'icon' => 'fa-chart-line',
             'items' => [
                 ['key' => 'reports.overview', 'label' => 'نمای گزارش‌ها', 'icon' => 'fa-chart-pie', 'route' => 'admin.analytics', 'permission' => 'reports.team', 'scope' => 'team'],
