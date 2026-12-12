@@ -176,22 +176,14 @@ class AdminCourseController extends Controller
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
         $request->validate([
-            'file' => 'required|file|max:262144|mimes:pdf,zip,jpg,jpeg,png,webp,mp4,webm,mp3,m4a,doc,docx,xls,xlsx,ppt,pptx,txt',
+            'file' => 'required|file|max:262144',
         ]);
 
         $upload = $request->file('file');
         $path = $upload->store('store/products/'.$product->id.'/lessons/'.$lesson->id, 'private');
         try {
-            $allowed = [
-                'application/pdf', 'application/zip', 'image/jpeg', 'image/png', 'image/webp',
-                'video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/webm',
-                'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-                'text/plain',
-            ];
-            $inspection = $security->inspect($path, $upload->getMimeType(), 256 * 1024 * 1024, $allowed);
-            abort_unless($inspection['safe'] ?? false, 503, 'اسکن ضدبدافزار آماده نیست؛ فایل تا تأیید امنیتی قابل استفاده نخواهد بود.');
+            $inspection = $security->inspect($path, $upload->getMimeType(), 256 * 1024 * 1024);
+            abort_unless($inspection['safe'] ?? false, 422, 'بررسی ساختاری داخلی فایل کامل نشد؛ فایل تا رفع مانع قابل استفاده نیست.');
 
             $managed = $storage->adoptExistingPrivate(
                 $path,
@@ -202,7 +194,7 @@ class AdminCourseController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::NON_CRITICAL
+                StorageManager::CRITICAL
             );
             $documentId = null;
             $resourceRecord = null;
