@@ -20,7 +20,7 @@
         })->filter()->values()->all();
     }
     $isAdminNavigation = $navUser?->isAdmin() === true;
-    $navScope = $isAdminNavigation ? \App\Services\AdminConsoleService::scopeOf($navUser) : null;
+    $navScope = $isAdminNavigation ? (request()->attributes->get('farast.scope') ?? \App\Services\AdminConsoleService::scopeOf($navUser)) : null;
     $navName = $navUser?->name ?: 'کاربر فراست';
     $navMobile = $navUser?->mobile ?? '';
 @endphp
