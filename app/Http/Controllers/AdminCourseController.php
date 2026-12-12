@@ -47,10 +47,13 @@ class AdminCourseController extends Controller
             'access_duration_days' => 'nullable|integer|min:1|max:36500',
             'certificate_enabled' => 'nullable|boolean',
             'certificate_min_completion_percent' => 'required|integer|min:1|max:100',
+            'certificate_min_attendance_percent' => 'required|integer|min:0|max:100',
+            'certificate_requires_instructor_approval' => 'nullable|boolean',
             'drip_enabled' => 'nullable|boolean',
         ]);
 
         $data['certificate_enabled'] = $request->boolean('certificate_enabled');
+        $data['certificate_requires_instructor_approval'] = $request->boolean('certificate_requires_instructor_approval');
         $data['drip_enabled'] = $request->boolean('drip_enabled');
         $course->update($data);
         $this->audit('store.course.settings_updated', $product, ['course_id' => $course->id]);
