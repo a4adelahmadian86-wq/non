@@ -162,8 +162,9 @@ class StoreProductDocumentPageBuilder
             }
             // A PDF page is a visual PDF page, not an HTML reconstruction of extracted text.
             // Keep extracted text as a separate search/accessibility aid; PDF.js renders the source PDF.
+            $isPdfDocument = $detectedType === 'pdf' || (bool) ($inspection['reader_source_is_pdf'] ?? false);
             $contentHtml = '';
-            if ($detectedType !== 'pdf') {
+            if (! $isPdfDocument) {
                 $htmlLines = [];
                 foreach (preg_split('/\R/u', $contentText) ?: [] as $line) {
                     $sentenceHtml = [];
