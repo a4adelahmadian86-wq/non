@@ -4,6 +4,9 @@
 @php($intakeMode = $intakeMode ?? false)
 @php($intakeSession = $intakeSession ?? null)
 @php($publicationWorkflow = (array) data_get($product->metadata, 'publication_workflow', []))
+@php($primaryProductFileForStatus = $isEdit ? $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary) : null)
+@php($hasStructuralCourseResourceForStatus = $isEdit && $product->files->contains(fn ($file) => $file->purpose === 'lesson_resource' && $file->is_active && $file->scan_status === 'structural' && $file->lesson?->is_published))
+@php($hasStructuralPublicationFileForStatus = $primaryProductFileForStatus?->scan_status === 'structural' || $hasStructuralCourseResourceForStatus)
 <section class="store-page" dir="rtl">
   <div class="store-container product-editor">
     <div class="store-section-head">
@@ -41,9 +44,8 @@
         @if(!empty($publicationWorkflow['publication_blockers']))
           <div class="store-alert error"><strong>موانع انتشار خودکار:</strong> {{ implode(' · ', $publicationWorkflow['publication_blockers']) }}</div>
         @endif
-        @php($primaryProductFile = $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary))
-        @if($primaryProductFile?->scan_status === 'structural')
-          <div class="store-alert warning">فایل اصلی فقط بررسی ساختاری شده و وضعیت پاک آنتی‌ویروس برای آن ثبت نشده است. تأیید دستی با ثبت دلیل، یک مجوز انسانیِ جداگانه است و وضعیت فایل را به «پاک آنتی‌ویروس» تبدیل نمی‌کند.</div>
+        @if($hasStructuralPublicationFileForStatus)
+          <div class="store-alert warning">فایل اصلی یا منابع جلسات منتشرشده فقط بررسی ساختاری شده‌اند و وضعیت پاک آنتی‌ویروس برای آن‌ها ثبت نشده است. تأیید دستی با ثبت دلیل، مجوز انسانیِ جداگانه است و وضعیت فایل‌ها را به «پاک آنتی‌ویروس» تبدیل نمی‌کند.</div>
         @endif
         @if($canPublishProducts ?? false)
           <form method="post" action="{{ route('admin.store.publication.manual-approve', $product) }}" class="product-file-upload" onsubmit="return confirm('تأیید انسانی شما ثبت و محصول منتشر می‌شود. آیا بررسی کامل انجام شده است؟')">
@@ -96,13 +98,12 @@
         </label>
         @if($isEdit)
           @php($statusOptions = ['draft'=>'پیش‌نویس','archived'=>'بایگانی'])
-          @php($primaryProductFileForStatus = $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary))
           @if($product->status === 'published' || ($canPublishProducts ?? false))
             @php($statusOptions = ['draft'=>'پیش‌نویس','published'=>'منتشرشده','archived'=>'بایگانی'])
           @endif
           <label class="product-field">وضعیت انتشار *<select name="status" required>@foreach($statusOptions as $value=>$label)<option value="{{ $value }}" @selected(old('status',$product->status)===$value)>{{ $label }}</option>@endforeach</select><small>انتشار نیازمند مجوز مستقل، تکمیل الزامات محصول و بررسی فایل اصلی یا جلسات دوره است.</small></label>
-          @if($primaryProductFileForStatus?->scan_status === 'structural')
-            <div class="store-alert warning">فایل اصلی فقط بررسی ساختاری شده است؛ این وضعیت معادل پاک‌بودن آنتی‌ویروس نیست. انتشار دستی نیازمند دلیل ثبت‌شده و مجوز انتشار است.</div>
+          @if($hasStructuralPublicationFileForStatus)
+            <div class="store-alert warning">فایل اصلی یا منابع جلسات منتشرشده فقط بررسی ساختاری شده‌اند؛ این وضعیت معادل پاک‌بودن آنتی‌ویروس نیست. انتشار دستی نیازمند دلیل ثبت‌شده و مجوز انتشار است.</div>
             @if($product->status !== 'published' && ($canPublishProducts ?? false))
               <label class="product-field">دلیل انتشار دستی بدون تأیید آنتی‌ویروس<input name="manual_publication_reason" value="{{ old('manual_publication_reason') }}" maxlength="1000" placeholder="دلیل تصمیم مدیر را ثبت کنید."><small>اگر وضعیت را «منتشرشده» انتخاب کنید، ثبت این دلیل الزامی است.</small></label>
             @endif
