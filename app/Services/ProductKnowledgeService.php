@@ -560,13 +560,6 @@ class ProductKnowledgeService
             return;
         }
 
-        if (! $forReview) {
-            $validatedApproval ??= $this->metadataReviewGate->checkKnowledge($product);
-            if (! ($validatedApproval['approved'] ?? false)) {
-                return;
-            }
-        }
-
         $documents = collect();
         foreach ($product->files as $file) {
             if ($file->document) {
@@ -587,6 +580,16 @@ class ProductKnowledgeService
         $documents = $documents->filter(fn ($document) => (int) $document->product_id === (int) $product->id)->unique('id')->values();
         if ($documents->isEmpty()) {
             return;
+        }
+
+        if (! $forReview) {
+            $validatedApproval ??= $this->metadataReviewGate->checkKnowledge($product);
+            if (! ($validatedApproval['approved'] ?? false)) {
+                foreach ($documents as $document) {
+                    $this->clearUnpublishedKnowledgeFromMemory($document);
+                }
+                return;
+            }
         }
 
         foreach ($documents as $document) {
@@ -613,5 +616,19 @@ class ProductKnowledgeService
                 $document->setAttribute('structure_json', $structure);
             }
         }
+    }
+
+    private function clearUnpublishedKnowledgeFromMemory(\App\Models\StoreProductDocument $document): void
+    {
+        $document->setRelation('chunks', collect());
+        $document->setRelation('facts', collect());
+        $document->setRelation('pages', collect());
+        $document->setAttribute('_private_knowledge_bundle_available', false);
+
+        $structure = (array) ($document->structure_json ?? []);
+        $review = (array) data_get($structure, 'ai_review', []);
+        unset($review['summary'], $review['findings'], $review['warnings'], $review['media_reports']);
+        $structure['ai_review'] = $review;
+        $document->setAttribute('structure_json', $structure);
     }
 }
