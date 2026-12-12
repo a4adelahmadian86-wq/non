@@ -145,6 +145,7 @@ class DashboardShellStabilityTest extends TestCase
             ->assertSee('فضای کاری')
             ->assertSee('Shell QA Customer')
             ->assertDontSee('/css/finance.css', false);
+        $this->assertSingleSharedNavigation($dashboard->getContent());
 
         $wallet = $this->actingAs($customer)
             ->get('/wallet')
@@ -152,6 +153,7 @@ class DashboardShellStabilityTest extends TestCase
             ->assertSee('farast-dashboard-nav')
             ->assertSee('کیف پول فراست')
             ->assertSee('/css/finance.css', false);
+        $this->assertSingleSharedNavigation($wallet->getContent());
 
         $this->assertSame(
             $this->navigationLinks($dashboard->getContent()),
