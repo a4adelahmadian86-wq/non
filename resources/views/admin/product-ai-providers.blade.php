@@ -11,7 +11,7 @@
 
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
-    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه دقیقاً یک «گروه سهمیه» یکسان وارد کن.</p>
+    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه دقیقاً یک «گروه سهمیه» یکسان وارد کن. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
             <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
@@ -20,7 +20,9 @@
         <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" required pattern="[A-Za-z0-9._:-]+" placeholder="مثلاً cf-account-main"><small>کلیدهای یک حساب باید گروه یکسان داشته باشند؛ نام گروه محرمانه نیست.</small></label>
         <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
         <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
-        <label>مدل<input name="model" maxlength="180" required placeholder="شناسه دقیق مدل در ارائه‌دهنده"></label>
+        <label>مدل تحلیل متن (اختیاری)<input name="text_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
+        <label>مدل تحلیل تصویر (اختیاری)<input name="vision_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
+        <label>مدل پردازش صوت (اختیاری)<input name="audio_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
         <fieldset><legend>قابلیت‌های مجاز</legend>
             <label><input type="checkbox" name="capabilities[]" value="text" checked> تحلیل متن</label>
             <label><input type="checkbox" name="capabilities[]" value="vision"> تحلیل تصویر</label>
@@ -54,7 +56,12 @@
         @forelse($accounts as $account)
             <tr>
                 <td><strong>{{ strtoupper($account->provider) }}</strong><br>{{ $account->account_label }}<br><small>اثر انگشت کلید: {{ $account->key_fingerprint ?: 'ناموجود' }}</small></td>
-                <td>{{ $account->model }}<br><small>{{ implode(', ', $account->capabilities ?? []) }}</small></td>
+                <td>
+                    @foreach(($account->models ?? []) as $capability=>$model)
+                        <small>{{ $capability }}: {{ $model }}</small><br>
+                    @endforeach
+                    <small>{{ implode(', ', $account->capabilities ?? []) }}</small>
+                </td>
                 <td>{{ $account->quota_group }}</td>
                 <td>{{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small></td>
                 <td>{{ (int) ($usage[$account->id]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->id]->tokens ?? 0)) }} توکن
@@ -71,7 +78,9 @@
                         <label>شناسه حساب<input name="account_identifier" value="{{ $account->account_identifier }}"></label>
                         <label>گروه سهمیه<input name="quota_group" value="{{ $account->quota_group }}" required></label>
                         <label>کلید جدید (خالی = بدون تغییر)<input type="password" name="api_key" autocomplete="new-password"></label>
-                        <label>مدل<input name="model" value="{{ $account->model }}" required></label>
+                        <label>مدل متن<input name="text_model" value="{{ data_get($account->models, 'text') }}"></label>
+                        <label>مدل تصویر<input name="vision_model" value="{{ data_get($account->models, 'vision') }}"></label>
+                        <label>مدل صوت<input name="audio_model" value="{{ data_get($account->models, 'audio') }}"></label>
                         <fieldset><legend>قابلیت‌ها</legend>
                             @foreach(['text'=>'متن','vision'=>'تصویر','audio'=>'صوت'] as $cap=>$label)
                                 <label><input type="checkbox" name="capabilities[]" value="{{ $cap }}" @checked(in_array($cap, $account->capabilities ?? [], true))>{{ $label }}</label>
