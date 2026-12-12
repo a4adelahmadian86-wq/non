@@ -282,6 +282,26 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertFalse($account->isEligibleFor('audio'));
     }
 
+    public function test_provider_filter_shows_only_accounts_for_the_selected_engine(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->account(['account_label' => 'Cloudflare only account']);
+        $this->account([
+            'provider' => 'groq',
+            'account_label' => 'Groq organization account',
+            'quota_group' => 'groq-shared-organization',
+            'models' => ['text' => 'openai/gpt-oss-20b'],
+            'capabilities' => ['text'],
+            'account_identifier' => null,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.product-ai-providers.index', ['provider' => 'groq']))
+            ->assertOk()
+            ->assertSee('Groq organization account')
+            ->assertDontSee('Cloudflare only account');
+    }
+
     public function test_admin_cannot_activate_a_provider_account_before_a_successful_probe(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
@@ -305,6 +325,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->assertOk()
             ->assertSee('مدیریت موتورهای هوش مصنوعی فراست')
             ->assertSee(route('admin.product-ai-providers.index'))
+            ->assertSee(route('admin.product-ai-providers.index', ['provider' => 'groq']))
             ->assertDontSee('test-secret-key-Cloudflare test');
     }
 
