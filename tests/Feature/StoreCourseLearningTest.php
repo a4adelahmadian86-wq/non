@@ -980,7 +980,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user);
-        app(\\App\\Http\\Controllers\\AdminCourseController::class)->deleteLesson($product, $lesson);
+        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
 
         $this->assertDatabaseHas('store_course_lessons', [
             'id' => $lesson->id,
@@ -1034,7 +1034,7 @@ class StoreCourseLearningTest extends TestCase
     {
         $admin = $this->makeUser();
         [$product, $course, , $lesson] = $this->makeCourse('browser-lab-authoring');
-        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین HTML',
             'device_requirement' => 'desktop_recommended',
             'instructions' => 'یک صفحه بسازید.',
@@ -1043,7 +1043,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
         $request->setUserResolver(fn () => $admin);
 
-        $response = app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+        $response = app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
         $this->assertSame(302, $response->getStatusCode());
 
         $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
@@ -1055,7 +1055,7 @@ class StoreCourseLearningTest extends TestCase
             'starter_html' => '<h1>نسخه اول</h1>',
         ]);
 
-        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین HTML',
             'device_requirement' => 'tablet_or_larger',
             'instructions' => 'یک صفحه بسازید.',
@@ -1063,7 +1063,7 @@ class StoreCourseLearningTest extends TestCase
             'is_active' => '1',
         ]);
         $request->setUserResolver(fn () => $admin);
-        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
 
         $this->assertSame(2, (int) $activity->fresh()->current_version);
         $this->assertDatabaseHas('store_course_lab_activity_versions', [
@@ -1107,6 +1107,87 @@ class StoreCourseLearningTest extends TestCase
             ->assertNotFound();
 
         $this->assertDatabaseCount('store_course_lab_submissions', 0);
+    }
+
+    public function test_browser_lab_submission_cannot_reuse_another_users_or_another_courses_enrollment(): void
+    {
+        $learner = $this->makeUser();
+        $otherLearner = User::create([
+            'name' => 'Other Course QA',
+            'mobile' => '09123456788',
+            'password' => 'secret',
+        ]);
+        [$targetProduct, $targetCourse, , $targetLesson] = $this->makeCourse('browser-lab-owned-target');
+        [$otherProduct] = $this->makeCourse('browser-lab-owned-other');
+
+        // Another learner owns the target-course enrollment; the current learner
+        // owns only a different course enrollment.
+        $this->grantCourse($otherLearner, $targetProduct);
+        $this->grantCourse($learner, $otherProduct);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $targetCourse->id,
+            'lesson_id' => $targetLesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین مالکیت',
+            'starter_html' => '<p>شروع</p>',
+            'created_by' => $otherLearner->id,
+        ]);
+
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$targetProduct, $targetLesson]), [
+                'source_html' => '<p>نباید ثبت شود</p>',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('store_course_lab_submissions', 0);
+        $this->assertDatabaseHas('store_course_enrollments', [
+            'user_id' => $otherLearner->id,
+            'product_id' => $targetProduct->id,
+        ]);
+        $this->assertDatabaseHas('store_course_enrollments', [
+            'user_id' => $learner->id,
+            'product_id' => $otherProduct->id,
+        ]);
+    }
+
+    public function test_browser_lab_migration_refuses_to_drop_existing_learning_history(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-rollback-guard');
+        $this->grantCourse($user, $product);
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تاریخچه محفوظ',
+            'starter_html' => '<p>نسخه اصلی</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000008_create_store_course_browser_lab.php');
+        try {
+            $migration->down();
+            $this->fail('A migration rollback must not drop browser-lab history.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('course_browser_lab_history_exists_rollback_refused', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تاریخچه محفوظ',
+        ]);
     }
 
 }
