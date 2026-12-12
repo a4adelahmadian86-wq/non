@@ -497,4 +497,41 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->assertDatabaseHas('store_product_intake_sessions', ['id' => $session->id]);
     }
 
+
+    public function test_intake_migration_refuses_to_drop_orphaned_ingestion_provenance(): void
+    {
+        $admin = $this->admin();
+        $id = (string) \Illuminate\Support\Str::uuid();
+        DB::table('store_product_ingestions')->insert([
+            'id' => $id,
+            'product_id' => null,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'staging_disk' => 'private',
+            'staging_path' => 'intake/'.$id.'/source.pdf',
+            'storage_disk' => 'private',
+            'storage_path' => 'store/products/orphan/source.pdf',
+            'original_name' => 'source.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 128,
+            'sha256' => hash('sha256', 'orphaned intake provenance'),
+            'inspection_json' => json_encode([]),
+            'is_primary' => false,
+            'expires_at' => now()->addHour(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_11_000040_create_store_product_intake_sessions.php');
+
+        try {
+            $migration->down();
+            $this->fail('A migration rollback must not discard orphaned file provenance.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('product_intake_ingestion_provenance_exists_rollback_refused', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('store_product_ingestions', ['id' => $id, 'storage_path' => 'store/products/orphan/source.pdf']);
+    }
+
 }

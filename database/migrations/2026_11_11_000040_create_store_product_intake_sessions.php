@@ -55,8 +55,19 @@ return new class extends Migration
         }
 
         if (Schema::hasTable('store_product_ingestions')
-            && DB::table('store_product_ingestions')->whereNotNull('intake_session_id')->exists()) {
-            throw new \RuntimeException('product_intake_ingestion_history_exists_rollback_refused');
+            && DB::table('store_product_ingestions')->where(function ($query): void {
+                $query->whereNotNull('intake_session_id')
+                    ->orWhereNotNull('storage_disk')
+                    ->orWhereNotNull('storage_path')
+                    ->orWhereNotNull('managed_file_id')
+                    ->orWhereNotNull('supervisor_status')
+                    ->orWhereNotNull('supervisor_review_json')
+                    ->orWhereNotNull('supervisor_reviewed_at')
+                    ->orWhereNotNull('antivirus_status')
+                    ->orWhereNotNull('antivirus_engine')
+                    ->orWhereNotNull('antivirus_scanned_at');
+            })->exists()) {
+            throw new \RuntimeException('product_intake_ingestion_provenance_exists_rollback_refused');
         }
 
         Schema::table('store_product_ingestions', function (Blueprint $table) {
