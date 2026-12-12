@@ -10,6 +10,8 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
+    <p><a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a></p>
+
     <form method="post" action="{{ route('admin.store.course.update',$product) }}" class="store-panel course-settings">
       @csrf @method('PUT')
       <div class="course-panel-title"><div><span>تنظیمات اصلی</span><h2>مشخصات آموزشی</h2></div><span class="course-pill">گام ۱</span></div>
