@@ -45,6 +45,22 @@ test.describe('Dashboard navigation recovery', () => {
     await expect(nav.locator('.farast-dashboard-nav__items a').first()).toBeVisible();
   });
 
+  test('top-level navigation behaves as a single-open accordion', async ({ page }) => {
+    await signInAndOpenDashboard(page);
+    const groups = page.locator('[data-dashboard-nav-group]');
+    await expect(groups).toHaveCount(await groups.count());
+    expect(await groups.count()).toBeGreaterThan(1);
+
+    const first = groups.nth(0);
+    const second = groups.nth(1);
+    await first.locator('summary').click();
+    await expect(first).toHaveAttribute('open', '');
+    await second.locator('summary').click();
+    await expect(second).toHaveAttribute('open', '');
+    await expect(first).not.toHaveAttribute('open', '');
+    await expect(groups.locator('details[open]')).toHaveCount(1);
+  });
+
   test('mobile collapsed navigation keeps a visible, usable reopen control', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await signInAndOpenDashboard(page);
