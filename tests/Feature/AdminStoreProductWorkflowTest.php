@@ -1535,6 +1535,12 @@ class AdminStoreProductWorkflowTest extends TestCase
             'product_id' => $product->id,
             'status' => 'submitted',
         ]);
+        $this->assertDatabaseHas('store_product_documents', [
+            'product_id' => $product->id,
+            'processing_status' => 'awaiting_security_scan',
+            'failure_code' => 'antivirus_scan_required',
+        ]);
+        Queue::assertNotPushed(ProcessProductDocument::class);
     }
 
     public function test_delivery_policy_is_exposed_after_intake_and_reader_only_publication_requires_a_ready_reader(): void
