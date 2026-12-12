@@ -521,6 +521,31 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame(1, AiProviderAccount::withTrashed()->where('provider', 'cloudflare')->count());
     }
 
+    public function test_admin_cannot_change_the_provider_of_an_existing_account(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account();
+
+        $this->actingAs($admin)
+            ->put(route('admin.product-ai-providers.update', $account), [
+                'provider' => 'groq',
+                'account_label' => $account->account_label,
+                'quota_group' => 'groq-organization',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'zdr_confirmed' => '1',
+                'max_concurrency' => 1,
+                'priority' => 10,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider');
+
+        $this->assertSame('cloudflare', $account->fresh()->provider);
+        $this->assertSame('cf-test-account', $account->fresh()->quota_group);
+    }
+
     public function test_admin_cannot_change_a_quota_group_after_usage_has_been_recorded(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
