@@ -458,7 +458,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberA->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertCreated();
 
@@ -468,7 +468,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->postJson('/admin/access-control/users/'.$memberB->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 
@@ -517,7 +517,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberB->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 
@@ -567,7 +567,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $this->actingAs($admin)->postJson('/admin/access-control/users/'.$memberA->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'own',
         ])->assertForbidden();
 
@@ -793,7 +793,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $organizationA = Organization::create(['name' => 'Org Grant A', 'slug' => 'org-grant-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Org Grant B', 'slug' => 'org-grant-b', 'status' => 'active']);
         $root = $this->makeUser('09123457003', User::ROLE_ADMIN);
-        $admin = $this->makeUser('09123457004', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123457004', User::ROLE_EMPLOYEE);
 
         $this->assignScopedAdminRole($admin, 'multi-org-dashboard-a', ['dashboard.view'], 'organization', $organizationA->id);
         $this->assignScopedAdminRole($admin, 'multi-org-dashboard-b', ['dashboard.view'], 'organization', $organizationB->id);
@@ -856,12 +856,14 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $organizationA = Organization::create(['name' => 'Grant Org A', 'slug' => 'grant-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Grant Org B', 'slug' => 'grant-org-b', 'status' => 'active']);
         $root = $this->makeUser('09123457007', User::ROLE_ADMIN);
-        $admin = $this->makeUser('09123457008', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123457008', User::ROLE_EMPLOYEE);
         $teamA = Team::create(['organization_id' => $organizationA->id, 'name' => 'Org A Team', 'slug' => 'org-a-team']);
         $teamB = Team::create(['organization_id' => $organizationB->id, 'name' => 'Org B Team', 'slug' => 'org-b-team']);
 
         $this->assignScopedAdminRole($admin, 'cross-org-team-a', ['dashboard.view'], 'team', $organizationA->id, $teamA->id);
         $this->assignScopedAdminRole($admin, 'cross-org-team-b', ['dashboard.view'], 'team', $organizationB->id, $teamB->id);
+        $admin->teams()->attach($teamA->id, ['team_role' => 'manager']);
+        $admin->teams()->attach($teamB->id, ['team_role' => 'manager']);
 
         config(['farast_admin.sections.cross_org_team_grant_test' => [
             'permission' => 'store.manage',
@@ -961,7 +963,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         );
 
         $this->actingAs($actor)->postJson('/admin/access-control/users/'.$target->id.'/roles', [
-            'role_key' => 'user',
+            'role_key' => 'observer',
             'scope' => 'team',
             'organization_id' => $organization->id,
             'team_id' => $legacyManagedTeam->id,
@@ -977,14 +979,15 @@ class AdminSectionScopeAuthorizationTest extends TestCase
 
 
 
-    public function test_direct_team_grant_can_target_an_admin_with_explicit_team_assignment(): void
+    public function test_direct_team_grant_can_target_a_scoped_manager_with_explicit_team_assignment(): void
     {
         $organization = Organization::create(['name' => 'Admin Team Grant Org', 'slug' => 'admin-team-grant-org', 'status' => 'active']);
         $root = $this->makeUser('09123457014', User::ROLE_ADMIN);
-        $admin = $this->makeUser('09123457015', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123457015', User::ROLE_EMPLOYEE);
         $team = Team::create(['organization_id' => $organization->id, 'name' => 'Explicit Admin Team', 'slug' => 'explicit-admin-team']);
 
         $this->assignScopedAdminRole($admin, 'explicit-admin-team-viewer', ['dashboard.view'], 'team', $organization->id, $team->id);
+        $admin->teams()->attach($team->id, ['team_role' => 'manager']);
 
         app(AuthorizationService::class)->grantDirectPermission(
             $root,
