@@ -608,6 +608,7 @@ class AuthorizationService
         abort_unless($this->validScopeContext($scope, $organizationId, $teamId), 422, 'پارامترهای محدوده دسترسی کامل یا سازگار نیستند.');
         abort_unless($this->canManageScope($actor, $subject, $scope, $organizationId, $teamId), 403);
         abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
+        abort_if($subject->role === User::ROLE_USER, 422, 'مشتری عادی باید از مسیر تعیین مسئولیت اصلی توسط مدیر اصلی ارتقا یابد؛ انتساب نقش فرعی مجاز نیست.');
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
         $assignment = DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
