@@ -145,7 +145,7 @@ def main() -> int:
             check=True,
         )
 
-    venv = WORKER / ".venv"
+    venv = WORKER / ".venv-farast312"
     venv_python = venv / "Scripts" / "python.exe"
     if not venv_python.is_file():
         print("۳/۴ ساخت محیط Python 3.12...")
