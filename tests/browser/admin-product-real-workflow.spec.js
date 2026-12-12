@@ -143,6 +143,7 @@ test.describe('Real admin product workflow', () => {
     const form = page.locator('#productEditorForm');
     await expect(form).toBeVisible();
     await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
     await form.locator('input[name="title"]').fill('دوره آزمایشی مرحله‌ای');
     await form.locator('select[name="type"]').selectOption('course');
     await form.locator('select[name="category_id"]').selectOption({ index: 1 });
@@ -158,7 +159,36 @@ test.describe('Real admin product workflow', () => {
     expect(sessionPayload.success).toBe(true);
     expect(sessionPayload.product_type).toBe('course');
     await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
-    await expect(form).toHaveAttribute('action', new RegExp('/store/intakes/.+/submit
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
+    await expect(form).toHaveAttribute('action', new RegExp('/store/intakes/.+/submit$'));
+
+    await form.locator('input[name="price_rials"]').fill('125000');
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="2"]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
+    await form.locator('textarea[name="description"]').fill('توضیح آزمایشی برای محصول دوره‌ای.');
+
+    await page.locator('[data-wizard-panel="2"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="3"]')).toBeVisible();
+    await expect(page.locator('[data-intake-upload]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeVisible();
+
+    await page.locator('[data-intake-file-picker]').setInputFiles({
+      name: 'course-outline.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('A small course outline used to verify local file selection.'),
+    });
+    await expect(page.locator('[data-intake-file-list]')).toContainText('course-outline.txt');
+    await expect(page.locator('[data-intake-process]')).toBeEnabled();
+    await expect(page.locator('[data-stat-files]')).toHaveText('1');
+
+    // The next step stays locked until private inspection and supervisor review finish.
+    await page.locator('[data-wizard-panel="3"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="3"]')).toBeVisible();
+    await expect(page.locator('[data-wizard-panel="4"]')).toBeHidden();
+    await expect(page.locator('[data-intake-message]')).toContainText('تا تکمیل بازرسی');
+    await expect(page).toHaveURL(/\/admin\/store\/create(?:[?#].*)?$/);
+  });
 
   test('creates, replies to, closes, and rates a real support ticket', async ({ page }) => {
     test.setTimeout(120_000);
