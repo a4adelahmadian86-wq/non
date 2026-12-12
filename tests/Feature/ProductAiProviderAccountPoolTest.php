@@ -53,6 +53,36 @@ class ProductAiProviderAccountPoolTest extends TestCase
         return $account;
     }
 
+    public function test_free_provider_quota_migration_backfills_and_clamps_existing_accounts(): void
+    {
+        $groq = $this->account([
+            'provider' => 'groq',
+            'account_label' => 'Legacy Groq audio account',
+            'quota_group' => 'groq-legacy-org',
+            'capabilities' => ['text', 'audio'],
+            'requests_per_minute' => 100,
+            'requests_per_day' => 100000,
+            'tokens_per_minute' => 1000000,
+            'tokens_per_day' => 100000000,
+        ]);
+        $cloudflare = $this->account([
+            'account_label' => 'Legacy Cloudflare account',
+            'daily_provider_units_limit' => null,
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000005_enforce_free_ai_provider_quota_ceilings.php');
+        $migration->up();
+
+        $groq->refresh();
+        $cloudflare->refresh();
+        $this->assertSame(20, $groq->requests_per_minute);
+        $this->assertSame(900, $groq->requests_per_day);
+        $this->assertSame(8000, $groq->tokens_per_minute);
+        $this->assertSame(180000, $groq->tokens_per_day);
+        $this->assertSame(10000, $cloudflare->daily_provider_units_limit);
+    }
+
+
     public function test_provider_key_is_encrypted_and_never_mass_exposed(): void
     {
         $account = $this->account();
