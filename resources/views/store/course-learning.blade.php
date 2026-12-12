@@ -6,6 +6,18 @@
     <div class="store-panel course-progress-card"><div><strong>پیشرفت یادگیری</strong><span>{{ $completed }} از {{ $total }} جلسه تکمیل شده</span></div><b>{{ $progressPercent }}٪</b><div class="course-progress-track"><i style="width:{{ $progressPercent }}%"></i></div></div>
     <div class="course-student-layout">
       <main class="store-panel"><h2>برنامه آموزشی</h2>
+        @if($assessments->isNotEmpty())
+          <section class="course-student-section">
+            <h3>آزمون‌ها و ارزیابی‌ها</h3>
+            @foreach($assessments as $assessment)
+              <a class="course-student-lesson" href="{{ route('store.course.assessment.show',[$product,$assessment]) }}">
+                <span class="course-student-lesson-icon"><i class="fa-solid fa-clipboard-check"></i></span>
+                <span><b>{{ $assessment->title }}</b><small>{{ $assessment->questions_count }} سؤال · حدنصاب {{ $assessment->pass_percentage }}٪</small></span>
+                <i class="fa-solid fa-arrow-left"></i>
+              </a>
+            @endforeach
+          </section>
+        @endif
         @forelse($sections as $section)
           <section class="course-student-section"><h3>{{ $section->title }}</h3>
             @foreach($section->lessons as $lesson)
