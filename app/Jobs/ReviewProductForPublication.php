@@ -100,7 +100,7 @@ class ReviewProductForPublication implements ShouldQueue
 
         $verdict = (string) ($review['verdict'] ?? 'blocked');
 
-        DB::transaction(function () use ($product, $review, $verdict, $snapshotHash, $settings, $snapshotBuilder, $readiness, $authorization) {
+        DB::transaction(function () use ($product, $review, $verdict, $snapshotHash, $snapshotBuilder, $readiness, $authorization) {
             $locked = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
 
             // Lock the reviewed data and verify the snapshot again under the
@@ -131,7 +131,6 @@ class ReviewProductForPublication implements ShouldQueue
             $freshSettings = (array) data_get($locked->metadata, 'ai_supervisor', []);
             $freshSettings['enabled'] = true;
             $freshSettings['mode'] = 'review_gate';
-            $freshSettings['checks'] = $settings['checks'];
             $freshSnapshot = $snapshotBuilder->buildReviewSnapshot($locked, $freshSettings);
             if (! hash_equals($snapshotHash, $snapshotBuilder->fingerprint($freshSnapshot))) {
                 $metadata = (array) ($locked->metadata ?? []);
