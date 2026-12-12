@@ -220,7 +220,7 @@ class StaffLifecycleServiceTest extends TestCase
         $teamId = DB::table('teams')->insertGetId(['organization_id' => $organizationId, 'name' => 'تیم اجرایی', 'slug' => 'execution', 'created_at' => now(), 'updated_at' => now()]);
         $subject = User::factory()->create(['role' => 'user', 'organization_id' => null]);
         DB::table('team_user')->insert(['team_id' => $teamId, 'user_id' => $subject->id, 'team_role' => 'employee', 'created_at' => now(), 'updated_at' => now()]);
-        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان تیم اجرایی', 'key' => 'execution-dept', 'organization_id' => $organizationId, 'is_active' => true]);
+        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان تیم اجرایی', 'key' => 'execution-dept', 'organization_id' => $organizationId, 'status' => 'approved', 'is_active' => true]);
 
         $assignment = app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس تیم', 'own', null, null, $department->id);
 
@@ -238,6 +238,7 @@ class StaffLifecycleServiceTest extends TestCase
             'name' => 'دپارتمان سازمان دوم',
             'key' => 'org-b-dept',
             'organization_id' => $organizationB,
+            'status' => 'approved',
             'is_active' => true,
         ]);
 
@@ -259,7 +260,7 @@ class StaffLifecycleServiceTest extends TestCase
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
-        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان ثابت', 'key' => 'stable-dept', 'is_active' => true]);
+        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان ثابت', 'key' => 'stable-dept', 'status' => 'approved', 'is_active' => true]);
 
         $service = app(StaffLifecycleService::class);
         $service->setDepartmentMembership($actor, $subject, $department->id, true);
@@ -273,7 +274,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $organizationId = DB::table('organizations')->insertGetId(['name' => 'سازمان موقت', 'slug' => 'temporary-org', 'status' => 'active', 'created_at' => now(), 'updated_at' => now()]);
         $subject = User::factory()->create(['role' => 'user', 'organization_id' => $organizationId]);
-        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان موقت', 'key' => 'temporary-dept', 'organization_id' => $organizationId, 'is_active' => true]);
+        $department = \App\Models\Department::query()->create(['name' => 'دپارتمان موقت', 'key' => 'temporary-dept', 'organization_id' => $organizationId, 'status' => 'approved', 'is_active' => true]);
 
         $service = app(StaffLifecycleService::class);
         $service->setDepartmentMembership($actor, $subject, $department->id, true);
@@ -291,7 +292,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
         $departmentId = DB::table('departments')->insertGetId([
-            'name' => 'آموزش', 'key' => 'education-history', 'is_active' => true,
+            'name' => 'آموزش', 'key' => 'education-history', 'status' => 'approved', 'is_active' => true,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $service = app(StaffLifecycleService::class);
@@ -685,7 +686,7 @@ class StaffLifecycleServiceTest extends TestCase
         $employeeRoleId = (int) DB::table('roles')->where('key', 'employee')->value('id');
         $documentsViewPermissionId = (int) DB::table('permissions')->where('key', 'documents.view')->value('id');
         $this->assertDatabaseHas('role_permissions', [
-            'role_id' => $employeeRoleId,
+            'role' => 'employee',
             'permission_id' => $documentsViewPermissionId,
         ]);
 
