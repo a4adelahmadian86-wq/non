@@ -271,39 +271,26 @@ class CloudflareWorkersAiTests(unittest.TestCase):
     def test_provider_broker_requires_https_for_public_hosts_and_blocks_metadata_ip(self):
         from provider_broker import broker_configured
 
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_TOKEN": "broker-secret",
-            "PRODUCT_AI_BROKER_URL": "http://public.example/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "http://169.254.169.254/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "https://169.254.169.254/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "https://localhost/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "https://127.0.0.1/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "https://metadata.google.internal/api/internal/product-ai",
-        }, clear=False):
-            self.assertFalse(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "http://127.0.0.1:8001/api/internal/product-ai",
-        }, clear=False):
-            self.assertTrue(broker_configured())
-        with patch.dict(os.environ, {
-            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
-        }, clear=False):
-            self.assertTrue(broker_configured())
+        token = {"PRODUCT_AI_BROKER_TOKEN": "broker-secret"}
+        invalid_urls = [
+            "http://public.example/api/internal/product-ai",
+            "http://169.254.169.254/api/internal/product-ai",
+            "https://169.254.169.254/api/internal/product-ai",
+            "https://localhost/api/internal/product-ai",
+            "https://127.0.0.1/api/internal/product-ai",
+            "https://metadata.google.internal/api/internal/product-ai",
+        ]
+        for url in invalid_urls:
+            with patch.dict(os.environ, {**token, "PRODUCT_AI_BROKER_URL": url}, clear=False):
+                self.assertFalse(broker_configured(), url)
+
+        valid_urls = [
+            "http://127.0.0.1:8001/api/internal/product-ai",
+            "https://farast.example/api/internal/product-ai",
+        ]
+        for url in valid_urls:
+            with patch.dict(os.environ, {**token, "PRODUCT_AI_BROKER_URL": url}, clear=False):
+                self.assertTrue(broker_configured(), url)
 
     def test_cloudflare_daily_neuron_quota_error_is_detected_without_logging_body(self):
         import httpx
