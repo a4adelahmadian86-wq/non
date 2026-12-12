@@ -2,7 +2,9 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use RuntimeException;
 
 return new class extends Migration
 {
@@ -49,6 +51,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        foreach ([
+            'store_course_lab_submissions',
+            'store_course_lab_activity_versions',
+            'store_course_lab_activities',
+        ] as $table) {
+            if (Schema::hasTable($table) && DB::table($table)->exists()) {
+                throw new RuntimeException('course_browser_lab_history_exists_rollback_refused');
+            }
+        }
+
         Schema::dropIfExists('store_course_lab_submissions');
         Schema::dropIfExists('store_course_lab_activity_versions');
         Schema::dropIfExists('store_course_lab_activities');
