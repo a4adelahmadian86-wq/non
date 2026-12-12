@@ -7,8 +7,9 @@ use InvalidArgumentException;
 class StoreProductDocumentPageBuilder
 {
     /**
-     * Build reader-ready HTML once during ingestion. The original document is never
-     * needed by the browser for this representation.
+     * Build reader page metadata and extracted text once during ingestion.
+     * Non-PDF text documents may use generated HTML; PDFs retain their original
+     * visual representation and are rendered by the bundled PDF.js engine.
      */
     public function build(array $chunks, array $inspection = []): array
     {
