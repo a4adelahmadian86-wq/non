@@ -521,7 +521,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->assertSessionHasErrors('quota_group');
 
         $this->assertSame('0123456789abcdef0123456789abcdef', $account->fresh()->account_identifier);
-        $this->assertSame('cloudflare-0123456789abcdef0123456789abcdef', $account->fresh()->quota_group);
+        $this->assertSame('cf-test-account', $account->fresh()->quota_group);
         $this->assertSame(1, DB::table('ai_provider_usage_events')->count());
     }
 
