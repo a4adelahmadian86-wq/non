@@ -1,5 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
+test.use({ serviceWorkers: 'block' });
+
 test('reader exposes one workspace navigation and lazy-loads advanced modules on demand', async ({ page }) => {
   const requested = [];
   await page.route('**/reader-audio-poll', route => route.fulfill({ status: 202, headers: { 'Retry-After': '60' } }));
