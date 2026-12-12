@@ -94,6 +94,22 @@ final class ProductAiAccountBroker
                 continue;
             }
             $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens, $estimatedProviderUnits, $purpose) {
+                // Lock every key in the shared quota group in stable ID order to
+                // serialize reservations without cross-key deadlock cycles.
+                $groupAccounts = AiProviderAccount::query()
+                    ->where('provider', $candidate->provider)
+                    ->where('quota_group', $candidate->quota_group)
+                    ->orderBy('id')
+                    ->select([
+                        'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
+                        'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+                    ])
+                    ->lockForUpdate()
+                    ->get();
+                if ($groupAccounts->isEmpty()) {
+                    return null;
+                }
+
                 $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
                 if (! $account || ! $account->isEligibleFor($capability, $purpose)) {
                     return null;
@@ -101,20 +117,6 @@ final class ProductAiAccountBroker
                 $apiKey = $account->getApiKey();
                 if ($apiKey === '') {
                     $account->forceFill(['enabled' => false, 'last_success_at' => null, 'last_failure_code' => 'credential_decryption_failed'])->save();
-                    return null;
-                }
-
-                $groupAccounts = AiProviderAccount::query()
-                    ->where('provider', $account->provider)
-                    ->where('quota_group', $account->quota_group)
-                    ->select([
-                        'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
-                        'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
-                    ])
-                    ->lockForUpdate()
-                    ->get();
-
-                if ($groupAccounts->isEmpty()) {
                     return null;
                 }
 
