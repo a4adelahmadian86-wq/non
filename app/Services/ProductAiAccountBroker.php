@@ -218,7 +218,14 @@ final class ProductAiAccountBroker
             $outputTokens = max(0, (int) ($result['output_tokens'] ?? 0));
             $latency = max(0, (int) ($result['latency_ms'] ?? 0));
             $now = now();
-            $account = AiProviderAccount::withTrashed()->lockForUpdate()->find($event->ai_provider_account_id);
+            $account = AiProviderAccount::withTrashed()
+                ->select([
+                    'id', 'provider', 'models', 'metadata', 'quota_group', 'consecutive_failures',
+                    'last_success_at', 'last_latency_ms', 'last_failure_code', 'cooldown_until',
+                    'enabled', 'last_failure_at',
+                ])
+                ->lockForUpdate()
+                ->find($event->ai_provider_account_id);
             $providerUnits = $account
                 ? $this->estimateProviderUnits($account, $event->capability, $inputTokens, $outputTokens)
                 : 0;
