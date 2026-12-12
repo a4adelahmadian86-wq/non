@@ -61,7 +61,7 @@
     </div>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
-            <select name="provider" required><option value="cloudflare" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'cloudflare')>Cloudflare Workers AI</option><option value="groq" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'groq')>Groq</option><option value="gemini" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'gemini')>Google Gemini</option></select>
+            <select name="provider" required><option value="cloudflare" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'cloudflare')>Cloudflare Workers AI</option><option value="groq" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'groq')>Groq</option><option value="gemini" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'gemini') @disabled(! $geminiFreeAllowed)>Google Gemini (فقط توسعه محلی در پلن رایگان)</option></select>
         </label>
         <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
         <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="برای Groq/Gemini الزامی؛ برای Cloudflare خودکار"><small>گروه Cloudflare همیشه از شناسه حساب ساخته می‌شود؛ برای Groq/Gemini کلیدهای یک سازمان/پروژه را با گروه یکسان ثبت کن. مقدار دستی برای Cloudflare نادیده گرفته می‌شود.</small></label>
@@ -89,7 +89,8 @@
             <small>Cloudflare Workers Free روزانه ۱۰٬۰۰۰ Neurons برای کل حساب دارد؛ مصرف سرویس‌های دیگر هم از همین سهمیه کم می‌کند و شمارندهٔ فراست فقط درخواست‌های همین broker را می‌بیند. برای جلوگیری از هزینه، فقط حساب Workers Free اختصاصی و بدون صورتحساب پولی ثبت کن. Workers Paid و Groq Developer می‌توانند هزینه ایجاد کنند.</small>
             <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> این کلید متعلق به سازمان/پروژهٔ واقعی است؛ کلیدهای همان سازمان در یک گروه سهمیه مشترک ثبت می‌شوند و از حساب‌های جداگانه برای دورزدن سقف رایگان استفاده نمی‌کنم.</label>
             <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
-            <label><input type="checkbox" name="content_training_confirmed" value="1"> برای Gemini Free می‌پذیرم که ورودی/خروجی برای بهبود محصولات Google استفاده و توسط بازبین انسانی بررسی شود؛ هیچ داده حساس، محرمانه، شخصی، فایل یا خلاصه مشتق‌شده از فایل ارسال نمی‌کنم.</label>
+            <label><input type="checkbox" name="content_training_confirmed" value="1"> برای Gemini Free در توسعهٔ محلی می‌پذیرم که ورودی/خروجی برای بهبود محصولات Google استفاده و توسط بازبین انسانی بررسی شود؛ هیچ داده حساس، محرمانه، شخصی، فایل یا خلاصه مشتق‌شده از فایل ارسال نمی‌کنم.</label>
+            <small>Gemini Free در محیط عمومی/تولیدی غیرفعال است. طبق شرایط Google، اگر API Client برای کاربران EEA، سوئیس یا بریتانیا در دسترس باشد، باید از Paid Services با Cloud Billing فعال استفاده کند؛ این پروژه در حال حاضر فقط مسیر رایگان را پشتیبانی می‌کند.</small>
             <label><input type="checkbox" name="zdr_confirmed" value="1"> برای حساب Groq، فعال‌بودن Zero Data Retention را در خود حساب بررسی و تأیید کرده‌ام.</label>
             <label><input type="checkbox" name="vision_privacy_confirmed" value="1"> ارسال محتوای خام تصویر به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
             <label><input type="checkbox" name="audio_privacy_confirmed" value="1"> ارسال بایت‌های صوتی به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
@@ -114,7 +115,13 @@
                     <small>{{ implode(', ', $account->capabilities ?? []) }}</small>
                 </td>
                 <td>{{ $account->quota_group }}</td>
-                <td>{{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small></td>
+                <td>
+                    @if($account->provider === 'gemini' && ! $geminiFreeAllowed)
+                        <strong>مسدود در محیط تولید</strong><br><small>Gemini Free برای این محیط مجاز نیست.</small>
+                    @else
+                        {{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small>
+                    @endif
+                </td>
                 <td>{{ (int) ($usage[$account->provider.'|'.$account->quota_group]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->provider.'|'.$account->quota_group]->tokens ?? 0)) }} توکن
                     <br><small>سقف روزانه: {{ $account->requests_per_day ?? 'اعلام‌نشده' }} درخواست</small>
                     @if($account->provider === 'cloudflare')

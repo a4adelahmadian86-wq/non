@@ -63,13 +63,22 @@ class AiProviderAccount extends Model
         return $key === '' ? '' : substr(hash_hmac('sha256', $key, (string) config('app.key')), 0, 12);
     }
 
+    public static function geminiFreeAllowedInCurrentEnvironment(): bool
+    {
+        // Gemini API terms require Paid Services for API clients available to users
+        // in the EEA, Switzerland or the UK. This free-only broker permits Gemini
+        // Free solely for private local development and automated tests.
+        return app()->environment(['local', 'testing']);
+    }
+
     public function isEligibleFor(string $capability, string $purpose = 'file_analysis'): bool
     {
         if (! $this->enabled || ! $this->provider_terms_confirmed || ! $this->free_tier_confirmed || ! $this->privacy_confirmed) {
             return false;
         }
         if ($this->provider === 'gemini' && (
-            $purpose !== 'product_metadata'
+            ! self::geminiFreeAllowedInCurrentEnvironment()
+            || $purpose !== 'product_metadata'
             || ! $this->content_training_confirmed
         )) {
             return false;

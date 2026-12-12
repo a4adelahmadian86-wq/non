@@ -69,12 +69,18 @@ class ProductAiProviderAccountController extends Controller
             'usage' => $usage,
             'providerCounts' => $providerCounts,
             'selectedProvider' => $selectedProvider,
+            'geminiFreeAllowed' => AiProviderAccount::geminiFreeAllowedInCurrentEnvironment(),
         ]);
     }
 
     public function store(Request $request)
     {
         $data = $this->validated($request);
+        if ($data['provider'] === 'gemini' && ! AiProviderAccount::geminiFreeAllowedInCurrentEnvironment()) {
+            return back()->withErrors([
+                'provider' => 'Gemini Free فقط برای توسعه و آزمون محلی مجاز است؛ برای محیط عمومی/تولیدیِ قابل‌دسترسی از EEA، سوئیس یا بریتانیا، Google استفاده از Paid Services با حساب صورتحساب فعال را الزامی کرده است. این مسیر رایگان آن را فعال نمی‌کند.',
+            ])->withInput($request->except('api_key'));
+        }
         $key = trim($data['api_key']);
         $fingerprint = hash_hmac('sha256', $key, (string) config('app.key'));
 
@@ -177,6 +183,11 @@ class ProductAiProviderAccountController extends Controller
 
     public function test(Request $request, AiProviderAccount $account)
     {
+        if ($account->provider === 'gemini' && ! AiProviderAccount::geminiFreeAllowedInCurrentEnvironment()) {
+            return back()->withErrors([
+                'provider_test' => 'Gemini Free در محیط عمومی/تولیدی قابل‌آزمایش یا استفاده نیست؛ برای دسترسی کاربران EEA/سوئیس/بریتانیا به Paid Services و حساب صورتحساب فعال نیاز است.',
+            ]);
+        }
         if (! $account->free_tier_confirmed || ! $account->provider_terms_confirmed || ! $account->privacy_confirmed) {
             return back()->withErrors(['provider_test' => 'تا زمانی که تأیید سهمیه رایگان، شرایط ارائه‌دهنده و حریم خصوصی برقرار نباشد، هیچ درخواستی به ارائه‌دهنده ارسال نمی‌شود.']);
         }
@@ -329,6 +340,13 @@ class ProductAiProviderAccountController extends Controller
 
     public function toggle(Request $request, AiProviderAccount $account)
     {
+        if (! $account->enabled
+            && $account->provider === 'gemini'
+            && ! AiProviderAccount::geminiFreeAllowedInCurrentEnvironment()) {
+            return back()->withErrors([
+                'provider_account' => 'Gemini Free در محیط عمومی/تولیدی فعال نمی‌شود؛ برای سرویس قابل‌دسترسی در EEA/سوئیس/بریتانیا، Paid Services لازم است.',
+            ]);
+        }
         if (! $account->enabled && (
             ! $account->last_success_at
             || $account->getApiKey() === ''

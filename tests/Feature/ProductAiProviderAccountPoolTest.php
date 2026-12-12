@@ -274,6 +274,76 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertTrue($gemini->isEligibleFor('text', 'product_metadata'));
     }
 
+    public function test_gemini_free_is_not_eligible_outside_local_or_testing_environments(): void
+    {
+        $gemini = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'capabilities' => ['text'],
+            'content_training_confirmed' => true,
+        ]);
+
+        config(['app.env' => 'production']);
+
+        $this->assertFalse($gemini->isEligibleFor('text', 'product_metadata'));
+    }
+
+    public function test_admin_cannot_add_gemini_free_in_a_public_production_environment(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        config(['app.env' => 'production']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'gemini',
+                'account_label' => 'Gemini production attempt',
+                'quota_group' => 'gemini-production-project',
+                'api_key' => 'gemini-test-key',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'content_training_confirmed' => '1',
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider');
+
+        $this->assertSame(0, AiProviderAccount::query()->where('provider', 'gemini')->count());
+    }
+
+    public function test_admin_cannot_probe_or_enable_gemini_free_in_production(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $gemini = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'capabilities' => ['text'],
+            'content_training_confirmed' => true,
+            'enabled' => false,
+        ]);
+        config(['app.env' => 'production']);
+        Http::fake();
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $gemini))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_test');
+
+        $this->actingAs($admin)
+            ->patch(route('admin.product-ai-providers.toggle', $gemini))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_account');
+
+        Http::assertNothingSent();
+        $this->assertFalse($gemini->fresh()->enabled);
+    }
+
     public function test_gemini_is_only_leased_for_product_metadata_not_file_analysis(): void
     {
         $this->account([
