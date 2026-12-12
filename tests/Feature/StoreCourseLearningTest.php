@@ -658,4 +658,53 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_written_assessment_answers_wait_for_manual_grading_before_pass_result_is_final(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-manual-grade', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون تشریحی', 'pass_percentage' => 70, 'is_published' => true,
+        ]);
+        $written = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'پاسخ خود را توضیح دهید.',
+            'question_type' => 'short_answer', 'options' => [], 'correct_answers' => [], 'points' => 5,
+        ]);
+        $objective = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'گزینه صحیح را انتخاب کنید.',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
+            'correct_answers' => ['1'], 'points' => 5,
+        ]);
+
+        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $submitted = $service->submit($attempt, $enrollment, [
+            $written->id => 'توضیح فراگیر',
+            $objective->id => '1',
+        ]);
+
+        $this->assertSame('pending_review', $submitted->review_status);
+        $this->assertNull($submitted->score_percentage);
+        $this->assertNull($submitted->passed);
+
+        $graded = $service->grade($submitted, [$written->id => 4], $user->id, 'توضیح مناسب است.');
+        $this->assertSame('graded', $graded->review_status);
+        $this->assertSame(90, $graded->score_percentage);
+        $this->assertTrue($graded->passed);
+        $this->assertSame($user->id, $graded->reviewed_by);
+        $this->assertSame('توضیح مناسب است.', $graded->review_feedback);
+
+        try {
+            $service->grade($graded, [$written->id => 5], $user->id);
+            $this->fail('A graded attempt must not be graded a second time.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('assessment_attempt_not_pending_review', $exception->getMessage());
+        }
+    }
+
+
 }
