@@ -48,11 +48,17 @@ class StoreCourseLearningController extends Controller
     public function show(Request $request, StoreProduct $product, StoreCourseProgressService $courseProgress)
     {
         $enrollment = $this->enrollment($request, $product);
-        $enrollment->load(['course.sections.lessons.resources', 'progress']);
+        $enrollment->load(['course.sections.lessons.resources', 'course.liveSessions.lesson', 'progress']);
         $sections = $enrollment->course->sections->map(function ($section) use ($enrollment, $courseProgress) {
             $section->setRelation('lessons', $section->lessons->filter(fn ($lesson) => $lesson->is_published && $courseProgress->lessonAvailable($enrollment, $lesson))->values());
             return $section;
         })->filter(fn ($section) => $section->lessons->isNotEmpty())->values();
+
+        $liveSessions = $enrollment->course->liveSessions
+            ->filter(fn ($session) => ! $session->lesson_id || (
+                $session->lesson?->is_published && $courseProgress->lessonAvailable($enrollment, $session->lesson)
+            ))
+            ->values();
 
         $assessments = $enrollment->course->assessments()->where('is_published', true)->withCount('questions')->orderBy('sort_order')->get();
         $bookmarkedLessons = StoreCourseLessonAnnotation::query()
@@ -67,7 +73,7 @@ class StoreCourseLearningController extends Controller
         $completed = $summary['completed'];
         $progressPercent = $summary['progress_percent'];
 
-        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
+        return view('store.course-learning', compact('product', 'enrollment', 'sections', 'liveSessions', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
     }
 
     public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
