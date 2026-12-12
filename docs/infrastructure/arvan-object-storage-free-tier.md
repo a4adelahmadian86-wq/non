@@ -953,3 +953,16 @@ The safe migration sequence is:
 7. Only after verified usage and a full restore drill, add a separately controlled cleanup job for old MySQL chunk/fact/page rows. Never delete those rows as part of the initial connection or upload.
 
 No step above has migrated or deleted existing knowledge rows. The first Arvan connection only establishes the managed object-storage destination for existing file workflows; the knowledge-bundle migration is a separate, later phase.
+
+
+### Verified implementation state — 2026-12-12 (source review only)
+
+The current `main` source now has the following knowledge-bundle path:
+
+- `StorageManager::storeKnowledgeBundle()` accepts only a validated private AI knowledge bundle for `StoreProductDocument`, checks the current product-supervisor approval snapshot and source checksum, validates the bundle schema/evidence/completeness, encrypts with `FARAST_KNOWLEDGE_ENCRYPTION_KEY` and stores it on `iran_primary`. It rejects ordinary product files/assets and public visibility.
+- `ProductKnowledgeBundleReader::read()` accepts only an active private managed-file record on the approved Arvan Standard endpoint/bucket, validates the document pointer, source SHA-256, content checksum, encryption version and approval snapshot, then decrypts and validates the bundle. The local cache stores only the encrypted payload, verifies its SHA-256 on each read, uses a host-local lock, and is bounded by a 128 MiB default and 24-hour TTL.
+- `ProductKnowledgeService` hydrates verified bundle chunks/facts into in-memory Eloquent relations before building AI context. `StoreController` hydrates reader pages/chunks, and `GenerateProductDocumentAudio` hydrates chunks before creating audio. Hydration does not delete or rewrite the legacy SQL chunk/fact/page rows; those remain the fallback and rollback source.
+- The normal Arvan health schedule runs every five minutes but enforces a 1,440-minute per-volume interval and calls the connection service with inventory disabled; routine checks are bucket-level HEAD only. The daily Arvan usage-report command is read-only, and its four management reports are cached for 20 hours (partial failures are throttled for six hours). The admin dashboard does not automatically refresh provider reports on page load.
+- The explicit admin “verify connection and refresh inventory” action is different: it performs the small write/read/delete permission probe and requests a bucket inventory. It must be treated as a deliberate provider operation, not a background health check. If inventory cannot be verified, the new write gate in PR #829 keeps ordinary knowledge-bundle uploads blocked.
+
+**Important release boundary:** the source-level bundle reader/writer and consumer integrations are present, but no live Arvan round trip has been performed. The initial-inventory gate and 4.5 GB runtime ceiling are proposed in PR #829 and are not yet part of `main` until that PR's exact head passes all required checks and is merged. The current S3 request ledger records actual request/transfer activity but does not impose provider-level monthly request or egress hard stops. Treat local counters as monitoring and reconciliation aids, not a guarantee against provider charges. Multi-zone remains OFF; no cost multiplier is implemented.
