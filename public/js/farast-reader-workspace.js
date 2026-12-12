@@ -116,7 +116,7 @@
   };
 
   const ensurePreferences = async () => {
-    await loadModule('/js/farast-reader-personal-tools.js?v=20261212workspace3');
+    await loadModule('/js/farast-reader-personal-tools.js?v=20261212workspace4');
     if (window.FarastReaderPersonalToolsReady) await window.FarastReaderPersonalToolsReady;
     placeOwnedPanels();
     if (!root.querySelector('.farast-reader-preferences-panel')) {
