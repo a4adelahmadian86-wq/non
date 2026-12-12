@@ -267,6 +267,27 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["successful_analysis_batches"], 0)
 
+    def test_provider_broker_requires_https_for_public_hosts_and_blocks_metadata_ip(self):
+        from provider_broker import broker_configured
+
+        with patch.dict(os.environ, {
+            "PRODUCT_AI_BROKER_TOKEN": "broker-secret",
+            "PRODUCT_AI_BROKER_URL": "http://public.example/api/internal/product-ai",
+        }, clear=False):
+            self.assertFalse(broker_configured())
+        with patch.dict(os.environ, {
+            "PRODUCT_AI_BROKER_URL": "http://169.254.169.254/api/internal/product-ai",
+        }, clear=False):
+            self.assertFalse(broker_configured())
+        with patch.dict(os.environ, {
+            "PRODUCT_AI_BROKER_URL": "http://127.0.0.1:8001/api/internal/product-ai",
+        }, clear=False):
+            self.assertTrue(broker_configured())
+        with patch.dict(os.environ, {
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+        }, clear=False):
+            self.assertTrue(broker_configured())
+
     def test_cloudflare_daily_neuron_quota_error_is_detected_without_logging_body(self):
         import httpx
         from provider_broker import is_cloudflare_daily_quota_error
