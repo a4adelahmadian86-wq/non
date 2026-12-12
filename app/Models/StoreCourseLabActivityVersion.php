@@ -17,7 +17,7 @@ class StoreCourseLabActivityVersion extends Model
         });
     }
 
-    protected $fillable = ['activity_id', 'version', 'title', 'instructions', 'starter_html', 'created_by'];
+    protected $fillable = ['activity_id', 'version', 'title', 'device_requirement', 'instructions', 'starter_html', 'created_by'];
 
     protected $casts = ['version' => 'integer'];
 
