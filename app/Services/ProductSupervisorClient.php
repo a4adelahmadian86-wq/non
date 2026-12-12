@@ -240,6 +240,13 @@ class ProductSupervisorClient
                 continue;
             }
             $privateEndpoint = $this->isPrivateServiceUrl($url);
+            $parts = parse_url($url);
+            $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+            if (filter_var($host, FILTER_VALIDATE_IP)
+                && ! $privateEndpoint
+                && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new RuntimeException('product_supervisor_unsafe_ip');
+            }
             if ($localOnly && ! $privateEndpoint) {
                 continue;
             }
