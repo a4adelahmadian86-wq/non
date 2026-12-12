@@ -267,7 +267,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
 
         $dashboard = $this->actingAs($admin)->get('/admin')->assertOk();
         $dashboard->assertViewHas('scope', 'organization');
-        $dashboard->assertViewHas('stats', fn (array $stats): bool => $stats['users'] === 1);
+        $dashboard->assertViewHas('stats', fn (array $stats): bool => $stats['users'] === 2); // manager plus the in-organization employee.
 
         $this->get('/admin/access')->assertForbidden();
 
