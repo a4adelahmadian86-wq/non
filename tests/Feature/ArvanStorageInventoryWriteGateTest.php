@@ -79,7 +79,7 @@ class ArvanStorageInventoryWriteGateTest extends TestCase
             ],
         ]);
 
-        $storage = new StorageManager(\\Mockery::mock(S3CompatibleAdapter::class));
+        $storage = new StorageManager(\Mockery::mock(S3CompatibleAdapter::class));
 
         $this->assertNull($storage->reserveManagedFileTransfer($volume->fresh(), $this->managedFile()));
         $this->assertDatabaseCount('storage_volume_reservations', 0);
