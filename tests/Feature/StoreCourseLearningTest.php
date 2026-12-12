@@ -1032,6 +1032,7 @@ class StoreCourseLearningTest extends TestCase
         [$product, $course, , $lesson] = $this->makeCourse('browser-lab-authoring');
         $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
             'title' => 'تمرین HTML',
+            'device_requirement' => 'desktop_recommended',
             'instructions' => 'یک صفحه بسازید.',
             'starter_html' => '<h1>نسخه اول</h1>',
             'is_active' => '1',
@@ -1046,11 +1047,13 @@ class StoreCourseLearningTest extends TestCase
         $this->assertDatabaseHas('store_course_lab_activity_versions', [
             'activity_id' => $activity->id,
             'version' => 1,
+            'device_requirement' => 'desktop_recommended',
             'starter_html' => '<h1>نسخه اول</h1>',
         ]);
 
         $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
             'title' => 'تمرین HTML',
+            'device_requirement' => 'tablet_or_larger',
             'instructions' => 'یک صفحه بسازید.',
             'starter_html' => '<h1>نسخه دوم</h1>',
             'is_active' => '1',
@@ -1067,6 +1070,7 @@ class StoreCourseLearningTest extends TestCase
         $this->assertDatabaseHas('store_course_lab_activity_versions', [
             'activity_id' => $activity->id,
             'version' => 2,
+            'device_requirement' => 'tablet_or_larger',
             'starter_html' => '<h1>نسخه دوم</h1>',
         ]);
     }
