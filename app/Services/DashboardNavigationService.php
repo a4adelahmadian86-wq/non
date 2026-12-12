@@ -24,6 +24,12 @@ class DashboardNavigationService
     /** همه موارد مجاز کاربر، بدون اعمال میزکار (مبنای صفحه شخصی‌سازی). */
     public function authorizedFor(?User $user): array
     {
+        // Navigation is a security boundary: do not render links from a stale
+        // per-request decision cache after a grant/revocation in the same request.
+        if ($user) {
+            $this->authorization->invalidateUserDecisions((int) $user->id);
+        }
+
         return collect(config('dashboard.navigation', []))
             ->map(fn (array $group) => $this->filterGroup($group, $user))
             ->filter()
