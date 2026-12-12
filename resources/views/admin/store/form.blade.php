@@ -206,6 +206,7 @@
               <div class="product-editor-grid" data-marketing-row>
                 <label class="product-field">پرسش<input name="faqs[{{ $index }}][question]" value="{{ $faq['question'] ?? '' }}" maxlength="500" required></label>
                 <label class="product-field product-field-wide">پاسخ<textarea name="faqs[{{ $index }}][answer]" rows="2" maxlength="10000" required>{{ $faq['answer'] ?? '' }}</textarea></label>
+                @if(!empty($faq['id']))<input type="hidden" name="faqs[{{ $index }}][id]" value="{{ $faq['id'] }}">@endif
                 <input type="hidden" name="faqs[{{ $index }}][sort_order]" value="{{ $index }}">
                 <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این پرسش</button>
               </div>
@@ -218,6 +219,7 @@
               <div class="product-editor-grid" data-marketing-row>
                 <label class="product-field">نام گروه مخاطب<input name="audiences[{{ $index }}][name]" value="{{ $audience['name'] ?? '' }}" maxlength="160" required></label>
                 <label class="product-field product-field-wide">توضیح<textarea name="audiences[{{ $index }}][description]" rows="2" maxlength="2000">{{ $audience['description'] ?? '' }}</textarea></label>
+                @if(!empty($audience['id']))<input type="hidden" name="audiences[{{ $index }}][id]" value="{{ $audience['id'] }}">@endif
                 <input type="hidden" name="audiences[{{ $index }}][sort_order]" value="{{ $index }}">
                 <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این مخاطب</button>
               </div>
