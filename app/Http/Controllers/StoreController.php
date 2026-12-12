@@ -520,7 +520,7 @@ class StoreController extends Controller
             $document = $primaryFile?->document;
             if ($document) {
                 $document->loadMissing(['artifacts']);
-                $bundleReader->hydrateDocument($document);
+                $bundleReader->hydrateDocument($document, null, true);
                 $structure = (array) ($document->structure_json ?? []);
                 $sourceMatches = (int) $document->product_id === (int) $product->id
                     && (int) $document->product_file_id === (int) $primaryFile->id
@@ -931,7 +931,7 @@ class StoreController extends Controller
             ->firstOrFail();
         $document = $file->document;
         if ($document) {
-            $bundleReader->hydrateDocument($document);
+            $bundleReader->hydrateDocument($document, null, true);
         }
         abort_unless(
             $document

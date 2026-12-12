@@ -25,8 +25,28 @@ class ProductKnowledgeService
         $includeProductMetadata = $forReview || $metadataReview['approved'];
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
+        $knowledgeApproval = null;
+        if (! $forReview && $useKnowledgeBundle) {
+            $knowledgeApproval = $this->metadataReviewGate->checkKnowledge($product);
+            if (! ($knowledgeApproval['approved'] ?? false)) {
+                return [
+                    'product_id' => (int) $product->id,
+                    'product_title' => $includeProductMetadata ? (string) $product->title : null,
+                    'product_type' => (string) $product->type,
+                    'download_policy' => $includeProductMetadata ? (string) $product->download_policy : null,
+                    'knowledge_status' => 'not_available',
+                    'source_count' => 0,
+                    'remaining_character_budget' => $maxCharacters,
+                    'access_scope' => $sampleOnly ? 'public_sample_only' : 'purchased_full_document',
+                    'product_metadata_status' => $includeProductMetadata ? 'approved' : 'not_approved',
+                    'sources' => [],
+                    'grounding_instruction' => 'Use only reviewer-approved knowledge bundles from the private knowledge drive. If the bundle is missing, stale, or unavailable, state that the information is unknown.',
+                ];
+            }
+        }
+
         $product->loadMissing(['files.document.artifacts']);
-        $this->hydrateProductDocuments($product, $useKnowledgeBundle);
+        $this->hydrateProductDocuments($product, $useKnowledgeBundle, $forReview, $knowledgeApproval);
 
         $sources = [];
         $remaining = $maxCharacters;
@@ -161,6 +181,8 @@ class ProductKnowledgeService
                 'character_count' => $document->character_count,
                 'summary' => $sampleOnly ? null : data_get($review, 'summary'),
                 'findings' => $sampleOnly ? [] : data_get($review, 'findings', []),
+                'warnings' => $sampleOnly ? [] : (array) data_get($review, 'warnings', []),
+                'media_reports' => $sampleOnly ? [] : (array) data_get($review, 'media_reports', []),
                 'facts' => $facts,
                 'fact_count' => count($facts),
                 'chunks' => $chunks,
@@ -525,10 +547,21 @@ class ProductKnowledgeService
         ];
     }
 
-    private function hydrateProductDocuments(StoreProduct $product, bool $useKnowledgeBundle = true): void
-    {
+    private function hydrateProductDocuments(
+        StoreProduct $product,
+        bool $useKnowledgeBundle = true,
+        bool $forReview = false,
+        ?array $validatedApproval = null
+    ): void {
         if (! $useKnowledgeBundle) {
             return;
+        }
+
+        if (! $forReview) {
+            $validatedApproval ??= $this->metadataReviewGate->checkKnowledge($product);
+            if (! ($validatedApproval['approved'] ?? false)) {
+                return;
+            }
         }
 
         $documents = collect();
@@ -553,15 +586,28 @@ class ProductKnowledgeService
             return;
         }
 
-        // Recompute the SQL-backed approval snapshot once, then reuse it for every
-        // document bundle instead of rebuilding the entire product snapshot per file.
-        $approval = $this->metadataReviewGate->checkKnowledge($product, false);
-        if (! ($approval['approved'] ?? false)) {
-            return;
-        }
-
         foreach ($documents as $document) {
-            $this->bundleReader->hydrateDocument($document, $approval);
+            if ($forReview) {
+                // The supervisor may inspect historical approved bundles even when a
+                // newer metadata change makes their approval stale. New SQL staging is
+                // used only until its first verified private-bundle publication.
+                $this->bundleReader->hydrateDocument($document, null, true);
+                continue;
+            }
+
+            $hydrated = $this->bundleReader->hydrateDocument($document, $validatedApproval);
+            if (! $hydrated) {
+                // Never let an AI consumer fall back to document text that is still in
+                // SQL staging or to a bundle that failed checksum/approval validation.
+                $document->setRelation('chunks', collect());
+                $document->setRelation('facts', collect());
+                $document->setRelation('pages', collect());
+                $structure = (array) ($document->structure_json ?? []);
+                $review = (array) data_get($structure, 'ai_review', []);
+                unset($review['summary'], $review['findings'], $review['warnings'], $review['media_reports']);
+                $structure['ai_review'] = $review;
+                $document->setAttribute('structure_json', $structure);
+            }
         }
     }
 }

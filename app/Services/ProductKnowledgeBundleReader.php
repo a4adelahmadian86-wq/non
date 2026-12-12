@@ -23,11 +23,11 @@ class ProductKnowledgeBundleReader
     ) {}
 
     /**
-     * Read only the active, private, reviewer-approved bundle on the knowledge drive.
-     * A missing, staged, stale, unavailable, or invalid bundle returns null so the
-     * existing MySQL representation remains the compatibility fallback.
+     * Read an active, private, encrypted bundle. Stale approval is allowed only for
+     * internal re-review and the purchased-document reader; AI consumers pass a
+     * current approval and never fall back to SQL staging.
      */
-    public function read(StoreProductDocument $document, ?array $validatedApproval = null): ?array
+    public function read(StoreProductDocument $document, ?array $validatedApproval = null, bool $allowStaleApproval = false): ?array
     {
         try {
             $document = $document->fresh(['file', 'product']) ?? $document;
@@ -84,11 +84,20 @@ class ProductKnowledgeBundleReader
                 return null;
             }
 
-            $approval = $validatedApproval ?? $this->reviewGate->checkKnowledge($document->product, false);
-            if (! ($approval['approved'] ?? false)
-                || ! hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_id', ''))
-                || ! hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($managed->metadata, 'knowledge_bundle_review_snapshot_sha256', ''))) {
+            $storedReviewId = (string) data_get($managed->metadata, 'knowledge_bundle_review_id', '');
+            $storedSnapshotHash = strtolower((string) data_get($managed->metadata, 'knowledge_bundle_review_snapshot_sha256', ''));
+            if ($storedReviewId === '' || ! preg_match('/^[a-f0-9]{64}$/', $storedSnapshotHash)) {
                 return null;
+            }
+
+            $approval = $validatedApproval;
+            if (! $allowStaleApproval) {
+                $approval ??= $this->reviewGate->checkKnowledge($document->product);
+                if (! ($approval['approved'] ?? false)
+                    || ! hash_equals($storedReviewId, (string) ($approval['review_id'] ?? ''))
+                    || ! hash_equals($storedSnapshotHash, strtolower((string) ($approval['snapshot_sha256'] ?? '')))) {
+                    return null;
+                }
             }
 
             $encrypted = $this->bundleCache->get(
@@ -118,6 +127,9 @@ class ProductKnowledgeBundleReader
                 || ! is_array($bundle['chunks'] ?? null)
                 || ! is_array($bundle['facts'] ?? null)
                 || ! is_array($bundle['pages'] ?? null)
+                || ! is_array($bundle['review'] ?? null)
+                || ! is_array(data_get($bundle, 'review.media_reports', []))
+                || ! is_array(data_get($bundle, 'review.warnings', []))
                 || (data_get($bundle, 'review.semantic_review_complete') !== true)
                 || (data_get($bundle, 'review.extraction_complete') !== true)) {
                 throw new \RuntimeException('شناسه یا نسخه بسته دانش با سند جاری مطابقت ندارد.');
@@ -127,8 +139,10 @@ class ProductKnowledgeBundleReader
             unset($fingerprintPayload['bundle_version'], $fingerprintPayload['content_sha256'], $fingerprintPayload['created_at']);
             $fingerprint = hash('sha256', json_encode($fingerprintPayload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
             if (! hash_equals(strtolower((string) $bundle['content_sha256']), $fingerprint)
-                || ! hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_review_id', ''))
-                || ! hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', ''))) {
+                || ! hash_equals($storedReviewId, (string) data_get($bundle, 'review.product_supervisor_review_id', ''))
+                || ! hash_equals($storedSnapshotHash, strtolower((string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', '')))
+                || (! $allowStaleApproval && (! hash_equals((string) ($approval['review_id'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_review_id', ''))
+                    || ! hash_equals((string) ($approval['snapshot_sha256'] ?? ''), (string) data_get($bundle, 'review.product_supervisor_snapshot_sha256', ''))))) {
                 throw new \RuntimeException('اثر انگشت محتوا یا تأیید ناظر بسته دانش معتبر نیست.');
             }
 
@@ -161,7 +175,7 @@ class ProductKnowledgeBundleReader
 
             return $bundle;
         } catch (Throwable $exception) {
-            Log::warning('Product knowledge bundle read failed; using the existing SQL fallback.', [
+            Log::warning('Product knowledge bundle read failed; AI knowledge remains unavailable until the private bundle is restored.', [
                 'document_id' => (int) $document->id,
                 'exception' => class_basename($exception),
             ]);
@@ -170,12 +184,23 @@ class ProductKnowledgeBundleReader
     }
 
     /**
-     * Replace only the in-memory Eloquent relations with validated bundle data.
-     * No SQL rows are deleted or rewritten; callers retain their existing fallback.
+     * Hydrate in-memory relations from the private bundle. SQL rows are only transient
+     * processing/review staging and are pruned after an active bundle is committed.
      */
-    public function hydrateDocument(StoreProductDocument $document, ?array $validatedApproval = null): bool
+    public function hydrateDocument(StoreProductDocument $document, ?array $validatedApproval = null, bool $allowStaleApproval = false): bool
     {
-        $bundle = $this->read($document, $validatedApproval);
+        if (! $allowStaleApproval && $validatedApproval === null) {
+            $document->loadMissing('product');
+            if (! $document->product) {
+                return false;
+            }
+            $validatedApproval = $this->reviewGate->checkKnowledge($document->product);
+            if (! ($validatedApproval['approved'] ?? false)) {
+                return false;
+            }
+        }
+
+        $bundle = $this->read($document, $validatedApproval, $allowStaleApproval);
         if ($bundle === null) {
             return false;
         }
@@ -208,6 +233,8 @@ class ProductKnowledgeBundleReader
         $review = (array) ($structure['ai_review'] ?? []);
         $review['summary'] = $bundle['summary'] ?? null;
         $review['findings'] = (array) ($bundle['findings'] ?? []);
+        $review['warnings'] = (array) data_get($bundle, 'review.warnings', []);
+        $review['media_reports'] = (array) data_get($bundle, 'review.media_reports', []);
         $review['provider_status'] = (array) data_get($bundle, 'review.reviewed_provider_status', []);
         $structure['ai_review'] = $review;
         $analysis = (array) ($bundle['document_analysis'] ?? []);
