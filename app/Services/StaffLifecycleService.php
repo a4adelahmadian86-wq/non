@@ -12,7 +12,13 @@ class StaffLifecycleService
 
     private function assertPersonnelManagementAccess(User $actor): void
     {
-        abort_unless($actor->isAdmin() || ($this->authorization->effectiveScope($actor) === 'global' && $this->authorization->allows($actor, 'access.manage')), 403);
+        if ($actor->isAdmin()) {
+            return;
+        }
+        if (in_array((string) $actor->role, (array) config('governance.senior_roles', []), true)) {
+            abort(403, 'مدیر ارشد باید تغییرات پرسنلی و دسترسی را از مسیر پیشنهاد حاکمیتی ثبت کند.');
+        }
+        abort_unless($this->authorization->effectiveScope($actor) === 'global' && $this->authorization->allows($actor, 'access.manage'), 403);
     }
 
     public function setPrimaryResponsibility(User $actor, User $subject, string $roleKey, string $title, string $scope = 'own', ?int $organizationId = null, ?int $teamId = null, ?int $departmentId = null): object
