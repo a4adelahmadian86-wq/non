@@ -9,7 +9,6 @@ use App\Models\StoreProductPreview;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseSection;
 use App\Models\StoreCourseLesson;
-use App\Models\StoreProductFile;
 use App\Models\User;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductSupervisorClient;
