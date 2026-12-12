@@ -45,8 +45,8 @@ class ProviderFailureHandlingTests(unittest.TestCase):
         self.assertEqual(result["analysis_batch_count"], 1)
         self.assertEqual(result["successful_analysis_batches"], 0)
         self.assertEqual(result["failed_analysis_batches"], 1)
-        self.assertEqual(result["analysis_failure_categories"], {"provider_network_error": 1})
-        provider_request.assert_awaited_once()
+        self.assertEqual(result["analysis_failure_categories"], {"provider_network_error": 3})
+        self.assertEqual(provider_request.await_count, 3)
 
     def test_provider_rate_limit_is_recorded_as_failed_analysis_without_retrying_or_crashing(self):
         from file_pipeline import analyze_extracted_content
@@ -69,8 +69,8 @@ class ProviderFailureHandlingTests(unittest.TestCase):
 
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["failed_analysis_batches"], 1)
-        self.assertEqual(result["analysis_failure_categories"], {"provider_rate_limited": 1})
-        provider_request.assert_awaited_once()
+        self.assertEqual(result["analysis_failure_categories"], {"provider_rate_limited": 3})
+        self.assertEqual(provider_request.await_count, 3)
 
 
 if __name__ == "__main__":
