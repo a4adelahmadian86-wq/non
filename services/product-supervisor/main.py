@@ -758,7 +758,7 @@ async def authenticated_readiness():
         "service": "product-supervisor",
         "authenticated": True,
         "offline_mode": _offline_mode_enabled(),
-        "external_ai_enabled": external_ai_enabled(),
+        "external_ai_enabled": broker_configured() and not _offline_mode_enabled(),
         "processing_mode": _processing_mode(),
         "provider_policy": {
             "source": "laravel_encrypted_product_ai_account_pool",
@@ -769,6 +769,14 @@ async def authenticated_readiness():
             "shared_billing_quota_groups_enforced": True,
         },
         "providers": {
+            "product_ai_broker": {
+                "configured": broker.get("configured", False),
+                "ready_for_text": broker.get("ready_for_text", False),
+                "ready_for_file_text": broker.get("ready_for_file_text", broker.get("ready_for_text", False)),
+                "ready_for_product_metadata": broker.get("ready_for_product_metadata", False),
+                "ready_for_vision": broker.get("ready_for_vision", False),
+                "ready_for_audio": broker.get("ready_for_audio", False),
+            },
             "cloudflare_workers_ai": {
                 "configured": cloudflare_configured,
                 "ready_for_product_review": cloudflare_provider_ready("text"),
