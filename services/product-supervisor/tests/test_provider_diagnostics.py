@@ -178,6 +178,31 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(result, ("رونویسی آزمایشی", False))
         self.assertEqual(_FakeAsyncClient.calls[0]["files"]["file"][0], "upload.audio")
 
+    async def test_cloudflare_audio_with_unknown_duration_fails_over_without_unmetered_inference(self):
+        _FakeAsyncClient.responses = [_FakeResponse(200, {"text": "رونویسی جایگزین"})]
+        cloudflare_lease = {
+            "request_id": "00000000-0000-4000-8000-000000000004",
+            "provider": "cloudflare",
+            "account_identifier": "0123456789abcdef0123456789abcdef",
+            "api_key": "cloudflare-key",
+            "model": "@cf/openai/whisper-large-v3-turbo",
+            "capability": "audio",
+        }
+        groq_lease = {
+            "request_id": "00000000-0000-4000-8000-000000000005",
+            "provider": "groq",
+            "api_key": "groq-key",
+            "model": "whisper-large-v3-turbo",
+            "capability": "audio",
+        }
+        self.broker_lease_mock.side_effect = [cloudflare_lease, groq_lease]
+        with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
+            result = await transcribe_audio_with_groq(b"not-a-wav-container", "private-name.mp3")
+
+        self.assertEqual(result, ("رونویسی جایگزین", False))
+        self.assertEqual(_FakeAsyncClient.calls[0]["url"], "https://api.groq.com/openai/v1/audio/transcriptions")
+        self.assertEqual(_FakeAsyncClient.calls[0]["files"]["file"][0], "upload.audio")
+
     async def test_all_provider_batches_failing_is_not_silent_success(self):
         _FakeAsyncClient.responses = [_FakeResponse(429), _FakeResponse(503), _FakeResponse(503), _FakeResponse(429), _FakeResponse(503), _FakeResponse(503)]
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
