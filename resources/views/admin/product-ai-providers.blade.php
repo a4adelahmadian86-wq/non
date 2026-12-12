@@ -99,6 +99,7 @@
         @endforelse
         </tbody>
     </table></div>
+    <div>{{ $accounts->links() }}</div>
 </section>
 </div>
 @endsection
