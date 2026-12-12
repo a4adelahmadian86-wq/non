@@ -633,6 +633,33 @@ class StaffLifecycleServiceTest extends TestCase
         $service->setPrimaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد');
     }
 
+    public function test_customer_with_a_valid_custom_primary_role_can_receive_secondary_responsibility(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+        app(AuthorizationService::class)->createRole($actor, 'promoted_custom_staff', 'Promoted custom staff', []);
+
+        $service = app(StaffLifecycleService::class);
+        $service->setPrimaryResponsibility($actor, $customer, 'promoted_custom_staff', 'کارشناس ارتقایافته', 'own');
+        $this->assertSame(User::ROLE_USER, $customer->fresh()->role);
+        $this->assertFalse(app(AuthorizationService::class)->isOrdinaryCustomer($customer->fresh()));
+
+        $secondary = $service->addSecondaryResponsibility(
+            $actor,
+            $customer->fresh(),
+            'responsibility',
+            'مدیر ارشد عملیات',
+            'own'
+        );
+
+        $this->assertFalse((bool) $secondary->is_primary);
+        $this->assertDatabaseHas('role_assignments', [
+            'id' => $secondary->id,
+            'user_id' => $customer->id,
+            'role_key' => null,
+        ]);
+    }
+
     public function test_customer_cannot_receive_secondary_responsibility_even_after_customer_role_backfill(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
