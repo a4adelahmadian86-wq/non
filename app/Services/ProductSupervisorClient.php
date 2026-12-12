@@ -28,6 +28,7 @@ class ProductSupervisorClient
             }
 
             $response = Http::acceptJson()
+                ->withOptions(['allow_redirects' => false])
                 ->withToken($endpoint['token'])
                 // Render's free instance may need roughly a minute to wake from sleep.
                 ->connectTimeout(8)
@@ -61,6 +62,7 @@ class ProductSupervisorClient
             try {
                 $response = Http::acceptJson()
                     ->asJson()
+                    ->withOptions(['allow_redirects' => false])
                     ->withToken($endpoint['token'])
                     ->connectTimeout(8)
                     ->timeout((int) config('services.product_supervisor.timeout', 40))
@@ -120,6 +122,7 @@ class ProductSupervisorClient
 
             try {
                 $request = Http::acceptJson()
+                    ->withOptions(['allow_redirects' => false])
                     ->withToken($endpoint['token'])
                     // Fail over quickly when international routing is unavailable;
                     // the overall response timeout still allows long document analysis.
