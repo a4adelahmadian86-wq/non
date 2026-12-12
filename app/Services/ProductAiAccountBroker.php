@@ -64,6 +64,11 @@ final class ProductAiAccountBroker
             $candidateQuery->where('provider', 'cloudflare')->where('vision_privacy_confirmed', true);
         } elseif ($capability === 'audio') {
             $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('audio_privacy_confirmed', true);
+            if ($estimatedProviderUnits <= 0) {
+                // Cloudflare Whisper needs a safe duration-based Neuron reservation.
+                // Unknown containers may use Groq only; never send an unmetered request.
+                $candidateQuery->where('provider', 'groq');
+            }
         }
         if (! in_array($purpose, ['product_metadata', 'product_metadata_with_file_knowledge'], true)) {
             $candidateQuery->where('provider', '!=', 'gemini');
