@@ -377,6 +377,15 @@
       const workspace = parsed.querySelector('.course-admin');
       if (!workspace) throw new Error('ساختار مدیریت دوره در پاسخ سرور یافت نشد.');
       const nonceSource = document.querySelector('script[nonce]');
+      parsed.querySelectorAll('link[rel="stylesheet"][href]').forEach((link) => {
+        const exists = [...document.querySelectorAll('link[rel="stylesheet"]')].some((current) => current.href === link.href);
+        if (!exists) {
+          const copy = document.createElement('link');
+          copy.rel = 'stylesheet';
+          copy.href = link.href;
+          document.head.appendChild(copy);
+        }
+      });
       parsed.querySelectorAll('style').forEach((style, index) => {
         const key = 'product-intake-course-style-' + index;
         if (document.getElementById(key)) return;
@@ -472,8 +481,15 @@
 
       const html = await response.text();
       if (!response.ok) {
-        const parsedError = new DOMParser().parseFromString(html, 'text/html');
-        throw new Error(parsedError.querySelector('[data-error-message], .store-alert.error')?.textContent?.trim() || 'ثبت تغییرات انجام نشد.');
+        let messageText = 'ثبت تغییرات انجام نشد.';
+        try {
+          const payload = JSON.parse(html);
+          messageText = Object.values(payload.errors || {}).flat()[0] || payload.message || messageText;
+        } catch (_) {
+          const parsedError = new DOMParser().parseFromString(html, 'text/html');
+          messageText = parsedError.querySelector('[data-error-message], .store-alert.error')?.textContent?.trim() || messageText;
+        }
+        throw new Error(messageText);
       }
       const parsed = new DOMParser().parseFromString(html, 'text/html');
       const courseForm = Boolean(form.closest('.course-admin'));
