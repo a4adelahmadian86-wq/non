@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+import json
 import os
 import secrets
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "services" / "product-supervisor"
@@ -68,6 +71,30 @@ def local_app_base(app_url: str) -> str:
         raise RuntimeError("APP_URL دارای اجزای غیرمنتظره است؛ تنظیمات تغییر نکرد.")
     netloc = parsed.netloc
     return urlunsplit(("http", netloc, "", "", "")).rstrip("/")
+
+
+def verify_local_broker(base_url: str, token: str) -> None:
+    url = base_url.rstrip("/") + "/api/internal/product-ai/status"
+    request = Request(
+        url,
+        headers={"Authorization": f"Bearer {token}", "Accept": "application/json"},
+        method="GET",
+    )
+    try:
+        with urlopen(request, timeout=8) as response:
+            if response.status != 200:
+                raise RuntimeError(f"پاسخ مسیر داخلی Laravel نامعتبر بود: HTTP {response.status}")
+            payload = json.load(response)
+            if not isinstance(payload, dict):
+                raise RuntimeError("پاسخ مسیر داخلی Laravel قالب JSON مورد انتظار را ندارد.")
+    except HTTPError as exception:
+        raise RuntimeError(
+            f"مسیر داخلی Product AI در APP_URL پاسخ HTTP {exception.code} داد؛ نشانی محلی و تنظیمات Laravel را بررسی کن."
+        ) from exception
+    except (URLError, TimeoutError, OSError) as exception:
+        raise RuntimeError(
+            "اتصال به مسیر داخلی Product AI برقرار نشد؛ XAMPP و APP_URL محلی را بررسی کن."
+        ) from exception
 
 
 def find_php() -> str:
@@ -138,26 +165,28 @@ def main() -> int:
     )
 
     php = find_php()
-    print("۱/۶ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
+    print("۱/۷ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
     subprocess.run([php, "artisan", "config:clear"], cwd=ROOT, check=True)
-    print("۲/۶ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
+    print("۲/۷ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
     for migration in MIGRATIONS:
         subprocess.run(
             [php, "artisan", "migrate", "--path=" + migration, "--force"],
             cwd=ROOT,
             check=True,
         )
-    print("۳/۶ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
+    print("۳/۷ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
     subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
-    print("۴/۶ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
+    print("۴/۷ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
     subprocess.run([php, "artisan", "farast:verify-knowledge-storage-roundtrip"], cwd=ROOT, check=True)
+    print("۵/۷ تأیید مسیر امن ارتباط سرویس ناظر با Laravel...")
+    verify_local_broker(base_url, broker_token)
 
     venv = WORKER / ".venv-farast312"
     venv_python = venv / "Scripts" / "python.exe"
     if not venv_python.is_file():
-        print("۵/۶ ساخت محیط Python 3.12...")
+        print("۶/۷ ساخت محیط Python 3.12...")
         subprocess.run([sys.executable, "-m", "venv", str(venv)], cwd=WORKER, check=True)
-    print("۵/۶ بررسی و نصب وابستگی‌های قفل‌شده...")
+    print("۶/۷ بررسی و نصب وابستگی‌های قفل‌شده...")
     subprocess.run(
         [str(venv_python), "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt"],
         cwd=WORKER,
@@ -173,7 +202,7 @@ def main() -> int:
     }
     environment = os.environ.copy()
     environment.update(worker_values)
-    print("۶/۶ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
+    print("۷/۷ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
     subprocess.run(
         [
