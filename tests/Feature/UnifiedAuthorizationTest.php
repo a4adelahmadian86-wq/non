@@ -381,7 +381,7 @@ class UnifiedAuthorizationTest extends TestCase
     public function test_admin_can_create_and_assign_a_custom_role_with_an_audit_record(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
-        $subject = User::factory()->create(['role' => 'user']);
+        $subject = User::factory()->create(['role' => 'employee']);
         $permission = $this->permission('workflows.manage');
         $authorization = app(AuthorizationService::class);
 
