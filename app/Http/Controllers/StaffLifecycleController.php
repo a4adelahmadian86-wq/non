@@ -13,12 +13,10 @@ class StaffLifecycleController extends Controller
     public function primary(Request $request, User $user)
     {
         $data = $request->validate([
-            'role_key' => ['required', 'string', 'max:100'],
+            'role_key' => ['required', 'string', 'max:100', 'exists:roles,key', 'not_in:admin,user,unassigned,responsibility'],
             'title' => ['required', 'string', 'max:160'],
             'scope' => ['required', 'in:global,organization,team,own'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
-            'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
-            'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
             'team_id' => ['nullable', 'integer', 'exists:teams,id'],
             'department_id' => ['nullable', 'integer', 'exists:departments,id'],
         ]);
@@ -99,6 +97,7 @@ class StaffLifecycleController extends Controller
             'name' => ['required', 'string', 'max:160'],
             'key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_-]{1,99}$/', 'unique:departments,key'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+            'parent_id' => ['nullable', 'integer', 'exists:departments,id'],
         ]);
         $department = $this->staff->createDepartment($request->user(), $data['name'], $data['key'], isset($data['organization_id']) ? (int) $data['organization_id'] : null, isset($data['parent_id']) ? (int) $data['parent_id'] : null);
 
