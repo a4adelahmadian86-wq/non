@@ -144,8 +144,7 @@ class ReviewProductIntakeFile implements ShouldQueue
         $inspection = (array) ($review['inspection'] ?? []);
 
         $detectedType = (string) ($inspection['detected_type'] ?? 'unknown');
-        $requiresTextReview = (int) ($inspection['extracted_characters'] ?? 0) > 0
-            || in_array($detectedType, ['pdf', 'docx', 'xlsx', 'pptx', 'text', 'csv', 'archive', 'zip', 'tar'], true);
+        $requiresTextReview = (int) ($inspection['extracted_characters'] ?? 0) > 0;
         $requiresVisionReview = (int) ($inspection['embedded_image_count'] ?? 0) > 0
             || $detectedType === 'image';
         $requiresAudioReview = $detectedType === 'audio';
