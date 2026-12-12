@@ -30,6 +30,7 @@ class StoreCourseLabController extends Controller
             ->latest('id')
             ->firstOrFail();
 
+        abort_unless((int) $enrollment->course_id === (int) $product->course->id, 404);
         abort_unless($progress->lessonAvailable($enrollment, $lesson), 403, 'این تمرین هنوز طبق برنامه آموزشی آزاد نشده است.');
 
         $data = $request->validate([
@@ -48,6 +49,8 @@ class StoreCourseLabController extends Controller
             $lockedEnrollment = StoreCourseEnrollment::query()
                 ->whereKey($enrollment->id)
                 ->where('user_id', $request->user()->id)
+                ->where('product_id', $product->id)
+                ->where('course_id', $product->course->id)
                 ->where('starts_at', '<=', now())
                 ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
                 ->lockForUpdate()
