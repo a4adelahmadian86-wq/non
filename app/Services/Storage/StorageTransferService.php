@@ -20,7 +20,12 @@ use RuntimeException;
 
 class StorageTransferService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    private readonly StorageManager $storage;
+
+    public function __construct(private readonly S3CompatibleAdapter $s3, ?StorageManager $storage = null)
+    {
+        $this->storage = $storage ?? new StorageManager($s3);
+    }
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
     {
@@ -390,17 +395,30 @@ class StorageTransferService
                 continue;
             }
 
-            $target = StorageVolume::query()
+            $targets = StorageVolume::query()
                 ->where('drive_key', $targetDrive)
                 ->where('is_active', true)
                 ->where('status', 'healthy')
-                ->where(fn ($q) => $q->whereNull('capacity_bytes')->orWhereRaw('(capacity_bytes - used_bytes) >= ?', [(int) $file->size_bytes]))
                 ->where(fn ($q) => $q->whereNull('max_file_bytes')->orWhere('max_file_bytes', '>=', (int) $file->size_bytes))
-                ->where(fn ($q) => $q->whereNull('file_limit')->orWhereRaw('object_count < file_limit'))
                 ->orderBy('priority')
-                ->first();
+                ->get();
 
-            if (! $target) {
+            $target = null;
+            $reservationKey = null;
+            foreach ($targets as $candidate) {
+                try {
+                    $candidateReservation = $this->storage->reserveManagedFileTransfer($candidate, $file);
+                    if (is_string($candidateReservation) && $candidateReservation !== '') {
+                        $target = $candidate;
+                        $reservationKey = $candidateReservation;
+                        break;
+                    }
+                } catch (\Throwable $reservationException) {
+                    report($reservationException);
+                }
+            }
+
+            if (! $target || ! is_string($reservationKey)) {
                 $file->update(['status' => 'pending_transfer']);
                 continue;
             }
@@ -408,6 +426,7 @@ class StorageTransferService
             $sourceDisk = (string) data_get($file->metadata, 'staging_disk', 'private');
             $source = Storage::disk($sourceDisk);
             if (! $source->exists($file->file_key)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->metadata, ['transfer_error' => 'staging_file_missing']),
@@ -417,12 +436,14 @@ class StorageTransferService
 
             $temp = tempnam(sys_get_temp_dir(), 'farast-transfer');
             if (! is_string($temp)) {
+                $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 $file->update(['status' => 'transfer_error']);
                 continue;
             }
 
             $uploaded = false;
             $writeAttempted = false;
+            $destinationVerified = false;
             try {
                 $stream = $source->readStream($file->file_key);
                 if (! is_resource($stream)) {
@@ -484,13 +505,20 @@ class StorageTransferService
                 if (! is_string($destinationHash) || ! hash_equals((string) $file->checksum, $destinationHash)) {
                     throw new RuntimeException('Checksum فایل مقصد پس از انتقال با نسخه مبدأ مطابقت ندارد.');
                 }
+                $destinationVerified = true;
 
                 $newDisk = 'storage_volume:'.$target->id;
-                $transferResult = DB::transaction(function () use ($file, $target, $newDisk): string {
+                $transferResult = DB::transaction(function () use ($file, $target, $newDisk, $reservationKey, $objectKey): string {
                     // Stable lock order: managed object -> original product file -> document.
                     $lockedFile = StorageManagedFile::query()->lockForUpdate()->find($file->id);
-                    if (! $lockedFile || $lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                    if (! $lockedFile) {
                         return 'claim_changed';
+                    }
+                    if ($lockedFile->status !== 'transferring' || $lockedFile->storage_volume_id !== null) {
+                        return $lockedFile->status === 'active'
+                            && (int) $lockedFile->storage_volume_id === (int) $target->id
+                            ? 'claim_changed_shared'
+                            : 'claim_changed';
                     }
 
                     if ($this->isKnowledgeBundleCandidate($lockedFile)) {
@@ -518,8 +546,12 @@ class StorageTransferService
                         ]),
                     ]);
                     $this->syncSourceReference($lockedFile->fresh(), $newDisk);
-                    $target->increment('used_bytes', (int) $lockedFile->size_bytes);
-                    $target->increment('object_count');
+                    $this->storage->commitManagedFileTransferReservation(
+                        $reservationKey,
+                        $target,
+                        $objectKey,
+                        (int) $lockedFile->size_bytes
+                    );
 
                     return 'committed';
                 });
@@ -549,6 +581,12 @@ class StorageTransferService
                         ]);
                     }
 
+                    if ($cleanupSucceeded) {
+                        $this->storage->releaseManagedFileTransferReservation($reservationKey);
+                    } else {
+                        $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $objectKey);
+                    }
+
                     $freshFile = $file->fresh();
                     if ($freshFile) {
                         $metadata = (array) $freshFile->metadata;
@@ -560,7 +598,13 @@ class StorageTransferService
                 }
 
                 if ($transferResult !== 'committed') {
-                    // Another worker or state transition already owns this record; do not delete its destination object.
+                    if ($transferResult === 'claim_changed_shared') {
+                        // Another worker committed the same destination object; release only our duplicate reservation.
+                        $this->storage->releaseManagedFileTransferReservation($reservationKey);
+                    } else {
+                        // The record moved elsewhere or disappeared; remove our unreferenced destination object.
+                        $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $objectKey);
+                    }
                     continue;
                 }
 
@@ -580,24 +624,17 @@ class StorageTransferService
                 $moved++;
             } catch (\Throwable $exception) {
                 if ($uploaded || $writeAttempted) {
-                    try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $file->file_key);
-                        } elseif ($target->driver === 'local') {
-                            $destination = StoragePath::localVolumePath($target, $file->file_key);
-                            if (is_file($destination) && ! @unlink($destination)) {
-                                throw new RuntimeException('پاک‌سازی فایل ناقص مقصد ناموفق بود.');
-                            }
-                        }
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
-                    }
+                    $this->storage->rollbackManagedFileTransfer($reservationKey, $target, $file->file_key);
+                } else {
+                    $this->storage->releaseManagedFileTransferReservation($reservationKey);
                 }
-                $target->update([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ]);
+                if ($writeAttempted && ! $destinationVerified) {
+                    $target->update([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $target->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ]);
+                }
                 $file->update([
                     'status' => 'transfer_error',
                     'metadata' => array_merge((array) $file->fresh()->metadata, [

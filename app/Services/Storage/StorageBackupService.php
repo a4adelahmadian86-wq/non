@@ -122,6 +122,15 @@ class StorageBackupService
             }
 
             $checksum = hash_file('sha256', $archivePath);
+            if (! is_string($checksum) || $archiveSize < 1) {
+                throw new RuntimeException('محاسبه اندازه یا checksum آرشیو بکاپ ناموفق بود.');
+            }
+
+            // Verify the encrypted archive locally before any destination write.
+            // The destination is then checked with one metadata-only HEAD for S3,
+            // avoiding a full remote GET solely for post-upload verification.
+            $this->assertArchiveReadable($archivePath, $backupKey);
+
             foreach ($targets as $target) {
                 $run = StorageBackupRun::create([
                     'storage_volume_id' => $target->id,
@@ -129,41 +138,69 @@ class StorageBackupService
                     'source_name' => 'application',
                     'status' => 'running',
                     'started_at' => now(),
-                    'size_bytes' => (int) filesize($archivePath),
+                    'size_bytes' => $archiveSize,
                     'checksum' => $checksum,
                 ]);
                 $objectKey = $backupType.'/'.now()->format('Y/m/d').'/farast-'.now()->format('Ymd-His').'-'.$run->id.'.zip';
+                $reservationKey = null;
+                $writeAttempted = false;
+                $destinationVerified = false;
+
                 try {
+                    $reservationKey = $this->storage->reserveBackupObject($target, $objectKey, $archiveSize);
+                    if (! is_string($reservationKey) || $reservationKey === '') {
+                        $run->update([
+                            'status' => 'failed',
+                            'object_key' => $objectKey,
+                            'completed_at' => now(),
+                            'error_message' => 'ظرفیت مقصد پس از رزرو اتمیک کافی نبود؛ فایل ارسال نشد.',
+                            'metadata' => ['reason' => 'capacity_reservation_rejected'],
+                        ]);
+                        $results[] = ['volume_id' => $target->id, 'status' => 'failed', 'reason' => 'capacity'];
+                        continue;
+                    }
+
+                    $writeAttempted = true;
                     $this->storage->uploadBackup($target, $objectKey, $archivePath);
-                    $targetDisk = $this->storage->volumeDisk($target);
-                    if (! $this->storage->exists($targetDisk, $objectKey)) {
-                        throw new RuntimeException('تأیید وجود فایل بکاپ در مقصد ناموفق بود.');
+                    $this->storage->verifyBackupUpload($target, $objectKey, $checksum, $archiveSize);
+                    $destinationVerified = true;
+
+                    DB::transaction(function () use ($reservationKey, $target, $objectKey, $archiveSize, $checksum, $run): void {
+                        $this->storage->commitVolumeCapacityReservation($reservationKey, $target, $objectKey, $archiveSize);
+                        $run->update([
+                            'status' => 'completed',
+                            'object_key' => $objectKey,
+                            'completed_at' => now(),
+                            'metadata' => ['sha256' => $checksum, 'encrypted' => true, 'encryption' => 'Zip AES-256'],
+                        ]);
+                    }, 3);
+
+                    try {
+                        $this->pruneOldBackups($target, $run);
+                    } catch (\Throwable $pruneException) {
+                        // Retention cleanup must not invalidate a verified, committed backup.
+                        report($pruneException);
                     }
-                    $verificationPath = $work.'/verify-'.$run->id;
-                    $this->storage->downloadTo($targetDisk, $objectKey, $verificationPath);
-                    $remoteChecksum = hash_file('sha256', $verificationPath);
-                    if (! is_string($remoteChecksum) || ! hash_equals($checksum, $remoteChecksum)) {
-                        throw new RuntimeException('Checksum نسخه پشتیبان پس از انتقال با فایل اصلی مطابقت ندارد.');
-                    }
-                    $this->assertArchiveReadable($verificationPath, $backupKey);
-                    @unlink($verificationPath);
-                    $run->update([
-                        'status' => 'completed', 'object_key' => $objectKey,
-                        'completed_at' => now(),
-                        'metadata' => ['sha256' => $checksum, 'encrypted' => true, 'encryption' => 'Zip AES-256'],
-                    ]);
-                    $target->increment('used_bytes', (int) filesize($archivePath));
-                    $target->increment('object_count');
-                    $this->pruneOldBackups($target, $run);
+
                     $results[] = ['volume_id' => $target->id, 'status' => 'completed', 'object_key' => $objectKey];
                 } catch (\Throwable $exception) {
-                    try {
-                        $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
-                    } catch (\Throwable $cleanupException) {
-                        report($cleanupException);
+                    if (is_string($reservationKey) && $reservationKey !== '') {
+                        if ($writeAttempted) {
+                            $this->storage->rollbackVolumeCapacityReservation($reservationKey, $target, $objectKey);
+                        } else {
+                            $this->storage->releaseVolumeCapacityReservation($reservationKey);
+                        }
                     }
-                    $run->update(['status' => 'failed', 'object_key' => $objectKey, 'completed_at' => now(), 'error_message' => mb_substr($exception->getMessage(), 0, 1000)]);
-                    $target->update(['status' => 'error', 'last_checked_at' => now()]);
+
+                    $run->update([
+                        'status' => 'failed',
+                        'object_key' => $objectKey,
+                        'completed_at' => now(),
+                        'error_message' => mb_substr($exception->getMessage(), 0, 1000),
+                    ]);
+                    if ($writeAttempted && ! $destinationVerified) {
+                        $target->update(['status' => 'error', 'last_checked_at' => now()]);
+                    }
                     $results[] = ['volume_id' => $target->id, 'status' => 'failed'];
                 }
             }

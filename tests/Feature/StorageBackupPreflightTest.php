@@ -164,4 +164,81 @@ class StorageBackupPreflightTest extends TestCase
         $this->assertSame('no_healthy_destination', data_get($run->metadata, 'reason'));
     }
 
+
+    public function test_backup_reserves_destination_capacity_and_uses_metadata_head_instead_of_remote_get(): void
+    {
+        if (! class_exists(\ZipArchive::class) || ! defined(\ZipArchive::class.'::EM_AES_256')) {
+            $this->markTestSkipped('Zip AES-256 support is required for this backup integration test.');
+        }
+
+        $connection = (string) config('database.default');
+        $databaseConfig = (array) config('database.connections.'.$connection, []);
+        if (($databaseConfig['driver'] ?? $connection) !== 'sqlite') {
+            $this->markTestSkipped('This test uses a separate SQLite dump fixture.');
+        }
+
+        $databaseFile = tempnam(sys_get_temp_dir(), 'farast-backup-db-');
+        if (! is_string($databaseFile)) {
+            $this->fail('Could not create the SQLite backup fixture.');
+        }
+        $pdo = new \PDO('sqlite:'.$databaseFile);
+        $pdo->exec('CREATE TABLE backup_probe (id INTEGER PRIMARY KEY)');
+        $pdo = null;
+
+        config([
+            'database.connections.'.$connection.'.database' => $databaseFile,
+            'storage_management.backup.encryption_key' => 'test-backup-key-for-reservation-and-head-verification',
+            'storage_management.backup.enable_iran_replica' => false,
+            'storage_management.backup.allow_iran_primary_full_source_reads' => false,
+        ]);
+
+        StorageVolume::forceCreate([
+            'drive_key' => 'foreign_backup',
+            'name' => 'External backup destination',
+            'provider' => 's3-compatible',
+            'driver' => 's3',
+            'region' => 'us-east-1',
+            'endpoint' => 'https://backup.example.test',
+            'bucket' => 'farast-backups-test',
+            'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'is_active' => true,
+            'status' => 'healthy',
+            'priority' => 1,
+            'used_bytes' => 0,
+            'object_count' => 0,
+        ]);
+
+        $storage = Mockery::mock(StorageManager::class);
+        $storage->shouldReceive('reserveBackupObject')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), Mockery::type('string'), Mockery::type('int'))
+            ->andReturn('backup-capacity-reservation');
+        $storage->shouldReceive('uploadBackup')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), Mockery::type('string'), Mockery::type('string'));
+        $storage->shouldReceive('verifyBackupUpload')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), Mockery::type('string'), Mockery::type('string'), Mockery::type('int'));
+        $storage->shouldReceive('commitVolumeCapacityReservation')
+            ->once()
+            ->with(Mockery::type('string'), Mockery::type(StorageVolume::class), Mockery::type('string'), Mockery::type('int'));
+        $storage->shouldNotReceive('downloadTo');
+        $storage->shouldNotReceive('exists');
+        $storage->shouldNotReceive('rollbackVolumeCapacityReservation');
+
+        try {
+            $results = (new StorageBackupService($storage))->runWeekly('manual');
+            $this->assertCount(1, $results);
+            $this->assertSame('completed', $results[0]['status']);
+            $this->assertDatabaseHas('storage_backup_runs', [
+                'backup_type' => 'manual',
+                'source_name' => 'application',
+                'status' => 'completed',
+            ]);
+        } finally {
+            @unlink($databaseFile);
+        }
+    }
+
+
 }
