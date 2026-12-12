@@ -14,6 +14,7 @@ LARAVEL_ENV = ROOT / ".env"
 MIGRATIONS = [
     "database/migrations/2026_09_29_000004_seed_rbac_defaults.php",
     "database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php",
+    "database/migrations/2026_12_12_000004_add_tokens_per_minute_to_ai_provider_accounts.php",
 ]
 SERVICE_URL = "http://127.0.0.1:8091"
 
