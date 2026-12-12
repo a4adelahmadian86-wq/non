@@ -98,7 +98,9 @@
                 <span class="product-editor-step">بازبینی کامل شد</span>
             </div>
             <p>همه فایل‌های این فرایند از بررسی ناظر عبور کرده‌اند. اکنون می‌توانید مشخصات واقعی محصول را وارد کنید؛ هنوز هیچ محصولی در کاتالوگ ساخته نشده است.</p>
-            <a class="store-primary-btn" href="#" data-intake-details>ادامه و تکمیل مشخصات محصول</a>
+            <button type="button" class="store-primary-btn" data-intake-details>ادامه و تکمیل مشخصات در همین فضای کاری</button>
+            <p class="product-ingestion-info" data-intake-editor-status role="status" aria-live="polite"></p>
+            <div data-intake-editor-host></div>
         </section>
     </div>
 </section>
