@@ -47,9 +47,16 @@ return new class extends Migration
 
     public function down(): void
     {
+        // Intake sessions and linked ingestions are provenance/history. Never
+        // discard them simply because submission already attached a product_id.
+        if (Schema::hasTable('store_product_intake_sessions')
+            && DB::table('store_product_intake_sessions')->exists()) {
+            throw new \RuntimeException('product_intake_history_exists_rollback_refused');
+        }
+
         if (Schema::hasTable('store_product_ingestions')
-            && DB::table('store_product_ingestions')->whereNull('product_id')->whereNotNull('intake_session_id')->exists()) {
-            throw new \RuntimeException('Cannot roll back intake sessions while product-less intake records still exist.');
+            && DB::table('store_product_ingestions')->whereNotNull('intake_session_id')->exists()) {
+            throw new \RuntimeException('product_intake_ingestion_history_exists_rollback_refused');
         }
 
         Schema::table('store_product_ingestions', function (Blueprint $table) {

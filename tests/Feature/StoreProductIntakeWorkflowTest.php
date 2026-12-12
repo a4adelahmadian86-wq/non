@@ -473,4 +473,28 @@ class StoreProductIntakeWorkflowTest extends TestCase
             ->assertSee('product-intake-session.js', false);
     }
 
+
+    public function test_intake_migration_refuses_to_drop_any_session_history(): void
+    {
+        $admin = $this->admin();
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'cancelled',
+            'expires_at' => now()->subMinute(),
+        ]);
+
+        $migration = require database_path('migrations/2026_11_11_000040_create_store_product_intake_sessions.php');
+
+        try {
+            $migration->down();
+            $this->fail('A migration rollback must not drop intake session history.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('product_intake_history_exists_rollback_refused', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('store_product_intake_sessions', ['id' => $session->id]);
+    }
+
 }
