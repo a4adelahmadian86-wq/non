@@ -16,7 +16,7 @@ return new class extends Migration
                 $table->string('account_identifier', 180)->nullable();
                 $table->string('quota_group', 120);
                 $table->longText('credentials');
-                $table->string('model', 180);
+                $table->json('models');
                 $table->json('capabilities');
                 $table->boolean('enabled')->default(false);
                 $table->boolean('free_tier_confirmed')->default(false);
