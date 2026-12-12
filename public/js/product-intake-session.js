@@ -23,7 +23,7 @@
   const modalReport = modal.querySelector('[data-intake-file-report]');
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
-  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null };
+  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -360,7 +360,159 @@
   };
   detailsButton?.addEventListener('click', () => loadProductEditor(state.editorUrl));
 
+  let courseLoading = false;
+  const loadCourseWorkspace = async (target) => {
+    if (!target || courseLoading) return false;
+    courseLoading = true;
+    editorStatus.textContent = 'در حال بارگذاری ساختار دوره در همین فضای کاری…';
+    try {
+      const response = await fetch(target, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { 'Accept': 'text/html', 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      const html = await response.text();
+      if (!response.ok) throw new Error('بارگذاری ساختار دوره انجام نشد.');
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const workspace = parsed.querySelector('.course-admin');
+      if (!workspace) throw new Error('ساختار مدیریت دوره در پاسخ سرور یافت نشد.');
+      const nonceSource = document.querySelector('script[nonce]');
+      parsed.querySelectorAll('style').forEach((style, index) => {
+        const key = 'product-intake-course-style-' + index;
+        if (document.getElementById(key)) return;
+        const copy = document.createElement('style');
+        copy.id = key;
+        if (style.nonce || nonceSource?.nonce) copy.nonce = style.nonce || nonceSource.nonce;
+        copy.textContent = style.textContent || '';
+        document.head.appendChild(copy);
+      });
+      const existing = editorHost.querySelector('.course-admin');
+      const mounted = document.importNode(workspace, true);
+      if (existing) existing.replaceWith(mounted);
+      else editorHost.appendChild(mounted);
+      parsed.querySelectorAll('script[data-product-editor-script]').forEach((sourceScript, index) => {
+        const runtime = document.createElement('script');
+        runtime.dataset.intakeEditorRuntime = 'course-' + String(Date.now()) + '-' + index;
+        if (sourceScript.nonce || nonceSource?.nonce) runtime.nonce = sourceScript.nonce || nonceSource.nonce;
+        runtime.textContent = sourceScript.textContent || '';
+        document.body.appendChild(runtime);
+      });
+      state.courseUrl = target;
+      editorStatus.textContent = 'تنظیمات، فصل‌ها، جلسات و منابع دوره اکنون در همین فضای کاری در دسترس‌اند.';
+      return true;
+    } catch (error) {
+      editorStatus.textContent = error.message || 'ساختار دوره بارگذاری نشد؛ می‌توانید دوباره تلاش کنید.';
+      return false;
+    } finally {
+      courseLoading = false;
+    }
+  };
+
+  editorHost?.addEventListener('click', (event) => {
+    const link = event.target.closest('a[data-course-workspace-url]');
+    if (!link || !editorHost.contains(link)) return;
+    event.preventDefault();
+    loadCourseWorkspace(link.dataset.courseWorkspaceUrl || link.href);
+  });
+
   editorHost?.addEventListener('submit', async (event) => {
+    if (event.defaultPrevented) return;
+    const form = event.target.closest('form');
+    if (!form || !editorHost.contains(form) || form.target) return;
+    if (!form.closest('.product-editor, .course-admin')) return;
+    event.preventDefault();
+    const isProductForm = form.id === 'productEditorForm';
+    const button = event.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+    if (button?.dataset.workspaceSubmitting === '1') return;
+    if (button) {
+      button.dataset.workspaceSubmitting = '1';
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
+    editorStatus.textContent = isProductForm
+      ? 'در حال ذخیره محصول در همین فضای کاری…'
+      : 'در حال ثبت تغییرات این بخش؛ فضای کاری حفظ می‌شود…';
+    try {
+      const response = await fetch(form.action, {
+        method: (form.method || 'POST').toUpperCase(),
+        body: new FormData(form),
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          'Accept': isProductForm ? 'application/json' : 'text/html',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-TOKEN': csrf,
+        },
+      });
+      if (isProductForm) {
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const firstError = Object.values(payload.errors || {}).flat()[0];
+          throw new Error(firstError || payload.message || 'ذخیره محصول انجام نشد.');
+        }
+        if (!payload.edit_url) throw new Error('سرور نشانی ادامه ویرایش محصول را برنگرداند.');
+        if (payload.created) {
+          state.editorUrl = payload.edit_url;
+          editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی…';
+          const mounted = await loadProductEditor(payload.edit_url);
+          if (!mounted) throw new Error('محصول ثبت شد، اما فرم مرحلهٔ بعد بارگذاری نشد؛ از تلاش مجدد استفاده کنید.');
+          if (payload.product_type === 'course' && payload.course_url) {
+            state.courseUrl = payload.course_url;
+            const courseMounted = await loadCourseWorkspace(payload.course_url);
+            if (!courseMounted) throw new Error('محصول ثبت شد؛ ساختار دوره بارگذاری نشد و از پیوند مدیریت دوره می‌توانید دوباره تلاش کنید.');
+          }
+          editorStatus.textContent = payload.product_type === 'course'
+            ? 'مشخصات و ساختار دوره در همین فضای کاری بارگذاری شدند.'
+            : 'مشخصات محصول ذخیره شد؛ رسانه‌ها و فایل‌ها را در همین فضای کاری تکمیل کنید.';
+        } else {
+          editorStatus.textContent = 'تغییرات محصول ذخیره شد؛ فضای کاری و بخش‌های باز فعلی حفظ شدند.';
+        }
+        return;
+      }
+
+      const html = await response.text();
+      if (!response.ok) {
+        const parsedError = new DOMParser().parseFromString(html, 'text/html');
+        throw new Error(parsedError.querySelector('[data-error-message], .store-alert.error')?.textContent?.trim() || 'ثبت تغییرات انجام نشد.');
+      }
+      const parsed = new DOMParser().parseFromString(html, 'text/html');
+      const courseForm = Boolean(form.closest('.course-admin'));
+      const selector = courseForm ? '.course-admin' : '.product-editor';
+      const refreshed = parsed.querySelector(selector);
+      const current = editorHost.querySelector(selector);
+      if (!refreshed || !current) throw new Error('پاسخ ذخیره دریافت شد اما بخش به‌روز‌شده برای نمایش پیدا نشد.');
+      const mounted = document.importNode(refreshed, true);
+      current.replaceWith(mounted);
+      const nonceSource = document.querySelector('script[nonce]');
+      parsed.querySelectorAll('style').forEach((style, index) => {
+        const key = (courseForm ? 'product-intake-course-style-' : 'product-intake-editor-style-') + index;
+        if (document.getElementById(key)) return;
+        const copy = document.createElement('style');
+        copy.id = key;
+        if (style.nonce || nonceSource?.nonce) copy.nonce = style.nonce || nonceSource.nonce;
+        copy.textContent = style.textContent || '';
+        document.head.appendChild(copy);
+      });
+      parsed.querySelectorAll('script[data-product-editor-script]').forEach((sourceScript, index) => {
+        const runtime = document.createElement('script');
+        runtime.dataset.intakeEditorRuntime = String(Date.now()) + '-' + index;
+        if (sourceScript.nonce || nonceSource?.nonce) runtime.nonce = sourceScript.nonce || nonceSource.nonce;
+        runtime.textContent = sourceScript.textContent || '';
+        document.body.appendChild(runtime);
+      });
+      const feedback = mounted.querySelector('.store-alert.success, .store-alert.error');
+      editorStatus.textContent = feedback?.textContent?.trim() || 'تغییرات ثبت شد و بخش مربوطه در همین فضای کاری تازه‌سازی شد.';
+    } catch (error) {
+      editorStatus.textContent = error.message || 'ثبت تغییرات انجام نشد؛ اطلاعات فرم حفظ شده‌اند.';
+    } finally {
+      if (button && button.isConnected) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.dataset.workspaceSubmitting = '0';
+        button.dataset.submitting = '0';
+      }
+    }
+  });
     const form = event.target.closest('#productEditorForm');
     if (!form) return;
     event.preventDefault();
