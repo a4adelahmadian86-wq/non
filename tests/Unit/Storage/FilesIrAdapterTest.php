@@ -137,6 +137,22 @@ class FilesIrAdapterTest extends TestCase
         $this->assertSame('true', json_decode((string) $history[2]['request']->getBody(), true)['deleteForever']);
     }
 
+    public function test_http_errors_keep_status_and_retry_after_without_exposing_credentials(): void
+    {
+        $adapter = $this->adapter([
+            new Response(429, ['Retry-After' => '3'], '{"message":"rate limited"}'),
+        ]);
+
+        try {
+            $adapter->spaceUsage($this->volume());
+            $this->fail('A provider rate limit must not be reported as a successful quota read.');
+        } catch (StorageHttpException $exception) {
+            $this->assertSame(429, $exception->statusCode());
+            $this->assertSame('3', $exception->retryAfterHeader());
+            $this->assertStringNotContainsString('unit-test-token', $exception->getMessage());
+        }
+    }
+
     public function test_endpoint_must_be_https_and_inside_files_ir_domain(): void
     {
         $adapter = $this->adapter([]);
