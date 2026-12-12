@@ -32,7 +32,11 @@ class VerifyKnowledgeStorageRoundTrip extends Command
             ->where('is_active', true)
             ->where('status', 'healthy')
             ->orderBy('priority')
-            ->get();
+            ->get()
+            ->filter(function (StorageVolume $candidate): bool {
+                $credentials = (array) ($candidate->credentials ?? []);
+                return filled($credentials['key'] ?? null) && filled($credentials['secret'] ?? null);
+            });
 
         $volume = StorageVolume::uniquePhysicalConnections($volumes)->first();
         if (! $volume) {
@@ -48,7 +52,7 @@ class VerifyKnowledgeStorageRoundTrip extends Command
             && ! filled(data_get($inventory, 'inventory_error'));
 
         if (! $inventoryVerified) {
-            $this->error('موجودی اولیهٔ باکت هنوز از آروان تأیید نشده است؛ ابتدا storage:refresh-arvan-usage-reports --force را اجرا و دوباره تلاش کن.');
+            $this->error('موجودی اولیهٔ باکت هنوز از آروان تأیید نشده است؛ ابتدا storage:verify-arvan-knowledge-volume را اجرا و دوباره تلاش کن.');
             return self::FAILURE;
         }
 

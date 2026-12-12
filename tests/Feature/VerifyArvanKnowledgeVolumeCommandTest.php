@@ -47,6 +47,23 @@ class VerifyArvanKnowledgeVolumeCommandTest extends TestCase
         $this->assertSame(0, Artisan::call('storage:verify-arvan-knowledge-volume'));
     }
 
+    public function test_prefers_the_credentialed_record_when_duplicate_rows_exist_for_the_same_bucket(): void
+    {
+        $withoutCredentials = $this->volume();
+        $withoutCredentials->credentials = [];
+        $withoutCredentials->save();
+
+        $withCredentials = $this->volume();
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->withArgs(fn ($candidate) => $candidate->id === $withCredentials->id)
+            ->andReturn(['inventory_refreshed' => true, 'inventory_error' => null]);
+        $this->app->instance(StorageConnectionService::class, $connections);
+
+        $this->assertSame(0, Artisan::call('storage:verify-arvan-knowledge-volume'));
+    }
+
     public function test_fails_when_read_only_inventory_cannot_be_verified(): void
     {
         $this->volume();

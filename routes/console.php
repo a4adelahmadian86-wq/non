@@ -172,7 +172,11 @@ Artisan::command('storage:verify-arvan-knowledge-volume', function (\App\Service
         ->where('endpoint', 'https://s3.ir-central1.arvanstorage.ir')
         ->where('bucket', 'farast-knowledge-ir')
         ->where('is_active', true)
-        ->get();
+        ->get()
+        ->filter(function (\App\Models\StorageVolume $volume): bool {
+            $credentials = (array) ($volume->credentials ?? []);
+            return filled($credentials['key'] ?? null) && filled($credentials['secret'] ?? null);
+        });
 
     $unique = \App\Models\StorageVolume::uniquePhysicalConnections($volumes);
     if ($unique->count() !== 1) {
