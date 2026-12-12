@@ -204,13 +204,20 @@ final class ProductAiAccountBroker
             $outputTokens = max(0, (int) ($result['output_tokens'] ?? 0));
             $latency = max(0, (int) ($result['latency_ms'] ?? 0));
             $now = now();
+            $account = AiProviderAccount::withTrashed()->lockForUpdate()->find($event->ai_provider_account_id);
+            $providerUnits = $account
+                ? $this->estimateProviderUnits($account, $event->capability, $inputTokens, $outputTokens)
+                : 0;
+            $reservedProviderUnits = $providerUnits > 0 ? 0 : (int) $event->reserved_provider_units;
 
             DB::table('ai_provider_usage_events')->where('id', $event->id)->update([
                 'status' => $success ? 'succeeded' : 'failed',
                 'input_tokens' => $inputTokens,
                 'output_tokens' => $outputTokens,
-                // Keep the conservative reservation when a provider omits token usage.
+                // Keep conservative reservations when a provider omits usage telemetry.
                 'reserved_tokens' => ($inputTokens + $outputTokens) > 0 ? 0 : (int) $event->reserved_tokens,
+                'provider_units' => $providerUnits,
+                'reserved_provider_units' => $reservedProviderUnits,
                 'http_status' => $status ?: null,
                 'latency_ms' => $latency ?: null,
                 'error_code' => preg_replace('/[^a-z0-9_:-]/i', '', (string) ($result['error_code'] ?? '')) ?: null,
@@ -218,8 +225,7 @@ final class ProductAiAccountBroker
                 'updated_at' => $now,
             ]);
 
-            $account = AiProviderAccount::query()->lockForUpdate()->find($event->ai_provider_account_id);
-            if (! $account) {
+            if (! $account || $account->trashed()) {
                 return;
             }
 
@@ -258,7 +264,7 @@ final class ProductAiAccountBroker
             $cooldown = $status === 429 || $status >= 500 || $status === 0;
             $account->forceFill([
                 'enabled' => in_array($status, [400, 401, 402, 403, 404], true) ? false : $account->enabled,
-                'last_success_at' => in_array($status, [400, 401, 403, 404], true) ? null : $account->last_success_at,
+                'last_success_at' => in_array($status, [400, 401, 402, 403, 404], true) ? null : $account->last_success_at,
                 'consecutive_failures' => $account->consecutive_failures + 1,
                 'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
                 'last_failure_at' => $now,
