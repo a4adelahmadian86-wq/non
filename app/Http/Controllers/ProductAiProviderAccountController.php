@@ -24,20 +24,36 @@ class ProductAiProviderAccountController extends Controller
                 'last_latency_ms', 'metadata', 'created_at', 'updated_at',
             ])
             ->orderBy('provider')->orderBy('priority')->paginate(50);
-        $accountIds = $accounts->getCollection()->pluck('id');
+        $quotaGroups = $accounts->getCollection()
+            ->map(fn (AiProviderAccount $account) => [
+                'provider' => $account->provider,
+                'quota_group' => $account->quota_group,
+            ])->unique(fn (array $group) => $group['provider'].'|'.$group['quota_group'])->values();
         $providerCounts = AiProviderAccount::query()
             ->selectRaw('provider, COUNT(*) as total')
             ->groupBy('provider')
             ->pluck('total', 'provider');
-        $usage = DB::table('ai_provider_usage_events')
-            ->select('ai_provider_account_id')
+        $usageQuery = DB::table('ai_provider_usage_events as usage_events')
+            ->join('ai_provider_accounts as usage_accounts', 'usage_accounts.id', '=', 'usage_events.ai_provider_account_id')
+            ->select('usage_accounts.provider', 'usage_events.quota_group')
             ->selectRaw('COUNT(*) as requests')
-            ->selectRaw('SUM(input_tokens + output_tokens + reserved_tokens) as tokens')
-            ->selectRaw('SUM(provider_units + reserved_provider_units) as provider_units')
-            ->whereIn('ai_provider_account_id', $accountIds)
-            ->where('created_at', '>=', now()->copy()->setTimezone('UTC')->startOfDay())
-            ->groupBy('ai_provider_account_id')
-            ->get()->keyBy('ai_provider_account_id');
+            ->selectRaw('SUM(usage_events.input_tokens + usage_events.output_tokens + usage_events.reserved_tokens) as tokens')
+            ->selectRaw('SUM(usage_events.provider_units + usage_events.reserved_provider_units) as provider_units')
+            ->where('usage_events.created_at', '>=', now()->copy()->setTimezone('UTC')->startOfDay());
+        if ($quotaGroups->isNotEmpty()) {
+            $usageQuery->where(function ($query) use ($quotaGroups) {
+                foreach ($quotaGroups as $group) {
+                    $query->orWhere(function ($subquery) use ($group) {
+                        $subquery->where('usage_accounts.provider', $group['provider'])
+                            ->where('usage_events.quota_group', $group['quota_group']);
+                    });
+                }
+            });
+        } else {
+            $usageQuery->whereRaw('1 = 0');
+        }
+        $usage = $usageQuery->groupBy('usage_accounts.provider', 'usage_events.quota_group')
+            ->get()->keyBy(fn ($item) => $item->provider.'|'.$item->quota_group);
 
         return view('admin.product-ai-providers', [
             'accounts' => $accounts,
