@@ -17,7 +17,7 @@
             <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
         </label>
         <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
-        <label>گروه سهمیه مشترک (اختیاری)<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="خالی = از شناسه حساب/نام حساب ساخته می‌شود"><small>کلیدهای Cloudflare با شناسه حساب خودکار گروه‌بندی می‌شوند؛ برای Groq/Gemini کلیدهای یک پروژه را با گروه یکسان ثبت کن.</small></label>
+        <label>گروه سهمیه مشترک (اختیاری)<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="خالی = از شناسه حساب/نام حساب ساخته می‌شود"><small>گروه Cloudflare همیشه از شناسه حساب ساخته می‌شود؛ برای Groq/Gemini کلیدهای یک سازمان/پروژه را با گروه یکسان ثبت کن. مقدار دستی برای Cloudflare نادیده گرفته می‌شود.</small></label>
         <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
         <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
         <label>مدل تحلیل متن (اختیاری)<input name="text_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
