@@ -72,8 +72,9 @@ class AiProviderAccount extends Model
         if ($this->provider === 'cloudflare' && ! filled($this->account_identifier)) {
             return false;
         }
-        $success = $this->last_success_at;
-        if (! $success || ($this->last_failure_at && $this->last_failure_at->greaterThanOrEqualTo($success)) || $success->lt(now()->subDay())) {
+        // A successful explicit admin probe is required before first activation.
+        // Transient failures are handled by cooldowns; authentication failures disable the account.
+        if (! $this->last_success_at) {
             return false;
         }
         if ($this->cooldown_until?->isFuture()) {
