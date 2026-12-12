@@ -125,7 +125,7 @@ For the current local FARAST development environment, run `setup-product-supervi
 
 - requires Python 3.12 and creates the service virtual environment using the pinned requirements;
 - checks the Laravel APP_KEY and local APP_URL, then configures the private local endpoint at 127.0.0.1:8091;
-- generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config cache and runs only the Product AI provider-pool migration;
+- generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config cache and runs only the AI permission-sync and Product AI provider-pool migrations;
 - starts the supervisor bound to 127.0.0.1 only. Keep its console window open while using the local site.
 
 The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. The service remains local-only and no public hosting provider is selected by this setup.

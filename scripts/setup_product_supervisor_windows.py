@@ -11,7 +11,10 @@ from urllib.parse import urlsplit, urlunsplit
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "services" / "product-supervisor"
 LARAVEL_ENV = ROOT / ".env"
-MIGRATION = "database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php"
+MIGRATIONS = [
+    "database/migrations/2026_09_29_000004_seed_rbac_defaults.php",
+    "database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php",
+]
 SERVICE_URL = "http://127.0.0.1:8091"
 
 
@@ -134,12 +137,13 @@ def main() -> int:
     php = find_php()
     print("۱/۴ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
     subprocess.run([php, "artisan", "config:clear"], cwd=ROOT, check=True)
-    print("۲/۴ اجرای migration اختصاصی موتورهای هوش مصنوعی...")
-    subprocess.run(
-        [php, "artisan", "migrate", "--path=" + MIGRATION, "--force"],
-        cwd=ROOT,
-        check=True,
-    )
+    print("۲/۴ آماده‌سازی مجوز مدیریت AI و جداول حساب‌های موتور...")
+    for migration in MIGRATIONS:
+        subprocess.run(
+            [php, "artisan", "migrate", "--path=" + migration, "--force"],
+            cwd=ROOT,
+            check=True,
+        )
 
     venv = WORKER / ".venv"
     venv_python = venv / "Scripts" / "python.exe"
