@@ -464,7 +464,7 @@ class S3CompatibleAdapter
         app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
         if ($status < 200 || $status >= 300) {
             app(StorageOperationLedger::class)->recordFailure($usageToken);
-            throw new RuntimeException('پاسخ نامعتبر از فضای ذخیره‌سازی: HTTP '.$status);
+            throw new StorageHttpException($status, $response->getHeaderLine('Retry-After') ?: null);
         }
         return $response;
     }
