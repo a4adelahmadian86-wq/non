@@ -15,6 +15,7 @@ use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
+use App\Models\StoreProductFile;
 use App\Models\Wallet;
 use App\Models\StoreOrderItem;
 use App\Models\User;
