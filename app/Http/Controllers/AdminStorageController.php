@@ -558,7 +558,7 @@ class AdminStorageController extends Controller
         try {
             $connections->verify($volume, false, true, true);
             return redirect()->route('admin.storage.index')->with('status', 'اتصال Files.ir با آزمون واقعی نوشتن، دریافت، checksum، حذف و سهمیه تأیید شد.');
-        } catch (\\Throwable $exception) {
+        } catch (\Throwable $exception) {
             $this->recordVerificationFailure($volume, $exception);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال Files.ir ثبت شد اما آزمون سلامت ناموفق بود؛ تا تأیید کامل در دسترس نوشتن قرار نمی‌گیرد.');
         }
