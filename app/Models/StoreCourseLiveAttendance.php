@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StoreCourseLiveAttendance extends Model
 {
+    protected $table = 'store_course_live_attendance';
+
     public const STATUS_PRESENT = 'present';
     public const STATUS_ABSENT = 'absent';
     public const STATUS_LATE = 'late';
