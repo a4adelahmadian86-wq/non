@@ -81,4 +81,36 @@ class GovernanceResponsibilityMigrationTest extends TestCase
             }
         }
     }
+
+    public function test_migration_nulls_orphaned_legacy_secondary_department_reference(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+        $user = User::factory()->create(['role' => 'employee']);
+        $orphanDepartmentId = ((int) DB::table('departments')->max('id')) + 1000;
+
+        $legacyId = DB::table('user_responsibilities')->insertGetId([
+            'user_id' => $user->id,
+            'kind' => 'secondary',
+            'title' => 'هماهنگ‌کننده قدیمی',
+            'department_id' => $orphanDepartmentId,
+            'senior_slot' => null,
+            'assigned_by' => null,
+            'created_at' => now()->subDay(),
+            'updated_at' => now()->subDay(),
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000008_reconcile_governance_responsibility_records.php');
+        $migration->up();
+
+        $assignment = DB::table('role_assignments')
+            ->where('user_id', $user->id)
+            ->where('title', 'هماهنگ‌کننده قدیمی')
+            ->where('is_primary', false)
+            ->first();
+
+        $this->assertNotNull($assignment);
+        $this->assertNull($assignment->department_id);
+        $this->assertNotNull(DB::table('user_responsibilities')->where('id', $legacyId)->value('archived_at'));
+    }
+
 }

@@ -139,7 +139,7 @@ return new class extends Migration {
                         ->where('is_primary', false)
                         ->whereNull('ended_at')
                         ->where('title', $title)
-                        ->when($row->department_id === null, fn ($query) => $query->whereNull('department_id'), fn ($query) => $query->where('department_id', $departmentId))
+                        ->when($departmentId === null, fn ($query) => $query->whereNull('department_id'), fn ($query) => $query->where('department_id', $departmentId))
                         ->exists();
 
                     if (! $duplicate) {
@@ -155,7 +155,7 @@ return new class extends Migration {
                             'is_primary' => false,
                             'active_primary_user_id' => null,
                             'title' => $title,
-                            'department_id' => $row->department_id,
+                            'department_id' => $departmentId,
                             'ended_at' => null,
                             'created_at' => $row->created_at ?: now(),
                             'updated_at' => now(),
