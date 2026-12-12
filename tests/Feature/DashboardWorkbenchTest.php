@@ -231,6 +231,7 @@ class DashboardWorkbenchTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
         foreach ([
+            route('admin.index'),
             route('admin.emails'),
             route('admin.support.report'),
             route('admin.support.sms'),
@@ -241,6 +242,8 @@ class DashboardWorkbenchTest extends TestCase
             $this->assertSame(1, substr_count($html, '<aside class="farast-dashboard-nav"'));
             $this->assertStringNotContainsString('class="master-admin"', $html);
             $this->assertStringNotContainsString('class="admin-sidebar"', $html);
+            $this->assertStringNotContainsString('<header class="farast-admin-topbar"', $html);
+            $this->assertStringNotContainsString('<aside class="farast-admin-nav"', $html);
             $this->assertStringNotContainsString('<main class="tk-main', $html);
         }
     }
