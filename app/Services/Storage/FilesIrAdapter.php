@@ -208,6 +208,9 @@ class FilesIrAdapter
         if (($deletePayload['status'] ?? null) !== 'success') {
             throw new RuntimeException('حذف نهایی فایل از Files.ir تأیید نشد.');
         }
+        if ($this->findEntry($volume, $key) !== null || $this->findEntry($volume, $key, true) !== null) {
+            throw new RuntimeException('فایل پس از درخواست حذف هنوز در فضای Files.ir قابل مشاهده است.');
+        }
     }
 
     public function spaceUsage(StorageVolume $volume): array
