@@ -506,6 +506,10 @@ class AuthorizationService
         if (! $this->activeUser($user) || trim($permission) === '') {
             return false;
         }
+        // Record-level checks must enforce the same canonical-root identity as allows().
+        if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
+            return false;
+        }
         if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
             return false;
         }

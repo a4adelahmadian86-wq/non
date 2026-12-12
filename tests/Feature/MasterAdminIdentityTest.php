@@ -31,6 +31,7 @@ class MasterAdminIdentityTest extends TestCase
         $this->assertFalse($legacyAdmin->hasDashboardRole(User::ROLE_ADMIN));
         $this->assertTrue(app(AuthorizationService::class)->allows($root, 'access.manage'));
         $this->assertFalse(app(AuthorizationService::class)->allows($legacyAdmin, 'access.manage'));
+        $this->assertFalse(app(AuthorizationService::class)->allowsRecord($legacyAdmin, 'users.view', $legacyAdmin));
         $this->assertSame('own', app(AuthorizationService::class)->effectiveScope($legacyAdmin));
     }
 
