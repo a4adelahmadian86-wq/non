@@ -18,6 +18,7 @@
         </label>
         <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
         <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" required pattern="[A-Za-z0-9._:-]+" placeholder="مثلاً cf-account-main"><small>کلیدهای یک حساب باید گروه یکسان داشته باشند؛ نام گروه محرمانه نیست.</small></label>
+        <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
         <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
         <label>مدل<input name="model" maxlength="180" required placeholder="شناسه دقیق مدل در ارائه‌دهنده"></label>
         <fieldset><legend>قابلیت‌های مجاز</legend>
