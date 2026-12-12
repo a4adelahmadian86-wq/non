@@ -20,6 +20,7 @@
         })->filter()->values()->all();
     }
     $isAdminNavigation = $navUser?->isAdmin() === true;
+    $navScope = $isAdminNavigation ? \\App\\Services\\AdminConsoleService::scopeOf($navUser) : null;
     $navName = $navUser?->name ?: 'کاربر فراست';
     $navMobile = $navUser?->mobile ?? '';
 @endphp
@@ -27,7 +28,7 @@
 <aside class="farast-dashboard-nav" aria-label="ناوبری فضای کاری" data-dashboard-nav>
     <div class="farast-dashboard-nav__brand">
         <span class="farast-dashboard-nav__mark" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span>
-        <div class="farast-dashboard-nav__brand-copy"><strong>فراست</strong><small>{{ $isAdminNavigation ? 'مرکز عملیات' : 'فضای کاری' }}</small></div>
+        <div class="farast-dashboard-nav__brand-copy"><strong>فراست</strong><small>{{ $isAdminNavigation ? 'مرکز عملیات · دامنه: '.$navScope : 'فضای کاری' }}</small></div>
         <div class="farast-dashboard-nav__brand-actions">
             @include('components.notification-bell')
             <button type="button" class="farast-dashboard-nav__collapse" data-dashboard-nav-toggle aria-expanded="true" aria-controls="farast-dashboard-groups" aria-label="جمع کردن منوی داشبورد" title="جمع کردن منو" disabled><i class="fa-solid fa-angles-right" aria-hidden="true"></i></button>
