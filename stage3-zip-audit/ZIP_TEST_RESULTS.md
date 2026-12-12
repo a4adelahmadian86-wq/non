@@ -1,0 +1,172 @@
+# Isolated ZIP syntax and focused test results
+
+- PHP syntax check exit: 0
+- Composer install exit: 1
+- Focused tests exit: 125
+
+## PHP lint output (last 80 lines)
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AdminAnalyticsDocumentMetricsTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/GenerateProductDocumentAudioStorageTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/VoiceSafeImportTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportGuestIsolationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/StoreDownloadEntitlementIntegrityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/DocumentQueueWorkerScheduleTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AdminSectionScopeAuthorizationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/FinancialIdempotencyAndRetentionTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportTicketAuditLedgerTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/ContentDiscussionTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/StorageBackupRecoveryTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/GlobalSearchTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/WorkspaceModuleAccessAndBillingIntegrityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/RetryOfflineProductDocumentsTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/StoreXlsxPreviewRendererTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SmsServiceIdempotencyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/HomeIntentTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/CrmCourseProgressTimelineTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportTicketScopedAgentAccessTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/FarastEditorAgentTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportAgentReportAndSettingsAccessTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportAdminInboxQueryTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/NotificationCenterTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AuditLogObservabilityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AdminStoreProductWorkflowTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/FinancialIdempotencyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/UnifiedAuthorizationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportPendingResolutionBreachTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/TypingPreflightDepositJourneyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/ProjectDocumentCanonicalLinkageTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/StorePriceProposalWorkflowTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/OptionalTwoFactorAuthenticationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/BlockedAccountSessionRevocationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/GiftCreditAndClubTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SlaAlertOutboxObservabilityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/EnsurePrivateStorageDiskTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AiGatewayProviderTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/ProductPublicationReviewLifecycleTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportSlaMonitorReliabilityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/FarastObservabilityServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AdminStoreCouponDashboardTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/FarastStorageObjectIntegrityTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/CommerceLedgerForeignKeyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/EditorAiAssistTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/GlobalAssistantVoiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/EditorDocumentArchitectureTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/StorageProductArtifactReferenceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/CrmManagementAnalyticsTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportSlaBusinessMinuteTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/HostingReadinessCheckTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/AdminRoleAccessConsoleExperienceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/SupportSlaPauseResumeTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Feature/DashboardRuntimeHealthIndicatorTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/TestCase.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Concerns/RefreshDatabaseWithoutOuterTransactionForMySql.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/StorageDrivePolicyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/ToolSchemaValidatorTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/LocalTotpServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/PricingPolicyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/StoreProductDocumentPageBuilderTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/StoreProductDocumentPageBuilderCompletenessTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/UserKnowledgePrecedenceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/CanvaServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/SupportNotificationServiceSlaDeliveryTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/TemplateRegistryTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/ProductDocumentAudioServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/CustomizeJsonLoggingTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/GeminiEditorProviderRuntimeTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/StorePdfPreviewPreparerTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/UploadSecurityServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/Storage/S3UploadVerificationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/Storage/StorageManagerRangeTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/AuthorizationServiceTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/PwaSelfHostedAssetsTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/ApplicationRegistryTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/ProductDocumentProcessingStateTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/DocumentJobRetryPolicyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/StorageClassificationTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/AiCorePolicyTest.php
+No syntax errors detected in /tmp/non-archive/non-main/tests/Unit/FarastTraceContextTest.php
+
+## Composer output (last 80 lines)
+  - Installing symfony/polyfill-intl-idn (v1.42.0): Extracting archive
+  - Installing symfony/mime (v7.4.18): Extracting archive
+  - Installing psr/event-dispatcher (1.0.0): Extracting archive
+  - Installing symfony/event-dispatcher-contracts (v3.7.1): Extracting archive
+  - Installing symfony/event-dispatcher (v7.4.17): Extracting archive
+  - Installing psr/log (3.0.2): Extracting archive
+  - Installing egulias/email-validator (4.0.4): Extracting archive
+  - Installing symfony/mailer (v7.4.17): Extracting archive
+  - Installing symfony/error-handler (v7.4.17): Extracting archive
+  - Installing symfony/http-kernel (v7.4.18): Extracting archive
+  - Installing symfony/finder (v7.4.17): Extracting archive
+  - Installing ramsey/collection (2.1.1): Extracting archive
+  - Installing brick/math (0.14.8): Extracting archive
+  - Installing ramsey/uuid (4.9.3): Extracting archive
+  - Installing psr/simple-cache (3.0.0): Extracting archive
+  - Installing symfony/translation-contracts (v3.7.1): Extracting archive
+  - Installing symfony/translation (v7.4.17): Extracting archive
+  - Installing psr/clock (1.0.0): Extracting archive
+  - Installing symfony/clock (v7.4.8): Extracting archive
+  - Installing carbonphp/carbon-doctrine-types (3.2.1): Extracting archive
+  - Installing nesbot/carbon (3.14.0): Extracting archive
+  - Installing monolog/monolog (3.12.0): Extracting archive
+  - Installing league/uri-interfaces (7.8.1): Extracting archive
+  - Installing league/uri (7.8.1): Extracting archive
+  - Installing league/mime-type-detection (1.17.0): Extracting archive
+  - Installing league/flysystem-local (3.35.3): Extracting archive
+  - Installing league/flysystem (3.36.0): Extracting archive
+  - Installing nette/utils (v4.1.5): Extracting archive
+  - Installing nette/schema (v1.3.6): Extracting archive
+  - Installing dflydev/dot-access-data (v3.0.3): Extracting archive
+  - Installing league/config (v1.2.0): Extracting archive
+  - Installing league/commonmark (2.10.1): Extracting archive
+  - Installing laravel/serializable-closure (v2.0.16): Extracting archive
+  - Installing laravel/prompts (v0.3.24): Extracting archive
+  - Installing laravel/framework (v12.69.2): Extracting archive
+  - Installing laravel/pail (v1.2.7): Extracting archive
+  - Installing laravel/pint (v1.30.4): Extracting archive
+  - Installing nikic/php-parser (v5.8.0): Extracting archive
+  - Installing psy/psysh (v0.12.24): Extracting archive
+  - Installing laravel/tinker (v2.11.1): Extracting archive
+  - Installing hamcrest/hamcrest-php (v3.0.0): Extracting archive
+  - Installing mockery/mockery (1.6.15): Extracting archive
+  - Installing filp/whoops (2.18.4): Extracting archive
+  - Installing nunomaduro/collision (v8.9.5): Extracting archive
+  - Installing phpoffice/math (0.3.0): Extracting archive
+  - Installing phpoffice/phpword (1.4.0): Extracting archive
+  - Installing staabm/side-effects-detector (1.0.5): Extracting archive
+  - Installing sebastian/version (5.0.2): Extracting archive
+  - Installing sebastian/type (5.1.3): Extracting archive
+  - Installing sebastian/recursion-context (6.0.3): Extracting archive
+  - Installing sebastian/object-reflector (4.0.1): Extracting archive
+  - Installing sebastian/object-enumerator (6.0.1): Extracting archive
+  - Installing sebastian/global-state (7.0.2): Extracting archive
+  - Installing sebastian/exporter (6.3.2): Extracting archive
+  - Installing sebastian/environment (7.2.1): Extracting archive
+  - Installing sebastian/diff (6.0.2): Extracting archive
+  - Installing sebastian/comparator (6.3.3): Extracting archive
+  - Installing sebastian/code-unit (3.0.3): Extracting archive
+  - Installing sebastian/cli-parser (3.0.2): Extracting archive
+  - Installing phpunit/php-timer (7.0.1): Extracting archive
+  - Installing phpunit/php-text-template (4.0.1): Extracting archive
+  - Installing phpunit/php-invoker (5.0.1): Extracting archive
+  - Installing phpunit/php-file-iterator (5.1.1): Extracting archive
+  - Installing theseer/tokenizer (1.3.1): Extracting archive
+  - Installing sebastian/lines-of-code (3.0.1): Extracting archive
+  - Installing sebastian/complexity (4.0.1): Extracting archive
+  - Installing sebastian/code-unit-reverse-lookup (4.0.1): Extracting archive
+  - Installing phpunit/php-code-coverage (11.0.12): Extracting archive
+  - Installing phar-io/version (3.2.1): Extracting archive
+  - Installing phar-io/manifest (2.0.4): Extracting archive
+  - Installing myclabs/deep-copy (1.14.0): Extracting archive
+  - Installing phpunit/phpunit (11.5.56): Extracting archive
+  - Installing setasign/fpdf (1.9.0): Extracting archive
+  - Installing setasign/fpdi (v2.6.9): Extracting archive
+Generating optimized autoload files
+> Illuminate\Foundation\ComposerScripts::postAutoloadDump
+> @php artisan package:discover --ansi
+The environment file is invalid!
+Failed to parse dotenv file. Encountered unexpected whitespace at [/usr/sbin/sendmail -bs -i].
+Script @php artisan package:discover --ansi handling the post-autoload-dump event returned with error code 1
+
+## Focused test output (last 160 lines)
+Tests not run because composer install failed.
