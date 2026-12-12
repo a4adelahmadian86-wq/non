@@ -82,6 +82,10 @@ class DashboardShellStabilityTest extends TestCase
             ->get(route('admin.support.report'))
             ->assertOk()
             ->assertSee('farast-dashboard-nav');
+        $supportSms = $this->actingAs($admin)
+            ->get(route('admin.support.sms'))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav');
 
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
@@ -98,6 +102,10 @@ class DashboardShellStabilityTest extends TestCase
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($supportReport->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($supportSms->getContent())
         );
     }
 
