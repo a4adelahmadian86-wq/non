@@ -2,13 +2,15 @@ const { test, expect } = require('@playwright/test');
 
 test('reader exposes one workspace navigation and lazy-loads advanced modules on demand', async ({ page }) => {
   const requested = [];
+  await page.route('**/reader-audio-poll', route => route.fulfill({ status: 202, headers: { 'Retry-After': '60' } }));
   page.on('request', request => {
     if (request.url().includes('/js/farast-reader-')) requested.push(new URL(request.url()).pathname);
   });
 
   await page.goto('/');
   await page.setContent(`
-    <section class="farast-reader" data-reader-root data-theme="dark" data-product-id="workspace-test" data-reader-mode="sample">
+    <section class="farast-reader" data-reader-root data-theme="dark" data-product-id="workspace-test" data-reader-mode="sample" data-reader-audio-status="pending" data-reader-audio-poll-url="/reader-audio-poll">
+      <div class="farast-reader-audio-pending" data-reader-audio-pending hidden></div>
       <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه">
         <div class="farast-reader-toolgroup">
           <button id="reader-prev" type="button">قبلی</button>
@@ -34,6 +36,9 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await expect(hub).toBeVisible();
   await expect(hub.locator('[data-reader-hub-tab]')).toHaveCount(5);
   await expect(hub.locator('[data-reader-hub-tab="study"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('[data-reader-audio-pending]')).toBeVisible();
+  await expect(page.locator('[data-reader-audio-pending]')).toContainText('در حال آماده‌سازی');
+  expect(requested).toContain('/js/farast-reader-document-audio.js');
   await expect(hub.locator('[data-reader-hub-tab="annotate"]')).toHaveAttribute('aria-selected', 'false');
   expect(requested).not.toContain('/js/farast-reader-annotations.js');
   expect(requested).not.toContain('/js/farast-reader-personal-tools.js');
