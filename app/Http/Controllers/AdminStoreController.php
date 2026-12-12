@@ -510,7 +510,7 @@ class AdminStoreController extends Controller
         return view('admin.store.form', compact('product', 'categories', 'tags', 'relatedProducts', 'readiness', 'publicationReady', 'supervisorReviewFresh', 'aiContentReadiness', 'canPublishProducts'));
     }
 
-    public function update(Request $request, StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator)
+    public function update(Request $request, StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator, StoreProductMarketingDetailsService $marketingDetails)
     {
         $provenance = null;
         $submittedFingerprints = null;
@@ -532,6 +532,16 @@ class AdminStoreController extends Controller
             $fieldEvidence = $contentGenerator->validateFieldEvidence($product, $submittedFieldEvidence);
         }
         $data = $this->validated($request, $product);
+        $marketingPayload = $request->validate([
+            'faqs_present' => 'sometimes|boolean',
+            'audiences_present' => 'sometimes|boolean',
+            'faqs' => 'sometimes|array|max:30',
+            'audiences' => 'sometimes|array|max:20',
+        ]);
+        $saveMarketingDetails = $request->boolean('faqs_present') || $request->boolean('audiences_present')
+            || array_key_exists('faqs', $marketingPayload) || array_key_exists('audiences', $marketingPayload);
+        $faqs = $marketingPayload['faqs'] ?? [];
+        $audiences = $marketingPayload['audiences'] ?? [];
         $tagIds = $data['tag_ids'] ?? [];
         $aiTagNames = $request->validate([
             'ai_content_tag_names' => 'nullable|array|max:10',
@@ -553,7 +563,7 @@ class AdminStoreController extends Controller
             $data['slug'] = $this->uniqueSlug($data['title'], $data['slug'], $product->id);
         }
 
-        DB::transaction(function () use ($product, $data, $tagIds, $aiTagNames, $snapshotBuilder, $publicationReadiness, $contentGenerator, $provenance, $submittedFingerprints, $submittedSignature, $submittedFieldEvidence) {
+        DB::transaction(function () use ($product, $data, $tagIds, $aiTagNames, $snapshotBuilder, $publicationReadiness, $contentGenerator, $marketingDetails, $saveMarketingDetails, $faqs, $audiences, $provenance, $submittedFingerprints, $submittedSignature, $submittedFieldEvidence) {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             if ($provenance !== null && $lockedProduct->type === 'course') {
                 $course = $lockedProduct->course()->lockForUpdate()->first();
@@ -684,11 +694,12 @@ class AdminStoreController extends Controller
             );
             $currentTagIds = $lockedProduct->tags()->pluck('store_tags.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
             $submittedTagIds = collect($tagIds)->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $marketingDetailsChanged = $saveMarketingDetails;
             $reviewPolicyChanged = collect(['enabled', 'mode', 'checks', 'instructions'])->contains(
                 fn ($key) => ($previousSupervisorSettings[$key] ?? null) !== ($nextSupervisorSettings[$key] ?? null)
             );
             if (isset($metadata['ai_supervisor']) && is_array($metadata['ai_supervisor'])) {
-                if ($reviewInputsChanged || $currentTagIds !== $submittedTagIds || $reviewPolicyChanged) {
+                if ($reviewInputsChanged || $marketingDetailsChanged || $currentTagIds !== $submittedTagIds || $reviewPolicyChanged) {
                     unset(
                         $metadata['ai_supervisor']['last_review'],
                         $metadata['ai_supervisor']['last_reviewed_at'],
@@ -710,6 +721,9 @@ class AdminStoreController extends Controller
             }
             $previousStatus = (string) $lockedProduct->status;
             $lockedProduct->update($data);
+            if ($saveMarketingDetails) {
+                $marketingDetails->save($lockedProduct, $faqs, $audiences);
+            }
             $lockedProduct->tags()->sync($tagIds);
             $lockedProduct->related()->sync(app(ProductRelatedProductsService::class)->recommend($lockedProduct)->pluck('id')->all());
             if ($provenance !== null) {
