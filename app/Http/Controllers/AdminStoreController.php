@@ -1059,43 +1059,66 @@ class AdminStoreController extends Controller
     public function cancelIntakeFile(Request $request, StoreProductIntakeSession $session, string $ingestionId, StoreProductIntakeService $intake, StorageManager $storage)
     {
         $intake->assertOwnedAndActive($session, $request->user());
-        $ingestion = StoreProductIngestion::query()
-            ->whereKey($ingestionId)
-            ->where('intake_session_id', $session->id)
-            ->whereNull('product_id')
-            ->where('user_id', $request->user()->id)
-            ->whereIn('status', ['inspected', 'uploaded'])
-            ->firstOrFail();
 
-        if ($ingestion->status === 'uploaded' && $ingestion->managed_file_id) {
-            $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
-        } else {
-            Storage::disk($ingestion->staging_disk ?: 'private')->delete($ingestion->staging_path);
-        }
+        DB::transaction(function () use ($session, $ingestionId, $request, $storage) {
+            $lockedSession = StoreProductIntakeSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(
+                (int) $lockedSession->user_id === (int) $request->user()->id
+                    && $lockedSession->product_id === null
+                    && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                    && $lockedSession->expires_at?->isFuture(),
+                409,
+                'این فرایند دیگر قابل ویرایش نیست.'
+            );
 
-        $ingestion->update([
-            'status' => 'rejected',
-            'staging_path' => 'cancelled',
-            'storage_disk' => null,
-            'storage_path' => null,
-            'managed_file_id' => null,
-            'supervisor_status' => 'cancelled',
+            $ingestion = StoreProductIngestion::query()
+                ->whereKey($ingestionId)
+                ->where('intake_session_id', $lockedSession->id)
+                ->whereNull('product_id')
+                ->where('user_id', $request->user()->id)
+                ->whereIn('status', ['inspected', 'uploaded'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if ($ingestion->status === 'uploaded' && $ingestion->managed_file_id) {
+                $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
+            } else {
+                $deleted = Storage::disk($ingestion->staging_disk ?: 'private')->delete($ingestion->staging_path);
+                abort_unless($deleted, 503, 'حذف فایل قرنطینه ممکن نشد؛ وضعیت فایل تغییر نکرده است.');
+            }
+
+            $ingestion->update([
+                'status' => 'rejected',
+                'staging_path' => 'cancelled',
+                'storage_disk' => null,
+                'storage_path' => null,
+                'managed_file_id' => null,
+                'supervisor_status' => 'cancelled',
+            ]);
+
+            $remainingStatuses = $lockedSession->ingestions()
+                ->whereNull('product_id')
+                ->whereNotIn('status', ['rejected', 'deleted'])
+                ->pluck('supervisor_status');
+
+            $nextSessionStatus = match (true) {
+                $remainingStatuses->isEmpty() => 'selecting_files',
+                $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
+                $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
+                default => 'review_pending',
+            };
+            $lockedSession->update(['status' => $nextSessionStatus]);
+        }, 3);
+
+        $session->refresh();
+
+        return response()->json([
+            'success' => true,
+            'progress' => $intake->progress($session),
         ]);
-
-        $remainingStatuses = $session->ingestions()
-            ->whereNull('product_id')
-            ->whereNotIn('status', ['rejected', 'deleted'])
-            ->pluck('supervisor_status');
-
-        $nextSessionStatus = match (true) {
-            $remainingStatuses->isEmpty() => 'selecting_files',
-            $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
-            $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
-            default => 'review_pending',
-        };
-        $session->update(['status' => $nextSessionStatus]);
-
-        return response()->json(['success' => true, 'progress' => $intake->progress($session->fresh())]);
     }
 
     public function preflightFile(Request $request, StoreProduct $product, UploadSecurityService $security)
