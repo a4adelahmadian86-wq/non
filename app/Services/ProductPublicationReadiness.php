@@ -6,7 +6,7 @@ use App\Models\StoreProduct;
 
 class ProductPublicationReadiness
 {
-    public function publicationBlockers(StoreProduct $product): array
+    public function publicationBlockers(StoreProduct $product, bool $allowStructuralOnly = false): array
     {
         $blockers = [];
 
@@ -21,15 +21,18 @@ class ProductPublicationReadiness
         }
 
         if ($product->type === 'digital_file') {
+            $allowedScanStatuses = $allowStructuralOnly ? ['clean', 'structural'] : ['clean'];
             $hasPrimary = $product->files()
                 ->where('purpose', 'product_download')
                 ->where('is_active', true)
                 ->where('is_primary', true)
-                ->whereIn('scan_status', ['clean', 'structural'])
+                ->whereIn('scan_status', $allowedScanStatuses)
                 ->exists();
 
             if (! $hasPrimary) {
-                $blockers[] = 'فایل اصلی فعال و دارای بررسی ساختاری معتبر وجود ندارد.';
+                $blockers[] = $allowStructuralOnly
+                    ? 'فایل اصلی فعال با بررسی ساختاری معتبر وجود ندارد.'
+                    : 'فایل اصلی فعال با وضعیت پاک آنتی‌ویروس وجود ندارد.';
             } elseif (($product->download_policy ?? 'signed') === 'reader_only' && ! $this->hasReadyPrimaryReader($product)) {
                 $blockers[] = 'نسخه کامل و آماده خوانشگر برای محصول فقط‌خواندنی موجود نیست.';
             }
