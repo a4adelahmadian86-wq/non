@@ -31,7 +31,8 @@ class DashboardShellStabilityTest extends TestCase
             ->get('/admin/users')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
-            ->assertSee('مرکز عملیات');
+            ->assertSee('مرکز عملیات')
+            ->assertDontSee('/css/finance.css', false);
 
         $finance = $this->actingAs($admin)
             ->get('/admin/finance')
