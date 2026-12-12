@@ -448,6 +448,74 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         broker_lease.assert_awaited_once_with("text", estimated_tokens=7800, purpose="product_metadata_with_file_knowledge")
         broker_report.assert_awaited_once()
 
+    def test_groq_metadata_review_uses_documented_json_object_mode(self):
+        response_text = json.dumps({
+            "verdict": "approved",
+            "score": 90,
+            "summary": "بررسی اطلاعات محصول کامل شد.",
+            "findings": [],
+        }, ensure_ascii=False)
+
+        class FakeProviderClient:
+            calls = []
+
+            def __init__(self, *args, **kwargs):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def post(self, url, headers=None, json=None):
+                self.calls.append({"url": url, "headers": headers or {}, "json": json or {}})
+                return httpx.Response(
+                    200,
+                    json={"choices": [{"message": {"content": response_text}}], "usage": {"prompt_tokens": 10, "completion_tokens": 20}},
+                    request=httpx.Request("POST", url),
+                )
+
+        lease = {
+            "request_id": "00000000-0000-4000-8000-000000000002",
+            "provider": "groq",
+            "api_key": "groq-lease-only-test-key",
+            "model": "openai/gpt-oss-20b",
+        }
+        with patch.dict(os.environ, {"SUPERVISOR_OFFLINE_MODE": "false"}, clear=False), patch(
+            "main.broker_configured", return_value=True
+        ), patch("main.broker_lease", new_callable=AsyncMock, return_value=lease
+        ) as broker_lease, patch(
+            "main.broker_chat_endpoint",
+            return_value=("https://api.groq.com/openai/v1/chat/completions", {"Authorization": "Bearer groq-lease-only-test-key"}, "openai/gpt-oss-20b"),
+        ), patch("main.broker_extract_usage", return_value=(10, 20)), patch(
+            "main.broker_report", new_callable=AsyncMock
+        ), patch("main.httpx.AsyncClient", FakeProviderClient):
+            response = self.client.post(
+                "/v1/reviews/products",
+                headers={"Authorization": "Bearer test-token"},
+                json={
+                    "product_id": "p-groq",
+                    "product_type": "digital_file",
+                    "title": "محصول آزمایشی",
+                    "price_rials": 100000,
+                    "has_clean_primary_file": True,
+                    "checks": ["content"],
+                },
+            )
+
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(
+            FakeProviderClient.calls[0]["json"]["response_format"],
+            {"type": "json_object"},
+        )
+        self.assertEqual(
+            FakeProviderClient.calls[0]["headers"]["Authorization"],
+            "Bearer groq-lease-only-test-key",
+        )
+        broker_lease.assert_awaited_once_with("text", estimated_tokens=7800, purpose="product_metadata")
+
+
     def test_health_does_not_disclose_secret(self):
         response = self.client.get("/health")
         self.assertEqual(response.status_code, 200)
