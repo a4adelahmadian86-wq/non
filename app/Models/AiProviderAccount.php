@@ -12,7 +12,7 @@ class AiProviderAccount extends Model
     protected $fillable = [
         'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'model', 'capabilities',
         'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'raw_media_privacy_confirmed',
-        'provider_terms_confirmed', 'requests_per_minute', 'requests_per_day',
+        'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
         'priority', 'consecutive_failures', 'cooldown_until', 'last_success_at',
         'last_failure_at', 'last_latency_ms', 'last_failure_code', 'metadata',
@@ -30,6 +30,7 @@ class AiProviderAccount extends Model
             'privacy_confirmed' => 'boolean',
             'raw_media_privacy_confirmed' => 'boolean',
             'provider_terms_confirmed' => 'boolean',
+            'zdr_confirmed' => 'boolean',
             'cooldown_until' => 'datetime',
             'last_success_at' => 'datetime',
             'last_failure_at' => 'datetime',
@@ -59,6 +60,16 @@ class AiProviderAccount extends Model
     public function isEligibleFor(string $capability): bool
     {
         if (! $this->enabled || ! $this->provider_terms_confirmed || ! $this->free_tier_confirmed || ! $this->privacy_confirmed) {
+            return false;
+        }
+        if ($this->provider === 'groq' && ! $this->zdr_confirmed) {
+            return false;
+        }
+        if ($this->provider === 'cloudflare' && ! filled($this->account_identifier)) {
+            return false;
+        }
+        $success = $this->last_success_at;
+        if (! $success || ($this->last_failure_at && $this->last_failure_at->greaterThanOrEqualTo($success)) || $success->lt(now()->subDay())) {
             return false;
         }
         if ($this->cooldown_until?->isFuture()) {
