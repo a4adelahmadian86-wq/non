@@ -204,6 +204,29 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $certificate->status);
     }
 
+    public function test_issued_certificate_snapshot_cannot_be_changed_or_deleted(): void
+    {
+        [, , , $lesson, $enrollment] = $this->fixture('certificate-immutable');
+        $this->completeLesson($enrollment, $lesson);
+        $certificate = app(StoreCourseCertificateService::class)->request($enrollment);
+
+        try {
+            $certificate->update(['course_title' => 'Tampered title']);
+            $this->fail('Issued certificate snapshots must be immutable.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_certificate_snapshot_is_immutable', $exception->getMessage());
+        }
+
+        try {
+            $certificate->delete();
+            $this->fail('Certificate history must not be deleted.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_certificate_history_cannot_be_deleted', $exception->getMessage());
+        }
+
+        $this->assertDatabaseHas('store_course_certificates', ['id' => $certificate->id]);
+    }
+
     public function test_instructor_approval_keeps_certificate_pending_without_public_code(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->fixture('certificate-approval');
