@@ -220,7 +220,7 @@ final class ProductAiAccountBroker
             // If one key is invalid or changed concurrently, try another key in
             // the same quota group. Block the group only when its shared budget
             // or concurrency limit is actually exhausted.
-            if (! $this->groupHasCapacity($candidate)) {
+            if (! $this->groupHasCapacity($candidate, $capability, $estimatedTokens, $estimatedProviderUnits)) {
                 $blockedGroups[$groupKey] = true;
             }
         }
@@ -335,7 +335,12 @@ final class ProductAiAccountBroker
         });
     }
 
-    private function groupHasCapacity(AiProviderAccount $account): bool
+    private function groupHasCapacity(
+        AiProviderAccount $account,
+        string $capability = 'text',
+        int $estimatedTokens = 0,
+        int $estimatedProviderUnits = 0,
+    ): bool
     {
         $groupAccounts = AiProviderAccount::query()
             ->where('provider', $account->provider)
@@ -384,14 +389,34 @@ final class ProductAiAccountBroker
                 $limits['daily_provider_units_limit'] ?? self::CLOUDFLARE_FREE_DAILY_NEURONS,
             );
         }
+        $estimatedUnits = $account->provider === 'cloudflare'
+            ? max($estimatedProviderUnits, $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens))
+            : 0;
+        $dayTokens = (int) (clone $day)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+        $monthTokens = (int) (clone $month)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+        $tokensWouldExceedDay = $limits['tokens_per_day'] !== null && (
+            $estimatedTokens > 0
+                ? $dayTokens + $estimatedTokens > $limits['tokens_per_day']
+                : $dayTokens >= $limits['tokens_per_day']
+        );
+        $tokensWouldExceedMonth = $limits['tokens_per_month'] !== null && (
+            $estimatedTokens > 0
+                ? $monthTokens + $estimatedTokens > $limits['tokens_per_month']
+                : $monthTokens >= $limits['tokens_per_month']
+        );
+        $unitsWouldExceedDay = $limits['daily_provider_units_limit'] !== null && (
+            $estimatedUnits > 0
+                ? (int) $dayProviderUnits + $estimatedUnits > $limits['daily_provider_units_limit']
+                : (int) $dayProviderUnits >= $limits['daily_provider_units_limit']
+        );
 
         return ! (
             ($limits['requests_per_minute'] !== null && (clone $minute)->count() >= $limits['requests_per_minute'])
             || ($limits['requests_per_day'] !== null && (clone $day)->count() >= $limits['requests_per_day'])
             || ($limits['requests_per_month'] !== null && (clone $month)->count() >= $limits['requests_per_month'])
-            || ($limits['tokens_per_day'] !== null && (int) (clone $day)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_day'])
-            || ($limits['tokens_per_month'] !== null && (int) (clone $month)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_month'])
-            || ($limits['daily_provider_units_limit'] !== null && (int) $dayProviderUnits >= $limits['daily_provider_units_limit'])
+            || $tokensWouldExceedDay
+            || $tokensWouldExceedMonth
+            || $unitsWouldExceedDay
             || (clone $base)->where('ai_provider_usage_events.status', 'reserved')
                 ->where('ai_provider_usage_events.lease_expires_at', '>', $now)->count() >= max(1, (int) $groupAccounts->min('max_concurrency'))
         );
