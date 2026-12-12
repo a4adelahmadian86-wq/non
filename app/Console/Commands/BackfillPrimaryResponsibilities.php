@@ -70,7 +70,8 @@ class BackfillPrimaryResponsibilities extends Command
     {
         // The master administrator is a protected system identity. Keep its
         // legacy global authorization path rather than creating a scoped assignment.
-        if ($user->isAdmin()) {
+        if ($user->isAdmin() || $user->role === User::ROLE_ADMIN) {
+            // Non-canonical legacy admin labels fail closed and require reviewed reassignment.
             return null;
         }
 

@@ -70,7 +70,9 @@ class AdminController extends Controller
         } elseif ($statusFilter === 'active') {
             $usersQuery->where('is_blocked', false);
         } elseif ($statusFilter === 'admins') {
-            $usersQuery->where('role', User::ROLE_ADMIN);
+            $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+            $usersQuery->where('role', User::ROLE_ADMIN)
+                ->where('mobile', $masterMobile !== '' ? $masterMobile : '__no_master_admin_configured__');
         }
         $canViewUsers = $console->sectionAllowed($actor, 'users');
         $filteredUserTotal = $canViewUsers ? (clone $usersQuery)->count() : 0;

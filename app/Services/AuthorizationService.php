@@ -209,6 +209,10 @@ class AuthorizationService
         if (! $this->activeUser($user) || trim($permission) === '') {
             return false;
         }
+        // A legacy admin label is not a root identity; only the configured mobile is.
+        if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
+            return false;
+        }
         // Senior managers may submit governance proposals, but never exercise
         // access-management permissions directly through legacy/admin routes.
         if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
@@ -329,7 +333,7 @@ class AuthorizationService
                 return false;
             }
 
-            if ($user->role === User::ROLE_ADMIN) {
+            if ($user->isAdmin()) {
                 return true;
             }
 
@@ -483,7 +487,7 @@ class AuthorizationService
         }
 
         // Compatibility for users not yet migrated to scoped access control.
-        if ($user->role === User::ROLE_ADMIN) {
+        if ($user->isAdmin()) {
             return true;
         }
 
@@ -528,7 +532,7 @@ class AuthorizationService
             return false;
         }
 
-        if ($user->role === User::ROLE_ADMIN) {
+        if ($user->isAdmin()) {
             return true;
         }
 
@@ -1229,6 +1233,11 @@ class AuthorizationService
             ->select('role_assignments.*', 'roles.key as role_key', 'roles.name as role_name')
             ->get();
 
+        // A non-canonical legacy admin assignment is never a root grant.
+        if (! $user->isAdmin()) {
+            $assignments = $assignments->reject(fn ($assignment) => $assignment->role_key === User::ROLE_ADMIN);
+        }
+
         // A customer remains a customer while their primary responsibility is
         // the customer role (or no primary exists). Legacy secondary assignments
         // must never grant staff permissions or broaden their data scope.
@@ -1261,8 +1270,11 @@ class AuthorizationService
 
     private function legacyScope(User $user): string
     {
+        if ($user->isAdmin()) {
+            return 'global';
+        }
+
         return match ($user->role) {
-            User::ROLE_ADMIN => 'global',
             User::ROLE_ORGANIZATION_MANAGER => 'organization',
             User::ROLE_TEAM_SUPERVISOR => 'team',
             default => 'own',

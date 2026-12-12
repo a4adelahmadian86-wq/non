@@ -79,11 +79,17 @@ class User extends Authenticatable
 
     public function isAdmin(): bool
     {
-        return $this->role === self::ROLE_ADMIN;
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        $mobile = trim((string) $this->mobile);
+
+        return $masterMobile !== ''
+            && $mobile !== ''
+            && $this->role === self::ROLE_ADMIN
+            && hash_equals($masterMobile, $mobile);
     }
 
     public function hasDashboardRole(string $role): bool
     {
-        return $this->role === $role;
+        return $role === self::ROLE_ADMIN ? $this->isAdmin() : $this->role === $role;
     }
 }

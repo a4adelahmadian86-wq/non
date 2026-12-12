@@ -15,7 +15,7 @@ return new class extends Migration {
         // Privileged bootstrap is opt-in. Both the account identifier and the
         // initial password must be supplied by deployment configuration; the
         // repository itself must never define a reusable administrator identity.
-        $phone = trim((string) env('FARAST_ADMIN_PHONE', env('ADMIN_MOBILE', '')));
+        $phone = trim((string) config('farast_admin.master_admin_mobile', ''));
         $password = (string) env('FARAST_ADMIN_PASSWORD', env('ADMIN_INITIAL_PASSWORD', ''));
         if ($phone === '' || $password === '') {
             return;

@@ -186,11 +186,13 @@ class ResolveAdminScope
             return [$user->id];
         }
 
-        return User::query()
-            ->whereIn('organization_id', $organizationIds)
-            ->where('role', '!=', User::ROLE_ADMIN)
-            ->pluck('id')
-            ->all();
+        $query = User::query()->whereIn('organization_id', $organizationIds);
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        if ($masterMobile !== '') {
+            $query->where('mobile', '!=', $masterMobile);
+        }
+
+        return $query->pluck('id')->all();
     }
 
     private static function teamUserIds(User $user): array
@@ -213,12 +215,14 @@ class ResolveAdminScope
             return [$user->id];
         }
 
-        $memberIds = DB::table('team_user')
+        $memberQuery = DB::table('team_user')
             ->join('users', 'users.id', '=', 'team_user.user_id')
-            ->whereIn('team_user.team_id', $teamIds)
-            ->where('users.role', '!=', User::ROLE_ADMIN)
-            ->pluck('team_user.user_id')
-            ->all();
+            ->whereIn('team_user.team_id', $teamIds);
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        if ($masterMobile !== '') {
+            $memberQuery->where('users.mobile', '!=', $masterMobile);
+        }
+        $memberIds = $memberQuery->pluck('team_user.user_id')->all();
 
         return collect([$user->id])->merge($memberIds)->unique()->values()->all();
     }

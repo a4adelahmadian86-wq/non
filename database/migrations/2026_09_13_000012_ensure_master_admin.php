@@ -16,7 +16,7 @@ return new class extends Migration {
         // when an administrator explicitly supplies FARAST_ADMIN_PASSWORD (or
         // ADMIN_INITIAL_PASSWORD). This migration may only preserve/promote an
         // already-existing, explicitly configured account.
-        $mobile = trim((string) env('FARAST_ADMIN_PHONE', env('ADMIN_MOBILE', '')));
+        $mobile = trim((string) config('farast_admin.master_admin_mobile', ''));
         if ($mobile === '') {
             return;
         }
