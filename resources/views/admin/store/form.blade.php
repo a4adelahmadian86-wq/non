@@ -509,7 +509,7 @@
 @endsection
 @push('scripts')
 <script src="{{ asset('js/product-ingestion.js') }}" defer data-product-editor-asset></script>
-<script src="{{ asset('js/admin-store-product-wizard.js') }}" defer data-product-editor-asset></script>
+<script src="{{ asset('js/admin-store-product-wizard.js').'?v=20261212-sequential6' }}" defer data-product-editor-asset></script>
 @if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer data-product-editor-asset></script>@endif
 @endpush
 @push('styles')
