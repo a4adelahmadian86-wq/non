@@ -91,13 +91,15 @@
         <label class="product-field">بهای تمام‌شده محصول (ریال)<input type="number" name="cost_price_rials" value="{{ old('cost_price_rials',$product->cost_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای صدور خودکار تخفیف باید بهای تمام‌شده واقعی را ثبت کنید؛ در صورت خالی بودن، موتور تخفیف صادر نمی‌کند.</small></label>
         <label class="product-field">حداقل سود محفوظ پس از تخفیف (ریال)<input type="number" name="marketing_min_margin_rials" value="{{ old('marketing_min_margin_rials',$product->marketing_min_margin_rials ?? 0) }}" min="0" max="999999999999" inputmode="numeric"><small>موتور تخفیف هیچ پیشنهادی نمی‌دهد که قیمت نهایی را از بهای تمام‌شده به‌علاوه این مبلغ پایین‌تر ببرد.</small></label>
         <label class="product-field">قیمت قبل از تخفیف (ریال)<input type="number" name="compare_at_price_rials" value="{{ old('compare_at_price_rials',$product->compare_at_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای نمایش تخفیف، باید از قیمت فروش بیشتر باشد.</small></label>
-        <label class="product-field" data-download-policy-field>روش تحویل پس از خرید
-          <select name="download_policy" data-download-policy>
-            <option value="signed" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'signed')>دانلود فایل اصلی پس از خرید</option>
-            <option value="reader_only" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'reader_only')>فقط مطالعه آنلاین؛ بدون دانلود مستقیم</option>
-          </select>
-          <small>حالت مطالعه آنلاین فقط وقتی قابل انتشار است که استخراج کامل، صفحات خوانشگر و نسخه کامل خصوصی آماده باشند.</small>
-        </label>
+        @if($isEdit)
+          <label class="product-field" data-download-policy-field>روش تحویل پس از خرید
+            <select name="download_policy" data-download-policy>
+              <option value="signed" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'signed')>دانلود فایل اصلی پس از خرید</option>
+              <option value="reader_only" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'reader_only')>فقط مطالعه آنلاین؛ بدون دانلود مستقیم</option>
+            </select>
+            <small>حالت مطالعه آنلاین فقط وقتی قابل انتشار است که استخراج کامل، صفحات خوانشگر و نسخه کامل خصوصی آماده باشند.</small>
+          </label>
+        @endif
         @if($isEdit)
           @php($statusOptions = ['draft'=>'پیش‌نویس','archived'=>'بایگانی'])
           @if($product->status === 'published' || ($canPublishProducts ?? false))
