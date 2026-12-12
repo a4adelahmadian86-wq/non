@@ -12,7 +12,7 @@ class AiProviderAccount extends Model
     protected $table = 'ai_provider_accounts';
 
     protected $fillable = [
-        'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'model', 'capabilities',
+        'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'models', 'capabilities',
         'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
         'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
@@ -25,6 +25,7 @@ class AiProviderAccount extends Model
     protected function casts(): array
     {
         return [
+            'models' => 'array',
             'capabilities' => 'array',
             'metadata' => 'array',
             'enabled' => 'boolean',
@@ -80,7 +81,8 @@ class AiProviderAccount extends Model
         if ($this->cooldown_until?->isFuture()) {
             return false;
         }
-        if (! in_array($capability, (array) $this->capabilities, true)) {
+        if (! in_array($capability, (array) $this->capabilities, true)
+            || ! filled(data_get($this->models, $capability))) {
             return false;
         }
         if ($capability === 'vision' && $this->provider !== 'cloudflare') {
