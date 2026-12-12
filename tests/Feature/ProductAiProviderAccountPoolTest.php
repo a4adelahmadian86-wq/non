@@ -101,6 +101,22 @@ class ProductAiProviderAccountPoolTest extends TestCase
         }
     }
 
+    public function test_cloudflare_free_cap_cannot_be_raised_by_account_configuration(): void
+    {
+        $this->account(['requests_per_day' => 100, 'daily_provider_units_limit' => 50000]);
+        $broker = app(ProductAiAccountBroker::class);
+
+        $lease = $broker->lease('text', 200000);
+        $this->assertGreaterThan(5000, $lease['estimated_provider_units']);
+
+        try {
+            $broker->lease('text', 200000);
+            $this->fail('The account must stop at the free daily allocation even if its custom limit is higher.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+    }
+
     public function test_readiness_becomes_false_when_shared_daily_quota_is_exhausted(): void
     {
         $this->account(['requests_per_day' => 1]);
