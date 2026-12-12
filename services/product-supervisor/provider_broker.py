@@ -15,7 +15,7 @@ def _broker_url_is_safe(value: str) -> bool:
         parsed = urlsplit(value.strip())
         if parsed.username or parsed.password or parsed.query or parsed.fragment:
             return False
-        if not parsed.hostname or not parsed.path.rstrip("/").endswith("/api/internal/product-ai"):
+        if not parsed.hostname or parsed.path.rstrip("/") != "/api/internal/product-ai":
             return False
         host = parsed.hostname.lower().rstrip(".")
         if host in {"metadata", "metadata.google.internal", "metadata.azure.internal", "instance-data"} or host.startswith("metadata."):
