@@ -10,7 +10,7 @@ class StoreCourseAssessment extends Model
 {
     protected $fillable = [
         'course_id', 'lesson_id', 'title', 'description', 'pass_percentage',
-        'max_attempts', 'time_limit_minutes', 'is_published', 'sort_order',
+        'max_attempts', 'time_limit_minutes', 'is_published', 'is_required_for_certificate', 'sort_order',
     ];
 
     protected $casts = [
@@ -18,6 +18,7 @@ class StoreCourseAssessment extends Model
         'max_attempts' => 'integer',
         'time_limit_minutes' => 'integer',
         'is_published' => 'boolean',
+        'is_required_for_certificate' => 'boolean',
         'sort_order' => 'integer',
     ];
 
