@@ -211,7 +211,6 @@ async def review_product_file(
         redact_sensitive_content,
         transcribe_audio_with_cloudflare,
         transcribe_audio_with_groq,
-        groq_provider_ready,
     )
 
     offline_mode = _offline_mode_enabled()
@@ -445,17 +444,8 @@ async def review_product_file(
             provider_status["provider_broker_text"] = "unavailable"
             warnings.append("تحلیل محتوای فایل توسط موتور هوش مصنوعی انجام نشد.")
     elif extracted.strip():
-        if offline_mode:
-            provider_status["cloudflare_text"] = "disabled_offline"
-            provider_status["groq_text"] = "disabled_offline"
-            warnings.append("حالت آفلاین فعال است؛ متن استخراج و نگهداری شد اما تحلیل معنایی به زمان اتصال بین‌الملل موکول شد.")
-        else:
-            provider_status["cloudflare_text"] = "not_configured"
-            provider_status["groq_text"] = "not_configured"
-            if os.getenv("GROQ_API_KEY", "").strip() and not groq_provider_ready():
-                warnings.append("Groq به دلیل تأیید نشدن Zero Data Retention استفاده نشد؛ هیچ متن فایلی به مدل ارسال نشد.")
-            else:
-                warnings.append("مدل تحلیل متن امن تنظیم نشده است؛ هیچ متن فایلی به مدل ارسال نشد.")
+        provider_status["provider_broker_text"] = "disabled_offline"
+        warnings.append("حالت آفلاین فعال است؛ متن استخراج و نگهداری شد اما تحلیل معنایی به زمان اتصال بین‌الملل موکول شد.")
     else:
         warnings.append("از فایل محتوای متنی قابل تحلیل استخراج نشد.")
 
