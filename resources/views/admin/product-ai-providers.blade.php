@@ -11,13 +11,13 @@
 
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
-    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه دقیقاً یک «گروه سهمیه» یکسان وارد کن. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
+    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه نام حساب یا «گروه سهمیه» یکسان وارد کن. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
             <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
         </label>
         <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
-        <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" required pattern="[A-Za-z0-9._:-]+" placeholder="مثلاً cf-account-main"><small>کلیدهای یک حساب باید گروه یکسان داشته باشند؛ نام گروه محرمانه نیست.</small></label>
+        <label>گروه سهمیه مشترک (اختیاری)<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="خالی = بر اساس نام حساب ساخته می‌شود"><small>برای کلیدهای یک حساب، نام حساب یا گروه را یکسان نگه دار تا سهمیه مشترک محاسبه شود.</small></label>
         <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
         <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
         <label>مدل تحلیل متن (اختیاری)<input name="text_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
