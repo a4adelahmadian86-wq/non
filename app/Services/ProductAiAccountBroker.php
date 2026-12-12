@@ -158,19 +158,38 @@ final class ProductAiAccountBroker
                 return;
             }
 
+            $rawLimits = is_array($result['rate_limits'] ?? null) ? $result['rate_limits'] : [];
+            $rateLimits = array_intersect_key($rawLimits, array_flip([
+                'requests_limit', 'requests_remaining', 'tokens_limit', 'tokens_remaining', 'reset_seconds',
+            ]));
+            $metadata = array_merge((array) $account->metadata, [
+                'last_rate_limits' => $rateLimits,
+                'last_rate_limits_at' => $now->toIso8601String(),
+            ]);
+            $rateLimitExhausted = (isset($rateLimits['requests_remaining']) && (int) $rateLimits['requests_remaining'] <= 0)
+                || (isset($rateLimits['tokens_remaining']) && (int) $rateLimits['tokens_remaining'] <= 0);
+            $retryAfter = min(3600, max(30, (int) ($rateLimits['reset_seconds'] ?? ($result['retry_after_seconds'] ?? 60))));
+
             if ($success) {
                 $account->forceFill([
                     'consecutive_failures' => 0,
-                    'cooldown_until' => null,
+                    'cooldown_until' => $rateLimitExhausted ? $now->copy()->addSeconds($retryAfter) : null,
                     'last_success_at' => $now,
                     'last_latency_ms' => $latency ?: $account->last_latency_ms,
                     'last_failure_code' => null,
+                    'metadata' => $metadata,
                 ])->save();
+
+                if ($rateLimitExhausted) {
+                    AiProviderAccount::query()
+                        ->where('provider', $account->provider)
+                        ->where('quota_group', $account->quota_group)
+                        ->update(['cooldown_until' => $now->copy()->addSeconds($retryAfter), 'updated_at' => $now]);
+                }
 
                 return;
             }
 
-            $retryAfter = min(3600, max(30, (int) ($result['retry_after_seconds'] ?? 60)));
             $cooldown = $status === 429 || $status >= 500 || $status === 0;
             $account->forceFill([
                 'enabled' => in_array($status, [401, 403], true) ? false : $account->enabled,
@@ -178,6 +197,7 @@ final class ProductAiAccountBroker
                 'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
                 'last_failure_at' => $now,
                 'last_failure_code' => preg_replace('/[^a-z0-9_:-]/i', '', (string) ($result['error_code'] ?? ('http_'.$status))) ?: 'provider_error',
+                'metadata' => $metadata,
             ])->save();
 
             // Rate limits apply to the billing account, not to an individual key.
