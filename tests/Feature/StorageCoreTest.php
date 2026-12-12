@@ -20,6 +20,7 @@ use App\Services\Storage\S3CompatibleAdapter;
 use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
