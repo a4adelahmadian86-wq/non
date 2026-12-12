@@ -1459,9 +1459,10 @@ class StorageCoreTest extends TestCase
             'provider' => 'arvan',
             'endpoint_host' => 's3.ir-central1.arvanstorage.ir',
             'bucket' => 'farast-knowledge-ir',
-            'request_count' => 3,
+            'request_count' => 4,
             'head_requests' => 1,
             'get_requests' => 2,
+            'other_requests' => 1,
             'upload_bytes' => 1024,
             'download_bytes' => 2048,
             'failed_requests' => 1,
@@ -1475,7 +1476,7 @@ class StorageCoreTest extends TestCase
             ->assertOk()
             ->assertSee('1 اتصال S3 ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
-            ->assertSee('مصرف همین باکت در ماه جاری: 3 درخواست')
+            ->assertSee('مصرف همین باکت در ماه جاری: 4 درخواست')
             ->assertSee('دریافت نشده')
             ->assertSee('بکاپ خارج')
             ->assertDontSee('Local staging only')
