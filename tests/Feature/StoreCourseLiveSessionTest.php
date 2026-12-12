@@ -75,6 +75,23 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame($user->id, $second->fresh()->user_id);
     }
 
+    public function test_enrolled_learner_sees_live_session_and_join_link_on_course_dashboard(): void
+    {
+        [$user, $product, $course, $lesson] = $this->courseFixture();
+        $meetingUrl = 'https://meet.example.test/course-room';
+        StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'کلاس آنلاین هفتگی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'meeting_url' => $meetingUrl, 'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('کلاس آنلاین هفتگی')
+            ->assertSee($meetingUrl);
+    }
+
     public function test_attendance_cannot_be_recorded_for_an_enrollment_from_another_course(): void
     {
         [$user, , $course, $lesson] = $this->courseFixture('live-a');
