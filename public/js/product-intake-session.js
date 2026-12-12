@@ -273,6 +273,10 @@
       && session.status === 'files_reviewed';
     nextPanel.hidden = !allDone;
     root.querySelector('[data-intake-attention]').hidden = !(progress.review_blocked_count > 0);
+    filePicker.disabled = allDone;
+    folderPicker.disabled = allDone;
+    clearButton.disabled = allDone;
+    processButton.disabled = allDone || state.files.length === 0;
     const editorForm = root.closest('form');
     if (root.dataset.embedded === '1' && editorForm) {
       editorForm.dataset.intakeFilesReviewed = allDone ? '1' : '0';
