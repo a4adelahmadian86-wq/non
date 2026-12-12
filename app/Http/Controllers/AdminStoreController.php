@@ -160,7 +160,26 @@ class AdminStoreController extends Controller
 
     public function create()
     {
-        return view('admin.store.intake');
+        $categories = StoreCategory::query()->where('is_active', true)->orderBy('sort_order')->get();
+        $tags = StoreTag::query()->orderBy('name')->get();
+        $relatedProducts = collect();
+        $product = new StoreProduct([
+            'status' => 'draft',
+            'price_rials' => 0,
+            'preview_pages' => 3,
+            'type' => 'digital_file',
+        ]);
+
+        // Start with the actual product editor. The private intake session is
+        // created only after step 1 is validated; file selection happens in step 4.
+        return view('admin.store.form', [
+            'product' => $product,
+            'categories' => $categories,
+            'tags' => $tags,
+            'relatedProducts' => $relatedProducts,
+            'intakeMode' => true,
+            'intakeSession' => null,
+        ]);
     }
 
     public function intakeDetails(Request $request, StoreProductIntakeSession $session, StoreProductIntakeService $intake)
