@@ -27,7 +27,7 @@
       </div>
       <div class="course-toggles">
         <label><input type="checkbox" name="certificate_enabled" value="1" @checked(old('certificate_enabled',$course->certificate_enabled))> صدور گواهی پایان دوره</label>
-        <label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس</label>
+        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس</label>
         <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز سایر شروط در وضعیت انتظار می‌ماند تا اتصال نقش و هویت مدرس تکمیل شود.</small>
         <label><input type="checkbox" name="drip_enabled" value="1" @checked(old('drip_enabled',$course->drip_enabled))> انتشار تدریجی جلسات بر اساس زمان ثبت‌نام</label>
       </div>
