@@ -550,7 +550,7 @@ class AuthorizationService
         abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'senior_manager', 'responsibility', 'unassigned', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
 
         return DB::transaction(function () use ($actor, $key, $name, $permissionKeys, $request): object {
-            $roleId = DB::table('roles')->insertGetId([
+            $inserted = DB::table('roles')->insertOrIgnore([
                 'key' => $key,
                 'name' => $name,
                 'is_system' => false,
@@ -558,6 +558,13 @@ class AuthorizationService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            if ($inserted !== 1) {
+                throw ValidationException::withMessages(['key' => 'این کلید نقش قبلاً ثبت شده است.']);
+            }
+            $roleId = (int) DB::table('roles')->where('key', $key)->value('id');
+            if ($roleId <= 0) {
+                throw ValidationException::withMessages(['key' => 'ثبت نقش جدید ناموفق بود.']);
+            }
 
             foreach (array_values(array_unique($permissionKeys)) as $permissionKey) {
                 $permissionId = $this->permissionId((string) $permissionKey);
