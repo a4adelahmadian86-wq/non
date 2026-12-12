@@ -73,7 +73,7 @@ class FakeAsyncClient:
             return FakeResponse(lease, url=url)
         if url.endswith("/report"):
             return FakeResponse({"recorded": True}, url=url)
-        if url.endswith("/ai/v1/chat/completions"):
+        if url.endswith("/ai/v1/chat/completions") or url.endswith("/openai/v1/chat/completions"):
             response = {
                 "summary": "خلاصه بررسی",
                 "findings": [],
@@ -155,7 +155,21 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         self.assertEqual(len(provider_calls), 1)
         self.assertEqual(provider_calls[0]["headers"]["Authorization"], "Bearer cloudflare-leased-test-key")
         self.assertEqual(provider_calls[0]["json"]["model"], "@cf/openai/gpt-oss-20b")
+        self.assertNotIn("response_format", provider_calls[0]["json"])
         self.assertTrue(any(call["url"].endswith("/report") for call in FakeAsyncClient.calls))
+
+    def test_groq_gpt_oss_uses_documented_json_object_mode(self):
+        FakeAsyncClient.lease_providers = ["groq"]
+        result = asyncio.run(file_pipeline.analyze_extracted_content(
+            "این متن برای بررسی دقیق محتوای فایل است.",
+            {"detected_file_type": "text"},
+        ))
+        self.assertEqual(result["analysis_status"], "completed")
+        self.assertEqual(result["analysis_provider"], "groq")
+        provider_calls = [call for call in FakeAsyncClient.calls if call["url"].endswith("/openai/v1/chat/completions")]
+        self.assertEqual(len(provider_calls), 1)
+        self.assertEqual(provider_calls[0]["headers"]["Authorization"], "Bearer groq-leased-test-key")
+        self.assertEqual(provider_calls[0]["json"]["response_format"], {"type": "json_object"})
 
     def test_vision_uses_the_leased_account_and_disables_gateway_payload_logging(self):
         from io import BytesIO
