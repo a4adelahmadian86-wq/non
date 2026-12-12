@@ -358,20 +358,19 @@ class ProductAiProviderAccountController extends Controller
             'audio_model' => ['nullable', 'string', 'max:180'],
             'capabilities' => ['required', 'array', 'min:1', 'max:3'],
             'capabilities.*' => ['required', Rule::in(['text', 'vision', 'audio'])],
-            'free_tier_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
-            'privacy_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
+            'free_tier_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'boolean'],
+            'privacy_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'boolean'],
             'content_training_confirmed' => $updating
                 ? ['nullable', 'boolean']
-                : ['required_if:provider,gemini', 'nullable', 'accepted'],
+                : ['required_if:provider,gemini', 'nullable', 'boolean'],
             'vision_privacy_confirmed' => ['nullable', 'boolean'],
             'audio_privacy_confirmed' => ['nullable', 'boolean'],
-            'provider_terms_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'accepted'],
+            'provider_terms_confirmed' => $updating ? ['sometimes', 'boolean'] : ['required', 'boolean'],
             'zdr_confirmed' => $updating
                 ? ['nullable', 'boolean']
-                : ['required_if:provider,groq', 'nullable', 'accepted'],
+                : ['required_if:provider,groq', 'nullable', 'boolean'],
             'requests_per_minute' => ['nullable', 'integer', 'min:1', 'max:100000'],
             'requests_per_day' => ['nullable', 'integer', 'min:1', 'max:10000000'],
-
             'requests_per_month' => ['nullable', 'integer', 'min:1', 'max:100000000'],
             'tokens_per_day' => ['nullable', 'integer', 'min:1'],
             'tokens_per_month' => ['nullable', 'integer', 'min:1'],
@@ -379,24 +378,41 @@ class ProductAiProviderAccountController extends Controller
             'priority' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
+        if (! $updating) {
+            foreach ([
+                'free_tier_confirmed' => 'تأیید استفاده از سهمیه رایگان الزامی است.',
+                'privacy_confirmed' => 'تأیید شرایط حریم خصوصی ارائه‌دهنده الزامی است.',
+                'provider_terms_confirmed' => 'تأیید شرایط استفاده ارائه‌دهنده الزامی است.',
+            ] as $field => $message) {
+                if (! (bool) ($data[$field] ?? false)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([$field => $message]);
+                }
+            }
+        }
+
         if ($data['provider'] !== 'cloudflare' && blank($data['quota_group'] ?? null)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'quota_group' => 'برای Groq و Gemini گروه سهمیه سازمان/پروژه الزامی است؛ همه کلیدهای همان سازمان باید دقیقاً همین گروه را داشته باشند.',
             ]);
         }
-        if ($data['provider'] === 'groq' && ! ($data['zdr_confirmed'] ?? false)) {
+        if ($data['provider'] === 'gemini' && ! (bool) ($data['content_training_confirmed'] ?? false)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'content_training_confirmed' => 'برای Gemini Free باید صریحاً پذیرفته شود که داده‌های ارسالی ممکن است برای بهبود محصولات Google استفاده شوند.',
+            ]);
+        }
+        if ($data['provider'] === 'groq' && ! (bool) ($data['zdr_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'zdr_confirmed' => 'برای استفاده از Groq در بررسی فایل، ابتدا Zero Data Retention را در حساب ارائه‌دهنده فعال و تأیید کن.',
             ]);
         }
 
         $capabilities = array_values(array_unique($data['capabilities']));
-        if (in_array('vision', $capabilities, true) && ! ($data['vision_privacy_confirmed'] ?? false)) {
+        if (in_array('vision', $capabilities, true) && ! (bool) ($data['vision_privacy_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'vision_privacy_confirmed' => 'برای فعال‌کردن تحلیل تصویر، رضایت مستقل ارسال تصویر لازم است.',
             ]);
         }
-        if (in_array('audio', $capabilities, true) && ! ($data['audio_privacy_confirmed'] ?? false)) {
+        if (in_array('audio', $capabilities, true) && ! (bool) ($data['audio_privacy_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'audio_privacy_confirmed' => 'برای فعال‌کردن پردازش صوت، رضایت مستقل ارسال صوت لازم است.',
             ]);
