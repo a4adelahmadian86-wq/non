@@ -216,6 +216,7 @@ class DashboardWorkbenchTest extends TestCase
         foreach ([
             'reports.admin_overview',
             'settings.storage',
+            'access.users',
             'access.crm_projects',
             'access.crm_customers',
             'access.crm_followups',
@@ -231,6 +232,20 @@ class DashboardWorkbenchTest extends TestCase
             'reports.observability',
             'settings.social',
             'notifications.admin_communications',
+            'reports.finance',
+            'settings.integrations',
+            'ai.models',
+            'settings.providers',
+            'reports.overview',
+            'security.audit',
+            'access.roles',
+            'organization.profile',
+            'notifications.manage',
+            'support.manage',
+            'organization.plans',
+            'settings.cms',
+            'settings.email',
+            'settings.social',
         ] as $key) {
             $this->assertContains($key, $adminKeys, "Expected main admin to see {$key} when its route and section are available.");
             $this->assertNotContains($key, $customerKeys, "Ordinary customers must not see admin destination {$key}.");
