@@ -298,7 +298,7 @@ final class ProductAiAccountBroker
             ->whereIn('ai_provider_account_id', $groupAccounts->pluck('id')->all())
             ->where('status', 'reserved')
             ->where('lease_expires_at', '<=', $now)
-            ->update(['status' => 'failed', 'reserved_tokens' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
+            ->update(['status' => 'failed', 'reserved_tokens' => 0, 'reserved_provider_units' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
         $base = DB::table('ai_provider_usage_events')
             ->join('ai_provider_accounts', 'ai_provider_accounts.id', '=', 'ai_provider_usage_events.ai_provider_account_id')
             ->where('ai_provider_accounts.provider', $account->provider)
@@ -309,6 +309,10 @@ final class ProductAiAccountBroker
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
         $month = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfMonth())
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+        $unitsDayStart = $now->copy()->setTimezone('UTC')->startOfDay();
+        $dayProviderUnits = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $unitsDayStart)
+            ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])
+            ->sum(DB::raw('provider_units + reserved_provider_units'));
 
         $limits = [
             'requests_per_minute' => $groupAccounts->pluck('requests_per_minute')->filter(fn ($v) => $v !== null)->min(),
@@ -316,6 +320,7 @@ final class ProductAiAccountBroker
             'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
             'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
             'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
+            'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
         ];
 
         return ! (
@@ -324,6 +329,7 @@ final class ProductAiAccountBroker
             || ($limits['requests_per_month'] !== null && (clone $month)->count() >= $limits['requests_per_month'])
             || ($limits['tokens_per_day'] !== null && (int) (clone $day)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_day'])
             || ($limits['tokens_per_month'] !== null && (int) (clone $month)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens')) >= $limits['tokens_per_month'])
+            || ($limits['daily_provider_units_limit'] !== null && (int) $dayProviderUnits >= $limits['daily_provider_units_limit'])
             || (clone $base)->where('ai_provider_usage_events.status', 'reserved')
                 ->where('ai_provider_usage_events.lease_expires_at', '>', $now)->count() >= max(1, (int) $groupAccounts->min('max_concurrency'))
         );
