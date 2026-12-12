@@ -305,6 +305,10 @@ class DashboardWorkbenchTest extends TestCase
             'role' => User::ROLE_ORGANIZATION_MANAGER,
             'organization_id' => $organization->id,
         ]);
+        $managedEmployee = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
         $keys = $this->navKeys($manager);
 
         // Organization managers have reports.team and support.manage, but not
@@ -335,6 +339,21 @@ class DashboardWorkbenchTest extends TestCase
         $delegatedKeys = $this->navKeys($manager->fresh());
         $this->assertContains('access.crm_marketing', $delegatedKeys);
         $this->assertContains('access.store_coupons', $delegatedKeys);
+
+        $directory = $this->actingAs($manager->fresh())
+            ->get(route('admin.users'))
+            ->assertOk()
+            ->assertSee('user-modern-controls');
+        $this->actingAs($manager->fresh())
+            ->post(route('admin.user.capabilities', $managedEmployee), ['can_ai' => '1'])
+            ->assertRedirect();
+        $this->assertDatabaseHas('user_capabilities', [
+            'user_id' => $managedEmployee->id,
+            'can_ai' => true,
+        ]);
+        $this->actingAs($manager->fresh())
+            ->post(route('admin.user.toggle', $managedEmployee))
+            ->assertForbidden();
     }
 
 
@@ -394,6 +413,14 @@ class DashboardWorkbenchTest extends TestCase
         $response = $this->actingAs($supervisor->fresh())->get(route('admin.users'));
         $response->assertOk()->assertSee($member->name)->assertDontSee($outsideMember->name);
         $response->assertDontSee('مدیریت مسئولیت و عضویت دپارتمان');
+        $response->assertDontSee('user-modern-controls', false);
+        $response->assertDontSee('مسدود کردن');
+        $this->actingAs($supervisor->fresh())
+            ->post(route('admin.user.capabilities', $member), ['can_ai' => '1'])
+            ->assertForbidden();
+        $this->actingAs($supervisor->fresh())
+            ->post(route('admin.user.toggle', $member))
+            ->assertForbidden();
     }
 
 
