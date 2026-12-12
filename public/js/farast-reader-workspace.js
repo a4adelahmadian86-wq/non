@@ -133,15 +133,16 @@
 
   const ensureAudio = async () => {
     const hasPageAudio = [...root.querySelectorAll('.farast-reader-page-item')].some(item => item.dataset.audioUrl);
-    const documentAudioDock = root.querySelector('[data-reader-audio]');
-    const hasDocumentAudio = Boolean(documentAudioDock && (root.dataset.readerAudioUrl || root.dataset.readerAudioPollUrl));
+    const hasDocumentAudio = Boolean(root.dataset.readerAudioUrl || root.dataset.readerAudioPollUrl || root.dataset.readerAudioStatus);
     if (hasPageAudio) await loadModule('/js/farast-reader-audio.js?v=20261212workspace1');
     if (hasDocumentAudio) await loadModule('/js/farast-reader-document-audio.js?v=20261212workspace1');
     placeOwnedPanels();
     const audioPanel = panelFor.get('audio');
     const dock = root.querySelector('.farast-audio-dock,[data-reader-audio]');
+    const pending = root.querySelector('[data-reader-audio-pending]');
     if (dock && dock.parentElement !== audioPanel) audioPanel.append(dock);
-    if (!dock) {
+    if (pending && !pending.hidden && pending.parentElement !== audioPanel) audioPanel.append(pending);
+    if (!dock && (!pending || pending.hidden)) {
       const empty = document.createElement('p');
       empty.className = 'farast-reader-hub-empty';
       if (root.dataset.readerAudioStatus === 'pending') {
