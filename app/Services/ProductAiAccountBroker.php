@@ -39,7 +39,7 @@ final class ProductAiAccountBroker
         return max($minimumUnits, $calculated);
     }
 
-    public function lease(string $capability, int $estimatedTokens = 0, int $estimatedProviderUnits = 0): array
+    public function lease(string $capability, int $estimatedTokens = 0, int $estimatedProviderUnits = 0, string $purpose = 'file_analysis'): array
     {
         if (! in_array($capability, ['text', 'vision', 'audio'], true)) {
             throw new RuntimeException('unsupported_ai_capability');
@@ -61,6 +61,9 @@ final class ProductAiAccountBroker
         } elseif ($capability === 'audio') {
             $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('audio_privacy_confirmed', true);
         }
+        if ($purpose !== 'product_metadata') {
+            $candidateQuery->where('provider', '!=', 'gemini');
+        }
         $candidateQuery->where(function ($query) {
             $query->where('provider', '!=', 'groq')->orWhere('zdr_confirmed', true);
         })->where(function ($query) {
@@ -81,7 +84,7 @@ final class ProductAiAccountBroker
             ->orderBy('last_latency_ms')
             ->orderBy('id')
             ->get()
-            ->filter(fn (AiProviderAccount $account) => $account->isEligibleFor($capability));
+            ->filter(fn (AiProviderAccount $account) => $account->isEligibleFor($capability, $purpose));
 
         $triedGroups = [];
         foreach ($candidates as $candidate) {
@@ -90,9 +93,9 @@ final class ProductAiAccountBroker
                 continue;
             }
             $triedGroups[$groupKey] = true;
-            $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens, $estimatedProviderUnits) {
+            $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens, $estimatedProviderUnits, $purpose) {
                 $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
-                if (! $account || ! $account->isEligibleFor($capability)) {
+                if (! $account || ! $account->isEligibleFor($capability, $purpose)) {
                     return null;
                 }
                 $apiKey = $account->getApiKey();
@@ -385,12 +388,15 @@ final class ProductAiAccountBroker
             'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
         ])->get();
         $capacity = [];
-        $ready = ['text' => false, 'vision' => false, 'audio' => false];
+        $ready = ['file_text' => false, 'product_metadata' => false, 'vision' => false, 'audio' => false];
 
         foreach ($accounts as $account) {
             $eligibleCapabilities = array_values(array_filter(
-                array_keys($ready),
-                fn (string $capability) => $account->isEligibleFor($capability),
+                ['file_text', 'product_metadata', 'vision', 'audio'],
+                fn (string $capability) => $account->isEligibleFor(
+                    $capability === 'file_text' || $capability === 'product_metadata' ? 'text' : $capability,
+                    $capability === 'product_metadata' ? 'product_metadata' : 'file_analysis',
+                ),
             ));
             if ($eligibleCapabilities === []) {
                 continue;
@@ -409,7 +415,9 @@ final class ProductAiAccountBroker
             'configured' => true,
             'account_count' => $accounts->count(),
             'enabled_account_count' => $accounts->where('enabled', true)->count(),
-            'ready_for_text' => $ready['text'],
+            'ready_for_text' => $ready['file_text'],
+            'ready_for_file_text' => $ready['file_text'],
+            'ready_for_product_metadata' => $ready['product_metadata'],
             'ready_for_vision' => $ready['vision'],
             'ready_for_audio' => $ready['audio'],
         ];
