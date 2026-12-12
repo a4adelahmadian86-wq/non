@@ -63,6 +63,53 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertTrue($authorization->allows($user, 'documents.view'));
     }
 
+    public function test_legacy_secondary_assignment_cannot_grant_staff_permissions_to_customer_primary_user(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'access_control_managed' => true,
+        ]);
+        $authorization->createRole($admin, 'legacy_customer_staff_role', 'Legacy customer staff role', ['access.manage']);
+
+        $customerRoleId = (int) DB::table('roles')->where('key', User::ROLE_USER)->value('id');
+        $staffRoleId = (int) DB::table('roles')->where('key', 'legacy_customer_staff_role')->value('id');
+        $now = now();
+
+        DB::table('role_assignments')->insert([
+            [
+                'user_id' => $customer->id,
+                'role_id' => $customerRoleId,
+                'scope' => 'own',
+                'is_primary' => true,
+                'active_primary_user_id' => $customer->id,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'user_id' => $customer->id,
+                'role_id' => $staffRoleId,
+                'scope' => 'global',
+                'is_primary' => false,
+                'active_primary_user_id' => null,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        ]);
+
+        $this->assertFalse($authorization->allows($customer, 'access.manage'));
+        $this->assertSame('own', $authorization->effectiveScope($customer));
+    }
+
     public function test_ordinary_customer_cannot_receive_a_secondary_role_assignment(): void
     {
         $authorization = app(AuthorizationService::class);
