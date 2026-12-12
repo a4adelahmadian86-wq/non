@@ -39,6 +39,21 @@ class ProductSupervisorSnapshotBuilder
         ];
         $mediaFingerprint = self::fingerprintMetadata($mediaParts);
 
+        // Active seller-authored details are part of the supervisor's immutable review input.
+        // Including them here also makes the snapshot fingerprint stale when either list changes.
+        $activeFaqs = $product->faqs()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'question', 'answer', 'sort_order'])
+            ->toArray();
+        $activeAudiences = $product->audiences()
+            ->where('is_active', true)
+            ->orderBy('sort_order')
+            ->orderBy('id')
+            ->get(['id', 'name', 'description', 'sort_order'])
+            ->toArray();
+
         $publishableLessons = 0;
         $courseFingerprint = null;
         if ($product->type === 'course') {
@@ -87,6 +102,8 @@ class ProductSupervisorSnapshotBuilder
             'seo_description' => $product->seo_description,
             'category_name' => $product->category?->name,
             'tags' => $product->tags->pluck('name')->take(30)->values()->all(),
+            'faqs' => $activeFaqs,
+            'audiences' => $activeAudiences,
             'has_cover' => filled($product->cover_path),
             'media_fingerprint' => $mediaFingerprint,
             'course_fingerprint' => $courseFingerprint,
