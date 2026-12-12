@@ -6,7 +6,18 @@
 @stack('head')
 @php
 $isReader=request()->routeIs('store.reader');
-$isEditor=request()->is('editor'); $isAdmin=request()->is('admin*'); $isDashboard=request()->routeIs('dashboard')||request()->routeIs('dashboard.workbench*')||request()->routeIs('governance.*')||request()->routeIs('admin.*')||request()->routeIs('support')||request()->routeIs('support.*')||request()->routeIs('platform.notifications')||request()->routeIs('platform.communications')||request()->routeIs('platform.security')||request()->routeIs('messenger.*'); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
+$isEditor=request()->is('editor');
+$isAdmin=request()->is('admin*');
+$isDashboard=request()->routeIs(
+    'dashboard', 'dashboard.*', 'governance.*', 'admin.*', 'support', 'support.*',
+    'platform.billing', 'platform.documents', 'platform.workflows', 'platform.security',
+    'platform.communications', 'platform.notifications', 'messenger.*', 'wallet', 'wallet.*',
+    'checkout', 'checkout.*', 'documents.checkout', 'account.*', 'community.mine*',
+    'assistant.history', 'assistant.memories', 'library', 'library.*', 'editor', 'editor.*',
+    'announcements'
+) || in_array(request()->route()?->getName(), collect(config('dashboard.navigation', []))
+    ->flatMap(fn ($group) => collect($group['items'] ?? [])->pluck('route'))
+    ->filter()->values()->all(), true); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
 $footerSocial=[]; $farastCapabilities=null;
 if($isEditor&&auth()->check()){$farastCapabilities=app(\App\Services\CapabilityService::class)->forUser(auth()->user());}
 if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Facades\Schema::hasTable('site_settings')){$footerRaw=\App\Models\SiteSetting::read('social_links','[]');$decodedSocial=json_decode((string)$footerRaw,true);if(is_array($decodedSocial)){$footerSocial=array_values(array_filter($decodedSocial,static fn($item)=>is_array($item)&&filter_var($item['url']??'',FILTER_VALIDATE_URL)));}}}
@@ -16,7 +27,7 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 @endif
 @if(!$isReader)
 <link rel="stylesheet" href="/css/farast.css"><link rel="stylesheet" href="/css/ui-polish.css"><link rel="stylesheet" href="/css/site-premium.css?v=20261107nav1">
-@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1"><link rel="stylesheet" href="/css/farast-search.css?v=20261115global1"><link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1"><link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">
+@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1">@if(!$isDashboard)<link rel="stylesheet" href="/css/farast-search.css?v=20261115global1">@endif<link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1"><link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">
 @if(request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home.css') }}">@endif
 @if($isDashboard)<link rel="stylesheet" href="/css/dashboard-navigation.css">@endif
 @if($isEditor)
@@ -24,7 +35,7 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 @endif
 @if($isAdmin)<link rel="stylesheet" href="/css/admin.css?v=20261107-sidebar1"><link rel="stylesheet" href="/css/farast-control.css">@endif
 @if($isAuthPage)<link rel="stylesheet" href="/css/auth.css">@endif
-<link rel="stylesheet" href="/css/farast-assistant.css?v=20261106micStates2">
+
 @endif
 @stack('styles')
 </head>
@@ -75,9 +86,9 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 
 @endif
 <main id="app-main" class="{{ $isDashboard ? 'dashboard-shell' : '' }}">
-@if($isDashboard && !$isAdmin && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
+@if($isDashboard && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
 @yield('content')
-@if($isDashboard && !$isAdmin && auth()->check())</div>@endif
+@if($isDashboard && auth()->check())</div>@endif
 </main>
 @if(!$isReader && !$isEditor && !$isAdmin && !$isDashboard && !$isAuthPage)
 <nav class="farast-mobile-dock" aria-label="ناوبری سریع فراست">
@@ -134,12 +145,19 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 </footer>@endif
 <button type="button" id="farastInstallApp" class="farast-install-app" aria-label="نصب اپلیکیشن فراست" hidden><i class="fa-solid fa-download" aria-hidden="true"></i><span>نصب فراست</span></button>
 <div id="farastPwaHelp" class="farast-pwa-help" role="dialog" aria-modal="false" aria-labelledby="farastPwaHelpTitle" hidden><button type="button" class="farast-pwa-help__close" aria-label="بستن">×</button><strong id="farastPwaHelpTitle">افزودن فراست به صفحه اصلی</strong><p>در نوار پایین مرورگر روی «اشتراک‌گذاری» بزنید و سپس «افزودن به صفحه اصلی» را انتخاب کنید.</p></div>
+@if(!$isReader)
+<button id="farast-assistant-lazy-launcher" type="button" aria-label="بارگذاری همراه صوتی فراست" title="همراه صوتی فراست" aria-busy="false" style="position:fixed;left:calc(env(safe-area-inset-left,0px) + 18px);bottom:calc(env(safe-area-inset-bottom,0px) + 88px);z-index:100051;width:58px;height:58px;border:1px solid rgba(255,255,255,.42);border-radius:21px;cursor:pointer;background:linear-gradient(135deg,#21d4fd 0%,#5877f7 42%,#a855f7 72%,#ec38bc 100%);color:#fff;box-shadow:0 8px 24px rgba(104,91,238,.34),inset 0 1px 0 rgba(255,255,255,.35);display:grid;place-items:center;font-size:23px">
+    <i class="fa-solid fa-microphone-lines" aria-hidden="true"></i>
+</button>
+<style>@media(max-width:600px){#farast-assistant-lazy-launcher{left:calc(env(safe-area-inset-left,0px) + 16px)!important;bottom:calc(env(safe-area-inset-bottom,0px) + 82px)!important;width:54px!important;height:54px!important;border-radius:19px!important}}</style>
+@endif
+
 @if(!$isReader)@include('components.support-chat-widget')@endif
 @if($isReader)
 <script src="/js/farast-pwa.js?v=20261108pwa1"></script><script src="/js/farast-tab-lock.js"></script>
 @else
 <script src="/js/farast-pwa.js?v=20261108pwa1"></script><script src="/js/farast-tab-lock.js"></script><script src="/js/farast.js"></script><script src="/js/farast-sound.js"></script>@if(!$isAdmin&&!$isDashboard)<script src="/js/farast-app.js"></script><script src="/js/store-cart.js?v=20260929c1"></script>@endif
-<script src="/js/farast-assistant.js?v=20261107voiceSession1"></script>
+
 @endif
 @if($isEditor)<script src="/js/editor-layout.js?v=20261014a"></script><script src="/js/editor-core.js?v=20261014g"></script><script src="/js/editor-agent.js?v=20261010a"></script><script src="/js/farast-voice.js?v=20261031serveronly5"></script>@endif
 @stack('scripts')@if(!$isReader)<script>
@@ -211,6 +229,44 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
   document.addEventListener('keydown', event => { if (event.key === 'Escape') close(); });
   document.addEventListener('click', event => {
     if (!nav.contains(event.target) && !toggle.contains(event.target)) close();
+  });
+})();
+</script>
+<script>
+(() => {
+  const button = document.getElementById('farast-assistant-lazy-launcher');
+  if (!button) return;
+  let loading = false;
+  button.addEventListener('click', () => {
+    if (loading || document.getElementById('farast-global-assistant')) return;
+    loading = true;
+    button.disabled = true;
+    button.setAttribute('aria-busy', 'true');
+    const stylesheet = document.createElement('link');
+    stylesheet.rel = 'stylesheet';
+    stylesheet.href = '/css/farast-assistant.css?v=20261106micStates2';
+    const script = document.createElement('script');
+    script.src = '/js/farast-assistant.js?v=20261107voiceSession1';
+    script.async = true;
+    const cssReady = new Promise((resolve, reject) => { stylesheet.onload = resolve; stylesheet.onerror = reject; });
+    const scriptReady = new Promise((resolve, reject) => { script.onload = resolve; script.onerror = reject; });
+    document.head.appendChild(stylesheet);
+    document.body.appendChild(script);
+    Promise.all([cssReady, scriptReady]).then(() => {
+      const launcher = document.getElementById('farast-assistant-launcher');
+      if (!launcher) throw new Error('assistant launcher did not initialize');
+      button.remove();
+      launcher.click();
+    }).catch(() => {
+      document.getElementById('farast-global-assistant')?.remove();
+      stylesheet.remove();
+      script.remove();
+      loading = false;
+      button.disabled = false;
+      button.setAttribute('aria-busy', 'false');
+      button.setAttribute('aria-label', 'بارگذاری دوباره همراه صوتی فراست');
+      button.title = 'بارگذاری انجام نشد؛ برای تلاش دوباره کلیک کنید';
+    });
   });
 })();
 </script><script>document.documentElement.classList.add('js-ready');</script>@endif
