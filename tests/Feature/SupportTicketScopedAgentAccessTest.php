@@ -134,6 +134,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
             'slug' => 'admin-assignee-team',
             'supervisor_id' => $root->id,
         ]);
+        $team->members()->attach($candidate->id, ['team_role' => 'manager']);
         $team->members()->attach($customer->id, ['team_role' => 'employee']);
 
         $permission = Permission::firstOrCreate(
