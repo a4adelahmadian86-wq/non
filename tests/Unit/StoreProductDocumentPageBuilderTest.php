@@ -36,6 +36,24 @@ class StoreProductDocumentPageBuilderTest extends TestCase
         $this->assertFalse($result['pages'][2]['has_extracted_text']);
     }
 
+    public function test_pdf_source_flag_keeps_pages_native_when_inspection_type_is_inconclusive(): void
+    {
+        $result = app(StoreProductDocumentPageBuilder::class)->build([
+            [
+                'chunk_type' => 'pdf_page',
+                'locator' => ['page' => 1],
+                'content_text' => 'متن استخراج‌شده برای جست‌وجو',
+            ],
+        ], [
+            'detected_type' => 'unknown',
+            'reader_source_is_pdf' => true,
+            'page_count' => 1,
+        ]);
+
+        $this->assertSame('', $result['pages'][0]['content_html']);
+        $this->assertSame('متن استخراج‌شده برای جست‌وجو', $result['pages'][0]['content_text']);
+    }
+
     public function test_word_reader_pages_keep_their_html_representation(): void
     {
         $result = app(StoreProductDocumentPageBuilder::class)->build([
