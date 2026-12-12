@@ -579,4 +579,83 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_published_course_assessment_is_auto_graded_and_attempt_limit_is_enforced(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-auto-grade', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون مبانی', 'pass_percentage' => 70,
+            'max_attempts' => 1, 'is_published' => true,
+        ]);
+        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'پاسخ درست کدام است؟',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'گزینه درست'], ['id' => '2', 'text' => 'گزینه نادرست']],
+            'correct_answers' => ['1'], 'points' => 10,
+        ]);
+
+        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $result = $service->submit($attempt, $enrollment, [$question->id => '1']);
+        $this->assertSame(100, $result->score_percentage);
+        $this->assertTrue($result->passed);
+        $this->assertNotNull($result->submitted_at);
+
+        try {
+            $service->start($assessment, $enrollment);
+            $this->fail('The configured maximum number of attempts must be enforced.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('assessment_attempt_limit_reached', $exception->getMessage());
+        }
+    }
+
+    public function test_learner_can_only_open_published_assessments_for_an_active_course_enrollment(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-route', 10000);
+        $this->grantCourse($user, $product);
+        $published = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون منتشرشده', 'is_published' => true,
+        ]);
+        $draft = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون پیش‌نویس', 'is_published' => false,
+        ]);
+
+        $this->actingAs($user)->get(route('store.course.assessment.show', [$product, $published]))
+            ->assertOk()->assertSee('آزمون منتشرشده');
+        $this->actingAs($user)->get(route('store.course.assessment.show', [$product, $draft]))
+            ->assertNotFound();
+    }
+
+    public function test_submitted_course_assessment_attempt_history_cannot_be_rewritten(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-immutable', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id, 'title' => 'آزمون تاریخچه', 'pass_percentage' => 50, 'is_published' => true,
+        ]);
+        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id, 'prompt' => 'سؤال', 'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'الف'], ['id' => '2', 'text' => 'ب']],
+            'correct_answers' => ['1'], 'points' => 1,
+        ]);
+        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $result = $service->submit($attempt, $enrollment, [$question->id => '1']);
+
+        try {
+            $result->update(['answers' => []]);
+            $this->fail('Submitted assessment history must be immutable.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('submitted_course_assessment_attempt_is_immutable', $exception->getMessage());
+        }
+    }
+
+
 }
