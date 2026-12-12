@@ -64,6 +64,33 @@ class FilesIrStorageConnectionTest extends TestCase
         $this->assertSame('files_ir_file_entries', data_get($volume->metadata, 'inventory_source'));
     }
 
+    public function test_scheduled_files_ir_health_check_reuses_verified_write_capabilities_without_uploading(): void
+    {
+        $adapter = new class extends FilesIrAdapter {
+            public function probe(StorageVolume $volume): array
+            {
+                throw new \RuntimeException('scheduled check must not perform a write probe');
+            }
+
+            public function spaceUsage(StorageVolume $volume): array
+            {
+                return ['used_bytes' => 120, 'capacity_bytes' => 1000, 'remaining_bytes' => 880];
+            }
+
+            public function inventory(StorageVolume $volume): array
+            {
+                return ['used_bytes' => 120, 'object_count' => 3, 'source' => 'files_ir_file_entries', 'complete' => true];
+            }
+        };
+
+        $volume = $this->volume();
+        $volume->update(['capabilities' => ['read' => true, 'write' => true, 'delete' => true]]);
+        $result = (new StorageConnectionService(new S3CompatibleAdapter(), $adapter))->verify($volume, true, false, false);
+
+        $this->assertSame(['read' => true, 'write' => true, 'delete' => true, 'inventory_refreshed' => true, 'inventory_error' => null], $result);
+        $this->assertSame('healthy', $volume->fresh()->status);
+    }
+
     public function test_truncated_files_ir_listing_does_not_claim_list_capability_or_complete_inventory(): void
     {
         $adapter = new class extends FilesIrAdapter {
