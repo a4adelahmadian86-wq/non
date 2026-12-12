@@ -270,3 +270,54 @@ test('authenticated readers retain discussion quote capture and form validation'
   expect(missingBodyPrevented).toBe(true);
   await expect(page.locator('#reader-discussion-body')).toBeFocused();
 });
+
+
+test('guest readers resolve continuous PDF anchors inside the requested page text layer', async ({ page }) => {
+  await page.goto('/');
+  await page.setContent(`
+    <section data-reader-root>
+      <input id="reader-page-number" value="1">
+      <article class="farast-reader-page-item is-active is-pdf" data-index="0">
+        <canvas class="farast-pdf-canvas" width="600" height="800"></canvas>
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="1">
+          <div class="farast-pdf-cont-text"><span>متن صفحه نخست بدون نقل‌قول هدف</span></div>
+        </section>
+        <section class="farast-pdf-cont-page" data-pdf-cont-page="2">
+          <div aria-hidden="true" style="height: 1400px"></div>
+          <div class="farast-pdf-cont-text"><span>متن صفحه دوم شامل عبارت هدف در PDF پیوسته</span></div>
+        </section>
+      </article>
+      <button type="button" data-reader-jump data-section="0" data-page="2" data-start="" data-quote="عبارت هدف در PDF پیوسته">رفتن به محل دیدگاه</button>
+    </section>
+  `);
+
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-reader-root]');
+    const pageInput = root.querySelector('#reader-page-number');
+    pageInput.addEventListener('change', () => {
+      window.setTimeout(() => root.dispatchEvent(new CustomEvent('farast:reader-page-change', {
+        detail: { page: Number(pageInput.value) }
+      })), 10);
+    });
+  });
+
+  await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-discussions.js') });
+  const jump = page.locator('[data-reader-jump]');
+  await jump.click();
+
+  await expect(pageInputLocator(page)).toHaveValue('2');
+  await expect.poll(() => page.evaluate(() => {
+    const quote = document.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="2"] .farast-pdf-cont-text span');
+    if (!quote) return false;
+    const rect = quote.getBoundingClientRect();
+    return rect.top >= 0 && rect.bottom <= window.innerHeight;
+  })).toBe(true);
+  await expect(page.locator('.farast-pdf-cont-page[data-pdf-cont-page="1"] .farast-pdf-cont-text')).not.toContainText('عبارت هدف در PDF پیوسته');
+  await expect(page.locator('#reader-discussion-form')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => window.getSelection()?.toString() || '')).toBe('');
+  await expect(jump).toBeEnabled();
+});
+
+function pageInputLocator(page) {
+  return page.locator('#reader-page-number');
+}
