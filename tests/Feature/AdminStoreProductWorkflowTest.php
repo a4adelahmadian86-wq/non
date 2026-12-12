@@ -304,6 +304,42 @@ class AdminStoreProductWorkflowTest extends TestCase
         Storage::disk('private')->assertExists($path);
     }
 
+    public function test_product_with_marketing_details_is_archived_instead_of_violating_restrictive_foreign_keys(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'پیش‌نویس دارای مشخصات بازاریابی',
+            'slug' => 'draft-with-marketing-details',
+            'sku' => 'DRAFT-MARKETING-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+        ]);
+        $faq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش حفظ‌شده چیست؟',
+            'answer' => 'این داده باید باقی بماند.',
+        ]);
+        $audience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب حفظ‌شده',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.destroy', $product))
+            ->assertRedirect(route('admin.store.index'));
+
+        $this->assertDatabaseHas('store_products', [
+            'id' => $product->id,
+            'status' => 'archived',
+            'published_at' => null,
+        ]);
+        $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'product_id' => $product->id]);
+        $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'product_id' => $product->id]);
+    }
+
     public function test_bulk_archive_requires_a_bounded_non_empty_selection(): void
     {
         $this->actingAs($this->admin())
