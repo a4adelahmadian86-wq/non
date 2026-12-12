@@ -47,7 +47,7 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
 
     public function handle(ProductDocumentAudioService $audioService, StorageManager $storage, ProductKnowledgeBundleReader $bundleReader): void
     {
-        $document = StoreProductDocument::query()->with(['chunks', 'file'])->find($this->documentId);
+        $document = StoreProductDocument::query()->with(['file'])->find($this->documentId);
         if (! $document) {
             return;
         }
