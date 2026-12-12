@@ -48,7 +48,7 @@ class ProductAiProviderAccountController extends Controller
             ->selectRaw('COUNT(*) as requests')
             ->selectRaw('SUM(usage_events.input_tokens + usage_events.output_tokens + usage_events.reserved_tokens) as tokens')
             ->selectRaw('SUM(usage_events.provider_units + usage_events.reserved_provider_units) as provider_units')
-            ->where('usage_events.created_at', '>=', now()->copy()->setTimezone('UTC')->startOfDay());
+            ->where('usage_events.quota_day', now()->copy()->setTimezone('UTC')->toDateString());
         if ($quotaGroups->isNotEmpty()) {
             $usageQuery->where(function ($query) use ($quotaGroups) {
                 foreach ($quotaGroups as $group) {
