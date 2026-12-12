@@ -51,6 +51,8 @@ final class ProductAiAccountBroker
             ->where('provider_terms_confirmed', true)
             ->where('free_tier_confirmed', true)
             ->where('privacy_confirmed', true)
+            ->whereNotNull('credentials')
+            ->where('credentials', '!=', '')
             ->whereNotNull('last_success_at')
             ->whereJsonContains('capabilities', $capability)
             ->where(fn ($query) => $query->whereNull('cooldown_until')->orWhere('cooldown_until', '<=', now()));
@@ -66,6 +68,14 @@ final class ProductAiAccountBroker
         });
 
         $candidates = $candidateQuery
+            ->select([
+                'id', 'provider', 'account_identifier', 'quota_group', 'models', 'capabilities',
+                'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed',
+                'provider_terms_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
+                'zdr_confirmed', 'cooldown_until', 'last_success_at', 'priority', 'last_used_at',
+                'last_latency_ms', 'max_concurrency', 'requests_per_minute', 'requests_per_day',
+                'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit',
+            ])
             ->orderBy('priority')
             ->orderBy('last_used_at')
             ->orderBy('last_latency_ms')
@@ -89,6 +99,10 @@ final class ProductAiAccountBroker
                 $groupAccounts = AiProviderAccount::query()
                     ->where('provider', $account->provider)
                     ->where('quota_group', $account->quota_group)
+                    ->select([
+                        'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
+                        'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+                    ])
                     ->lockForUpdate()
                     ->get();
 
@@ -295,6 +309,10 @@ final class ProductAiAccountBroker
         $groupAccounts = AiProviderAccount::query()
             ->where('provider', $account->provider)
             ->where('quota_group', $account->quota_group)
+            ->select([
+                'id', 'requests_per_minute', 'requests_per_day', 'requests_per_month',
+                'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+            ])
             ->get();
         if ($groupAccounts->isEmpty()) {
             return false;
@@ -344,7 +362,14 @@ final class ProductAiAccountBroker
 
     public function readinessSummary(): array
     {
-        $accounts = AiProviderAccount::query()->get();
+        $accounts = AiProviderAccount::query()->select([
+            'id', 'provider', 'quota_group', 'models', 'capabilities', 'enabled',
+            'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed',
+            'provider_terms_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
+            'zdr_confirmed', 'account_identifier', 'cooldown_until', 'last_success_at',
+            'requests_per_minute', 'requests_per_day', 'requests_per_month',
+            'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
+        ])->get();
         $capacity = [];
         $ready = ['text' => false, 'vision' => false, 'audio' => false];
 
