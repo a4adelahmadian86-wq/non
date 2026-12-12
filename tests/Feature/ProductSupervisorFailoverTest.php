@@ -21,13 +21,14 @@ class ProductSupervisorFailoverTest extends TestCase
             'services.product_supervisor.fallback_token' => 'domestic-secret',
             'services.product_supervisor.timeout' => 40,
             'services.product_supervisor.file_timeout' => 540,
+            'services.product_supervisor.local_only' => false,
         ]);
     }
 
     public function test_local_only_mode_rejects_public_supervisor_endpoints(): void
     {
         config([
-            'services.voice.local_only' => true,
+            'services.product_supervisor.local_only' => true,
             'services.product_supervisor.url' => 'https://online-primary.example',
             'services.product_supervisor.token' => 'online-primary-token',
             'services.product_supervisor.fallback_url' => 'https://online-fallback.example',
@@ -44,6 +45,57 @@ class ProductSupervisorFailoverTest extends TestCase
         }
 
         Http::assertNothingSent();
+    }
+
+    public function test_supervisor_endpoint_policy_is_independent_from_voice_local_only(): void
+    {
+        config([
+            'services.voice.local_only' => true,
+            'services.product_supervisor.local_only' => false,
+            'services.product_supervisor.url' => 'https://online-primary.example',
+            'services.product_supervisor.token' => 'primary-secret',
+            'services.product_supervisor.fallback_url' => null,
+            'services.product_supervisor.fallback_token' => null,
+        ]);
+        Http::fake([
+            'https://online-primary.example/*' => Http::response([
+                'review_id' => 'independent-review',
+                'product_id' => '42',
+                'verdict' => 'needs_changes',
+                'score' => 70,
+                'findings' => [],
+            ]),
+        ]);
+
+        $result = app(ProductSupervisorClient::class)->review(['product_id' => '42']);
+
+        $this->assertSame('independent-review', $result['review_id']);
+        Http::assertSent(fn (Request $request) => $request->url() === 'https://online-primary.example/v1/reviews/products');
+    }
+
+    public function test_private_http_supervisor_endpoint_is_allowed_in_local_only_mode(): void
+    {
+        config([
+            'services.product_supervisor.local_only' => true,
+            'services.product_supervisor.url' => 'http://127.0.0.1:8088',
+            'services.product_supervisor.token' => 'private-token',
+            'services.product_supervisor.fallback_url' => null,
+            'services.product_supervisor.fallback_token' => null,
+        ]);
+        Http::fake([
+            'http://127.0.0.1:8088/*' => Http::response([
+                'review_id' => 'private-http-review',
+                'product_id' => '42',
+                'verdict' => 'needs_changes',
+                'score' => 70,
+                'findings' => [],
+            ]),
+        ]);
+
+        $result = app(ProductSupervisorClient::class)->review(['product_id' => '42']);
+
+        $this->assertSame('private-http-review', $result['review_id']);
+        Http::assertSent(fn (Request $request) => $request->url() === 'http://127.0.0.1:8088/v1/reviews/products');
     }
 
     public function test_product_review_falls_back_to_domestic_node_after_primary_server_error(): void
@@ -191,7 +243,7 @@ class ProductSupervisorFailoverTest extends TestCase
             'services.product_supervisor.token' => 'primary-token',
             'services.product_supervisor.fallback_url' => null,
             'services.product_supervisor.fallback_token' => null,
-            'services.voice.local_only' => false,
+            'services.product_supervisor.local_only' => false,
         ]);
 
         Http::fake([
