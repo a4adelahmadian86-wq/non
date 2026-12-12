@@ -649,6 +649,60 @@ class AdminStoreController extends Controller
                     }
                 }
             }
+            $marketingDetailsChanged = false;
+            if ($saveMarketingDetails) {
+                $existingFaqs = \\App\\Models\\StoreProductFaq::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get(['question', 'answer', 'sort_order'])
+                    ->map(fn ($item) => [
+                        'question' => trim((string) $item->question),
+                        'answer' => trim((string) $item->answer),
+                        'sort_order' => (int) $item->sort_order,
+                    ])->all();
+                $submittedFaqs = collect($faqs)->map(function ($item, $index): array {
+                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
+
+                    return [
+                        'question' => trim((string) ($item['question'] ?? '')),
+                        'answer' => trim((string) ($item['answer'] ?? '')),
+                        'sort_order' => (int) ($item['sort_order'] ?? $index),
+                    ];
+                })->values()->all();
+                $existingAudiences = \\App\\Models\\StoreProductAudience::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get(['name', 'description', 'sort_order'])
+                    ->map(fn ($item) => [
+                        'name' => trim((string) $item->name),
+                        'description' => filled($item->description) ? trim((string) $item->description) : null,
+                        'sort_order' => (int) $item->sort_order,
+                    ])->all();
+                $submittedAudiences = collect($audiences)->map(function ($item, $index): array {
+                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
+                    $description = trim((string) ($item['description'] ?? ''));
+
+                    return [
+                        'name' => trim((string) ($item['name'] ?? '')),
+                        'description' => $description !== '' ? $description : null,
+                        'sort_order' => (int) ($item['sort_order'] ?? $index),
+                    ];
+                })->values()->all();
+
+                $existingMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
+                    'faqs' => $existingFaqs,
+                    'audiences' => $existingAudiences,
+                ]);
+                $submittedMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
+                    'faqs' => $submittedFaqs,
+                    'audiences' => $submittedAudiences,
+                ]);
+                $marketingDetailsChanged = ! hash_equals($existingMarketingFingerprint, $submittedMarketingFingerprint);
+            }
             if ($provenance !== null) {
                 StoreProductFile::query()
                     ->where('product_id', $lockedProduct->id)
