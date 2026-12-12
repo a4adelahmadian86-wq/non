@@ -218,7 +218,7 @@ class ProductAiProviderAccountController extends Controller
             'provider' => ['required', Rule::in(['cloudflare', 'groq', 'gemini'])],
             'account_label' => ['required', 'string', 'max:120'],
             'account_identifier' => ['required_if:provider,cloudflare', 'nullable', 'string', 'regex:/^[a-f0-9]{32}$/i', 'max:32'],
-            'quota_group' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._:-]+$/'],
+            'quota_group' => ['nullable', 'string', 'max:120', 'regex:/^[A-Za-z0-9._:-]+$/'],
             'api_key' => [$updating ? 'nullable' : 'required', 'string', 'max:5000'],
             'text_model' => ['nullable', 'string', 'max:180'],
             'vision_model' => ['nullable', 'string', 'max:180'],
@@ -286,12 +286,17 @@ class ProductAiProviderAccountController extends Controller
     private function accountFields(array $data): array
     {
         $capabilities = array_values(array_unique($data['capabilities']));
+        $quotaGroup = trim((string) ($data['quota_group'] ?? ''));
+        if ($quotaGroup === '') {
+            $labelSlug = Str::slug($data['account_label']);
+            $quotaGroup = $data['provider'].'-'.($labelSlug !== '' ? $labelSlug : substr(hash('sha256', mb_strtolower($data['account_label'])), 0, 12));
+        }
 
         return [
             'provider' => $data['provider'],
             'account_label' => trim($data['account_label']),
             'account_identifier' => trim((string) ($data['account_identifier'] ?? '')) ?: null,
-            'quota_group' => trim($data['quota_group']),
+            'quota_group' => $quotaGroup,
             'models' => $this->modelsFor($data, $capabilities),
             'capabilities' => $capabilities,
             'enabled' => false,
