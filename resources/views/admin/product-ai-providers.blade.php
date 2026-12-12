@@ -7,8 +7,9 @@
 .farast-control-page h2{font-size:1.15rem;margin:0 0 12px}
 .farast-control-page p,.farast-control-page small{color:var(--text-secondary,#64748b);line-height:1.8}
 .farast-control-page .eyebrow{font-size:.72rem;letter-spacing:.08em;color:#64748b}
-.farast-control-page .provider-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
-.farast-control-page .provider-summary-card{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--border,#dbe2ea);border-radius:12px;background:var(--surface,#fff)}
+.farast-control-page .provider-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:18px 0}
+.farast-control-page .provider-summary-card{display:flex;flex-direction:column;gap:4px;padding:16px;border:1px solid var(--border,#dbe2ea);border-radius:12px;background:var(--surface,#fff);color:inherit;text-decoration:none}
+.farast-control-page .provider-summary-card.is-active{border-color:var(--primary,#2563eb);box-shadow:0 0 0 1px var(--primary,#2563eb)}
 .farast-control-page .provider-summary-card strong{font-size:1.6rem;color:var(--text-primary,#172033)}
 .farast-control-page .provider-summary-card span{font-size:.8rem;color:var(--text-secondary,#64748b)}
 .farast-control-page .control-card{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ea);border-radius:14px;padding:20px;margin:18px 0}
@@ -45,20 +46,25 @@
     <h2>افزودن حساب و کلید جدید</h2>
     <p>برای هر کلید یک رکورد مستقل بساز. چند کلید از یک سازمان فقط برای مدیریت امن کلیدها و دسترس‌پذیری‌اند و سهمیه را افزایش نمی‌دهند. Cloudflare به‌صورت خودکار بر اساس شناسه حساب گروه‌بندی می‌شود؛ برای Groq و Gemini گروه سهمیه سازمان/پروژه اجباری است و همه کلیدهای همان سازمان باید دقیقاً یک گروه داشته باشند. ساخت حساب‌های جداگانه برای دورزدن سقف رایگان یا افزایش مصنوعی سهمیه مجاز نیست و در مسیریابی خودکار انجام نمی‌شود. سقف‌های دستی فقط می‌توانند محدودیت را کمتر کنند.</p>
     <div class="provider-summary-grid">
+        <a href="{{ route('admin.product-ai-providers.index') }}" class="provider-summary-card {{ $selectedProvider === null ? 'is-active' : '' }}">
+            <small>همه موتورهای هوش مصنوعی</small>
+            <strong>{{ (int) $providerCounts->sum() }}</strong>
+            <span>کلید ثبت‌شده</span>
+        </a>
         @foreach(['cloudflare'=>'Cloudflare Workers AI','groq'=>'Groq','gemini'=>'Gemini'] as $provider=>$label)
-            <div class="provider-summary-card">
+            <a href="{{ route('admin.product-ai-providers.index', ['provider' => $provider]) }}" class="provider-summary-card {{ $selectedProvider === $provider ? 'is-active' : '' }}">
                 <small>{{ $label }}</small>
                 <strong>{{ (int) ($providerCounts[$provider] ?? 0) }}</strong>
                 <span>کلید ثبت‌شده</span>
-            </div>
+            </a>
         @endforeach
     </div>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
-            <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
+            <select name="provider" required><option value="cloudflare" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'cloudflare')>Cloudflare Workers AI</option><option value="groq" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'groq')>Groq</option><option value="gemini" @selected(old('provider', $selectedProvider ?? 'cloudflare') === 'gemini')>Google Gemini</option></select>
         </label>
         <label>نام نمایشی حساب<input name="account_label" maxlength="120" required placeholder="مثلاً Cloudflare اصلی"></label>
-        <label>گروه سهمیه مشترک (اختیاری)<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="خالی = از شناسه حساب/نام حساب ساخته می‌شود"><small>گروه Cloudflare همیشه از شناسه حساب ساخته می‌شود؛ برای Groq/Gemini کلیدهای یک سازمان/پروژه را با گروه یکسان ثبت کن. مقدار دستی برای Cloudflare نادیده گرفته می‌شود.</small></label>
+        <label>گروه سهمیه مشترک<input name="quota_group" maxlength="120" pattern="[A-Za-z0-9._:-]+" placeholder="برای Groq/Gemini الزامی؛ برای Cloudflare خودکار"><small>گروه Cloudflare همیشه از شناسه حساب ساخته می‌شود؛ برای Groq/Gemini کلیدهای یک سازمان/پروژه را با گروه یکسان ثبت کن. مقدار دستی برای Cloudflare نادیده گرفته می‌شود.</small></label>
         <label>شناسه حساب / Account ID (برای Cloudflare الزامی)<input name="account_identifier" maxlength="180" placeholder="Cloudflare Account ID؛ برای بقیه اختیاری"></label>
         <label>API Key<input name="api_key" type="password" maxlength="5000" autocomplete="new-password" required></label>
         <label>مدل تحلیل متن (اختیاری)<input name="text_model" maxlength="180" placeholder="خالی = مدل پیش‌فرض معتبر"></label>
