@@ -115,7 +115,7 @@ class DashboardNavigationService
 
     private function authorized(array $definition, ?User $user): bool
     {
-        if (! $user) {
+        if (! $user || $user->is_blocked) {
             return false;
         }
 
@@ -178,10 +178,10 @@ class DashboardNavigationService
 
     private function allows(User $user, string $permission, string $scope): bool
     {
-        if ($user->isAdmin()) return true;
-
         if (in_array($permission, AuthorizationService::PERMISSIONS, true)) {
-            return $this->authorization->allows($user, $permission);
+            // Menu visibility must respect the same effective scope as the target
+            // section; a narrow grant must not expose an organization/global link.
+            return $this->authorization->allowsWithinEffectiveScope($user, $permission, $scope);
         }
 
         $capability = match ($permission) {
@@ -196,7 +196,7 @@ class DashboardNavigationService
             return app(MessengerAccessService::class)->canUse($user);
         }
 
-        if ($capability === null) return $permission === 'documents.view';
+        if ($capability === null) return false;
         return $this->capabilities->allowed($user, $capability);
     }
 }

@@ -21,6 +21,7 @@ use App\Services\EmailService;
 use App\Services\MailConfigService;
 use App\Services\PricingEngine;
 use App\Services\PricingPolicyAdminService;
+use App\Services\StaffLifecycleService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -446,7 +447,7 @@ class AdminController extends Controller
         $role = (string) $request->query('role', '');
         $status = (string) $request->query('status', '');
 
-        $query = User::with(['wallet', 'organization'])->latest();
+        $query = User::with(['wallet', 'organization', 'departments'])->latest();
         if ($visibleIds !== null) {
             $query->whereIn('id', $visibleIds);
         }
@@ -466,36 +467,138 @@ class AdminController extends Controller
             $query->where('is_blocked', false);
         }
 
+        $canManageStaffLifecycle = $console->sectionAllowed($actor, 'access');
+        $responsibilityRoles = $canManageStaffLifecycle && Schema::hasTable('roles')
+            ? DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'user', 'unassigned', 'responsibility'])->orderBy('name')->get(['key', 'name'])
+            : collect();
+        $departments = $canManageStaffLifecycle && Schema::hasTable('departments')
+            ? DB::table('departments')->where('is_active', true)->where('status', 'approved')->orderBy('name')->get(['id', 'name'])
+            : collect();
+        $organizations = $canManageStaffLifecycle && Schema::hasTable('organizations')
+            ? DB::table('organizations')->orderBy('name')->get(['id', 'name'])
+            : collect();
+        $teams = $canManageStaffLifecycle && Schema::hasTable('teams')
+            ? DB::table('teams')->orderBy('name')->get(['id', 'name', 'organization_id'])
+            : collect();
+
+        $paginatedUsers = $query->paginate(25)->withQueryString();
+        $responsibilityAssignments = $canManageStaffLifecycle && Schema::hasTable('role_assignments')
+            ? DB::table('role_assignments')
+                ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                ->leftJoin('departments', 'departments.id', '=', 'role_assignments.department_id')
+                ->whereIn('role_assignments.user_id', $paginatedUsers->getCollection()->pluck('id'))
+                ->orderByDesc('role_assignments.starts_at')
+                ->orderByDesc('role_assignments.id')
+                ->get([
+                    'role_assignments.id', 'role_assignments.user_id', 'role_assignments.title',
+                    'role_assignments.scope', 'role_assignments.is_primary', 'role_assignments.department_id',
+                    'role_assignments.starts_at', 'role_assignments.expires_at',
+                    'role_assignments.ended_at', 'roles.key as role_key', 'departments.name as department_name',
+                ])
+                ->map(function ($assignment) {
+                    $assignment->is_future = $assignment->ended_at === null
+                        && $assignment->starts_at !== null
+                        && \Illuminate\Support\Carbon::parse($assignment->starts_at)->isFuture();
+                    $assignment->is_active = $assignment->ended_at === null
+                        && ! $assignment->is_future
+                        && ($assignment->expires_at === null || \Illuminate\Support\Carbon::parse($assignment->expires_at)->gt(now()));
+                    return $assignment;
+                })
+                ->groupBy('user_id')
+            : collect();
+
+        $departmentMembershipHistory = $canManageStaffLifecycle && Schema::hasTable('department_user')
+            ? DB::table('department_user')
+                ->join('departments', 'departments.id', '=', 'department_user.department_id')
+                ->whereIn('department_user.user_id', $paginatedUsers->getCollection()->pluck('id'))
+                ->orderByDesc('department_user.joined_at')
+                ->get(['department_user.id', 'department_user.user_id', 'department_user.joined_at', 'department_user.left_at', 'departments.name as department_name'])
+                ->groupBy('user_id')
+            : collect();
+
         return view('admin.users', [
-            'users' => $query->paginate(25)->withQueryString(),
+            'users' => $paginatedUsers,
             'filters' => ['q' => $search, 'role' => $role, 'status' => $status],
             'scopeSummary' => $console->scopeSummary($actor),
             'console' => $console,
+            'canManageStaffLifecycle' => $canManageStaffLifecycle,
+            'responsibilityRoles' => $responsibilityRoles,
+            'departments' => $departments,
+            'organizations' => $organizations,
+            'teams' => $teams,
+            'responsibilityAssignments' => $responsibilityAssignments,
+            'departmentMembershipHistory' => $departmentMembershipHistory,
         ]);
     }
 
     /**
      * تغییر نقش کاربر (فقط سوپرادمین؛ ثبت ممیزی).
      */
-    public function updateUserRole(Request $request, User $user, AdminConsoleService $console, AuditLogService $audit)
+    public function updateUserRole(Request $request, User $user, AdminConsoleService $console, AuditLogService $audit, StaffLifecycleService $lifecycle)
     {
         abort_unless($request->user()?->isAdmin(), 403, 'تغییر نقش فقط توسط مدیر اصلی ممکن است.');
         abort_unless($console->sectionAllowed($request->user(), 'access'), 403, 'تغییر نقش فقط در دامنهٔ سراسری مجاز است.');
         $console->authorizeAction($request->user(), 'users', $user->id);
-        abort_if($user->isAdmin() && $user->id !== $request->user()->id, 403, 'نقش مدیر اصلی قابل تغییر نیست.');
+        abort_if($user->isAdmin(), 403, 'نقش مدیر اصلی قابل تغییر نیست.');
 
-        $d = $request->validate(['role' => ['required', 'in:' . implode(',', User::DASHBOARD_ROLES)]]);
+        $allowedRoles = array_values(array_filter(User::DASHBOARD_ROLES, fn ($role) => $role !== User::ROLE_ADMIN));
+        $data = $request->validate(['role' => ['required', 'in:' . implode(',', $allowedRoles)]]);
+        $role = DB::table('roles')->where('key', $data['role'])->where('is_active', true)->first();
+        abort_unless($role, 422, 'نقش انتخاب‌شده فعال نیست.');
 
-        $old = $user->role;
-        $user->update(['role' => $d['role']]);
+        $previousRole = $user->role;
+        if ($data['role'] === 'user') {
+            $lifecycle->dismissToCustomer($request->user(), $user);
+            if (Schema::hasTable('audit_logs')) {
+                $audit->record($request->user()->id, 'admin.user.role_changed', $request->ip(), [
+                    'target_user_id' => $user->id, 'from' => $previousRole, 'to' => 'user', 'via' => 'dismissal',
+                ]);
+            }
+
+            return back()->with('status', "همکاری «{$user->name}» پایان یافت و سوابق مشتری حفظ شد.");
+        }
+
+        $scope = 'own';
+        $organizationId = null;
+        $teamId = null;
+        if ($data['role'] === User::ROLE_ORGANIZATION_MANAGER) {
+            if (! $user->organization_id) {
+                throw ValidationException::withMessages(['role' => 'برای تعیین مدیر سازمان، ابتدا سازمان کاربر را مشخص کنید.']);
+            }
+            $scope = 'organization';
+            $organizationId = (int) $user->organization_id;
+        } elseif ($data['role'] === User::ROLE_TEAM_SUPERVISOR) {
+            $team = DB::table('teams')->where('supervisor_id', $user->id)->orderBy('id')->first();
+            if (! $team) {
+                $team = DB::table('team_user')->join('teams', 'teams.id', '=', 'team_user.team_id')
+                    ->where('team_user.user_id', $user->id)->whereIn('team_user.team_role', ['manager', 'owner', 'supervisor'])
+                    ->orderBy('teams.id')->select('teams.*')->first();
+            }
+            if (! $team || ! $team->organization_id) {
+                throw ValidationException::withMessages(['role' => 'برای تعیین سرپرست تیم، ابتدا عضویت یا سرپرستی یک تیم سازمان‌دار را ثبت کنید.']);
+            }
+            $scope = 'team';
+            $teamId = (int) $team->id;
+            $organizationId = (int) $team->organization_id;
+        }
+
+        $titles = [
+            'user' => 'مشتری عادی',
+            User::ROLE_EMPLOYEE => 'کارشناس اجرایی',
+            User::ROLE_ORGANIZATION_MANAGER => 'مدیر سازمان',
+            User::ROLE_TEAM_SUPERVISOR => 'سرپرست تیم',
+            User::ROLE_OBSERVER => 'ناظر',
+            User::ROLE_GUEST => 'مهمان',
+        ];
+        $lifecycle->setPrimaryResponsibility($request->user(), $user, $data['role'], $titles[$data['role']] ?? $data['role'], $scope, $organizationId, $teamId);
 
         if (Schema::hasTable('audit_logs')) {
             $audit->record($request->user()->id, 'admin.user.role_changed', $request->ip(), [
-                'target_user_id' => $user->id, 'from' => $old, 'to' => $d['role'],
+                'target_user_id' => $user->id, 'from' => $previousRole, 'to' => $data['role'],
             ]);
         }
 
-        return back()->with('status', "نقش کاربر «{$user->name}» از {$old} به {$d['role']} تغییر کرد.");
+        return back()->with('status', "مسئولیت اصلی «{$user->name}» از {$previousRole} به {$data['role']} تغییر کرد.");
     }
 
     private function databaseReachable(): bool

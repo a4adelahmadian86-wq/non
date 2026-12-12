@@ -8,6 +8,7 @@ use Illuminate\Contracts\View\View;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class GovernanceController extends Controller
@@ -26,12 +27,97 @@ class GovernanceController extends Controller
 
         return view('dashboard.governance', [
             'isAdmin' => $isAdmin,
+            'isSenior' => $this->governance->isSenior($user),
+            'proposalRoles' => DB::table('roles')->where('is_active', true)->whereNotIn('key', ['admin', 'user', 'unassigned', 'responsibility'])->orderBy('name')->get(['key', 'name']),
+            'proposalPermissions' => DB::table('permissions')->orderBy('group')->orderBy('key')->get(['key', 'label', 'group']),
             'proposals' => $this->governance->pendingProposals($isAdmin ? null : $user->id),
             'pendingDepartments' => $this->governance->pendingDepartments(),
             'departments' => $this->governance->approvedDepartments(),
             'responsibilities' => $isAdmin ? $this->governance->recentResponsibilities() : collect(),
             'deletionQueue' => $isAdmin ? $this->lifecycle->pendingDeletions() : collect(),
             'actionLabels' => collect(GovernanceService::ACTIONS)->mapWithKeys(fn ($a) => [$a => $this->governance->actionLabel($a)])->all(),
+        ]);
+    }
+
+
+    public function proposeAccessChange(Request $request): RedirectResponse
+    {
+        $actor = $request->user();
+        abort_unless($this->governance->canAccessPanel($actor) && $this->governance->isSenior($actor), 403);
+
+        $action = (string) $request->input('action');
+        if ($action === 'assign_role') {
+            $data = $request->validate([
+                'mobile' => ['required', 'string', 'max:32'],
+                'role_key' => ['required', 'string', 'max:100', 'exists:roles,key', 'not_in:admin,user,unassigned,responsibility'],
+                'scope' => ['required', 'in:global,organization,team,own'],
+                'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+                'team_id' => ['nullable', 'integer', 'exists:teams,id'],
+                'starts_at' => ['nullable', 'date'],
+                'expires_at' => ['nullable', 'date', 'after:starts_at'],
+                'note' => ['nullable', 'string', 'max:500'],
+            ]);
+            $mobile = $this->normalizeMobile($data['mobile']);
+            if (! preg_match('/^09\d{9}$/', $mobile)) {
+                throw ValidationException::withMessages(['mobile' => 'شماره موبایل معتبر نیست.']);
+            }
+            $subject = $this->governance->findUserByMobile($mobile);
+            abort_if($subject->isAdmin(), 403, 'نقش مدیر اصلی قابل تغییر نیست.');
+            abort_if($subject->role === User::ROLE_USER, 422, 'مشتری عادی از مسیر پیشنهاد نقش فرعی ارتقا نمی‌یابد؛ مسئولیت اصلی باید توسط مدیر اصلی تعیین شود.');
+            $payload = [
+                'role_key' => $data['role_key'],
+                'scope' => $data['scope'],
+                'organization_id' => isset($data['organization_id']) ? (int) $data['organization_id'] : null,
+                'team_id' => isset($data['team_id']) ? (int) $data['team_id'] : null,
+                'starts_at' => $data['starts_at'] ?? null,
+                'expires_at' => $data['expires_at'] ?? null,
+                'note' => $data['note'] ?? null,
+            ];
+        } elseif ($action === 'grant_permission') {
+            $data = $request->validate([
+                'mobile' => ['required', 'string', 'max:32'],
+                'permission' => ['required', 'string', 'exists:permissions,key'],
+                'effect' => ['required', 'in:allow,deny'],
+                'scope' => ['required', 'in:global,organization,team,own'],
+                'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],
+                'team_id' => ['nullable', 'integer', 'exists:teams,id'],
+                'starts_at' => ['nullable', 'date'],
+                'expires_at' => ['nullable', 'date', 'after:starts_at'],
+                'note' => ['nullable', 'string', 'max:500'],
+            ]);
+            $mobile = $this->normalizeMobile($data['mobile']);
+            if (! preg_match('/^09\d{9}$/', $mobile)) {
+                throw ValidationException::withMessages(['mobile' => 'شماره موبایل معتبر نیست.']);
+            }
+            $subject = $this->governance->findUserByMobile($mobile);
+            abort_if($subject->isAdmin(), 403, 'مجوز مستقیم برای مدیر اصلی از این مسیر مجاز نیست.');
+            $payload = [
+                'permission' => $data['permission'],
+                'effect' => $data['effect'],
+                'scope' => $data['scope'],
+                'organization_id' => isset($data['organization_id']) ? (int) $data['organization_id'] : null,
+                'team_id' => isset($data['team_id']) ? (int) $data['team_id'] : null,
+                'starts_at' => $data['starts_at'] ?? null,
+                'expires_at' => $data['expires_at'] ?? null,
+                'note' => $data['note'] ?? null,
+            ];
+        } else {
+            throw ValidationException::withMessages(['action' => 'نوع پیشنهاد معتبر نیست.']);
+        }
+
+        $proposalId = $this->governance->propose($actor, $action, $subject->id, $payload);
+
+        return redirect()->route('governance.show')->with('status', 'پیشنهاد تغییر دسترسی برای بررسی مدیر اصلی ثبت شد. شماره پیشنهاد: '.$proposalId);
+    }
+
+    private function normalizeMobile(string $mobile): string
+    {
+        return strtr(trim($mobile), [
+            '۰' => '0', '۱' => '1', '۲' => '2', '۳' => '3', '۴' => '4',
+            '۵' => '5', '۶' => '6', '۷' => '7', '۸' => '8', '۹' => '9',
+            '٠' => '0', '١' => '1', '٢' => '2', '٣' => '3', '٤' => '4',
+            '٥' => '5', '٦' => '6', '٧' => '7', '٨' => '8', '٩' => '9',
+            '٬' => '', ' ' => '', '-' => '', '‌' => '',
         ]);
     }
 
