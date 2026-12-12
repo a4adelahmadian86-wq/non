@@ -654,7 +654,7 @@
 @endpush
 
 @push('scripts')
-<script>
+<script data-product-editor-script>
 (() => {
   const form = document.getElementById('productEditorForm');
   if (!form) return;
@@ -780,7 +780,7 @@
 })();
 </script>
 
-<script>
+<script data-product-editor-script>
 (() => {
   const root = document.querySelector('[data-product-marketing-details]');
   if (!root || root.dataset.initialized === '1') return;
