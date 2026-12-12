@@ -442,15 +442,14 @@ async def review_product_file(
             if exc.response.status_code in {401, 403}:
                 raise HTTPException(status_code=503, detail="AI provider access is restricted or unavailable; retry through fallback") from None
             if exc.response.status_code == 429:
-                raise HTTPException(status_code=429, detail="Workers AI free quota is temporarily exhausted; retry later") from None
+                raise HTTPException(status_code=429, detail="AI provider rate limit reached; retry later") from None
             if exc.response.status_code >= 500:
-                raise HTTPException(status_code=503, detail="Workers AI is temporarily unavailable; retry later") from None
-            provider_status["cloudflare_text"] = "unavailable"
+                raise HTTPException(status_code=503, detail="AI provider is temporarily unavailable; retry later") from None
             provider_status["provider_broker_text"] = "unavailable"
-            warnings.append("تحلیل محتوای فایل توسط مدل امن انجام نشد.")
+            warnings.append("تحلیل محتوای فایل توسط موتور هوش مصنوعی انجام نشد.")
         except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
-            provider_status["cloudflare_text"] = "unavailable"
-            warnings.append("تحلیل محتوای فایل توسط مدل امن انجام نشد.")
+            provider_status["provider_broker_text"] = "unavailable"
+            warnings.append("تحلیل محتوای فایل توسط موتور هوش مصنوعی انجام نشد.")
     elif extracted.strip():
         if offline_mode:
             provider_status["cloudflare_text"] = "disabled_offline"
