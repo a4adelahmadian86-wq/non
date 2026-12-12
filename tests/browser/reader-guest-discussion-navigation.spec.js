@@ -301,7 +301,9 @@ test('guest readers wait for continuous PDF page text to render before resolving
       }));
       window.setTimeout(() => {
         targetPage.dataset.rendered = '1';
-        textLayer.textContent = 'متن صفحه دوم شامل عبارت هدف در PDF پیوسته';
+        const quote = document.createElement('span');
+        quote.textContent = 'متن صفحه دوم شامل عبارت هدف در PDF پیوسته';
+        textLayer.replaceChildren(quote);
         root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', { detail: { page: 2 } }));
       }, 40);
     });
