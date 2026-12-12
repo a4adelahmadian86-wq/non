@@ -46,6 +46,89 @@ async function advanceProductWizardToReview(page) {
 }
 
 test.describe('Real admin product workflow', () => {
+  test('product editor wizard reveals one step at a time, locks future steps, preserves back navigation, and submits only at the end', async ({ page }) => {
+    await page.setContent(`
+      <main class="product-editor">
+        <nav class="product-workflow" aria-label="مراحل ثبت محصول">
+          <a href="#product-identity"><span>۱</span>مشخصات</a>
+          <a href="#product-pricing"><span>۲</span>قیمت</a>
+          <a href="#product-content"><span>۳</span>محتوا</a>
+          <a href="#product-upload-step"><span>۴</span>فایل اصلی</a>
+          <a href="#product-discovery"><span>۵</span>نمایش</a>
+          <a href="#product-ai-supervisor"><span>۶</span>ناظر</a>
+        </nav>
+        <form id="productEditorForm">
+          <div class="product-editor-heading" id="product-identity"><h2>مشخصات</h2></div>
+          <div class="product-editor-grid">
+            <label>عنوان<input id="wizard-title" name="title" required></label>
+            <label>دسته<select name="category_id" required><option value="">انتخاب</option><option value="1">آزمایشی</option></select></label>
+          </div>
+          <div class="product-editor-subhead" id="product-pricing">قیمت‌گذاری</div>
+          <div class="product-editor-grid"><label>قیمت<input name="price_rials" type="number" min="0" required></label></div>
+          <div class="product-editor-subhead" id="product-content">محتوا</div>
+          <label>توضیح<textarea name="description"></textarea></label>
+          <section id="product-upload-step"><h2>فایل اصلی</h2><p>فایل بررسی شده است.</p></section>
+          <div class="product-editor-subhead" id="product-discovery">نمایش</div>
+          <label>عنوان سئو<input name="seo_title"></label>
+          <section id="product-ai-supervisor"><h2>ناظر هوشمند</h2>
+            <button type="submit" id="productSaveButton">ثبت محصول</button>
+          </section>
+        </form>
+      </main>`);
+    await page.evaluate(() => {
+      document.querySelector('#productEditorForm').addEventListener('submit', event => {
+        event.preventDefault();
+        window.__wizardSubmitted = true;
+      });
+    });
+    await page.addScriptTag({ path: 'public/js/admin-store-product-wizard.js' });
+
+    const visiblePanels = page.locator('[data-wizard-panel]:visible');
+    await expect(visiblePanels).toHaveCount(1);
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeHidden();
+    await page.locator('.product-workflow a[href="#product-ai-supervisor"]').click();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+
+    const blockedSubmit = await page.evaluate(() => {
+      const form = document.querySelector('#productEditorForm');
+      const event = new SubmitEvent('submit', { bubbles: true, cancelable: true });
+      form.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(blockedSubmit).toBe(true);
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+
+    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await page.locator('#wizard-title').fill('محصول آزمایشی');
+    await page.locator('[name="category_id"]').selectOption('1');
+    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await expect(visiblePanels).toHaveCount(1);
+
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await page.locator('[name="price_rials"]').fill('125000');
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="2"]')).toBeVisible();
+
+    await page.locator('[data-wizard-panel="2"] .product-wizard-back').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await expect(page.locator('[name="price_rials"]')).toHaveValue('125000');
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+
+    for (const step of [2, 3, 4]) {
+      await expect(page.locator(`[data-wizard-panel="${step}"]`)).toBeVisible();
+      await expect(visiblePanels).toHaveCount(1);
+      await page.locator(`[data-wizard-panel="${step}"] .product-wizard-next`).click();
+    }
+    await expect(page.locator('[data-wizard-panel="5"]')).toBeVisible();
+    await expect(visiblePanels).toHaveCount(1);
+    await page.locator('#productSaveButton').click();
+    await expect.poll(() => page.evaluate(() => window.__wizardSubmitted === true)).toBe(true);
+  });
+
   test('starts a file-first intake and displays selected file metadata in the workspace', async ({ page }) => {
     test.setTimeout(60_000);
     await signInAsSeededAdmin(page);
