@@ -123,7 +123,7 @@ Both review endpoints require `Authorization: Bearer <SUPERVISOR_API_TOKEN>`. Fi
 
 For the current local FARAST development environment, run `setup-product-supervisor.cmd` from the repository root after starting the existing XAMPP MySQL/Apache services. The helper:
 
-- requires Python 3.12 and creates an isolated Python 3.12 service virtual environment (without touching any existing project environment) using the pinned requirements;
+- ensures Python 3.12 is available (uses the installed launcher, attempts a user-scope install through Windows Package Manager when available, and otherwise opens the official Python downloads page), then creates an isolated Python 3.12 service virtual environment using the pinned requirements;
 - checks the Laravel APP_KEY and local APP_URL, then configures the private local endpoint at 127.0.0.1:8091;
 - generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config cache and runs the AI permission-sync, storage-usage-ledger, Product AI provider-pool, and provider tokens-per-minute migrations;
 - creates the independent 32-byte knowledge-encryption key in `.env` if it is missing, without displaying it or replacing an existing valid key;
