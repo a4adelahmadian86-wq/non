@@ -16,7 +16,7 @@ class AiProviderAccount extends Model
         'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'raw_media_privacy_confirmed',
         'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
-        'priority', 'consecutive_failures', 'cooldown_until', 'last_success_at',
+        'priority', 'consecutive_failures', 'cooldown_until', 'last_used_at', 'last_success_at',
         'last_failure_at', 'last_latency_ms', 'last_failure_code', 'metadata',
     ];
 
@@ -34,6 +34,7 @@ class AiProviderAccount extends Model
             'provider_terms_confirmed' => 'boolean',
             'zdr_confirmed' => 'boolean',
             'cooldown_until' => 'datetime',
+            'last_used_at' => 'datetime',
             'last_success_at' => 'datetime',
             'last_failure_at' => 'datetime',
         ];
