@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Tests\TestCase;
 
 class AuthorizationPermissionCacheTest extends TestCase
@@ -63,6 +64,108 @@ class AuthorizationPermissionCacheTest extends TestCase
         $this->assertTrue($authorization->allows($user, 'documents.view'));
     }
 
+    public function test_customer_with_a_real_staff_primary_role_can_receive_secondary_roles(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'access_control_managed' => true,
+        ]);
+        $authorization->createRole($admin, 'promoted_customer_primary', 'Promoted customer primary', []);
+        $authorization->createRole($admin, 'promoted_customer_secondary', 'Promoted customer secondary', ['documents.view']);
+
+        $primaryRoleId = (int) DB::table('roles')->where('key', 'promoted_customer_primary')->value('id');
+        $now = now();
+        DB::table('role_assignments')->insert([
+            'user_id' => $customer->id,
+            'role_id' => $primaryRoleId,
+            'scope' => 'own',
+            'is_primary' => true,
+            'active_primary_user_id' => $customer->id,
+            'starts_at' => $now->copy()->subMinute(),
+            'expires_at' => null,
+            'ended_at' => null,
+            'created_at' => $now,
+            'updated_at' => $now,
+        ]);
+
+        $assignment = $authorization->assignRole($admin, $customer, 'promoted_customer_secondary', 'own');
+
+        $this->assertFalse($authorization->isOrdinaryCustomer($customer));
+        $this->assertFalse((bool) $assignment->is_primary);
+        $this->assertTrue($authorization->allows($customer, 'documents.view'));
+    }
+
+    public function test_legacy_secondary_assignment_cannot_grant_staff_permissions_to_customer_primary_user(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create([
+            'role' => User::ROLE_USER,
+            'access_control_managed' => true,
+        ]);
+        $authorization->createRole($admin, 'legacy_customer_staff_role', 'Legacy customer staff role', ['access.manage']);
+
+        $customerRoleId = (int) DB::table('roles')->where('key', User::ROLE_USER)->value('id');
+        $staffRoleId = (int) DB::table('roles')->where('key', 'legacy_customer_staff_role')->value('id');
+        $now = now();
+
+        DB::table('role_assignments')->insert([
+            [
+                'user_id' => $customer->id,
+                'role_id' => $customerRoleId,
+                'scope' => 'own',
+                'is_primary' => true,
+                'active_primary_user_id' => $customer->id,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+            [
+                'user_id' => $customer->id,
+                'role_id' => $staffRoleId,
+                'scope' => 'global',
+                'is_primary' => false,
+                'active_primary_user_id' => null,
+                'starts_at' => $now->copy()->subMinute(),
+                'expires_at' => null,
+                'ended_at' => null,
+                'created_at' => $now,
+                'updated_at' => $now,
+            ],
+        ]);
+
+        $this->assertFalse($authorization->allows($customer, 'access.manage'));
+        $this->assertSame('own', $authorization->effectiveScope($customer));
+    }
+
+    public function test_ordinary_customer_cannot_receive_a_secondary_role_assignment(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+        $authorization->createRole($admin, 'customer_secondary_role', 'Customer secondary role', ['documents.view']);
+
+        try {
+            $authorization->assignRole($admin, $customer, 'customer_secondary_role', 'own');
+            $this->fail('Ordinary customers must not receive secondary role assignments.');
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+            $this->assertSame(422, $exception->getStatusCode());
+        }
+
+        $this->assertSame(0, DB::table('role_assignments')->where('user_id', $customer->id)->count());
+        $this->assertSame('user', $customer->fresh()->role);
+    }
+
     public function test_role_assignment_and_revocation_invalidate_cached_decisions(): void
     {
         $authorization = app(AuthorizationService::class);
@@ -70,9 +173,13 @@ class AuthorizationPermissionCacheTest extends TestCase
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization->createRole($admin, 'cache_invalidation_base', 'Cache invalidation base role', []);
         $authorization->createRole($admin, 'cache_invalidation_role', 'Cache invalidation role', ['documents.view']);
 
-        $this->assertTrue($authorization->allows($user, 'documents.view'));
+        // Give the user a primary role without document access first. The tested
+        // assignment is then a revocable secondary role, not an unrevokable primary.
+        $authorization->assignRole($admin, $user, 'cache_invalidation_base', 'own');
+        $this->assertFalse($authorization->allows($user, 'documents.view'));
 
         $assignment = $authorization->assignRole($admin, $user, 'cache_invalidation_role', 'own');
         $this->assertTrue($authorization->allows($user, 'documents.view'));
