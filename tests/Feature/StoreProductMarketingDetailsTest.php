@@ -192,4 +192,46 @@ class StoreProductMarketingDetailsTest extends TestCase
         }
     }
 
+
+    public function test_migration_rollback_refuses_to_drop_seller_authored_details(): void
+    {
+        $product = $this->product('محصول نهم', 'marketing-product-nine', 'MARKETING-010');
+        $faq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش ماندگار چیست؟',
+            'answer' => 'این داده نباید با rollback حذف شود.',
+        ]);
+        $audience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب ماندگار',
+        ]);
+
+        $migration = require database_path('migrations/2026_12_12_000008_create_store_product_marketing_details.php');
+
+        try {
+            $migration->down();
+            $this->fail('A populated marketing-details migration must refuse destructive rollback.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('Cannot roll back populated', $exception->getMessage());
+        }
+
+        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('store_product_faqs'));
+        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasTable('store_product_audiences'));
+        $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'answer' => 'این داده نباید با rollback حذف شود.']);
+        $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'name' => 'مخاطب ماندگار']);
+    }
+
+    public function test_product_deletion_is_restricted_while_marketing_details_exist(): void
+    {
+        $product = $this->product('محصول دهم', 'marketing-product-ten', 'MARKETING-011');
+        StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'آیا این داده حفظ می‌شود؟',
+            'answer' => 'بله.',
+        ]);
+
+        $this->expectException(\\Illuminate\\Database\\QueryException::class);
+        $product->delete();
+    }
+
 }
