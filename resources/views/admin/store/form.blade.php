@@ -86,6 +86,7 @@
         <label class="product-field">دسته‌بندی *<select name="category_id" required><option value="">انتخاب دسته</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id',$product->category_id)==$category->id)>{{ $category->name }}</option>@endforeach</select></label>
       </div>
       <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+        <div class="product-editor-grid">
         <label class="product-field">قیمت فروش (ریال) *<input type="number" name="price_rials" value="{{ old('price_rials',$product->price_rials ?? 0) }}" min="0" max="999999999999" required inputmode="numeric"><small class="product-price-preview" data-price-preview>معادل ۰ تومان</small></label>
         <label class="product-field">بهای تمام‌شده محصول (ریال)<input type="number" name="cost_price_rials" value="{{ old('cost_price_rials',$product->cost_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای صدور خودکار تخفیف باید بهای تمام‌شده واقعی را ثبت کنید؛ در صورت خالی بودن، موتور تخفیف صادر نمی‌کند.</small></label>
         <label class="product-field">حداقل سود محفوظ پس از تخفیف (ریال)<input type="number" name="marketing_min_margin_rials" value="{{ old('marketing_min_margin_rials',$product->marketing_min_margin_rials ?? 0) }}" min="0" max="999999999999" inputmode="numeric"><small>موتور تخفیف هیچ پیشنهادی نمی‌دهد که قیمت نهایی را از بهای تمام‌شده به‌علاوه این مبلغ پایین‌تر ببرد.</small></label>
@@ -116,7 +117,6 @@
         <label class="product-field">ترتیب نمایش<input type="number" name="sort_order" value="{{ old('sort_order',$product->sort_order ?? 0) }}" min="0"></label>
         <label class="product-field">تعداد صفحات نمونه<input type="number" name="preview_pages" value="{{ old('preview_pages',$product->preview_pages ?? 3) }}" min="0" max="50"></label>
         <label class="product-field product-field-check"><input type="checkbox" name="featured" value="1" @checked(old('featured',$product->featured))> نمایش به‌عنوان محصول ویژه</label>
-      </div>
       </div>
       <div class="product-editor-subhead" id="product-content"><span>گام سوم</span><strong>محتوا و معرفی محصول</strong><small>به مشتری کمک کنید پیش از خرید ارزش محصول را دقیق بشناسد.</small></div>
       @if($isEdit)
@@ -827,7 +827,7 @@
       'product-ai-supervisor'];
     intendedOrder.map(id => panelById.get(id)).filter(Boolean).forEach(panel => form.appendChild(panel));
     const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
-    const panelIds = uniqueMarkers.map(node => node.id);
+    const panelIds = intendedOrder.filter(id => panelById.has(id));
     navItems.forEach((link,index) => {
       const target = (link.getAttribute('href') || '').slice(1);
       const stepIndex = panelIds.indexOf(target);
