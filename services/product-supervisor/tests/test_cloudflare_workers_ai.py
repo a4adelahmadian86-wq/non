@@ -280,6 +280,10 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         }, clear=False):
             self.assertFalse(broker_configured())
         with patch.dict(os.environ, {
+            "PRODUCT_AI_BROKER_URL": "https://metadata.google.internal/api/internal/product-ai",
+        }, clear=False):
+            self.assertFalse(broker_configured())
+        with patch.dict(os.environ, {
             "PRODUCT_AI_BROKER_URL": "http://127.0.0.1:8001/api/internal/product-ai",
         }, clear=False):
             self.assertTrue(broker_configured())
