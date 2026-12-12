@@ -84,6 +84,23 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame($second->id, $two['account_id']);
     }
 
+    public function test_cloudflare_free_neuron_budget_is_reserved_before_concurrent_requests(): void
+    {
+        $this->account(['requests_per_day' => 10, 'daily_provider_units_limit' => 10000]);
+        $broker = app(ProductAiAccountBroker::class);
+
+        $lease = $broker->lease('text', 200000);
+        $this->assertGreaterThan(0, $lease['estimated_provider_units']);
+        $this->assertSame('neurons', $lease['provider_unit_type']);
+
+        try {
+            $broker->lease('text', 200000);
+            $this->fail('A second request must not reserve more than the remaining Cloudflare Free Neurons.');
+        } catch (RuntimeException $exception) {
+            $this->assertSame('no_eligible_ai_provider_capacity', $exception->getMessage());
+        }
+    }
+
     public function test_readiness_becomes_false_when_shared_daily_quota_is_exhausted(): void
     {
         $this->account(['requests_per_day' => 1]);
