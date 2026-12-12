@@ -1,0 +1,76 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
+
+class AiProviderAccount extends Model
+{
+    protected $table = 'ai_provider_accounts';
+
+    protected $fillable = [
+        'provider', 'account_label', 'quota_group', 'credentials', 'model', 'capabilities',
+        'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'raw_media_privacy_confirmed',
+        'provider_terms_confirmed', 'requests_per_minute', 'requests_per_day',
+        'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
+        'priority', 'consecutive_failures', 'cooldown_until', 'last_success_at',
+        'last_failure_at', 'last_latency_ms', 'last_failure_code', 'metadata',
+    ];
+
+    protected $hidden = ['credentials'];
+
+    protected function casts(): array
+    {
+        return [
+            'capabilities' => 'array',
+            'metadata' => 'array',
+            'enabled' => 'boolean',
+            'free_tier_confirmed' => 'boolean',
+            'privacy_confirmed' => 'boolean',
+            'raw_media_privacy_confirmed' => 'boolean',
+            'provider_terms_confirmed' => 'boolean',
+            'cooldown_until' => 'datetime',
+            'last_success_at' => 'datetime',
+            'last_failure_at' => 'datetime',
+        ];
+    }
+
+    public function setApiKeyAttribute(string $value): void
+    {
+        $this->attributes['credentials'] = Crypt::encryptString($value);
+    }
+
+    public function getApiKey(): string
+    {
+        try {
+            return Crypt::decryptString((string) $this->credentials);
+        } catch (\Throwable) {
+            return '';
+        }
+    }
+
+    public function getKeyFingerprintAttribute(): string
+    {
+        $key = $this->getApiKey();
+        return $key === '' ? '' : substr(hash_hmac('sha256', $key, (string) config('app.key')), 0, 12);
+    }
+
+    public function isEligibleFor(string $capability): bool
+    {
+        if (! $this->enabled || ! $this->provider_terms_confirmed || ! $this->free_tier_confirmed || ! $this->privacy_confirmed) {
+            return false;
+        }
+        if ($this->cooldown_until?->isFuture()) {
+            return false;
+        }
+        if (! in_array($capability, (array) $this->capabilities, true)) {
+            return false;
+        }
+        if (in_array($capability, ['vision', 'audio'], true) && ! $this->raw_media_privacy_confirmed) {
+            return false;
+        }
+
+        return $this->getApiKey() !== '';
+    }
+}
