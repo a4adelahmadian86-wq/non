@@ -21,7 +21,14 @@ from main import app, validate_evidence_facts
 class ProductSupervisorFileApiTests(unittest.TestCase):
     def setUp(self):
         self.client = TestClient(app)
-        self.env = patch.dict(os.environ, {"SUPERVISOR_API_TOKEN": "test-token"}, clear=False)
+        self.env = patch.dict(os.environ, {
+            "SUPERVISOR_API_TOKEN": "test-token",
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "false",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "false",
+            "GROQ_FREE_PLAN_CONFIRMED": "false",
+            "GEMINI_FREE_PLAN_CONFIRMED": "false",
+            "GEMINI_PRIVACY_REVIEW_CONFIRMED": "false",
+        }, clear=False)
         self.env.start()
 
     def tearDown(self):
@@ -201,6 +208,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "sample_pages": [],
         }
         with patch.dict(os.environ, {
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "test-cloudflare-account",
             "CLOUDFLARE_API_TOKEN": "test-cloudflare-token",
             "CLOUDFLARE_VISION_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
@@ -319,6 +328,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "findings": [],
         }, ensure_ascii=False)
         with patch.dict(os.environ, {
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "account-test",
             "CLOUDFLARE_API_TOKEN": "cloudflare-test-token",
             "CLOUDFLARE_TEXT_MODEL": "@cf/openai/gpt-oss-20b",
