@@ -82,14 +82,16 @@ jobs:
               raw=p.read_bytes()
               if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
               target=snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
-          # Preserve eligible newly-added text/code files for direct review.
+          # Copy the exact newly-added source/test/config files listed by the inventory.
           added_snap=out/"added-files"
           for name in added:
+              if name not in a: continue
               p=a[name]; rel=Path(name)
-              if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
+              if p.suffix.lower() not in {".php",".md",".json",".yml",".yaml",".js",".ts",".tsx",".jsx",".css",".scss",".html",".sql",".xml",".sh",".txt",".vue"}: continue
               raw=p.read_bytes()
               if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
               target=added_snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
+          print("Copied added review files: "+str(sum(1 for _ in added_snap.rglob("*") if _.is_file()) if added_snap.exists() else 0))
           # Emit unified diffs for eligible changed text/code files, bounded in size.
           import difflib
           diff_lines=[]
