@@ -337,6 +337,30 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["content_chunks"][2]["locator"]["cells"], ["عنوان", "مقدار"])
 
     def test_product_metadata_review_uses_laravel_managed_provider_lease(self):
+        knowledge_sources = [
+            {
+                "source_type": "pdf",
+                "file_name": f"private-secret-{index}.pdf",
+                "summary": ("خلاصه بررسی‌شده و محرمانه " * 20),
+                "chunks": [{"content": "متن خام محرمانه و نباید ارسال شود"}],
+                "findings": [{
+                    "area": "content",
+                    "severity": "warning",
+                    "title": "عنوان نقص " * 20,
+                    "detail": "شرح جزئیات نقص " * 30,
+                    "recommendation": "پیشنهاد اصلاح " * 20,
+                } for _ in range(12)],
+                "facts": [{
+                    "type": "feature",
+                    "key": "ویژگی " * 20,
+                    "value": "مقدار مستند " * 30,
+                    "evidence": "شاهد کوتاه " * 30,
+                    "locator": {"page": fact_index + 1, "archive_entry": "private/secret.pdf"},
+                    "verification_status": "evidence_backed",
+                } for fact_index in range(40)],
+            }
+            for index in range(20)
+        ]
         response_text = json.dumps({
             "verdict": "approved",
             "score": 92,
@@ -389,6 +413,15 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
                     "title": "محصول آزمایشی",
                     "price_rials": 100000,
                     "category_name": "آموزشی",
+                    "short_description": "توضیح کوتاه " * 150,
+                    "description": "توضیح کامل محصول " * 400,
+                    "instructions": "راهنمای فروشنده " * 100,
+                    "tags": [f"tag-{index}-" + ("t" * 80) for index in range(30)],
+                    "document_knowledge": {
+                        "knowledge_status": "available",
+                        "access_scope": "full_document",
+                        "sources": knowledge_sources,
+                    },
                     "has_clean_primary_file": True,
                     "checks": ["content"],
                 },
@@ -398,7 +431,21 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.json()["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(response.json()["verdict"], "approved")
         self.assertNotIn("response_format", FakeProviderClient.calls[0]["json"])
-        broker_lease.assert_awaited_once_with("text", estimated_tokens=10000, purpose="product_metadata")
+        request_json = FakeProviderClient.calls[0]["json"]
+        prompt_json = request_json["messages"][1]["content"]
+        prompt = json.loads(prompt_json)
+        product = prompt["product"]
+        self.assertLessEqual(len(prompt_json), 9500)
+        self.assertEqual(request_json["max_tokens"], 1800)
+        self.assertEqual(len(product["description"]), 1500)
+        self.assertEqual(len(product["short_description"]), 500)
+        self.assertEqual(len(product["tags"]), 8)
+        self.assertEqual(len(product["document_knowledge"]["sources"]), 8)
+        self.assertTrue(product["document_knowledge"]["context_truncated"])
+        self.assertNotIn("private-secret-", prompt_json)
+        self.assertNotIn("متن خام محرمانه", prompt_json)
+        self.assertNotIn("archive_entry", prompt_json)
+        broker_lease.assert_awaited_once_with("text", estimated_tokens=7800, purpose="product_metadata_with_file_knowledge")
         broker_report.assert_awaited_once()
 
     def test_health_does_not_disclose_secret(self):
