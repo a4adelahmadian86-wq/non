@@ -46,7 +46,12 @@ class ProductContentGenerationTest extends TestCase
                 $document->setRelation('pages', collect());
                 $structure = (array) ($document->structure_json ?? []);
                 $review = (array) data_get($structure, 'ai_review', []);
-                if (! $includeSummary) unset($review['summary']);
+                if (! $includeSummary) {
+                    unset($review['summary']);
+                    $mediaReports = (array) ($review['media_reports'] ?? []);
+                    $mediaReports['visual'] = 'گزارش بینایی تأییدشده برای تصویر محصول.';
+                    $review['media_reports'] = $mediaReports;
+                }
                 $structure['ai_review'] = $review;
                 $document->setAttribute('structure_json', $structure);
                 return true;
