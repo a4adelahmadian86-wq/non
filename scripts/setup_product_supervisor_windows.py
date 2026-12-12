@@ -181,7 +181,7 @@ def run_supervisor(
                                 "Authorization": "Bearer " + environment["SUPERVISOR_API_TOKEN"],
                             },
                         )
-                        with opener.open(readiness_request, timeout=8) as readiness_response:
+                        with opener.open(readiness_request, timeout=12) as readiness_response:
                             readiness = json.load(readiness_response)
                         broker = (readiness.get("providers") or {}).get("product_ai_broker") or {}
                         if (
