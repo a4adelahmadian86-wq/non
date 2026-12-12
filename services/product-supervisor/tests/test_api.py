@@ -36,6 +36,11 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
     def tearDown(self):
         self.env.stop()
 
+    def test_missing_offline_mode_defaults_to_safe_offline_processing(self):
+        from main import _offline_mode_enabled
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertTrue(_offline_mode_enabled())
+
     def test_cpu_bound_file_inspection_does_not_block_the_asgi_event_loop(self):
         from file_pipeline import Inspection
 

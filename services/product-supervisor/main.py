@@ -623,7 +623,11 @@ def _env_enabled(name: str) -> bool:
 
 
 def _offline_mode_enabled() -> bool:
-    return _env_enabled("SUPERVISOR_OFFLINE_MODE")
+    # Missing configuration must never silently enable external inference.
+    value = os.getenv("SUPERVISOR_OFFLINE_MODE")
+    if value is None or value.strip() == "":
+        return True
+    return value.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _file_provider_assisted_mode_enabled() -> bool:
