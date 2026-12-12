@@ -1225,10 +1225,12 @@ class AdminStoreController extends Controller
         try {
             if ($ingestion->status === 'cleanup_pending' && filled($ingestion->storage_disk) && filled($ingestion->storage_path)) {
                 $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
+            } elseif ($ingestion->status === 'cleanup_pending' && $ingestion->managed_file_id) {
+                throw new \RuntimeException('intake_managed_file_reference_incomplete');
             } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
                 $disk = Storage::disk($ingestion->staging_disk ?: 'private');
                 if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
-                    throw new \\RuntimeException('intake_file_cleanup_delete_failed');
+                    throw new \RuntimeException('intake_file_cleanup_delete_failed');
                 }
             }
 
