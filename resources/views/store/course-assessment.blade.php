@@ -12,18 +12,28 @@
         @foreach($assessment->questions as $question)
           <fieldset class="course-question">
             <legend>{{ $loop->iteration }}. {{ $question->prompt }} <small>({{ $question->points }} امتیاز)</small></legend>
-            @foreach($question->options as $option)
-              <label><input type="{{ $question->question_type==='multiple_choice'?'checkbox':'radio' }}" name="answers[{{ $question->id }}]{{ $question->question_type==='multiple_choice'?'[]':'' }}" value="{{ $option['id'] }}"> {{ $option['text'] }}</label>
-            @endforeach
+            @if($question->question_type === 'short_answer')
+              <label><textarea name="answers[{{ $question->id }}]" rows="5" maxlength="10000" required placeholder="پاسخ تشریحی خود را بنویسید..."></textarea></label>
+            @else
+              @foreach($question->options as $option)
+                <label><input type="{{ $question->question_type==='multiple_choice'?'checkbox':'radio' }}" name="answers[{{ $question->id }}]{{ $question->question_type==='multiple_choice'?'[]':'' }}" value="{{ $option['id'] }}"> {{ $option['text'] }}</label>
+              @endforeach
+            @endif
           </fieldset>
         @endforeach
         <button class="store-primary-btn" type="submit" onclick="return confirm('پس از ثبت نهایی امکان تغییر پاسخ‌ها وجود ندارد. ادامه می‌دهید؟')">ثبت نهایی پاسخ‌ها</button>
       </form>
+    @elseif($latestAttempt && $latestAttempt->review_status === 'pending_review')
+      <div class="store-panel" style="display:grid;gap:10px">
+        <h2>پاسخ‌ها ثبت شده‌اند</h2>
+        <p>پاسخ تشریحی شما در انتظار بررسی مدرس یا مدیر آموزشی است. پس از تکمیل ارزیابی، نمره و وضعیت قبولی در همین صفحه نمایش داده می‌شود.</p>
+      </div>
     @elseif($latestAttempt && $latestAttempt->submitted_at)
       <div class="store-panel" style="display:grid;gap:10px">
         <h2>نتیجه آخرین تلاش</h2>
         <strong style="font-size:2rem;color:{{ $latestAttempt->passed?'#15956b':'#bd4545' }}">{{ $latestAttempt->score_percentage }}٪</strong>
         <p>{{ $latestAttempt->earned_points }} از {{ $latestAttempt->total_points }} امتیاز · {{ $latestAttempt->passed?'قبول شده‌اید':'حدنصاب قبولی کسب نشده است' }}</p>
+        @if($latestAttempt->review_feedback)<p>{{ $latestAttempt->review_feedback }}</p>@endif
         @if($assessment->max_attempts && $attempts->count() >= $assessment->max_attempts)
           <p>تعداد دفعات مجاز شرکت در آزمون به پایان رسیده است.</p>
         @else
