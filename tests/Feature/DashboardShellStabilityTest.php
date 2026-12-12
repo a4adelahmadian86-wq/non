@@ -199,12 +199,22 @@ class DashboardShellStabilityTest extends TestCase
             ->assertOk()
             ->assertSee('farast-dashboard-nav');
 
+        $courseHome = $this->actingAs($customer)
+            ->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('دوره آزمایشی');
+
         $lessonPage = $this->actingAs($customer)
             ->get(route('store.course.lesson', [$product, $lesson]))
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
             ->assertSee('جلسه اول');
 
+        $this->assertSame(
+            $this->navigationLinks($dashboard->getContent()),
+            $this->navigationLinks($courseHome->getContent())
+        );
         $this->assertSame(
             $this->navigationLinks($dashboard->getContent()),
             $this->navigationLinks($lessonPage->getContent())
