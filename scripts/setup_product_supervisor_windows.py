@@ -171,8 +171,23 @@ def run_supervisor(
                         and payload.get("status") == "ok"
                         and payload.get("service") == "product-supervisor"
                     ):
-                        print("سلامت سرویس ناظر و ارتباط داخلی Laravel تأیید شد.")
-                        break
+                        readiness_request = Request(
+                            "http://127.0.0.1:8091/v1/ready",
+                            headers={
+                                "Accept": "application/json",
+                                "Authorization": "Bearer " + environment["SUPERVISOR_API_TOKEN"],
+                            },
+                        )
+                        with opener.open(readiness_request, timeout=8) as readiness_response:
+                            readiness = json.load(readiness_response)
+                        broker = (readiness.get("providers") or {}).get("product_ai_broker") or {}
+                        if (
+                            readiness_response.status == 200
+                            and readiness.get("authenticated") is True
+                            and broker.get("configured") is True
+                        ):
+                            print("سلامت سرویس ناظر، احراز هویت داخلی و اتصال broker به Laravel تأیید شد.")
+                            break
             except (HTTPError, URLError, TimeoutError, OSError, ValueError):
                 time.sleep(0.5)
         else:
