@@ -25,7 +25,7 @@ return [
         'overview'      => ['permission' => 'dashboard.view',     'min_scope' => 'own'],
         'storage'       => ['permission' => 'integrations.manage', 'min_scope' => 'global'],
         'users'         => ['permission' => 'users.view',         'min_scope' => 'team'],
-        'marketing'     => ['permission' => 'users.view',         'min_scope' => 'team'],
+        'marketing'     => ['permission' => 'marketing.manage',    'min_scope' => 'team'],
         'documents'     => ['permission' => 'documents.view',     'min_scope' => 'own'],
         'ai'            => ['permission' => 'ai.view',            'min_scope' => 'organization'],
         'voice'         => ['permission' => 'voice.manage',       'min_scope' => 'global'],
