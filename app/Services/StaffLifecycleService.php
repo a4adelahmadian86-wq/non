@@ -83,7 +83,7 @@ class StaffLifecycleService
             if ($subject->isAdmin()) {
                 throw ValidationException::withMessages(['user' => 'مدیر اصلی هویت سیستمی محافظت‌شده است و مسئولیت دیگری نمی‌پذیرد.']);
             }
-            if ($subject->role === User::ROLE_USER) {
+            if (app(AuthorizationService::class)->isOrdinaryCustomer($subject)) {
                 throw ValidationException::withMessages(['user' => 'مشتری عادی نمی‌تواند مسئولیت فرعی دریافت کند.']);
             }
             $this->ensurePrimaryBeforeSecondary($actor, $subject);
