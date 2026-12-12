@@ -178,7 +178,7 @@ class DashboardNavigationService
             return false;
         }
 
-        if (($definition['governance_panel'] ?? false) && ! app(\\App\\Services\\GovernanceService::class)->canAccessPanel($user)) {
+        if (($definition['governance_panel'] ?? false) && ! app(\App\Services\\GovernanceService::class)->canAccessPanel($user)) {
             return false;
         }
 
