@@ -7,6 +7,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StoreCourseLabActivityVersion extends Model
 {
+    protected static function booted(): void
+    {
+        static::updating(function (): void {
+            throw new \LogicException('course_lab_activity_version_is_immutable');
+        });
+        static::deleting(function (): void {
+            throw new \LogicException('course_lab_activity_version_history_cannot_be_deleted');
+        });
+    }
+
     protected $fillable = ['activity_id', 'version', 'title', 'instructions', 'starter_html', 'created_by'];
 
     protected $casts = ['version' => 'integer'];
