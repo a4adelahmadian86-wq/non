@@ -125,7 +125,7 @@ return [
         [
             'key' => 'organization', 'label' => 'مدیریت سازمان', 'icon' => 'fa-building',
             'items' => [
-                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card', 'route' => 'admin.organizations', 'admin_section' => 'organizations'],
+                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card', 'route' => 'admin.organizations', 'admin_only' => true, 'admin_section' => 'organizations'],
                 ['key' => 'organization.billing', 'label' => 'صورتحساب سازمان', 'icon' => 'fa-file-invoice-dollar', 'planned' => true, 'admin_only' => true, 'permission' => 'finance.view', 'scope' => 'organization'],
                 ['key' => 'organization.plans', 'label' => 'پلن‌ها', 'icon' => 'fa-crown', 'route' => 'admin.plans', 'admin_section' => 'plans'],
             ],
