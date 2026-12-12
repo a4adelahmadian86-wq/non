@@ -18,6 +18,9 @@ return [
     ],
 
     // Isolated product-quality supervisor. This never uses the existing voice/AI gateway.
+    // Internal authenticated channel used by the Product Supervisor to lease provider keys.
+    'product_ai_broker_token' => env('PRODUCT_AI_BROKER_TOKEN', ''),
+    'product_ai_broker_url' => env('PRODUCT_AI_BROKER_URL', ''),
     'product_supervisor' => [
         // Keep the existing primary endpoint unchanged; the optional secondary Product Supervisor endpoint is a fallback.
         'url' => env('FARAST_PRODUCT_SUPERVISOR_URL', ''),
