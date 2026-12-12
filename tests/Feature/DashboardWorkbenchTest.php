@@ -318,6 +318,7 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertTrue(app(\App\Services\AdminConsoleService::class)->sectionAllowed($admin, 'store'));
     }
 
+    // Scoped senior roles must not inherit main-admin-only menu destinations.
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
         $admin = $this->mainAdmin();
