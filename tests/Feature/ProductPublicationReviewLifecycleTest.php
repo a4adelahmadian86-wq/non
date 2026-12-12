@@ -8,6 +8,7 @@ use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Models\User;
 use App\Services\ProductSupervisorSnapshotBuilder;
+use App\Services\ProductPublicationReadiness;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -219,7 +220,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $admin = $this->admin();
         $product = $this->product();
         $product->files()->where('purpose', 'product_download')->where('is_primary', true)->update(['scan_status' => 'structural']);
-        $readiness = app(\\App\\Services\\ProductPublicationReadiness::class);
+        $readiness = app(ProductPublicationReadiness::class);
         $this->assertNotEmpty($readiness->publicationBlockers($product->fresh()));
         $this->assertSame([], $readiness->publicationBlockers($product->fresh(), true));
 
