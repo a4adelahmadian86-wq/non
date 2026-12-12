@@ -47,7 +47,7 @@ return new class extends Migration {
             throw new RuntimeException('The responsibility designation roles could not be initialized.');
         }
 
-        DB::transaction(function () use ($responsibilityRoleId): void {
+        DB::transaction(function () use ($responsibilityRoleId, $seniorManagerRoleId): void {
             $rows = DB::table('user_responsibilities')->whereNull('archived_at')->orderByRaw("CASE WHEN kind = 'primary' THEN 0 ELSE 1 END")->orderBy('id')->get();
             foreach ($rows as $row) {
                 $user = DB::table('users')->where('id', $row->user_id)->first();
