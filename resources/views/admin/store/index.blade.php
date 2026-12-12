@@ -42,7 +42,7 @@
           @foreach($attentionDocuments as $document)
             <div class="product-pipeline-attention-row">
               <span><b>{{ $document->product?->title ?? 'محصول نامشخص' }}</b><small>شناسه سند {{ $document->id }} · {{ $document->failure_code ?: 'نیازمند بررسی وضعیت پردازش' }}</small></span>
-              <span class="product-pipeline-status">{{ match($document->processing_status) { 'failed' => 'ناموفق', 'stale' => 'نسخه منسوخ', 'awaiting_provider' => 'در انتظار سرویس', 'processing' => 'پردازش طولانی', 'pending' => 'در صف طولانی', default => $document->processing_status } }}</span>
+              <span class="product-pipeline-status">{{ match($document->processing_status) { 'failed' => 'ناموفق', 'stale' => 'نسخه منسوخ', 'awaiting_provider' => 'در انتظار سرویس', 'awaiting_security_scan' => 'در انتظار اسکن امنیتی', 'processing' => 'پردازش طولانی', 'pending' => 'در صف طولانی', default => $document->processing_status } }}</span>
               @if($document->product)<a href="{{ route('admin.store.edit', $document->product) }}">بررسی محصول</a>@endif
             </div>
           @endforeach

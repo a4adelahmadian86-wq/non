@@ -74,7 +74,7 @@ class AdminStoreController extends Controller
             'files' => StoreProduct::where('type', 'digital_file')->count(),
         ];
 
-        $processingStats = array_fill_keys(['pending', 'processing', 'completed', 'extracted', 'failed', 'awaiting_provider', 'stale'], 0);
+        $processingStats = array_fill_keys(['pending', 'processing', 'completed', 'extracted', 'failed', 'awaiting_provider', 'awaiting_security_scan', 'stale'], 0);
         foreach (DB::table('store_product_documents')
             ->select('processing_status', DB::raw('COUNT(*) as aggregate'))
             ->groupBy('processing_status')
@@ -108,7 +108,7 @@ class AdminStoreController extends Controller
         $attentionQuery = \App\Models\StoreProductDocument::query()
             ->with(['product:id,title,slug', 'file:id,product_id,size_bytes,scan_status'])
             ->where(function ($query) use ($stalePendingBefore, $staleProcessingBefore) {
-                $query->whereIn('processing_status', ['failed', 'stale', 'awaiting_provider'])
+                $query->whereIn('processing_status', ['failed', 'stale', 'awaiting_provider', 'awaiting_security_scan'])
                     ->orWhere(fn ($pending) => $pending->where('processing_status', 'pending')->where('updated_at', '<', $stalePendingBefore))
                     ->orWhere(fn ($processing) => $processing->where('processing_status', 'processing')->where('updated_at', '<', $staleProcessingBefore));
             });
@@ -370,7 +370,7 @@ class AdminStoreController extends Controller
                         'is_primary' => $product->type === 'digital_file' && $ingestion->is_primary,
                         'is_active' => true,
                         'scan_status' => $scanStatus,
-                        'scan_engine' => $ingestion->antivirus_status === 'clean'
+                        'scan_engine' => $scanStatus === 'clean'
                             ? ($ingestion->antivirus_engine ?: 'clamav')
                             : 'farast_static_v1',
                         'scanned_at' => $ingestion->antivirus_scanned_at ?: now(),
