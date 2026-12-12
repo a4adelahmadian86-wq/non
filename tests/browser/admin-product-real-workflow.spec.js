@@ -65,7 +65,7 @@ test.describe('Real admin product workflow', () => {
     });
     await expect(page.locator('[data-intake-file-list]')).toContainText('course-outline.txt');
     await expect(page.locator('[data-intake-process]')).toBeEnabled();
-    await expect(page.locator('[data-intake-stats]')).toContainText('۱');
+    await expect(page.locator('[data-stat-files]')).toHaveText('1');
 
     // Selection is local until the user explicitly starts the inspection/upload step.
     await expect(page).toHaveURL(/\/admin\/store\/create(?:[?#].*)?$/);
