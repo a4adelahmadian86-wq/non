@@ -26,7 +26,11 @@ def _headers() -> dict[str, str]:
     return {"Authorization": f"Bearer {token}", "Accept": "application/json"}
 
 
-async def lease(capability: str, estimated_tokens: int = 0) -> dict[str, Any]:
+async def lease(
+    capability: str,
+    estimated_tokens: int = 0,
+    estimated_provider_units: int = 0,
+) -> dict[str, Any]:
     if not broker_configured():
         raise RuntimeError("product_ai_broker_not_configured")
     timeout = httpx.Timeout(12, connect=5)
@@ -34,7 +38,11 @@ async def lease(capability: str, estimated_tokens: int = 0) -> dict[str, Any]:
         response = await client.post(
             f"{_base_url()}/lease",
             headers=_headers(),
-            json={"capability": capability, "estimated_tokens": max(0, estimated_tokens)},
+            json={
+                "capability": capability,
+                "estimated_tokens": max(0, estimated_tokens),
+                "estimated_provider_units": max(0, estimated_provider_units),
+            },
         )
         response.raise_for_status()
         payload = response.json()
