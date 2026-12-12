@@ -27,7 +27,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_role_default_hides_items_but_mandatory_items_stay_and_cannot_be_hidden_by_user(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
 
         $this->assertContains('workspace.overview', $this->navKeys($employee));
@@ -338,6 +338,7 @@ class DashboardWorkbenchTest extends TestCase
         // global access, storage, AI-provider, or other global console grants.
         $this->assertContains('reports.overview', $keys);
         $this->assertContains('support.manage', $keys);
+        $this->assertContains('access.users', $keys);
         $this->assertContains('collaboration.teams', $keys);
         $this->assertContains('collaboration.members', $keys);
         $this->assertNotContains('support.report', $keys);
