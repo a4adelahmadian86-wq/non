@@ -115,7 +115,7 @@ final class ProductAiAccountBroker
                     'provider' => $account->provider,
                     'account_identifier' => $account->account_identifier,
                     'api_key' => $account->getApiKey(),
-                    'model' => $account->model,
+                    'model' => (string) data_get($account->models, $capability, ''),
                     'capability' => $capability,
                 ];
             }, 3);
