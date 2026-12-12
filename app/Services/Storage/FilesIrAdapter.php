@@ -140,11 +140,23 @@ class FilesIrAdapter
 
         try {
             $response = $this->request($volume, 'GET', '/file-entries/'.(int) $entry['id'], [
-                'sink' => $targetStream,
                 'headers' => ['Accept' => 'application/octet-stream'],
             ]);
             if ($response->getStatusCode() !== 200) {
                 throw new RuntimeException('دریافت فایل از Files.ir ناموفق بود.');
+            }
+            $body = $response->getBody();
+            while (! $body->eof()) {
+                $chunk = $body->read(65536);
+                if ($chunk === '') break;
+                $offset = 0;
+                while ($offset < strlen($chunk)) {
+                    $written = fwrite($targetStream, substr($chunk, $offset));
+                    if ($written === false || $written === 0) {
+                        throw new RuntimeException('نوشتن جریان دریافت‌شده از Files.ir روی فایل مقصد ناموفق بود.');
+                    }
+                    $offset += $written;
+                }
             }
             fflush($targetStream);
         } finally {
