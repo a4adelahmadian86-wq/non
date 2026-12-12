@@ -6,7 +6,9 @@
 
 ## Phase A implementation status
 
-The current implementation PR adds one HTML/CSS/JavaScript activity per existing lesson, administrator authoring, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, instructor review queue, or automatic grading. Those remain subsequent implementation work and are not represented as completed.
+The current implementation PR adds one HTML/CSS/JavaScript activity per existing lesson, administrator authoring, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity draft from sessionStorage for the current tab, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
+
+The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation. It does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, instructor review queue, output bridge/limits, or automatic grading. Those remain subsequent implementation work and are not represented as completed.
 
 ## 1. Product contract
 
