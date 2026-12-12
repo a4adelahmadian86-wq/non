@@ -16,6 +16,8 @@ class StorageManager
     public const CRITICAL = 'critical';
     public const NON_CRITICAL = 'non_critical';
 
+    private const ARVAN_KNOWLEDGE_CAPACITY_BYTES = 4_500_000_000;
+
     public function __construct(private readonly S3CompatibleAdapter $s3) {}
 
     public function storeUploadedFile(
@@ -823,6 +825,23 @@ class StorageManager
         $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
     }
 
+    private function effectiveCapacityLimit(StorageVolume $volume): ?int
+    {
+        $configured = $volume->capacity_bytes === null ? null : max(0, (int) $volume->capacity_bytes);
+        $isArvanKnowledge = $volume->drive_key === 'iran_primary'
+            && $volume->driver === 's3'
+            && strtolower((string) $volume->provider) === 'arvan'
+            && $volume->bucket === 'farast-knowledge-ir';
+
+        if (! $isArvanKnowledge) {
+            return $configured;
+        }
+
+        return $configured === null
+            ? self::ARVAN_KNOWLEDGE_CAPACITY_BYTES
+            : min($configured, self::ARVAN_KNOWLEDGE_CAPACITY_BYTES);
+    }
+
     private function reservationConnectionFingerprint(StorageVolume $volume): string
     {
         $credentials = (array) $volume->credentials;
@@ -897,8 +916,9 @@ class StorageManager
             $reservedBytes = (int) (clone $reserved)->sum('bytes');
             $reservedObjects = (int) (clone $reserved)->sum('objects');
 
-            if ($volume->capacity_bytes !== null
-                && ((int) $volume->used_bytes + $reservedBytes + $bytes) > (int) $volume->capacity_bytes) {
+            $capacityLimit = $this->effectiveCapacityLimit($volume);
+            if ($capacityLimit !== null
+                && ((int) $volume->used_bytes + $reservedBytes + $bytes) > $capacityLimit) {
                 return null;
             }
             if ($volume->file_limit !== null
@@ -974,8 +994,9 @@ class StorageManager
         $otherBytes = (int) (clone $otherReservations)->sum('bytes');
         $otherObjects = (int) (clone $otherReservations)->sum('objects');
 
-        if ($lockedVolume->capacity_bytes !== null
-            && ((int) $lockedVolume->used_bytes + $otherBytes + $bytes) > (int) $lockedVolume->capacity_bytes) {
+        $capacityLimit = $this->effectiveCapacityLimit($lockedVolume);
+        if ($capacityLimit !== null
+            && ((int) $lockedVolume->used_bytes + $otherBytes + $bytes) > $capacityLimit) {
             throw new RuntimeException('ظرفیت واقعی حجم پس از رزرو تغییر کرده و ثبت فایل مجاز نیست.');
         }
         if ($lockedVolume->file_limit !== null
