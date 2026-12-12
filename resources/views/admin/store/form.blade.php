@@ -33,13 +33,13 @@
     @if($isEdit && in_array($publicationWorkflow['status'] ?? null, ['awaiting_admin_approval', 'awaiting_manual_approval'], true))
       <section class="store-panel product-publication-review" aria-labelledby="publication-review-title">
         <div class="product-editor-heading"><div><span>دروازه انتشار</span><h2 id="publication-review-title">تصمیم ناظر و تأیید مدیر</h2></div><span class="product-editor-step">{{ ($publicationWorkflow['status'] ?? '') === 'awaiting_manual_approval' ? 'نیازمند بررسی انسانی' : 'تأیید نهایی مدیر' }}</span></div>
-        <p>{{ ($publicationWorkflow['status'] ?? '') === 'awaiting_manual_approval' ? 'ناظر هوشمند محصول را تأیید نکرده یا اصلاح خواسته است. این وضعیت هرگز به انتشار خودکار منجر نمی‌شود و فقط پس از بررسی انسانی و ثبت دلیل می‌توان تصمیم نهایی گرفت.' : 'ناظر هوشمند محصول را تأیید کرده است؛ با این حال انتشار خودکار برای ارسال‌کننده مجاز نبوده و تأیید مدیر لازم است.' }}</p>
+        <p>{{ ($publicationWorkflow['status'] ?? '') === 'awaiting_manual_approval' ? 'نتیجه ناظر یا یکی از کنترل‌های فنی، انتشار خودکار را متوقف کرده است. مدیر مجاز می‌تواند پس از بررسی انسانی همه موارد و ثبت دلیل، تصمیم نهایی بگیرد.' : 'ناظر هوشمند محصول را تأیید کرده است؛ با این حال انتشار خودکار برای ارسال‌کننده مجاز نبوده و تأیید مدیر لازم است.' }}</p>
         @if(filled($publicationWorkflow['review_summary'] ?? null))<blockquote>{{ $publicationWorkflow['review_summary'] }}</blockquote>@endif
         @if(!empty($publicationWorkflow['review_findings']))
           <ul>@foreach($publicationWorkflow['review_findings'] as $finding)<li>{{ is_array($finding) ? ($finding['message'] ?? $finding['title'] ?? json_encode($finding, JSON_UNESCAPED_UNICODE)) : $finding }}</li>@endforeach</ul>
         @endif
         @if(!empty($publicationWorkflow['publication_blockers']))
-          <div class="store-alert error"><strong>موانع فنی:</strong> {{ implode(' · ', $publicationWorkflow['publication_blockers']) }}</div>
+          <div class="store-alert error"><strong>موانع انتشار خودکار:</strong> {{ implode(' · ', $publicationWorkflow['publication_blockers']) }}</div>
         @endif
         @php($primaryProductFile = $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary))
         @if($primaryProductFile?->scan_status === 'structural')
