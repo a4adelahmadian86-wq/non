@@ -28,7 +28,7 @@ class ProductSupervisorClient
             }
 
             $response = Http::acceptJson()
-                ->withOptions(['allow_redirects' => false])
+                ->withOptions($this->requestOptions($endpoint['url']))
                 ->withToken($endpoint['token'])
                 // Render's free instance may need roughly a minute to wake from sleep.
                 ->connectTimeout(8)
@@ -162,6 +162,18 @@ class ProductSupervisorClient
         }
 
         throw new RuntimeException('product_supervisor_unavailable');
+    }
+
+    private function requestOptions(string $url): array
+    {
+        $options = ['allow_redirects' => false];
+        if ($this->isPrivateServiceUrl($url)) {
+            // Uploaded product files and bearer tokens go directly to the trusted
+            // private supervisor, never through an OS/environment proxy.
+            $options['proxy'] = '';
+        }
+
+        return $options;
     }
 
     private function shouldFailover(Response $response): bool

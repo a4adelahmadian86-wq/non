@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit, urlunsplit
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "services" / "product-supervisor"
@@ -24,6 +24,17 @@ MIGRATIONS = [
     "database/migrations/2026_12_12_000004_add_tokens_per_minute_to_ai_provider_accounts.php",
 ]
 SERVICE_URL = "http://127.0.0.1:8091"
+
+
+class RejectRedirects(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+def local_http_opener():
+    # The broker token and local health probes must never pass through an
+    # environment-configured HTTP proxy or follow a redirect off loopback.
+    return build_opener(ProxyHandler({}), RejectRedirects())
 
 
 def parse_env(path: Path) -> tuple[list[str], dict[str, str]]:
@@ -83,7 +94,7 @@ def verify_local_broker(base_url: str, token: str) -> None:
         method="GET",
     )
     try:
-        with urlopen(request, timeout=8) as response:
+        with local_http_opener().open(request, timeout=8) as response:
             if response.status != 200:
                 raise RuntimeError(f"پاسخ مسیر داخلی Laravel نامعتبر بود: HTTP {response.status}")
             payload = json.load(response)
@@ -145,13 +156,14 @@ def run_supervisor(
 
     try:
         deadline = time.monotonic() + 25
+        opener = local_http_opener()
         while time.monotonic() < deadline:
             return_code = process.poll()
             if return_code is not None:
                 raise RuntimeError(f"سرویس ناظر پیش از تأیید سلامت متوقف شد (exit={return_code}).")
             try:
                 request = Request("http://127.0.0.1:8091/health", headers={"Accept": "application/json"})
-                with urlopen(request, timeout=2) as response:
+                with opener.open(request, timeout=2) as response:
                     payload = json.load(response)
                     if (
                         response.status == 200
