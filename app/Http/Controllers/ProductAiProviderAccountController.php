@@ -300,13 +300,12 @@ class ProductAiProviderAccountController extends Controller
     {
         $capabilities = array_values(array_unique($data['capabilities']));
         $quotaGroup = trim((string) ($data['quota_group'] ?? ''));
-        if ($quotaGroup === '') {
-            if ($data['provider'] === 'cloudflare') {
-                $quotaGroup = 'cloudflare-'.strtolower($data['account_identifier']);
-            } else {
-                $labelSlug = substr(Str::slug($data['account_label']), 0, 100);
-                $quotaGroup = $data['provider'].'-'.($labelSlug !== '' ? $labelSlug : substr(hash('sha256', mb_strtolower($data['account_label'])), 0, 12));
-            }
+        if ($data['provider'] === 'cloudflare') {
+            // Cloudflare quota is account-wide; never allow separate keys to split the same account budget.
+            $quotaGroup = 'cloudflare-'.strtolower($data['account_identifier']);
+        } elseif ($quotaGroup === '') {
+            $labelSlug = substr(Str::slug($data['account_label']), 0, 100);
+            $quotaGroup = $data['provider'].'-'.($labelSlug !== '' ? $labelSlug : substr(hash('sha256', mb_strtolower($data['account_label'])), 0, 12));
         }
 
         return [
