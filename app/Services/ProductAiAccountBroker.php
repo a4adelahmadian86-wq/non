@@ -47,8 +47,12 @@ final class ProductAiAccountBroker
                     return null;
                 }
 
-                $groupIds = $groupAccounts->pluck('id')->all();
                 $now = now();
+                DB::table('ai_provider_usage_events')
+                    ->whereIn('ai_provider_account_id', $groupIds)
+                    ->where('status', 'reserved')
+                    ->where('lease_expires_at', '<=', $now)
+                    ->update(['status' => 'failed', 'reserved_tokens' => 0, 'error_code' => 'lease_expired', 'completed_at' => $now, 'updated_at' => $now]);
                 $minuteStart = $now->copy()->subMinute();
                 $dayStart = $now->copy()->startOfDay();
                 $monthStart = $now->copy()->startOfMonth();
