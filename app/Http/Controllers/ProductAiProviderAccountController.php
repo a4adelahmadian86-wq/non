@@ -257,6 +257,12 @@ class ProductAiProviderAccountController extends Controller
             'priority' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
+        if ($data['provider'] !== 'cloudflare' && blank($data['quota_group'] ?? null)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'quota_group' => 'برای Groq و Gemini گروه سهمیه سازمان/پروژه الزامی است؛ همه کلیدهای همان سازمان باید دقیقاً همین گروه را داشته باشند.',
+            ]);
+        }
+
         $capabilities = array_values(array_unique($data['capabilities']));
         if (in_array('vision', $capabilities, true) && ! ($data['vision_privacy_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
@@ -351,8 +357,7 @@ class ProductAiProviderAccountController extends Controller
             // Cloudflare quota is account-wide; never allow separate keys to split the same account budget.
             $quotaGroup = 'cloudflare-'.strtolower($data['account_identifier']);
         } elseif ($quotaGroup === '') {
-            $labelSlug = substr(Str::slug($data['account_label']), 0, 100);
-            $quotaGroup = $data['provider'].'-'.($labelSlug !== '' ? $labelSlug : substr(hash('sha256', mb_strtolower($data['account_label'])), 0, 12));
+            throw new \RuntimeException('provider_quota_group_required');
         }
 
         return [
