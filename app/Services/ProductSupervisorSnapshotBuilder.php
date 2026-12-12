@@ -172,13 +172,10 @@ class ProductSupervisorSnapshotBuilder
         ];
         $settings['enabled'] = true;
         $settings['mode'] = 'review_gate';
-        $settings['checks'] = array_replace($checks, (array) ($settings['checks'] ?? []));
+        $configuredChecks = (array) ($settings['checks'] ?? []);
+        $settings['checks'] = $configuredChecks === [] ? $checks : $configuredChecks;
 
         $snapshot = $this->build($product, $settings);
-        if (($snapshot['checks'] ?? []) === []) {
-            $settings['checks'] = array_fill_keys(array_keys($checks), true);
-            $snapshot = $this->build($product, $settings);
-        }
         $snapshot['document_knowledge'] = $this->knowledge->contextForProduct($product, 12000, false, true, $useKnowledgeBundle);
 
         return $snapshot;
