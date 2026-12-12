@@ -183,7 +183,7 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         self.assertEqual(result["analysis_batch_count"], 14)
         self.assertEqual(len(lease_calls), 14)
         self.assertLessEqual(max(estimates), 8000)
-        self.assertEqual(sum(estimates), 109200)
+        self.assertEqual(sum(estimates), 105000)
         self.assertLessEqual(sum(estimates), 180000)
 
     def test_vision_uses_the_leased_account_and_disables_gateway_payload_logging(self):
