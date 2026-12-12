@@ -327,10 +327,10 @@ class FilesIrAdapter
             throw new RuntimeException('نشانی API فایلز باید HTTPS و متعلق به دامنه Files.ir باشد.');
         }
 
-        $headers = array_merge((array) ($options['headers'] ?? []), [
+        $headers = array_merge([
             'Authorization' => 'Bearer '.$credentials['token'],
             'Accept' => 'application/json',
-        ]);
+        ], (array) ($options['headers'] ?? []));
         unset($options['headers']);
         try {
             $response = $this->client->request($method, $baseUrl.'/'.ltrim($path, '/'), array_merge($options, [
