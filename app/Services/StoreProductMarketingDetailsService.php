@@ -30,14 +30,14 @@ class StoreProductMarketingDetailsService
                 'faqs.*.question' => ['required', 'string', 'min:3', 'max:500'],
                 'faqs.*.answer' => ['required', 'string', 'min:2', 'max:10000'],
                 'faqs.*.sort_order' => ['nullable', 'integer', 'min:0', 'max:10000'],
-                'faqs.*.is_active' => ['sometimes', 'boolean'],
+                'faqs.*.is_active' => ['sometimes', static function ($attribute, $value, $fail): void {\n                    if (! in_array($value, [true, false, 0, 1, '0', '1', 'true', 'false'], true)) {\n                        $fail('The '.$attribute.' field must be true or false.');\n                    }\n                }],
                 'audiences' => ['present', 'array', 'max:20'],
                 'audiences.*' => ['required', 'array'],
                 'audiences.*.id' => ['nullable', 'integer', 'min:1', 'distinct'],
                 'audiences.*.name' => ['required', 'string', 'min:2', 'max:160'],
                 'audiences.*.description' => ['nullable', 'string', 'max:2000'],
                 'audiences.*.sort_order' => ['nullable', 'integer', 'min:0', 'max:10000'],
-                'audiences.*.is_active' => ['sometimes', 'boolean'],
+                'audiences.*.is_active' => ['sometimes', static function ($attribute, $value, $fail): void {\n                    if (! in_array($value, [true, false, 0, 1, '0', '1', 'true', 'false'], true)) {\n                        $fail('The '.$attribute.' field must be true or false.');\n                    }\n                }],
             ]
         )->validate();
 
