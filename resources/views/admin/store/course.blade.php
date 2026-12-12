@@ -5,7 +5,7 @@
   <div class="store-container course-admin">
     <div class="store-section-head">
       <div><span class="eyebrow">مرکز مدیریت دوره</span><h1>ساختار و محتوای دوره</h1><p>{{ $product->title }} · مدیریت حرفه‌ای فصل‌ها، جلسات و منابع</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}" data-product-workspace-url="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a></div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
