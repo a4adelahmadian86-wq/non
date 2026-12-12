@@ -32,6 +32,28 @@ class FilesIrStorageConnectionTest extends TestCase
         ]);
     }
 
+    public function test_files_ir_physical_identity_is_shared_by_workspace_not_parent_folder(): void
+    {
+        $first = new StorageVolume([
+            'driver' => 'files_ir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'credentials' => ['workspace_id' => 12, 'parent_id' => 10],
+        ]);
+        $sameWorkspaceDifferentFolder = new StorageVolume([
+            'driver' => 'files_ir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'credentials' => ['workspace_id' => 12, 'parent_id' => 99],
+        ]);
+        $differentWorkspace = new StorageVolume([
+            'driver' => 'files_ir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'credentials' => ['workspace_id' => 13, 'parent_id' => 10],
+        ]);
+
+        $this->assertSame($first->physicalConnectionKey(), $sameWorkspaceDifferentFolder->physicalConnectionKey());
+        $this->assertNotSame($first->physicalConnectionKey(), $differentWorkspace->physicalConnectionKey());
+    }
+
     public function test_files_ir_health_requires_probe_and_quota_and_records_complete_inventory(): void
     {
         $adapter = new class extends FilesIrAdapter {
