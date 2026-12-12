@@ -63,6 +63,7 @@
             <details class="course-lesson" @if($errors->any()) open @endif>
               <summary><span class="course-lesson-icon"><i class="fa-solid fa-{{ $lesson->lesson_type==='video'?'play':($lesson->lesson_type==='article'?'file-lines':'paperclip') }}"></i></span><span class="course-lesson-title">{{ $lesson->title }}</span><span class="course-lesson-meta">{{ $lesson->lesson_type }} · {{ $lesson->is_published?'منتشر':'پیش‌نویس' }} @if($lesson->is_preview) · نمونه رایگان @endif</span><i class="fa-solid fa-chevron-down"></i></summary>
               <div class="course-lesson-body">
+                <p><a class="store-outline-btn" href="{{ route('admin.store.course.labs.edit',[$product,$lesson]) }}">مدیریت تمرین عملی مرورگری</a></p>
                 <form method="post" action="{{ route('admin.store.course.lessons.update',[$product,$lesson]) }}" class="course-lesson-form">
                   @csrf @method('PUT')
                   <label>عنوان جلسه<input name="title" required maxlength="180" value="{{ $lesson->title }}"></label>
