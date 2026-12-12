@@ -124,7 +124,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     {
         config(['farast_admin.multi_role_console' => true, 'farast_admin.scope_override_key' => '']);
         $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $candidate = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $candidate = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $customer = User::factory()->create();
         $outsideCustomer = User::factory()->create();
         $organization = Organization::create(['name' => 'Admin Assignee Org', 'slug' => 'admin-assignee-org', 'status' => 'active']);

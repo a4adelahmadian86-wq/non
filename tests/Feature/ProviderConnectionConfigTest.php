@@ -11,6 +11,12 @@ class ProviderConnectionConfigTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        config(['farast_admin.master_admin_mobile' => '09123456788']);
+    }
+
     public function test_groq_connection_test_uses_config_cached_credentials(): void
     {
         config(['services.groq.key' => 'config-only-groq-secret']);

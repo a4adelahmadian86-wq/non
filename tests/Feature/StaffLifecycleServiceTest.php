@@ -389,7 +389,7 @@ class StaffLifecycleServiceTest extends TestCase
     public function test_primary_responsibility_of_master_admin_cannot_be_changed(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $subject = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = $actor;
 
         $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
