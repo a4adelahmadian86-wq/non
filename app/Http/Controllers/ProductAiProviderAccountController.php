@@ -201,6 +201,12 @@ class ProductAiProviderAccountController extends Controller
 
     public function toggle(Request $request, AiProviderAccount $account)
     {
+        if (! $account->enabled && (! $account->last_success_at || $account->getApiKey() === '')) {
+            return back()->withErrors([
+                'provider_account' => 'ابتدا کلید و مدل را با موفقیت تست کن؛ حساب بدون تست موفق فعال نمی‌شود.',
+            ]);
+        }
+
         $account->enabled = ! $account->enabled;
         $account->save();
         app(AuditLogService::class)->record($request->user()->id, 'product_ai.account_toggled', $request->ip(), [
