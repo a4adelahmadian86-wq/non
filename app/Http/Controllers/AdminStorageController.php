@@ -519,8 +519,10 @@ class AdminStorageController extends Controller
             || (int) data_get($existing->credentials, 'parent_id', 0) !== $parentId)) {
             return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً ثبت شده است؛ یک workspace نمی‌تواند هم‌زمان در چند درایو یا پوشهٔ ریشهٔ مستقل استفاده شود، زیرا سهمیه آن مشترک است.'])->withInput($request->except('connection_json'));
         }
-        if ($existing && ! in_array($existing->status, ['error', 'unverified'], true)) {
-            return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً در همین درایو ثبت شده است؛ اتصال تکراری نسازید.'])->withInput($request->except('connection_json'));
+        $tokenChanged = $existing !== null
+            && ! hash_equals((string) data_get($existing->credentials, 'token', ''), $token);
+        if ($existing && ! $tokenChanged && ! in_array($existing->status, ['error', 'unverified'], true)) {
+            return back()->withErrors(['connection_json' => 'این فضای کاری Files.ir قبلاً در همین درایو ثبت شده است؛ برای چرخش توکن، توکن جدید را وارد کنید.'])->withInput($request->except('connection_json'));
         }
 
         $attributes = [
