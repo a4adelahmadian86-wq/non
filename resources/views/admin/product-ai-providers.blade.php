@@ -36,7 +36,8 @@
         <label>حداکثر درخواست هم‌زمان<input type="number" name="max_concurrency" min="1" max="1000" value="1" required></label>
         <label>اولویت (عدد کمتر = اولویت بیشتر)<input type="number" name="priority" min="1" value="100" required></label>
         <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
-            <label><input type="checkbox" name="free_tier_confirmed" value="1" required> طرح و محدودیت‌های رایگان همین حساب را بررسی کرده‌ام.</label>
+            <label><input type="checkbox" name="free_tier_confirmed" value="1" required> این حساب روی پلن رایگان است؛ ارتقای پولی، پرداخت به‌ازای مصرف یا مسیر صورتحساب پولی فعال نیست.</label>
+            <small>Cloudflare Workers Free روزانه ۱۰٬۰۰۰ Neurons دارد و پس از آن درخواست‌ها متوقف می‌شوند؛ Workers Paid می‌تواند هزینه ایجاد کند. Groq Developer نیز پولی است و به روش پرداخت نیاز دارد. فقط حساب Free را ثبت کن.</small>
             <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> استفاده از چند کلید/حساب و شیوه مسیریابی با شرایط ارائه‌دهنده سازگار است؛ از کلیدها برای دورزدن سهمیه استفاده نمی‌شود.</label>
             <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
             <label><input type="checkbox" name="content_training_confirmed" value="1"> برای Gemini Free، استفاده از داده‌های ارسالی برای بهبود محصولات Google را جداگانه می‌پذیرم.</label>
