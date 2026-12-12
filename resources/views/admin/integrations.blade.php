@@ -3,6 +3,7 @@
 <div class="farast-control-page" dir="rtl">
 <header><div><span class="eyebrow">INTEGRATIONS / API</span><h1>یکپارچه‌سازی و سرویس‌دهنده‌ها</h1><p>اعتبارنامه‌ها فقط سمت سرور نگهداری می‌شوند و مقدار secret هرگز دوباره نمایش داده نمی‌شود.</p></div><a href="{{ route('admin.index') }}">بازگشت به مرکز عملیات</a></header>
 @if(session('status'))<div class="control-success">{{ session('status') }}</div>@endif
+<section class="control-card" style="margin-bottom:18px"><div class="provider-head"><strong>موتورهای هوش مصنوعی بررسی فایل و ناظر محصولات</strong><span class="ok">مستقل از دستیار صوتی</span></div><p>مدیریت چند کلید، حساب، گروه سهمیه، محدودیت مصرف و وضعیت اتصال برای موتورهای هوش مصنوعی مخصوص بررسی فایل‌ها.</p><a class="control-link" href="{{ route('admin.product-ai-providers.index') }}">مدیریت حساب‌ها و کلیدهای موتورهای هوش مصنوعی</a></section>
 <section class="control-grid">
 <article class="control-card"><div class="provider-head"><strong>Canva Connect</strong><span class="{{ $canvaConfigured?'ok':'warn' }}">{{ $canvaConfigured?'تنظیم شده':'NOT CONFIGURED' }}</span></div>
 <p>اتصال رسمی OAuth 2.0 + PKCE برای دسترسی کاربر به طراحی‌ها و جریان‌های Canva. پس از اتصال، مسیرهای server-side برای فهرست طراحی‌ها، ایجاد طراحی، import فایل و export job در دسترس‌اند.</p>
