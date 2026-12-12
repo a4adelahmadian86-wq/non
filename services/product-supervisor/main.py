@@ -669,7 +669,9 @@ def _file_provider_assisted_mode_enabled() -> bool:
 
 
 def _product_provider_assisted_mode_enabled() -> bool:
-    return not _offline_mode_enabled() and broker_configured()
+    # Offline mode is an explicit policy choice; missing broker credentials
+    # while online mode is requested must fail closed with HTTP 503.
+    return not _offline_mode_enabled()
 
 
 def _processing_mode() -> str:
