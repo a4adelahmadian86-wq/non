@@ -526,6 +526,34 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertDatabaseCount('store_products', 0);
         $this->assertDatabaseCount('store_courses', 0);
     }
+    public function test_course_intake_does_not_persist_digital_product_faqs_or_audiences(): void
+    {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $this->actingAs($admin)->post(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره بدون اطلاعات بازاریابی فایل‌محور',
+                'type' => 'course',
+                'sku' => 'COURSE-NO-MARKETING-001',
+                'faqs' => [
+                    ['question' => 'این پرسش نباید ذخیره شود؟', 'answer' => 'برای محصول دوره در این بخش ثبت نمی‌شود.'],
+                ],
+                'audiences' => [
+                    ['name' => 'مخاطب آزمایشی', 'description' => 'این مخاطب برای دوره نباید در جدول فایل‌محور ثبت شود.'],
+                ],
+            ])
+        )->assertRedirect(route('admin.store.course.edit', StoreProduct::query()->where('sku', 'COURSE-NO-MARKETING-001')->value('id')));
+
+        $product = StoreProduct::query()->where('sku', 'COURSE-NO-MARKETING-001')->firstOrFail();
+        $this->assertSame('course', $product->type);
+        $this->assertSame(0, $product->faqs()->count());
+        $this->assertSame(0, $product->audiences()->count());
+    }
+
     public function test_product_submission_after_file_review_synchronizes_tags_and_keeps_product_private(): void
     {
         Queue::fake();
