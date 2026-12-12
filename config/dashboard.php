@@ -91,6 +91,7 @@ return [
         [
             'key' => 'reports', 'label' => 'گزارش‌ها و تحلیل‌ها', 'icon' => 'fa-chart-line',
             'items' => [
+                ['key' => 'reports.admin_overview', 'label' => 'نمای کلی عملیات', 'icon' => 'fa-grid-2', 'route' => 'admin.index', 'admin_section' => 'overview'],
                 ['key' => 'reports.overview', 'label' => 'نمای گزارش‌ها', 'icon' => 'fa-chart-pie', 'route' => 'admin.analytics', 'admin_section' => 'analytics'],
                 ['key' => 'reports.usage', 'label' => 'مصرف منابع', 'icon' => 'fa-gauge-high', 'planned' => true, 'permission' => 'reports.team', 'scope' => 'team'],
                 ['key' => 'reports.finance', 'label' => 'گزارش مالی', 'icon' => 'fa-coins', 'route' => 'admin.finance', 'admin_section' => 'finance'],
@@ -142,6 +143,7 @@ return [
         [
             'key' => 'store_operations', 'label' => 'عملیات فروشگاه', 'icon' => 'fa-store',
             'items' => [
+                ['key' => 'store.products', 'label' => 'محصولات و دوره‌ها', 'icon' => 'fa-boxes-stacked', 'route' => 'admin.store.index', 'admin_section' => 'store'],
                 ['key' => 'store.operations', 'label' => 'عملیات و پردازش محصولات', 'icon' => 'fa-gears', 'route' => 'admin.store.operations', 'admin_section' => 'store'],
                 ['key' => 'store.discussions', 'label' => 'نظرات و پرسش‌ها', 'icon' => 'fa-comments', 'route' => 'admin.discussions.index', 'admin_section' => 'store'],
                 ['key' => 'store.discussion_reports', 'label' => 'گزارش‌های جامعه', 'icon' => 'fa-flag', 'route' => 'admin.discussion-reports.index', 'admin_section' => 'store'],
@@ -158,7 +160,6 @@ return [
                 ['key' => 'settings.social', 'label' => 'شبکه‌های اجتماعی', 'icon' => 'fa-share-nodes', 'route' => 'admin.social', 'admin_section' => 'social'],
                 ['key' => 'settings.providers', 'label' => 'سرویس‌های صوتی', 'icon' => 'fa-server', 'route' => 'admin.index', 'fragment' => '#voice-settings', 'admin_section' => 'voice'],
                 ['key' => 'settings.cms', 'label' => 'مدیریت محتوا', 'icon' => 'fa-newspaper', 'route' => 'admin.cms', 'admin_section' => 'cms'],
-                ['key' => 'settings.social', 'label' => 'شبکه‌های اجتماعی', 'icon' => 'fa-share-nodes', 'route' => 'admin.social', 'admin_section' => 'social'],
             ],
         ],
     ],
