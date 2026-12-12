@@ -136,29 +136,28 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
             "product_title": "محصول آزمایشی با تماس 09121234567",
             "category": "person@example.com",
         }
-        with patch.dict(os.environ, {
-            "CLOUDFLARE_ACCOUNT_ID": "test-account",
-            "CLOUDFLARE_API_TOKEN": "test-token",
-            "CLOUDFLARE_VISION_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
-        }, clear=False):
-            with patch(
-                "file_pipeline.cloudflare_run_model",
-                new_callable=AsyncMock,
-                return_value={"answer": "تصویر آزمایشی"},
-            ) as provider:
-                await analyze_image_with_cloudflare(b"fake-image-bytes", "image/png", context)
+        _FakeAsyncClient.responses = [_FakeResponse(200, {"success": True, "result": {"answer": "تصویر آزمایشی"}})]
+        self.broker_lease_mock.return_value = {
+            "request_id": "00000000-0000-4000-8000-000000000002",
+            "provider": "cloudflare",
+            "account_identifier": "0123456789abcdef0123456789abcdef",
+            "api_key": "broker-cloudflare-key",
+            "model": "@cf/moondream/moondream3.1-9B-A2B",
+            "capability": "vision",
+        }
+        with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
+            await analyze_image_with_cloudflare(b"fake-image-bytes", "image/png", context)
 
-        provider.assert_awaited_once()
-        provider_text = provider.await_args.args[1]["question"]
+        self.assertEqual(len(_FakeAsyncClient.calls), 1)
+        provider_text = _FakeAsyncClient.calls[0]["json"]["question"]
         self.assertNotIn("09121234567", provider_text)
         self.assertNotIn("person@example.com", provider_text)
         self.assertIn("[REDACTED]", provider_text)
 
     async def test_audio_provider_receives_generic_filename_not_user_filename(self):
         _FakeAsyncClient.responses = [_FakeResponse(200, {"text": "رونویسی آزمایشی"})]
-        with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
-            with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
-                result = await transcribe_audio_with_groq(b"audio-bytes", "private-customer-name.wav")
+        with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
+            result = await transcribe_audio_with_groq(b"audio-bytes", "private-customer-name.wav")
 
         self.assertEqual(result, ("رونویسی آزمایشی", False))
         self.assertEqual(_FakeAsyncClient.calls[0]["files"]["file"][0], "upload.audio")
