@@ -136,6 +136,53 @@ jobs:
           (out/"ACCOUNT_LIFECYCLE_COMPATIBILITY_SCAN.md").write_text("# Account lifecycle compatibility scan\n\n" + ("\n".join(lifecycle_hits) if lifecycle_hits else "No references to the removed lifecycle helpers/column found in PHP files scanned.") + "\n",encoding="utf-8")
           print("\n".join(lines))
           PY
+      - name: Setup PHP for isolated ZIP tests
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mbstring, pdo_sqlite, sqlite3, zip, gd, intl, bcmath, curl, xml, fileinfo
+          coverage: none
+      - name: Lint and run focused tests against ZIP
+        continue-on-error: true
+        run: |
+          set +e
+          SRC="$(dirname "$(find /tmp/non-archive -maxdepth 4 -type f -name artisan -print -quit)")"
+          mkdir -p review/stage3-zip-audit
+          if [ -z "$SRC" ] || [ ! -f "$SRC/composer.json" ]; then
+            echo "Archive Laravel root could not be located." > review/stage3-zip-audit/ZIP_TEST_RESULTS.md
+            exit 0
+          fi
+          find "$SRC/app" "$SRC/routes" "$SRC/config" "$SRC/database" "$SRC/tests" -type f -name '*.php' -print0 | xargs -0 -n1 php -l > /tmp/zip-php-lint.log 2>&1
+          LINT_STATUS=$?
+          cd "$SRC"
+          if [ -f .env.example ] && [ ! -f .env ]; then cp .env.example .env; fi
+          composer install --no-interaction --prefer-dist --no-progress > /tmp/zip-composer.log 2>&1
+          COMPOSER_STATUS=$?
+          if [ "$COMPOSER_STATUS" -eq 0 ]; then
+            php artisan key:generate --force >> /tmp/zip-composer.log 2>&1
+            php artisan test --filter='GovernanceAndLifecycleTest|StorageBackupPreflightTest|StorageCoreTest|StorageFreeTierGuardTest|StoreReaderAccessTest|GiftCreditAndClubTest|EditorTrialAndReaderTierTest|DashboardNavigationStructureTest' > /tmp/zip-tests.log 2>&1
+            TEST_STATUS=$?
+          else
+            TEST_STATUS=125
+            echo "Tests not run because composer install failed." > /tmp/zip-tests.log
+          fi
+          cd "$GITHUB_WORKSPACE/review"
+          {
+            echo "# Isolated ZIP syntax and focused test results"
+            echo
+            echo "- PHP syntax check exit: $LINT_STATUS"
+            echo "- Composer install exit: $COMPOSER_STATUS"
+            echo "- Focused tests exit: $TEST_STATUS"
+            echo
+            echo "## PHP lint output (last 80 lines)"
+            tail -n 80 /tmp/zip-php-lint.log
+            echo
+            echo "## Composer output (last 80 lines)"
+            tail -n 80 /tmp/zip-composer.log
+            echo
+            echo "## Focused test output (last 160 lines)"
+            tail -n 160 /tmp/zip-tests.log
+          } > stage3-zip-audit/ZIP_TEST_RESULTS.md
       - name: Commit audit evidence to runner branch
         run: |
           cd review
