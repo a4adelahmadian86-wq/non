@@ -56,7 +56,7 @@ return new class extends Migration
                 $table->uuid('request_id')->unique();
                 $table->string('quota_group', 120);
                 $table->string('capability', 40);
-                $table->string('purpose', 32)->default('file_analysis');
+                $table->string('purpose', 64)->default('file_analysis');
                 $table->date('quota_day');
                 $table->string('status', 20)->default('reserved');
                 $table->unsignedBigInteger('reserved_tokens')->default(0);

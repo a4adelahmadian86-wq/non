@@ -274,6 +274,14 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $lease = $broker->lease('text', 100, 0, 'product_metadata');
         $this->assertSame('gemini', $lease['provider']);
         $this->assertSame('product_metadata', $lease['purpose']);
+
+        $knowledgeLease = $broker->lease('text', 100, 0, 'product_metadata_with_file_knowledge');
+        $this->assertSame('gemini', $knowledgeLease['provider']);
+        $this->assertSame('product_metadata_with_file_knowledge', $knowledgeLease['purpose']);
+        $this->assertSame(
+            'product_metadata_with_file_knowledge',
+            DB::table('ai_provider_usage_events')->where('request_id', $knowledgeLease['request_id'])->value('purpose')
+        );
     }
 
     public function test_image_and_audio_privacy_approvals_are_independent(): void
