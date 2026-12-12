@@ -38,8 +38,6 @@ class AdminController extends Controller
         $scope = $request->attributes->get('farast.scope') ?? AdminConsoleService::scopeOf($actor);
         $globalScope = $scope === AdminConsoleService::SCOPE_GLOBAL;
         $visibleIds = $console->visibleUserIds($actor);
-        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
-        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
 
         // دسترسی‌های کنسول بر پایهٔ RBAC + Scope — همین‌جا منبع واحد ناوبری است.
         $allowedSections = $console->allowedSections($actor);
@@ -326,8 +324,6 @@ class AdminController extends Controller
             'userTotalForFilter' => $filteredUserTotal,
             'announcements' => $canManageAnnouncements ? Announcement::latest()->limit(20)->get() : collect(),
             'console' => $console,
-            'canEditCapabilities' => $canEditCapabilities,
-            'canEditCapabilities' => $canEditCapabilities,
             'scope' => $scope,
             'scopeSummary' => $console->scopeSummary($actor),
             'allowedSections' => $allowedSections,
@@ -446,6 +442,7 @@ class AdminController extends Controller
         }
 
         $visibleIds = $console->visibleUserIds($actor);
+        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
         $search = trim((string) $request->query('q', ''));
         $role = (string) $request->query('role', '');
         $status = (string) $request->query('status', '');
@@ -475,6 +472,7 @@ class AdminController extends Controller
             'filters' => ['q' => $search, 'role' => $role, 'status' => $status],
             'scopeSummary' => $console->scopeSummary($actor),
             'console' => $console,
+            'canEditCapabilities' => $canEditCapabilities,
         ]);
     }
 
