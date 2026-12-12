@@ -592,4 +592,47 @@ class StoreProductIntakeWorkflowTest extends TestCase
     }
 
 
+
+    public function test_intake_confirmation_runs_local_clamav_and_persists_clean_status(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $binary = tempnam(sys_get_temp_dir(), 'farast-intake-clamav-');
+        file_put_contents($binary, "#!/bin/sh\nprintf '%s: OK\\n' \"\$2\"\nexit 0\n");
+        chmod($binary, 0700);
+        config([
+            'farast.security.clamscan_binary' => $binary,
+            'farast.security.clamscan_timeout' => 10,
+        ]);
+
+        try {
+            $sessionId = $this->actingAs($admin)->postJson(route('admin.store.intakes.start'), [
+                'product_type' => 'digital_file',
+            ])->assertCreated()->json('intake_session_id');
+
+            $preflight = $this->actingAs($admin)->post(
+                route('admin.store.intakes.files.preflight', $sessionId),
+                ['file' => UploadedFile::fake()->createWithContent('clean-guide.txt', 'ordinary course notes'), 'is_primary' => '1'],
+                ['Accept' => 'application/json']
+            )->assertCreated();
+
+            $ingestionId = $preflight->json('ingestion_id');
+            $this->actingAs($admin)
+                ->postJson(route('admin.store.intakes.files.confirm', [$sessionId, $ingestionId]))
+                ->assertOk()
+                ->assertJsonPath('session.status', 'review_pending');
+
+            $ingestion = StoreProductIngestion::query()->findOrFail($ingestionId);
+            $this->assertSame('uploaded', $ingestion->status);
+            $this->assertSame('clean', $ingestion->antivirus_status);
+            $this->assertSame('clamav', $ingestion->antivirus_engine);
+            $this->assertNotNull($ingestion->antivirus_scanned_at);
+            $this->assertNotNull($ingestion->managed_file_id);
+            Queue::assertPushed(ReviewProductIntakeFile::class);
+        } finally {
+            @unlink($binary);
+        }
+    }
+
 }
