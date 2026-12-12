@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
 class GlobalAssistantController extends Controller
 {
@@ -527,7 +528,7 @@ class GlobalAssistantController extends Controller
             ], 503, ['Cache-Control' => 'no-store']);
         }
         if (! $localVoiceOnly && $groqKey === '' && ($gatewayUrl === '' || $gatewayToken === '')) {
-            return $this->chat($request, $ai);
+            return $this->chat($request, $ai, $quota);
         }
 
         // Conversation history and personal memories enrich the prompt but must not
@@ -824,7 +825,7 @@ class GlobalAssistantController extends Controller
                                 $gatewayReply = trim($gatewayReply);
                                 $gatewayModel = trim((string) $gatewayResponse->json('model', $gatewayTarget['name'] === 'primary' ? config('services.ai_gateway.model', 'farast-general') : config('services.ai_gateway.fallback_model', 'farast-general')));
                                 $gatewayProvider = trim((string) $gatewayResponse->header('X-Farast-AI-Provider', 'gateway')) ?: 'gateway';
-                                $this->completeAssistantInteraction($interaction, $gatewayProvider, $gatewayModel, $gatewayResponse->json('id'), $startedAt, $gatewayReply);
+                                $this->completeAssistantInteraction($interaction, $gatewayProvider, $gatewayModel, (string) $gatewayResponse->json('id'), $startedAt, $gatewayReply);
                                 $this->persistExchange((int) $user->id, $data['message'], $gatewayReply);
                                 return response()->json(['ok' => true, 'reply' => $gatewayReply, 'provider' => 'farast-ai-gateway'], 200, ['Cache-Control' => 'no-store']);
                             }
@@ -884,7 +885,7 @@ class GlobalAssistantController extends Controller
                 $reply = $response->json('choices.0.message.content');
                 if (! is_string($reply) || trim($reply) === '') throw new RuntimeException('ai_provider_invalid_shape');
                 $reply = trim($reply);
-                $this->completeAssistantInteraction($interaction, 'groq', $model, $response->json('id'), $startedAt, $reply);
+                $this->completeAssistantInteraction($interaction, 'groq', $model, (string) $response->json('id'), $startedAt, $reply);
                 $this->persistExchange((int) $user->id, $data['message'], $reply);
                 return response()->json(['ok' => true, 'reply' => $reply, 'provider' => 'groq'], 200, ['Cache-Control' => 'no-store']);
             }
@@ -906,6 +907,7 @@ class GlobalAssistantController extends Controller
             $this->persistExchange((int) $user->id, $data['message'], trim($reply));
             return response()->json(['ok' => true, 'reply' => trim($reply), 'provider' => 'farast-ai'], 200, ['Cache-Control' => 'no-store']);
         } catch (\Throwable $e) {
+            if ($e instanceof HttpException) throw $e;
             $code = preg_match('/^ai_[a-z0-9_]+$/', $e->getMessage()) ? $e->getMessage() : 'assistant_unavailable';
             if ($interaction) $this->failAssistantInteraction($interaction, $code, $startedAt);
             Log::warning('farast.global_assistant_failed', ['user_id' => $user->id, 'error_code' => $code]);
