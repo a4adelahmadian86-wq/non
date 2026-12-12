@@ -57,6 +57,7 @@ return new class extends Migration
                 $table->string('quota_group', 120);
                 $table->string('capability', 40);
                 $table->string('purpose', 32)->default('file_analysis');
+                $table->date('quota_day');
                 $table->string('status', 20)->default('reserved');
                 $table->unsignedBigInteger('reserved_tokens')->default(0);
                 $table->unsignedBigInteger('reserved_provider_units')->default(0);
@@ -69,6 +70,7 @@ return new class extends Migration
                 $table->timestamp('lease_expires_at')->nullable();
                 $table->timestamp('completed_at')->nullable();
                 $table->timestamps();
+                $table->index(['quota_group', 'quota_day'], 'ai_provider_usage_group_day_idx');
                 $table->index(['quota_group', 'created_at'], 'ai_provider_usage_group_time_idx');
                 $table->index(['ai_provider_account_id', 'status', 'created_at'], 'ai_provider_usage_account_status_idx');
             });
