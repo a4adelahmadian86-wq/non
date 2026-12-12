@@ -102,7 +102,7 @@
 @push('scripts')
 <script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
 <script src="/js/farast-reader.js?v=20261117canvasfallback1"></script>
-<script src="/js/farast-reader-workspace.js?v=20261212workspace8" defer></script>
+<script src="/js/farast-reader-workspace.js?v=20261212workspace9" defer></script>
 @endpush
 {{-- Reader workspace loads discussion interactions only when the discussion tab is opened. --}}
 @endonce
