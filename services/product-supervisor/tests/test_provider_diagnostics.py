@@ -134,6 +134,13 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(_FakeAsyncClient.calls, [])
         self.assertFalse(groq_provider_ready())
 
+    async def test_legacy_audio_alias_returns_incomplete_when_no_zdr_approved_provider_exists(self):
+        _FakeAsyncClient.calls = []
+        self.broker_lease_mock.side_effect = RuntimeError("no_eligible_ai_provider_capacity")
+        result = await transcribe_audio_with_groq(b"audio-bytes", "sample.wav")
+        self.assertEqual(result, ("", False))
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
     async def test_groq_image_and_audio_are_blocked_until_zdr_is_confirmed(self):
         _FakeAsyncClient.calls = []
         self.broker_lease_mock.side_effect = RuntimeError("no_eligible_ai_provider_capacity")
