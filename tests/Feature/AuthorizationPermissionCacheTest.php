@@ -158,7 +158,7 @@ class AuthorizationPermissionCacheTest extends TestCase
         try {
             $authorization->assignRole($admin, $customer, 'customer_secondary_role', 'own');
             $this->fail('Ordinary customers must not receive secondary role assignments.');
-        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+        } catch (HttpException $exception) {
             $this->assertSame(422, $exception->getStatusCode());
         }
 
