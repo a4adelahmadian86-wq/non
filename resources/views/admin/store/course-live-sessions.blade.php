@@ -13,7 +13,7 @@
       <h2>زمان‌بندی جلسه جدید</h2>
       <div class="course-fields">
         <label>عنوان جلسه<input name="title" required maxlength="180"></label>
-        <label>جلسه مرتبط (اختیاری)<select name="lesson_id"><option value="">بدون اتصال به درس</option>@foreach($course->sections as $section)@foreach($section->lessons as $lesson)<option value="{{ $lesson->id }}">{{ $section->title }} — {{ $lesson->title }}</option>@endforeach @endforeach</select></label>
+        <label>جلسه مرتبط (اختیاری)<select name="lesson_id"><option value="">بدون اتصال به درس</option>@foreach($course->sections as $section)@foreach($section->lessons as $lesson)@if($lesson->lesson_type==='live')<option value="{{ $lesson->id }}">{{ $section->title }} — {{ $lesson->title }}</option>@endif @endforeach @endforeach</select></label>
         <label>شروع<input type="datetime-local" name="starts_at" required></label>
         <label>پایان<input type="datetime-local" name="ends_at" required></label>
         <label>منطقه زمانی<input name="timezone" value="Asia/Tehran" required maxlength="64"></label>
@@ -48,7 +48,7 @@
           <label>ظرفیت<input type="number" name="capacity" min="1" value="{{ $session->capacity }}"></label>
           <label>پیوند ورود<input type="url" name="meeting_url" value="{{ $session->meeting_url }}" maxlength="2048"></label>
           <label>پیوند بازپخش<input type="url" name="recording_url" value="{{ $session->recording_url }}" maxlength="2048"></label>
-          <label>درس مرتبط<select name="lesson_id"><option value="">بدون اتصال</option>@foreach($course->sections as $section)@foreach($section->lessons as $lesson)<option value="{{ $lesson->id }}" @selected($session->lesson_id===$lesson->id)>{{ $section->title }} — {{ $lesson->title }}</option>@endforeach @endforeach</select></label>
+          <label>درس مرتبط<select name="lesson_id"><option value="">بدون اتصال</option>@foreach($course->sections as $section)@foreach($section->lessons as $lesson)@if($lesson->lesson_type==='live')<option value="{{ $lesson->id }}" @selected($session->lesson_id===$lesson->id)>{{ $section->title }} — {{ $lesson->title }}</option>@endif @endforeach @endforeach</select></label>
           <label class="course-wide">توضیحات<textarea name="description" rows="2" maxlength="4000">{{ $session->description }}</textarea></label>
           <button class="store-outline-btn" type="submit">ذخیره تغییرات جلسه</button>
         </form>
