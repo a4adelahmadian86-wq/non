@@ -267,6 +267,83 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->assertTrue($snapshot['has_structurally_valid_primary_file']);
     }
 
+    public function test_cancelled_intake_file_cleanup_is_durable_and_retried_after_storage_failure(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'selecting_files',
+            'expires_at' => now()->addHours(2),
+        ]);
+        $contents = 'cancel cleanup retry bytes';
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('cancel-retry.txt', $contents),
+            StorageManager::CRITICAL,
+            'products'
+        );
+        $ingestion = StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'cancel-retry.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'inspection_json' => ['safe' => true],
+            'is_primary' => true,
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'completed',
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $attempt = 0;
+        $this->mock(StorageManager::class, function ($mock) use (&$attempt) {
+            $mock->shouldReceive('delete')->twice()->andReturnUsing(function () use (&$attempt) {
+                $attempt++;
+                if ($attempt === 1) {
+                    throw new \RuntimeException('temporary_storage_outage');
+                }
+
+                return true;
+            });
+        });
+
+        $this->actingAs($admin)
+            ->deleteJson(route('admin.store.intakes.files.cancel', [$session, $ingestion->id]))
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('cleanup_pending', true)
+            ->assertJsonPath('progress.file_count', 0);
+
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'status' => 'cleanup_pending',
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+        ]);
+
+        $this->artisan('farast:prune-product-ingestions')->assertExitCode(0);
+
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'status' => 'rejected',
+            'staging_path' => 'cancelled',
+            'storage_disk' => null,
+            'storage_path' => null,
+            'managed_file_id' => null,
+            'supervisor_status' => 'cancelled',
+        ]);
+    }
+
     public function test_prune_command_still_cleans_expired_preflight_uploads_attached_to_existing_products(): void
     {
         Storage::fake('private');
