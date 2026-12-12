@@ -44,7 +44,12 @@ class ProductSupervisorClient
                 return false;
             }
 
-            return data_get($payload, 'providers.product_ai_broker.ready_for_text') === true;
+            $broker = (array) data_get($payload, 'providers.product_ai_broker', []);
+
+            // Image-only documents can complete with vision even when no text
+            // provider is currently available. Audio still needs text analysis.
+            return ($broker['ready_for_text'] ?? false) === true
+                || ($broker['ready_for_vision'] ?? false) === true;
         } catch (Throwable) {
             return false;
         }

@@ -252,6 +252,31 @@ class ProductSupervisorFailoverTest extends TestCase
     }
 
 
+    public function test_primary_readiness_allows_vision_only_file_recovery(): void
+    {
+        config([
+            'services.product_supervisor.url' => 'https://online-primary.example',
+            'services.product_supervisor.token' => 'primary-token',
+            'services.product_supervisor.fallback_url' => null,
+            'services.product_supervisor.fallback_token' => null,
+            'services.product_supervisor.local_only' => false,
+        ]);
+
+        Http::fake([
+            'https://online-primary.example/v1/ready' => Http::response([
+                'processing_mode' => 'provider_assisted',
+                'providers' => [
+                    'product_ai_broker' => [
+                        'ready_for_text' => false,
+                        'ready_for_vision' => true,
+                    ],
+                ],
+            ]),
+        ]);
+
+        $this->assertTrue(app(ProductSupervisorClient::class)->primaryReadyForAi());
+    }
+
     public function test_primary_readiness_requires_a_provider_assisted_file_review_endpoint(): void
     {
         config([

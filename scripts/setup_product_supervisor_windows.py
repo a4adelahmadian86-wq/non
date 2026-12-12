@@ -207,6 +207,10 @@ def run_supervisor(
                 "QUEUE_CONNECTION باید database یا sync باشد تا راه‌اندازی محلی بدون سرویس صف اضافی انجام شود."
             )
 
+        # Do not run Laravel's full scheduler in this local helper: it could
+        # trigger unrelated site tasks. Poll only the AI-document recovery command.
+        next_recovery_check = time.monotonic() + 60
+        print("بازیابی خودکار اسناد نیمه‌کامل هر ۳۰ دقیقه بررسی می‌شود؛ زمان‌بندی سایر بخش‌های سایت اجرا نمی‌شود.")
         while process.poll() is None:
             if queue_worker is not None and queue_worker.poll() is not None:
                 if queue_worker.returncode != 0:
@@ -215,6 +219,26 @@ def run_supervisor(
                     )
                 queue_worker = start_queue_worker()
                 print("کارگر صف پس از چرخهٔ نگهداری خودکار دوباره راه‌اندازی شد.")
+            if time.monotonic() >= next_recovery_check:
+                try:
+                    recovery = subprocess.run(
+                        [php, "artisan", "farast:retry-offline-product-documents", "--limit=25"],
+                        cwd=ROOT,
+                        stdout=subprocess.PIPE,
+                        stderr=subprocess.PIPE,
+                        text=True,
+                        encoding="utf-8",
+                        errors="replace",
+                        timeout=900,
+                        check=False,
+                    )
+                    if recovery.stdout.strip():
+                        print(recovery.stdout.strip())
+                    if recovery.returncode != 0:
+                        print("بررسی بازیابی اسناد ناموفق بود؛ در چرخهٔ بعدی دوباره تلاش می‌شود.")
+                except subprocess.TimeoutExpired:
+                    print("بررسی بازیابی اسناد بیش از حد طول کشید؛ در چرخهٔ بعدی دوباره تلاش می‌شود.")
+                next_recovery_check = time.monotonic() + 1800
             time.sleep(1)
 
         return_code = process.returncode
