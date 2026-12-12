@@ -21,6 +21,36 @@ class StoreProductMarketingDetailsService
      */
     public function save(StoreProduct $product, array $faqs, array $audiences): void
     {
+        // Normalize user-authored text before length/presence validation so
+        // whitespace-only values cannot pass validation and become empty rows.
+        $faqs = array_map(static function ($item) {
+            if (! is_array($item)) {
+                return $item;
+            }
+
+            foreach (['question', 'answer'] as $field) {
+                if (isset($item[$field]) && is_string($item[$field])) {
+                    $item[$field] = trim($item[$field]);
+                }
+            }
+
+            return $item;
+        }, $faqs);
+
+        $audiences = array_map(static function ($item) {
+            if (! is_array($item)) {
+                return $item;
+            }
+
+            foreach (['name', 'description'] as $field) {
+                if (isset($item[$field]) && is_string($item[$field])) {
+                    $item[$field] = trim($item[$field]);
+                }
+            }
+
+            return $item;
+        }, $audiences);
+
         $validated = Validator::make(
             ['faqs' => $faqs, 'audiences' => $audiences],
             [
@@ -97,7 +127,7 @@ class StoreProductMarketingDetailsService
             StoreProductFaq::query()
                 ->where('product_id', $lockedProduct->getKey())
                 ->whereNotIn('id', $faqIds)
-                ->update(['is_active' => false]);
+                ->update(['is_active' => false, 'updated_at' => now()]);
             StoreProductAudience::query()
                 ->where('product_id', $lockedProduct->getKey())
                 ->whereNotIn('id', $audienceIds)
