@@ -151,9 +151,6 @@ def chat_endpoint(account_lease: dict[str, Any]) -> tuple[str, dict[str, str], s
             "Authorization": f"Bearer {key}",
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "cf-aig-gateway-id": os.getenv("CLOUDFLARE_AI_GATEWAY_ID", "default").strip() or "default",
-            "cf-aig-collect-log": "false",
-            "cf-aig-collect-log-payload": "false",
         }
         return url, headers, model
     if provider == "groq":

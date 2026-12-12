@@ -164,8 +164,7 @@ class ProviderBrokerIntegrationTests(unittest.TestCase):
         self.assertIn("تصویر شامل", result)
         request = next(call for call in FakeAsyncClient.calls if "/ai/run/" in call["url"])
         self.assertEqual(request["headers"]["Authorization"], "Bearer cloudflare-leased-test-key")
-        self.assertEqual(request["headers"]["cf-aig-collect-log"], "false")
-        self.assertEqual(request["headers"]["cf-aig-collect-log-payload"], "false")
+        self.assertNotIn("cf-aig-gateway-id", request["headers"])
         self.assertTrue(request["json"]["image"].startswith("data:image/jpeg;base64,"))
 
     def test_unknown_duration_audio_fails_over_to_broker_approved_groq_only(self):

@@ -1244,9 +1244,6 @@ async def _analyze_image_with_single_lease(
             "Authorization": f"Bearer {account_lease['api_key']}",
             "Accept": "application/json",
             "Content-Type": "application/json",
-            "cf-aig-gateway-id": os.getenv("CLOUDFLARE_AI_GATEWAY_ID", "default").strip() or "default",
-            "cf-aig-collect-log": "false",
-            "cf-aig-collect-log-payload": "false",
         }
         async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8), follow_redirects=False) as client:
             response = await client.post(url, headers=headers, json={
@@ -1356,8 +1353,7 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
                     raise RuntimeError("invalid_cloudflare_audio_lease")
                 url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
                 headers = {"Authorization": f"Bearer {account_lease['api_key']}", "Accept": "application/json",
-                           "cf-aig-gateway-id": os.getenv("CLOUDFLARE_AI_GATEWAY_ID", "default").strip() or "default",
-                           "cf-aig-collect-log": "false", "cf-aig-collect-log-payload": "false"}
+}
                 response = await client.post(url, headers=headers, json={
                     "audio": base64.b64encode(data).decode("ascii"), "language": "fa", "task": "transcribe",
                 })
