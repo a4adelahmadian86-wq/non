@@ -193,10 +193,12 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'content_training_confirmed' => false,
         ]);
 
-        $this->assertFalse($gemini->isEligibleFor('text'));
+        $this->assertFalse($gemini->isEligibleFor('text', 'file_analysis'));
+        $this->assertFalse($gemini->isEligibleFor('text', 'product_metadata'));
         $gemini->content_training_confirmed = true;
         $gemini->save();
-        $this->assertTrue($gemini->isEligibleFor('text'));
+        $this->assertFalse($gemini->isEligibleFor('text', 'file_analysis'));
+        $this->assertTrue($gemini->isEligibleFor('text', 'product_metadata'));
     }
 
     public function test_image_and_audio_privacy_approvals_are_independent(): void
