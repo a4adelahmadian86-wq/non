@@ -64,6 +64,10 @@ def cloudflare_provider_ready(task: str | None = None) -> bool:
         return False
     if not cloudflare_credentials_configured():
         return False
+    if task == "vision" and not _env_enabled("CLOUDFLARE_VISION_PRIVACY_CONFIRMED"):
+        return False
+    if task == "audio" and not _env_enabled("CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED"):
+        return False
     if task is None:
         return True
     try:
