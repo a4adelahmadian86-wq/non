@@ -57,6 +57,7 @@ Route::middleware(['auth','admin','admin.section:store','throttle:120,1'])->pref
     Route::get('/store/intakes/{session}', [AdminStoreController::class, 'intakeProgress'])->whereUuid('session')->middleware('throttle:60,10')->name('store.intakes.progress');
     Route::post('/store/intakes/{session}/files/preflight', [AdminStoreController::class, 'preflightIntakeFile'])->whereUuid('session')->middleware('throttle:120,10')->name('store.intakes.files.preflight');
     Route::post('/store/intakes/{session}/files/{ingestionId}/confirm', [AdminStoreController::class, 'confirmIntakeFile'])->whereUuid('session')->middleware('throttle:120,10')->name('store.intakes.files.confirm');
+    Route::post('/store/intakes/{session}/files/{ingestionId}/retry-review', [AdminStoreController::class, 'retryIntakeFileReview'])->whereUuid('session')->middleware('throttle:10,10')->name('store.intakes.files.retry-review');
     Route::delete('/store/intakes/{session}/files/{ingestionId}', [AdminStoreController::class, 'cancelIntakeFile'])->whereUuid('session')->middleware('throttle:120,10')->name('store.intakes.files.cancel');
     Route::get('/store/create',[AdminStoreController::class,'create'])->name('store.create');
     Route::post('/store',[AdminStoreController::class,'store'])->name('store.store');
