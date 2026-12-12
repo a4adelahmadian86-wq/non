@@ -8,6 +8,7 @@ use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
 use App\Models\User;
 use App\Services\Storage\StorageManager;
+use App\Services\ProductSupervisorClient;
 use App\Services\UploadSecurityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -87,6 +88,69 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->assertNotNull($ingestion->managed_file_id);
         $this->assertTrue(app(StorageManager::class)->exists($ingestion->storage_disk, $ingestion->storage_path));
         $this->assertDatabaseCount('store_products', 0);
+        Queue::assertPushed(ReviewProductIntakeFile::class);
+    }
+
+    public function test_failed_intake_review_can_be_retried_without_reuploading_the_file(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'review_attention',
+            'expires_at' => now()->addHours(2),
+        ]);
+        $contents = 'retained private file bytes';
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('retry.txt', $contents),
+            StorageManager::CRITICAL,
+            'products'
+        );
+        $ingestion = StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'staging_disk' => 'private',
+            'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'retry.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'inspection_json' => ['safe' => true, 'detected_type' => 'text'],
+            'is_primary' => true,
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'failed',
+            'supervisor_review_json' => ['status' => 'failed', 'reason' => 'provider_timeout'],
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $this->mock(ProductSupervisorClient::class, function ($mock) {
+            $mock->shouldReceive('configured')->once()->andReturn(true);
+        });
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.store.intakes.files.retry-review', [$session, $ingestion->id]))
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'status' => 'uploaded',
+            'supervisor_status' => 'queued',
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'status' => 'review_pending',
+        ]);
         Queue::assertPushed(ReviewProductIntakeFile::class);
     }
 
