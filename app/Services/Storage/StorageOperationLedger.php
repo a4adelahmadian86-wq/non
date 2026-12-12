@@ -69,7 +69,10 @@ class StorageOperationLedger
         if ($uploadBytes > 0) {
             $updates['upload_bytes'] = DB::raw('upload_bytes + '.$uploadBytes);
         }
-        DB::table(self::TABLE)->where($identity)->update($updates);
+        $updated = DB::table(self::TABLE)->where($identity)->update($updates);
+        if ($updated !== 1) {
+            throw new RuntimeException('ثبت شمارنده عملیات S3 در دفتر مصرف ناموفق بود؛ درخواست راه دور ارسال نشد.');
+        }
 
         return [
             'storage_volume_id' => (int) $volume->getKey(),
