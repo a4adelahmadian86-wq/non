@@ -1,17 +1,17 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\StoreCourseEnrollment;
-use App\\Models\\StoreCourseLabActivity;
-use App\\Models\\StoreCourseLabSubmission;
-use App\\Models\\StoreCourseLesson;
-use App\\Models\\StoreLibraryItem;
-use App\\Models\\StoreProduct;
-use App\\Services\\StoreCourseEnrollmentService;
-use App\\Services\\StoreCourseProgressService;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreLibraryItem;
+use App\Models\StoreProduct;
+use App\Services\StoreCourseEnrollmentService;
+use App\Services\StoreCourseProgressService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
 class StoreCourseLabController extends Controller
@@ -95,7 +95,7 @@ class StoreCourseLabController extends Controller
             return [$submission, $enrollment];
         }, 3);
 
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.lab_submission_created',
             $request->user()->id,
             null,
