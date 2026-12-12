@@ -7,6 +7,7 @@ use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseAssessmentService;
+use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use RuntimeException;
 
@@ -25,16 +26,25 @@ class StoreCourseAssessmentController extends Controller
             ->firstOrFail();
     }
 
-    private function assessment(StoreProduct $product, StoreCourseAssessment $assessment): StoreCourseAssessment
+    private function assessment(StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseEnrollment $enrollment): StoreCourseAssessment
     {
         abort_unless((int) $assessment->course_id === (int) $product->course?->id && $assessment->is_published, 404);
+        if ($assessment->lesson_id) {
+            $lesson = $assessment->lesson;
+            abort_unless(
+                $lesson && $lesson->is_published
+                    && app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson),
+                403,
+                'این ارزیابی هنوز طبق برنامه آموزشی آزاد نشده است.'
+            );
+        }
         return $assessment;
     }
 
     public function show(Request $request, StoreProduct $product, StoreCourseAssessment $assessment)
     {
         $enrollment = $this->enrollment($request, $product);
-        $assessment = $this->assessment($product, $assessment);
+        $assessment = $this->assessment($product, $assessment, $enrollment);
         $assessment->load('questions');
         $attempts = $assessment->attempts()->where('enrollment_id', $enrollment->id)->orderByDesc('attempt_number')->get();
         $activeAttempt = $attempts->first(fn ($attempt) => $attempt->submitted_at === null);
