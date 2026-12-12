@@ -315,7 +315,9 @@ class AdminStoreController extends Controller
                 }
                 // Marketing details are part of the same product-intake unit of work.
                 // A validation or persistence failure rolls back the product and file bindings too.
-                app(StoreProductMarketingDetailsService::class)->save($product, $faqs, $audiences);
+                if ($product->type === 'digital_file') {
+                    app(StoreProductMarketingDetailsService::class)->save($product, $faqs, $audiences);
+                }
                 $product->tags()->sync($tagIds);
                 $product->related()->sync(app(ProductRelatedProductsService::class)->recommend($product)->pluck('id')->all());
 
@@ -407,8 +409,8 @@ class AdminStoreController extends Controller
                     'type' => $product->type,
                     'intake_session_id' => $lockedSession->id,
                     'file_count' => $lockedIngestions->count(),
-                    'faq_count' => count($faqs),
-                    'audience_count' => count($audiences),
+                    'faq_count' => $product->type === 'digital_file' ? count($faqs) : 0,
+                    'audience_count' => $product->type === 'digital_file' ? count($audiences) : 0,
                 ]);
 
                 return $product;
@@ -581,6 +583,48 @@ class AdminStoreController extends Controller
         return redirect()->route('admin.store.edit', $product)->with('status', 'تأیید دستی ثبت شد و محصول منتشر گردید.');
     }
 
+    public function edit(StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator)
+    {
+        $product->load(['files.document', 'previews', 'images', 'category', 'course.sections.lessons', 'tags', 'related']);
+        $categories = StoreCategory::orderBy('sort_order')->get();
+        $tags = StoreTag::query()->orderBy('name')->get();
+        $relatedProducts = app(ProductRelatedProductsService::class)->recommend($product);
+        $aiContentReadiness = $contentGenerator->readiness($product);
+
+        $hasSafePrimaryFile = $product->files->contains(fn ($file) => $file->purpose === 'product_download'
+            && $file->is_active && $file->is_primary && $file->scan_status === 'clean');
+        $hasReadyReaderDocument = ($product->download_policy ?? 'signed') === 'reader_only'
+            && $publicationReadiness->hasReadyPrimaryReader($product);
+        $contentReady = $product->type === 'course'
+            ? ($product->course?->sections()->whereHas('lessons', fn ($query) => $query->publishable())->exists() ?? false)
+            : ($hasSafePrimaryFile && (($product->download_policy ?? 'signed') !== 'reader_only' || $hasReadyReaderDocument));
+
+        $supervisorSettings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $supervisorEnabled = (bool) data_get($supervisorSettings, 'enabled', false);
+        $storedSupervisorReview = data_get($supervisorSettings, 'last_review');
+        $supervisorReviewFresh = false;
+        if (is_array($storedSupervisorReview) && filled($storedSupervisorReview['snapshot_hash'] ?? null)) {
+            $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($product, $supervisorSettings);
+            $supervisorReviewFresh = hash_equals(
+                (string) $storedSupervisorReview['snapshot_hash'],
+                $snapshotBuilder->fingerprint($currentSnapshot)
+            );
+        }
+        $readiness = [
+            ['label' => 'مشخصات و دسته‌بندی', 'ready' => filled($product->title) && filled($product->sku) && $product->category !== null && (bool) $product->category?->is_active, 'required' => true],
+            ['label' => 'قیمت‌گذاری', 'ready' => $product->price_rials !== null && $product->price_rials >= 0 && ($product->compare_at_price_rials === null || $product->compare_at_price_rials > $product->price_rials), 'required' => true],
+            ['label' => 'معرفی محصول', 'ready' => filled($product->short_description) || filled($product->description), 'required' => false],
+            ['label' => 'تصویر کاور', 'ready' => filled($product->cover_path), 'required' => false],
+            ['label' => $product->type === 'course' ? 'حداقل یک جلسه معتبر و منتشرشده' : (($product->download_policy ?? 'signed') === 'reader_only' ? 'فایل اصلی سالم و محتوای کامل خوانشگر' : 'فایل اصلی سالم و فعال'), 'ready' => $contentReady, 'required' => true],
+            ['label' => 'اطلاعات سئو', 'ready' => filled($product->seo_title) && filled($product->seo_description), 'required' => false],
+            ['label' => 'سیاست ناظر هوشمند', 'ready' => ! $supervisorEnabled || filled(data_get($product->metadata, 'ai_supervisor.mode')), 'required' => false],
+        ];
+        $publicationReady = collect($readiness)->where('required', true)->every(fn ($item) => $item['ready']);
+        $canPublishProducts = app(AuthorizationService::class)->allows(request()->user(), 'store.products.publish');
+
+        return view('admin.store.form', compact('product', 'categories', 'tags', 'relatedProducts', 'readiness', 'publicationReady', 'supervisorReviewFresh', 'aiContentReadiness', 'canPublishProducts'));
+    }
+
     public function update(Request $request, StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator, StoreProductMarketingDetailsService $marketingDetails)
     {
         $provenance = null;
@@ -609,8 +653,8 @@ class AdminStoreController extends Controller
             'faqs' => 'sometimes|array|max:30',
             'audiences' => 'sometimes|array|max:20',
         ]);
-        $saveMarketingDetails = $request->boolean('faqs_present') || $request->boolean('audiences_present')
-            || array_key_exists('faqs', $marketingPayload) || array_key_exists('audiences', $marketingPayload);
+        $saveMarketingDetails = $product->type === 'digital_file' && ($request->boolean('faqs_present') || $request->boolean('audiences_present')
+            || array_key_exists('faqs', $marketingPayload) || array_key_exists('audiences', $marketingPayload));
         $faqs = $marketingPayload['faqs'] ?? [];
         $audiences = $marketingPayload['audiences'] ?? [];
         $tagIds = $data['tag_ids'] ?? [];
@@ -652,7 +696,886 @@ class AdminStoreController extends Controller
                     }
                 }
             }
-            $metadata = (array) ($lockedProduct->metadata ?? []);
+            $marketingDetailsChanged = false;
+            if ($saveMarketingDetails) {
+                $existingFaqs = \App\Models\StoreProductFaq::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get(['question', 'answer', 'sort_order'])
+                    ->map(fn ($item) => [
+                        'question' => trim((string) $item->question),
+                        'answer' => trim((string) $item->answer),
+                        'sort_order' => (int) $item->sort_order,
+                    ])->all();
+                $submittedFaqs = collect($faqs)->map(function ($item, $index): array {
+                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
+
+                    return [
+                        'question' => trim((string) ($item['question'] ?? '')),
+                        'answer' => trim((string) ($item['answer'] ?? '')),
+                        'sort_order' => (int) ($item['sort_order'] ?? $index),
+                    ];
+                })->values()->all();
+                $existingAudiences = \App\Models\StoreProductAudience::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->where('is_active', true)
+                    ->orderBy('sort_order')
+                    ->orderBy('id')
+                    ->get(['name', 'description', 'sort_order'])
+                    ->map(fn ($item) => [
+                        'name' => trim((string) $item->name),
+                        'description' => filled($item->description) ? trim((string) $item->description) : null,
+                        'sort_order' => (int) $item->sort_order,
+                    ])->all();
+                $submittedAudiences = collect($audiences)->map(function ($item, $index): array {
+                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
+                    $description = trim((string) ($item['description'] ?? ''));
+
+                    return [
+                        'name' => trim((string) ($item['name'] ?? '')),
+                        'description' => $description !== '' ? $description : null,
+                        'sort_order' => (int) ($item['sort_order'] ?? $index),
+                    ];
+                })->values()->all();
+
+                $existingMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
+                    'faqs' => $existingFaqs,
+                    'audiences' => $existingAudiences,
+                ]);
+                $submittedMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
+                    'faqs' => $submittedFaqs,
+                    'audiences' => $submittedAudiences,
+                ]);
+                $marketingDetailsChanged = ! hash_equals($existingMarketingFingerprint, $submittedMarketingFingerprint);
+            }
+            if ($provenance !== null) {
+                StoreProductFile::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->lockForUpdate()
+                    ->get(['id']);
+                \App\Models\StoreProductDocument::query()
+                    ->where('product_id', $lockedProduct->id)
+                    ->lockForUpdate()
+                    ->get(['id']);
+                $contentGenerator->assertFreshProvenance($lockedProduct, (string) $submittedFingerprints, (string) $submittedSignature);
+                $fieldEvidence = $contentGenerator->validateFieldEvidence($lockedProduct, (string) $submittedFieldEvidence);
+                $metadataWithEvidence = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
+                $metadataWithEvidence['ai_content']['field_evidence'] = $fieldEvidence;
+                $data['metadata'] = $metadataWithEvidence;
+            }
+            foreach ($aiTagNames as $tagName) {
+                $tagName = trim((string) $tagName);
+                if ($tagName === '') continue;
+                $tag = StoreTag::query()->where('name', $tagName)->first();
+                if (! $tag) {
+                    $base = Str::slug($tagName) ?: 'tag-'.Str::random(6);
+                    $slug = $base;
+                    $suffix = 1;
+                    while (StoreTag::query()->where('slug', $slug)->exists()) {
+                        $slug = $base.'-'.$suffix++;
+                    }
+                    $tag = StoreTag::create(['name' => $tagName, 'slug' => $slug]);
+                }
+                $tagIds[] = $tag->id;
+            }
+            $tagIds = collect($tagIds)->map(fn ($id) => (int) $id)->unique()->values()->all();
+            if ($data['type'] !== $lockedProduct->type) {
+                throw ValidationException::withMessages([
+                    'type' => 'نوع محصول پس از ایجاد قابل تغییر نیست؛ برای نوع دیگر یک محصول جدید بسازید تا فایل‌ها و دسترسی‌های قبلی مخلوط نشوند.',
+                ]);
+            }
+
+            if (($data['status'] ?? '') === 'published') {
+                if ($lockedProduct->status !== 'published') {
+                    abort_unless(
+                        app(\App\Services\AuthorizationService::class)->allows(request()->user(), 'store.products.publish'),
+                        403,
+                        'مجوز مستقل تأیید و انتشار محصول برای این حساب فعال نیست.'
+                    );
+                }
+
+                $supervisorSettings = (array) data_get($data, 'metadata.ai_supervisor', []);
+                if ((bool) data_get($supervisorSettings, 'enabled', false)
+                    && data_get($supervisorSettings, 'mode', 'suggest') === 'review_gate') {
+                    $lastReview = data_get($lockedProduct->metadata, 'ai_supervisor.last_review');
+                    $snapshot = $snapshotBuilder->buildReviewSnapshot($lockedProduct, $supervisorSettings);
+                    $snapshotMatches = is_array($lastReview)
+                        && filled($lastReview['snapshot_hash'] ?? null)
+                        && hash_equals((string) $lastReview['snapshot_hash'], $snapshotBuilder->fingerprint($snapshot));
+                    $reviewFields = ['category_id', 'title', 'sku', 'type', 'short_description', 'description', 'price_rials', 'compare_at_price_rials', 'download_policy', 'seo_title', 'seo_description'];
+                    $reviewInputsChanged = collect($reviewFields)->contains(
+                        fn ($field) => array_key_exists($field, $data)
+                            && (string) ($data[$field] ?? '') !== (string) ($lockedProduct->getAttribute($field) ?? '')
+                    );
+                    $currentTagIds = $lockedProduct->tags()->pluck('store_tags.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+                    $submittedTagIds = collect($tagIds)->map(fn ($id) => (int) $id)->sort()->values()->all();
+                    if (! $snapshotMatches || $reviewInputsChanged || $marketingDetailsChanged || $currentTagIds !== $submittedTagIds || ($lastReview['verdict'] ?? null) !== 'approved') {
+                        throw ValidationException::withMessages([
+                            'status' => 'برای انتشار در حالت تأییدمحور، ابتدا اطلاعات و رسانه‌ها را ذخیره کنید و پس از اجرای یک بررسی تازه با نتیجه تأیید، دوباره انتشار را انجام دهید.',
+                        ]);
+                    }
+                }
+                if (! $lockedProduct->category()->where('is_active', true)->exists()) {
+                    throw ValidationException::withMessages(['category_id' => 'برای انتشار محصول، دسته‌بندی آن باید فعال باشد.']);
+                }
+                if ($data['type'] === 'course') {
+                    $hasPublishableLesson = $lockedProduct->course()
+                        ->whereHas('sections.lessons', fn ($query) => $query->publishable())
+                        ->exists();
+                    if (! $hasPublishableLesson) {
+                        throw ValidationException::withMessages(['status' => 'برای انتشار دوره، دست‌کم یک جلسه منتشرشده با محتوای معتبر یا منبع سالم لازم است.']);
+                    }
+                } else {
+                    $hasSafePrimaryFile = $lockedProduct->files()
+                        ->where('purpose', 'product_download')
+                        ->where('is_active', true)
+                        ->where('is_primary', true)
+                        ->where('scan_status', 'clean')
+                        ->exists();
+                    if (! $hasSafePrimaryFile) {
+                        throw ValidationException::withMessages(['status' => 'برای انتشار محصول، یک فایل اصلی فعال با اسکن امنیتی موفق لازم است.']);
+                    }
+                    $downloadPolicy = $data['download_policy'] ?? $lockedProduct->download_policy;
+                    if ($downloadPolicy === 'reader_only' && ! $publicationReadiness->hasReadyPrimaryReader($lockedProduct)) {
+                        throw ValidationException::withMessages([
+                            'status' => 'برای انتشار محصول فقط‌خواندنی، فایل اصلی باید استخراج کامل شده و صفحات کامل خوانشگر آن آماده باشند.',
+                        ]);
+                    }
+                }
+                if (! $lockedProduct->published_at && empty($data['published_at'])) {
+                    $data['published_at'] = now();
+                }
+            } else {
+                $data['published_at'] = null;
+            }
+
+            // Only changes to reviewed inputs/policy invalidate the report; a status-only publish
+            // transition may retain the exact fresh approval that authorized it.
+            $metadata = $data['metadata'] ?? $lockedProduct->metadata ?? [];
+            $previousSupervisorSettings = (array) data_get($lockedProduct->metadata, 'ai_supervisor', []);
+            $nextSupervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
+            $reviewFields = ['category_id', 'title', 'sku', 'type', 'short_description', 'description', 'price_rials', 'compare_at_price_rials', 'download_policy', 'seo_title', 'seo_description'];
+            $reviewInputsChanged = collect($reviewFields)->contains(
+                fn ($field) => array_key_exists($field, $data)
+                    && (string) ($data[$field] ?? '') !== (string) ($lockedProduct->getAttribute($field) ?? '')
+            );
+            $currentTagIds = $lockedProduct->tags()->pluck('store_tags.id')->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $submittedTagIds = collect($tagIds)->map(fn ($id) => (int) $id)->sort()->values()->all();
+            $reviewPolicyChanged = collect(['enabled', 'mode', 'checks', 'instructions'])->contains(
+                fn ($key) => ($previousSupervisorSettings[$key] ?? null) !== ($nextSupervisorSettings[$key] ?? null)
+            );
+            if (isset($metadata['ai_supervisor']) && is_array($metadata['ai_supervisor'])) {
+                if ($reviewInputsChanged || $marketingDetailsChanged || $currentTagIds !== $submittedTagIds || $reviewPolicyChanged) {
+                    unset(
+                        $metadata['ai_supervisor']['last_review'],
+                        $metadata['ai_supervisor']['last_reviewed_at'],
+                        $metadata['ai_supervisor']['asset_reviews']
+                    );
+                } else {
+                    $previousReview = data_get($lockedProduct->metadata, 'ai_supervisor.last_review');
+                    $previousReviewedAt = data_get($lockedProduct->metadata, 'ai_supervisor.last_reviewed_at');
+                    $previousAssetReviews = data_get($lockedProduct->metadata, 'ai_supervisor.asset_reviews', []);
+                    if (is_array($previousReview)) {
+                        $metadata['ai_supervisor']['last_review'] = $previousReview;
+                        $metadata['ai_supervisor']['last_reviewed_at'] = $previousReviewedAt;
+                    }
+                    if (is_array($previousAssetReviews) && $previousAssetReviews !== []) {
+                        $metadata['ai_supervisor']['asset_reviews'] = $previousAssetReviews;
+                    }
+                }
+                $data['metadata'] = $metadata;
+            }
+            $previousStatus = (string) $lockedProduct->status;
+            $lockedProduct->update($data);
+            if ($marketingDetailsChanged) {
+                $marketingDetails->save($lockedProduct, $faqs, $audiences);
+            }
+            $lockedProduct->tags()->sync($tagIds);
+            $lockedProduct->related()->sync(app(ProductRelatedProductsService::class)->recommend($lockedProduct)->pluck('id')->all());
+            if ($provenance !== null) {
+                $lockedProduct->refresh();
+                $freshFingerprints = $contentGenerator->currentSourceFingerprints($lockedProduct);
+                $freshMetadata = (array) ($lockedProduct->metadata ?? []);
+                $freshMetadata['ai_content']['source_fingerprints'] = $freshFingerprints;
+                $lockedProduct->update(['metadata' => $freshMetadata]);
+            }
+            
+            $eventType = $previousStatus !== 'published' && $lockedProduct->status === 'published'
+                ? 'store.product.published'
+                : 'store.product.updated';
+            $this->audit($eventType, $lockedProduct, [
+                'type' => $lockedProduct->type,
+                'previous_status' => $previousStatus,
+                'status' => $lockedProduct->status,
+                'price_rials' => $lockedProduct->price_rials,
+                'marketing_details_changed' => $marketingDetailsChanged,
+                'faq_count' => $marketingDetailsChanged ? count($faqs) : null,
+                'audience_count' => $marketingDetailsChanged ? count($audiences) : null,
+                'approval_action' => $eventType === 'store.product.published',
+            ]);
+        });
+
+        if ($request->expectsJson()) {
+            return response()->json([
+                'success' => true,
+                'created' => false,
+                'product_id' => $product->id,
+                'edit_url' => route('admin.store.edit', $product),
+            ]);
+        }
+
+        return back()->with('status', 'محصول به‌روزرسانی شد.');
+    }
+
+    public function destroy(StoreProduct $product)
+    {
+        $outcome = DB::transaction(function () use ($product): array {
+            $lockedProduct = StoreProduct::query()
+                ->whereKey($product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // A catalog row must not be hard-deleted while any child asset or
+            // managed storage reference can still own physical bytes.
+            $preservation = [
+                'orders' => $lockedProduct->orderItems()->exists(),
+                'entitlements' => $lockedProduct->libraryItems()->exists(),
+                'files' => $lockedProduct->files()->exists(),
+                'images' => $lockedProduct->images()->exists(),
+                'previews' => $lockedProduct->previews()->exists(),
+                'course' => $lockedProduct->course()->exists(),
+                'faqs' => \App\Models\StoreProductFaq::query()->where('product_id', $lockedProduct->id)->exists(),
+                'audiences' => \App\Models\StoreProductAudience::query()->where('product_id', $lockedProduct->id)->exists(),
+                'cover' => filled($lockedProduct->cover_path),
+                'documents' => DB::table('store_product_documents')->where('product_id', $lockedProduct->id)->exists(),
+                'ingestions' => DB::table('store_product_ingestions')->where('product_id', $lockedProduct->id)->exists(),
+                'managed_files' => StorageManagedFile::query()->where('product_id', $lockedProduct->id)->exists(),
+            ];
+
+            if (in_array(true, $preservation, true)) {
+                $lockedProduct->update(['status' => 'archived', 'published_at' => null]);
+                $this->audit('store.product.archived', $lockedProduct, [
+                    'reason' => 'preserve_business_or_storage_assets',
+                    'preservation' => $preservation,
+                ]);
+
+                return ['status' => 'archived'];
+            }
+
+            $this->audit('store.product.deleted', $lockedProduct, [
+                'type' => $lockedProduct->type,
+                'reason' => 'empty_draft_without_assets',
+            ]);
+            $lockedProduct->delete();
+
+            return ['status' => 'deleted'];
+        }, 3);
+
+        if ($outcome['status'] === 'archived') {
+            return redirect()->route('admin.store.index')
+                ->with('status', 'این محصول دارای سابقه یا دارایی ذخیره‌شده است؛ برای حفظ سوابق و جلوگیری از فایل‌های یتیم، بایگانی شد.');
+        }
+
+        return redirect()->route('admin.store.index')->with('status', 'پیش‌نویس خالی و بدون دارایی حذف شد.');
+    }
+
+    public function startIntake(Request $request, StoreProductIntakeService $intake)
+    {
+        $data = $request->validate([
+            'product_type' => 'required|in:digital_file,course',
+        ]);
+        $session = $intake->start($request->user(), $data['product_type']);
+
+        return response()->json([
+            'success' => true,
+            'intake_session_id' => $session->id,
+            'product_type' => $session->product_type,
+            'status' => $session->status,
+            'expires_at' => $session->expires_at?->toISOString(),
+        ], 201);
+    }
+
+    public function intakeProgress(Request $request, StoreProductIntakeSession $session, StoreProductIntakeService $intake)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+
+        return response()->json([
+            'success' => true,
+            'session' => [
+                'id' => $session->id,
+                'product_type' => $session->product_type,
+                'status' => $session->status,
+                'expires_at' => $session->expires_at?->toISOString(),
+            ],
+            'progress' => $intake->progress($session),
+        ])->header('Cache-Control', 'private, no-store');
+    }
+
+    public function preflightIntakeFile(Request $request, StoreProductIntakeSession $session, StoreProductIntakeService $intake, UploadSecurityService $security)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+        abort_unless(in_array($session->status, ['selecting_files', 'review_pending', 'review_attention'], true), 409);
+
+        $maxKilobytes = $session->product_type === 'course' ? 262144 : 51200;
+        $maxBytes = $maxKilobytes * 1024;
+        $request->validate([
+            'file' => ['required', 'file', 'max:'.$maxKilobytes],
+            'is_primary' => 'nullable|boolean',
+            'relative_path' => 'nullable|string|max:1024',
+        ]);
+
+        $upload = $request->file('file');
+        $originalNameLower = strtolower(str_replace('\\', '/', $upload->getClientOriginalName()));
+        $extension = str_ends_with($originalNameLower, '.tar.gz')
+            ? 'tar.gz'
+            : (str_ends_with($originalNameLower, '.tar.bz2') ? 'tar.bz2' : strtolower($upload->getClientOriginalExtension()));
+        $allowedExtensions = ['pdf','zip','tar','tar.gz','tar.bz2','jpg','jpeg','png','webp','gif','docx','xlsx','pptx','txt','csv','md','mp3','wav','ogg','flac','m4a','mp4','webm','mov'];
+        abort_unless(in_array($extension, $allowedExtensions, true), 422, 'این پسوند در فهرست فرمت‌های مجاز فراست نیست.');
+
+        $safeName = mb_substr(basename(str_replace('\\', '/', $upload->getClientOriginalName())), 0, 255);
+        $relativePath = str_replace('\\', '/', trim((string) $request->input('relative_path', '')));
+        $relativePath = preg_replace('~/+~', '/', $relativePath) ?: '';
+        abort_if(
+            strlen($relativePath) > 1024
+                || str_starts_with($relativePath, '/')
+                || preg_match('/^[A-Za-z]:/', $relativePath) === 1
+                || str_contains($relativePath, "\0")
+                || preg_match('~(^|/)\\.\\.?(/|$)~', $relativePath) === 1
+                || preg_match('/[\\x00-\\x1F\\x7F]/', $relativePath) === 1,
+            422,
+            'مسیر نسبی فایل معتبر نیست.'
+        );
+        $relativePath = $relativePath !== '' ? $relativePath : $safeName;
+        $path = $upload->storeAs(
+            'store/quarantine/product-ingestions/'.$session->id,
+            (string) Str::uuid().'.'.$extension,
+            'private'
+        );
+        if (! $path) {
+            return response()->json(['message' => 'ذخیره موقت فایل در قرنطینه ممکن نشد.'], 503);
+        }
+
+        try {
+            $inspection = $security->inspect($path, $upload->getMimeType(), $maxBytes);
+            abort_unless($inspection['safe'] ?? false, 422, 'فایل از بررسی ساختاری و امنیتی عبور نکرده است.');
+            // Keep the browser-relative path for inspection and duplicate-name
+            // disambiguation; never persist the absolute local device path.
+            $inspection['relative_path'] = $relativePath;
+
+            $isPrimary = $session->product_type === 'digital_file'
+                && $request->boolean('is_primary', ! $session->ingestions()->where('is_primary', true)->exists());
+            if ($isPrimary) {
+                $session->ingestions()->where('is_primary', true)->update(['is_primary' => false]);
+            }
+
+            $ingestion = StoreProductIngestion::create([
+                'id' => (string) Str::uuid(),
+                'product_id' => null,
+                'intake_session_id' => $session->id,
+                'user_id' => $request->user()->id,
+                'status' => 'inspected',
+                'staging_disk' => 'private',
+                'staging_path' => $path,
+                'original_name' => $safeName,
+                'mime' => $inspection['mime'],
+                'size_bytes' => $inspection['size'],
+                'sha256' => $inspection['checksum'],
+                'inspection_json' => $inspection,
+                'is_primary' => $isPrimary,
+                'expires_at' => now()->addMinutes(30),
+                'supervisor_status' => 'pending',
+                'antivirus_status' => 'not_requested',
+            ]);
+
+            $session->update(['status' => 'selecting_files']);
+        } catch (Throwable $exception) {
+            Storage::disk('private')->delete($path);
+            if ($exception instanceof ValidationException) {
+                throw $exception;
+            }
+            return response()->json([
+                'message' => 'بررسی اولیه فایل کامل نشد؛ فایل ذخیره نشده است.',
+                'code' => class_basename($exception) === 'RuntimeException' ? $exception->getMessage() : 'inspection_failed',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'ingestion_id' => $ingestion->id,
+            'expires_at' => $ingestion->expires_at?->toISOString(),
+            'file' => [
+                'name' => $ingestion->original_name,
+                'mime' => $ingestion->mime,
+                'size_bytes' => $ingestion->size_bytes,
+                'sha256' => $ingestion->sha256,
+            ],
+            'inspection' => $inspection,
+            'progress' => $intake->progress($session->fresh()),
+        ], 201);
+    }
+
+    public function confirmIntakeFile(Request $request, StoreProductIntakeSession $session, string $ingestionId, StoreProductIntakeService $intake, UploadSecurityService $security, StorageManager $storage)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+        $ingestion = StoreProductIngestion::query()
+            ->whereKey($ingestionId)
+            ->where('intake_session_id', $session->id)
+            ->whereNull('product_id')
+            ->where('user_id', $request->user()->id)
+            ->where('status', 'inspected')
+            ->where('expires_at', '>', now())
+            ->firstOrFail();
+
+        $maxBytes = $session->product_type === 'course' ? 256 * 1024 * 1024 : 50 * 1024 * 1024;
+        $disk = Storage::disk($ingestion->staging_disk ?: 'private');
+        $stagingPath = (string) $ingestion->staging_path;
+        abort_unless($stagingPath !== '' && $disk->exists($stagingPath), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
+
+        $inspection = $security->inspect($stagingPath, $ingestion->mime, $maxBytes);
+        abort_unless(
+            hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']),
+            409,
+            'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.'
+        );
+
+        $managed = null;
+        $reviewStatus = (int) $inspection['size'] > 25 * 1024 * 1024
+            ? 'manual_review_required'
+            : 'queued';
+
+        try {
+            // Adopt from the existing quarantine path without moving it first.
+            // If storage or the DB transaction fails, the user's original staged
+            // bytes remain available for a safe retry.
+            $managed = $storage->adoptExistingPrivate(
+                $stagingPath,
+                $ingestion->original_name,
+                (string) $inspection['mime'],
+                (int) $inspection['size'],
+                'products',
+                StoreProductIngestion::class,
+                null,
+                null,
+                StorageManager::CRITICAL
+            );
+
+            DB::transaction(function () use ($session, $ingestion, $inspection, $managed, $reviewStatus, $stagingPath) {
+                $lockedSession = StoreProductIntakeSession::query()
+                    ->whereKey($session->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedIngestion = StoreProductIngestion::query()
+                    ->whereKey($ingestion->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
+                abort_unless(
+                    $lockedSession->expires_at !== null
+                        && $lockedSession->expires_at->isFuture()
+                        && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                        && in_array($lockedSession->product_type, StoreProductIntakeService::PRODUCT_TYPES, true)
+                        && $lockedIngestion->status === 'inspected'
+                        && $lockedIngestion->product_id === null
+                        && $lockedIngestion->intake_session_id === $lockedSession->id
+                        && $lockedIngestion->user_id === $ingestion->user_id
+                        && $lockedIngestion->staging_path === $stagingPath
+                        && $lockedIngestion->expires_at?->isFuture()
+                        && hash_equals((string) $lockedIngestion->sha256, (string) $inspection['checksum']),
+                    409,
+                    'این مرحله قبلاً تأیید، تغییر یا منقضی شده است.'
+                );
+
+                $reviewJson = $reviewStatus === 'manual_review_required'
+                    ? [
+                        'status' => 'manual_review_required',
+                        'reason' => 'supervisor_file_size_limit',
+                        'size_bytes' => (int) $inspection['size'],
+                        'automated_publication' => false,
+                    ]
+                    : null;
+
+                $lockedIngestion->update([
+                    'status' => 'uploaded',
+                    'storage_disk' => $managed['disk'],
+                    'storage_path' => $managed['path'],
+                    'managed_file_id' => $managed['managed_file_id'],
+                    // Keep the quarantine path until it has actually been deleted.
+                    'confirmed_at' => now(),
+                    'supervisor_status' => $reviewStatus,
+                    'supervisor_review_json' => $reviewJson,
+                ]);
+                $lockedSession->update([
+                    'status' => $reviewStatus === 'queued' ? 'review_pending' : 'review_attention',
+                ]);
+            }, 3);
+        } catch (Throwable $exception) {
+            if (is_array($managed) && filled($managed['disk'] ?? null) && filled($managed['path'] ?? null)) {
+                try {
+                    $storage->delete((string) $managed['disk'], (string) $managed['path']);
+                } catch (Throwable $cleanupException) {
+                    report($cleanupException);
+                }
+            }
+
+            // Do not delete the quarantine object here: the DB transaction may
+            // have rolled back and the user must be able to retry confirmation.
+            throw $exception;
+        }
+
+        if ($disk->delete($stagingPath)) {
+            $ingestion->fresh()?->update([
+                'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+            ]);
+        } else {
+            Log::warning('Product intake quarantine cleanup is pending', [
+                'intake_session_id' => $session->id,
+                'ingestion_id' => $ingestion->id,
+            ]);
+        }
+
+        if ($reviewStatus === 'queued') {
+            try {
+                \App\Jobs\ReviewProductIntakeFile::dispatch((string) $ingestion->id)->afterCommit();
+            } catch (Throwable $exception) {
+                DB::transaction(function () use ($session, $ingestion, $exception) {
+                    $lockedIngestion = StoreProductIngestion::query()->whereKey($ingestion->id)->lockForUpdate()->first();
+                    $lockedSession = StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->first();
+                    if ($lockedIngestion && $lockedIngestion->product_id === null) {
+                        $lockedIngestion->update([
+                            'supervisor_status' => 'manual_review_required',
+                            'supervisor_review_json' => [
+                                'status' => 'manual_review_required',
+                                'reason' => 'supervisor_dispatch_failed',
+                                'automated_publication' => false,
+                            ],
+                        ]);
+                    }
+                    if ($lockedSession && $lockedSession->product_id === null) {
+                        $lockedSession->update(['status' => 'review_attention']);
+                    }
+                }, 3);
+                Log::warning('Product intake file review could not be dispatched', [
+                    'intake_session_id' => $session->id,
+                    'ingestion_id' => $ingestion->id,
+                    'exception' => class_basename($exception),
+                ]);
+            }
+        }
+
+        $session->refresh();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'فایل در فضای مدیریت‌شده ذخیره شد و بازبینی ناظر در صف قرار گرفت.',
+            'file' => [
+                'id' => $ingestion->id,
+                'name' => $ingestion->original_name,
+                'size_bytes' => $ingestion->size_bytes,
+                'supervisor_status' => $reviewStatus,
+            ],
+            'session' => ['id' => $session->id, 'status' => $session->status],
+            'progress' => $intake->progress($session),
+        ]);
+    }
+
+    public function retryIntakeFileReview(Request $request, StoreProductIntakeSession $session, string $ingestionId, StoreProductIntakeService $intake, ProductSupervisorClient $supervisor)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+        abort_unless($supervisor->configured(), 503, 'سرویس بازبینی ناظر در دسترس یا پیکربندی‌شده نیست.');
+
+        DB::transaction(function () use ($session, $ingestionId, $request) {
+            $lockedSession = StoreProductIntakeSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(
+                (int) $lockedSession->user_id === (int) $request->user()->id
+                    && $lockedSession->product_id === null
+                    && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                    && $lockedSession->expires_at?->isFuture(),
+                409,
+                'این فرایند دیگر قابل ویرایش نیست.'
+            );
+
+            $ingestion = StoreProductIngestion::query()
+                ->whereKey($ingestionId)
+                ->where('intake_session_id', $lockedSession->id)
+                ->where('user_id', $request->user()->id)
+                ->whereNull('product_id')
+                ->where('status', 'uploaded')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $status = (string) $ingestion->supervisor_status;
+            $reason = (string) data_get($ingestion->supervisor_review_json, 'reason', '');
+            $retryable = in_array($status, ['failed', 'awaiting_supervisor'], true)
+                || ($status === 'manual_review_required' && $reason === 'supervisor_dispatch_failed');
+            abort_unless($retryable, 409, 'وضعیت فعلی فایل نیازمند بازبینی مجدد خودکار نیست.');
+            abort_if((int) $ingestion->size_bytes > 25 * 1024 * 1024, 422, 'حجم این فایل از سقف پردازش فعلی ناظر بیشتر است و باید در مسیر رسیدگی دستی بررسی شود.');
+
+            $ingestion->update([
+                'supervisor_status' => 'queued',
+                'supervisor_review_json' => null,
+                'supervisor_reviewed_at' => null,
+            ]);
+            $lockedSession->update(['status' => 'review_pending']);
+        }, 3);
+
+        try {
+            ReviewProductIntakeFile::dispatch((string) $ingestionId);
+        } catch (Throwable $exception) {
+            DB::transaction(function () use ($ingestionId, $session) {
+                StoreProductIngestion::query()->whereKey($ingestionId)->lockForUpdate()->update([
+                    'supervisor_status' => 'failed',
+                    'supervisor_review_json' => json_encode([
+                        'status' => 'failed',
+                        'reason' => 'supervisor_dispatch_failed',
+                        'automated_publication' => false,
+                    ], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR),
+                ]);
+                StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->update(['status' => 'review_attention']);
+            }, 3);
+            Log::warning('Product intake supervisor retry could not be dispatched', [
+                'intake_session_id' => $session->id,
+                'ingestion_id' => $ingestionId,
+                'exception' => class_basename($exception),
+            ]);
+            abort(503, 'ارسال مجدد فایل به صف ناظر ممکن نشد؛ وضعیت برای تلاش دوباره حفظ شد.');
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'بازبینی فایل دوباره در صف ناظر قرار گرفت.',
+            'session' => ['id' => $session->id, 'status' => 'review_pending'],
+            'progress' => $intake->progress($session->fresh()),
+        ]);
+    }
+
+    public function cancelIntakeFile(Request $request, StoreProductIntakeSession $session, string $ingestionId, StoreProductIntakeService $intake, StorageManager $storage)
+    {
+        $intake->assertOwnedAndActive($session, $request->user());
+
+        $ingestion = DB::transaction(function () use ($session, $ingestionId, $request) {
+            $lockedSession = StoreProductIntakeSession::query()
+                ->whereKey($session->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless(
+                (int) $lockedSession->user_id === (int) $request->user()->id
+                    && $lockedSession->product_id === null
+                    && ! in_array($lockedSession->status, ['cancelled', 'expired', 'submitted', 'completed'], true)
+                    && $lockedSession->expires_at?->isFuture(),
+                409,
+                'این فرایند دیگر قابل ویرایش نیست.'
+            );
+
+            $ingestion = StoreProductIngestion::query()
+                ->whereKey($ingestionId)
+                ->where('intake_session_id', $lockedSession->id)
+                ->whereNull('product_id')
+                ->where('user_id', $request->user()->id)
+                ->whereIn('status', ['inspected', 'uploaded'])
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            // Physical storage cannot participate in a database rollback.
+            // First make cancellation durable, then delete bytes after commit.
+            $ingestion->update([
+                'status' => 'cleanup_pending',
+                'supervisor_status' => 'cancelled',
+            ]);
+
+            $remainingStatuses = $lockedSession->ingestions()
+                ->whereNull('product_id')
+                ->whereNotIn('status', ['rejected', 'deleted', 'cleanup_pending'])
+                ->pluck('supervisor_status');
+
+            $nextSessionStatus = match (true) {
+                $remainingStatuses->isEmpty() => 'selecting_files',
+                $remainingStatuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
+                $remainingStatuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
+                default => 'review_pending',
+            };
+            $lockedSession->update(['status' => $nextSessionStatus]);
+
+            return $ingestion->fresh();
+        }, 3);
+
+        $cleanupPending = false;
+        try {
+            if ($ingestion->status === 'cleanup_pending' && filled($ingestion->storage_disk) && filled($ingestion->storage_path)) {
+                $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
+            } elseif ($ingestion->status === 'cleanup_pending' && $ingestion->managed_file_id) {
+                throw new \RuntimeException('intake_managed_file_reference_incomplete');
+            } elseif (filled($ingestion->staging_path) && ! in_array($ingestion->staging_path, ['expired', 'cancelled'], true)) {
+                $disk = Storage::disk($ingestion->staging_disk ?: 'private');
+                if ($disk->exists($ingestion->staging_path) && ! $disk->delete($ingestion->staging_path)) {
+                    throw new \RuntimeException('intake_file_cleanup_delete_failed');
+                }
+            }
+
+            $ingestion->update([
+                'status' => 'rejected',
+                'staging_path' => 'cancelled',
+                'storage_disk' => null,
+                'storage_path' => null,
+                'managed_file_id' => null,
+                'supervisor_status' => 'cancelled',
+            ]);
+        } catch (Throwable $exception) {
+            $cleanupPending = true;
+            Log::warning('Cancelled product intake file cleanup is pending retry', [
+                'ingestion_id' => $ingestion->id,
+                'intake_session_id' => $session->id,
+                'exception' => class_basename($exception),
+            ]);
+        }
+
+        $session->refresh();
+
+        return response()->json([
+            'success' => true,
+            'cleanup_pending' => $cleanupPending,
+            'progress' => $intake->progress($session),
+        ]);
+    }
+
+    public function preflightFile(Request $request, StoreProduct $product, UploadSecurityService $security)
+    {
+        abort_unless($product->type !== 'course', 422, 'برای دوره، فایل‌ها را در بخش منابع هر جلسه بارگذاری کنید.');
+        $request->validate(['file' => 'required|file|max:51200', 'is_primary' => 'nullable|boolean']);
+
+        $upload = $request->file('file');
+        $originalNameLower = strtolower(str_replace('\\', '/', $upload->getClientOriginalName()));
+        $extension = str_ends_with($originalNameLower, '.tar.gz')
+            ? 'tar.gz'
+            : (str_ends_with($originalNameLower, '.tar.bz2') ? 'tar.bz2' : strtolower($upload->getClientOriginalExtension()));
+        $allowedExtensions = ['pdf','zip','tar','tar.gz','tar.bz2','jpg','jpeg','png','webp','gif','docx','xlsx','pptx','txt','csv','md','mp3','wav','ogg','flac','m4a','mp4','webm','mov'];
+        abort_unless(in_array($extension, $allowedExtensions, true), 422, 'این پسوند در فهرست فرمت‌های مجاز فراست نیست.');
+
+        // Remove expired staging records opportunistically; no cron or Redis dependency is required.
+        $expired = StoreProductIngestion::query()
+            ->where('product_id', $product->id)
+            ->where('status', 'inspected')
+            ->where('expires_at', '<', now())
+            ->limit(30)
+            ->get();
+        foreach ($expired as $old) {
+            Storage::disk($old->staging_disk ?: 'private')->delete($old->staging_path);
+            $old->delete();
+        }
+
+        $safeName = mb_substr(basename(str_replace('\\', '/', $upload->getClientOriginalName())), 0, 255);
+        $path = $upload->storeAs(
+            'store/quarantine/product-ingestions/'.$product->id,
+            (string) Str::uuid().'.'.$extension,
+            'private'
+        );
+        if (! $path) {
+            return response()->json(['message' => 'ذخیره موقت فایل در قرنطینه ممکن نشد.'], 503);
+        }
+
+        try {
+            $inspection = $security->inspect($path, $upload->getMimeType(), 50 * 1024 * 1024);
+            abort_unless($inspection['safe'] ?? false, 422, 'فایل از بررسی ایستای داخلی عبور نکرده است.');
+            $ingestion = StoreProductIngestion::create([
+                'id' => (string) Str::uuid(),
+                'product_id' => $product->id,
+                'user_id' => auth()->id(),
+                'status' => 'inspected',
+                'staging_disk' => 'private',
+                'staging_path' => $path,
+                'original_name' => $safeName,
+                'mime' => $inspection['mime'],
+                'size_bytes' => $inspection['size'],
+                'sha256' => $inspection['checksum'],
+                'inspection_json' => $inspection,
+                'is_primary' => $request->boolean('is_primary', true),
+                'expires_at' => now()->addMinutes(30),
+            ]);
+        } catch (Throwable $exception) {
+            Storage::disk('private')->delete($path);
+            if ($exception instanceof ValidationException) {
+                throw $exception;
+            }
+            return response()->json([
+                'message' => 'بررسی اولیه فایل کامل نشد؛ فایل ذخیره نشده است.',
+                'code' => class_basename($exception) === 'RuntimeException' ? $exception->getMessage() : 'inspection_failed',
+            ], 422);
+        }
+
+        return response()->json([
+            'success' => true,
+            'ingestion_id' => $ingestion->id,
+            'expires_at' => $ingestion->expires_at?->toISOString(),
+            'file' => [
+                'name' => $ingestion->original_name,
+                'mime' => $ingestion->mime,
+                'size_bytes' => $ingestion->size_bytes,
+                'sha256' => $ingestion->sha256,
+            ],
+            'inspection' => $inspection,
+        ], 201);
+    }
+
+    public function confirmFileUpload(Request $request, StoreProduct $product, string $ingestionId, UploadSecurityService $security, StorageManager $storage)
+    {
+        abort_unless($product->type !== 'course', 422, 'برای دوره، منابع را از مدیریت جلسات بارگذاری کنید.');
+        $ingestion = StoreProductIngestion::query()
+            ->whereKey($ingestionId)
+            ->where('product_id', $product->id)
+            ->where('user_id', auth()->id())
+            ->where('status', 'inspected')
+            ->where('expires_at', '>', now())
+            ->firstOrFail();
+
+        $disk = Storage::disk($ingestion->staging_disk ?: 'private');
+        abort_unless($disk->exists($ingestion->staging_path), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
+
+        $inspection = $security->inspect($ingestion->staging_path, $ingestion->mime, 50 * 1024 * 1024);
+        abort_unless(hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']), 409, 'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.');
+
+        $originalNameLower = strtolower($ingestion->original_name);
+        $finalExtension = str_ends_with($originalNameLower, '.tar.gz')
+            ? 'tar.gz'
+            : (str_ends_with($originalNameLower, '.tar.bz2') ? 'tar.bz2' : strtolower(pathinfo($ingestion->original_name, PATHINFO_EXTENSION)));
+        $finalPath = 'store/products/'.$product->id.'/'.Str::uuid().'.'.$finalExtension;
+        if (! $disk->move($ingestion->staging_path, $finalPath)) {
+            throw new \RuntimeException('product_file_storage_move_failed');
+        }
+
+        try {
+            $managed = $storage->adoptExistingPrivate(
+                $finalPath,
+                $ingestion->original_name,
+                (string) $inspection['mime'],
+                (int) $inspection['size'],
+                'products',
+                StoreProductFile::class,
+                null,
+                (int) $product->id,
+                StorageManager::NON_CRITICAL
+            );
+        } catch (Throwable $exception) {
+            $disk->delete($finalPath);
+            throw $exception;
+        }
+
+        try {
+            [$fileRecord, $productRequiresRepublish] = DB::transaction(function () use ($product, $ingestion, $inspection, $finalPath, $managed) {
+                $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+                $lockedIngestion = StoreProductIngestion::query()->whereKey($ingestion->id)->lockForUpdate()->firstOrFail();
+                abort_unless($lockedIngestion->status === 'inspected' && $lockedIngestion->expires_at?->isFuture(), 409, 'این مرحله قبلاً تأیید یا منقضی شده است.');
+
+                $productRequiresRepublish = false;
+                if ($lockedIngestion->is_primary) {
+                    $supervisorSettings = (array) data_get($lockedProduct->metadata, 'ai_supervisor', []);
+                    $reviewGateEnabled = (bool) ($supervisorSettings['enabled'] ?? false)
+                        && ($supervisorSettings['mode'] ?? 'suggest') === 'review_gate';
+
+                    $metadata = (array) ($lockedProduct->metadata ?? []);
                     if (isset($metadata['ai_supervisor']) && is_array($metadata['ai_supervisor'])) {
                         unset($metadata['ai_supervisor']['last_review'], $metadata['ai_supervisor']['last_reviewed_at']);
                         $lockedProduct->metadata = $metadata;
