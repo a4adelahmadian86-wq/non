@@ -83,6 +83,9 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
             "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
+            "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
+            "CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "true",
             "GROQ_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "account-test",
             "CLOUDFLARE_API_TOKEN": "token-test-only",
@@ -125,6 +128,14 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             self.assertFalse(file_pipeline.groq_provider_ready())
         with patch.dict(os.environ, {"GROQ_FREE_PLAN_CONFIRMED": "true"}, clear=False):
             self.assertTrue(file_pipeline.groq_provider_ready())
+
+    def test_raw_media_providers_require_separate_privacy_confirmation(self):
+        with patch.dict(os.environ, {"CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("vision"))
+        with patch.dict(os.environ, {"CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("audio"))
+        with patch.dict(os.environ, {"GROQ_AUDIO_PRIVACY_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(file_pipeline.groq_provider_ready("audio"))
 
     def test_gpt_oss_20b_uses_account_scoped_openai_compatible_endpoint(self):
         answer = asyncio.run(cloudflare_provider.cloudflare_chat_completion(
