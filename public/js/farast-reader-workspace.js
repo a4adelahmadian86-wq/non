@@ -324,6 +324,8 @@
         setStatus('در حال بررسی نسخه صوتی…');
         await ensureAudio();
       } else if (key === 'discussion') {
+        setStatus('در حال آماده‌سازی گفت‌وگوهای سند…');
+        await ensureDiscussions();
         const target = root.querySelector('#reader-discussions');
         if (target) {
           discussionPanel.replaceChildren();
