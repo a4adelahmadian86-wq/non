@@ -46,8 +46,11 @@ def _env_enabled(name: str) -> bool:
 
 
 def external_ai_enabled() -> bool:
-    """Require explicit operator opt-in before any external model request."""
-    return _env_enabled("SUPERVISOR_EXTERNAL_AI_ENABLED")
+    """Require explicit operator opt-in and honor the hard offline kill switch."""
+    return (
+        _env_enabled("SUPERVISOR_EXTERNAL_AI_ENABLED")
+        and not _env_enabled("SUPERVISOR_OFFLINE_MODE")
+    )
 
 
 def cloudflare_credentials_configured() -> bool:
