@@ -48,7 +48,7 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
         })->andReturn('arvan-version-1');
         $s3->shouldReceive('getContents')->once()->withArgs(function ($actualVolume, $key) use ($volume, &$objectKey) {
             return $actualVolume->id === $volume->id && $key === $objectKey;
-        })->andReturnUsing(fn () => $stored);
+        })->andReturnUsing(function () use (&$stored) { return $stored; });
         $s3->shouldReceive('deleteProbeContents')->once()->withArgs(function ($actualVolume, $key, $versionId) use ($volume, &$objectKey) {
             return $actualVolume->id === $volume->id && $key === $objectKey && $versionId === 'arvan-version-1';
         });
