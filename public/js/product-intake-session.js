@@ -23,7 +23,7 @@
   const modalReport = modal.querySelector('[data-intake-file-report]');
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
-  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null };
+  const state = { sessionId: root.dataset.sessionId || null, type: root.dataset.productType || null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -273,10 +273,19 @@
       && session.status === 'files_reviewed';
     nextPanel.hidden = !allDone;
     root.querySelector('[data-intake-attention]').hidden = !(progress.review_blocked_count > 0);
+    const editorForm = root.closest('form');
+    if (root.dataset.embedded === '1' && editorForm) {
+      editorForm.dataset.intakeFilesReviewed = allDone ? '1' : '0';
+    }
     if (allDone) {
-      root.querySelector('[data-intake-details]').href =
-        url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
-      message.textContent = 'بازبینی همه فایل‌ها کامل شد. اکنون می‌توانید مشخصات واقعی محصول را وارد کنید.';
+      if (root.dataset.embedded === '1') {
+        message.textContent = 'بازبینی همه فایل‌ها کامل شد. اکنون می‌توانید به مرحله پنجم بروید.';
+        if (editorStatus) editorStatus.textContent = 'همه فایل‌ها با موفقیت بررسی و ذخیره شده‌اند.';
+      } else {
+        const detailsLink = root.querySelector('[data-intake-details]');
+        if (detailsLink) detailsLink.href = url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
+        message.textContent = 'بازبینی همه فایل‌ها کامل شد. اکنون می‌توانید مشخصات واقعی محصول را وارد کنید.';
+      }
     }
   };
 
@@ -544,6 +553,21 @@
     }
   });
 
+  root.addEventListener('product-intake:session-ready', (event) => {
+    const sessionId = event.detail?.sessionId;
+    const productType = event.detail?.productType;
+    if (!sessionId || !productType) return;
+    state.sessionId = String(sessionId);
+    state.type = productType;
+    root.dataset.sessionId = state.sessionId;
+    root.dataset.productType = state.type;
+    uploadPanel.hidden = false;
+    reviewPanel.hidden = false;
+    root.querySelector('[data-intake-type-label]').textContent = state.type === 'course' ? 'دوره آموزشی' : 'فایل دیجیتال';
+    message.textContent = 'نشست خصوصی ایجاد شد. فایل‌ها را در همین مرحله انتخاب کنید.';
+    pollProgress();
+  });
+
   const pollProgress = async () => {
     if (!state.sessionId) return;
     const target = url(root.dataset.progressUrlTemplate, '__SESSION__', state.sessionId);
@@ -559,7 +583,7 @@
     }
   };
 
-  startButton.addEventListener('click', async () => {
+  startButton?.addEventListener('click', async () => {
     startButton.disabled = true;
     try {
       state.type = selectedType();
@@ -632,7 +656,7 @@
     if (state.processing || state.files.length === 0) return;
     state.processing = true;
     processButton.disabled = true;
-    startButton.disabled = true;
+    if (startButton) startButton.disabled = true;
     reviewPanel.hidden = false;
     try {
       for (let i = 0; i < state.files.length; i++) {
@@ -651,4 +675,9 @@
   });
 
   renderSelected();
+  if (state.sessionId) {
+    uploadPanel.hidden = false;
+    reviewPanel.hidden = false;
+    pollProgress();
+  }
 })();
