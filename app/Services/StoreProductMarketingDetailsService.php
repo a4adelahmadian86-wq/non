@@ -131,7 +131,7 @@ class StoreProductMarketingDetailsService
             StoreProductAudience::query()
                 ->where('product_id', $lockedProduct->getKey())
                 ->whereNotIn('id', $audienceIds)
-                ->update(['is_active' => false]);
+                ->update(['is_active' => false, 'updated_at' => now()]);
         }, 3);
     }
 
