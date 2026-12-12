@@ -263,8 +263,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
                 "sample_pages": ["متن خام صفحه و محتوای کامل محرمانه"],
                 "sample_sheets": [{"rows": [["متن خام شیت محرمانه"]]}],
                 "findings": [{"area": "content", "severity": "warning", "title": "نقص", "detail": "گزارش کوتاه", "recommendation": "اصلاح شود"}],
-                "facts": [{"type": "feature", "key": "ویژگی", "value": "مقدار", "evidence": "شاهد کوتاه از سند", "locator": {"page": 3, "sheet": "customer-account-details", "archive_entry": "private/customer-name/secret.pdf"}, "verification_status": "evidence_backed"},
-                          {"type": "feature", "key": "ساختگی", "value": "نباید وارد شود", "evidence": "بدون تأیید", "locator": {}, "verification_status": "unverified"}],
+                "facts": [{"type": "feature", "key": "ساختگی", "value": "نباید وارد شود", "evidence": "بدون تأیید", "locator": {}, "verification_status": "unverified"},
+                          {"type": "feature", "key": "ویژگی", "value": "مقدار", "evidence": "شاهد کوتاه از سند", "locator": {"page": 3, "sheet": "customer-account-details", "archive_entry": "private/customer-name/secret.pdf"}, "verification_status": "evidence_backed"}],
             }],
         }, lambda value: (value, 0))
         source = report["sources"][0]
