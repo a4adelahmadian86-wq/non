@@ -20,7 +20,7 @@
   const modalReport = modal.querySelector('[data-intake-file-report]');
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
-  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null };
+  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [] };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -150,6 +150,27 @@
     renderSelected();
   };
 
+  modalReport.addEventListener('click', (event) => {
+    const row = event.target.closest('[data-archive-entry-index]');
+    if (!row) return;
+    const entry = state.archiveEntries[Number(row.dataset.archiveEntryIndex)];
+    const detail = modalReport.querySelector('[data-intake-entry-detail]');
+    if (!entry || !detail) return;
+    const metadata = entry.metadata && typeof entry.metadata === 'object' ? entry.metadata : {};
+    const fields = [
+      ['نام و مسیر', entry.name || '—'],
+      ['نوع', entry.type === 'directory' ? 'پوشه' : 'فایل'],
+      ['حجم بازشده', bytes(entry.size_bytes)],
+      ['حجم فشرده', bytes(entry.compressed_bytes)],
+      ['وضعیت بررسی محتوا', entry.content_scan || '—'],
+      ...Object.entries(metadata).map(([key, value]) => [key, value]),
+    ];
+    detail.innerHTML = '<h4>جزئیات مورد انتخاب‌شده</h4><dl>' + fields.map(([key, value]) =>
+      '<div><dt>' + escapeHtml(key) + '</dt><dd>' + escapeHtml(value) + '</dd></div>'
+    ).join('') + '</dl>';
+    detail.hidden = false;
+  });
+
   const showInspection = (file, payload) => new Promise((resolve) => {
     const inspection = payload.inspection || {};
     const details = [
@@ -169,18 +190,23 @@
       const metadata = entry.metadata && typeof entry.metadata === 'object'
         ? Object.entries(entry.metadata).filter(([, value]) => value !== null && value !== '').map(([key, value]) => key + ': ' + value).join(' · ')
         : '';
-      return '<tr><td>' + escapeHtml(entry.name || '—') + '</td><td>' +
+      return '<tr tabindex="0" role="button" data-archive-entry-index="' + entries.indexOf(entry) + '"><td>' + escapeHtml(entry.name || '—') + '</td><td>' +
         escapeHtml(entry.type === 'directory' ? 'پوشه' : 'فایل') + '</td><td>' +
-        bytes(entry.size_bytes) + '</td><td>' + escapeHtml(metadata) + '</td></tr>';
+        bytes(entry.size_bytes) + '</td><td>' + escapeHtml(metadata || 'برای مشاهده جزئیات کلیک کنید') + '</td></tr>';
     }).join('');
+    state.archiveEntries = entries;
+    const metadataNotes = Array.isArray(inspection.metadata_notes) ? inspection.metadata_notes : [];
+    const metadataNotesHtml = metadataNotes.length
+      ? '<h4>فراداده و یادداشت‌های فایل</h4>' + metadataNotes.map(note => '<p class="product-ingestion-info">' + escapeHtml(note) + '</p>').join('')
+      : '';
     const archiveTable = entries.length
-      ? '<h4>محتویات آرشیو (' + entries.length + ' مورد)</h4><div class="intake-archive-table-wrap"><table class="intake-archive-table"><thead><tr><th>نام و مسیر</th><th>نوع</th><th>حجم بازشده</th><th>فراداده شناسایی‌شده</th></tr></thead><tbody>' +
-        entryRows + '</tbody></table>' + (entries.length > 200 ? '<p>برای جلوگیری از سنگین‌شدن صفحه، ۲۰۰ مورد نخست نمایش داده شده‌اند.</p>' : '') + '</div>'
+      ? '<h4>محتویات آرشیو (' + entries.length + ' مورد؛ برای جزئیات روی ردیف کلیک کنید)</h4><div class="intake-archive-table-wrap"><table class="intake-archive-table"><thead><tr><th>نام و مسیر</th><th>نوع</th><th>حجم بازشده</th><th>فراداده شناسایی‌شده</th></tr></thead><tbody>' +
+        entryRows + '</tbody></table>' + (entries.length > 200 ? '<p>برای جلوگیری از سنگین‌شدن صفحه، ۲۰۰ مورد نخست نمایش داده شده‌اند.</p>' : '') + '</div><section data-intake-entry-detail hidden></section>'
       : '';
     modalTitle.textContent = file.webkitRelativePath || file.name;
     modalReport.innerHTML = '<div class="product-ingestion-report-grid">' + details.map(([label, value]) =>
       '<div><small>' + escapeHtml(label) + '</small><b>' + escapeHtml(value) + '</b></div>'
-    ).join('') + '</div>' + archiveTable +
+    ).join('') + '</div>' + metadataNotesHtml + archiveTable +
       (inspection.safe ? '<p>فایل از بررسی ساختاری عبور کرد. این نتیجه به‌معنی اسکن آنتی‌ویروس کامل نیست.</p>' : '<p class="product-ingestion-warning">فایل از بررسی ساختاری عبور نکرده و ذخیره نمی‌شود.</p>') +
       (Array.isArray(inspection.findings) ? inspection.findings.map(item => '<div class="product-ingestion-warning">' + escapeHtml(item) + '</div>').join('') : '') +
       (Array.isArray(inspection.warnings) ? inspection.warnings.map(item => '<div class="product-ingestion-warning">' + escapeHtml(item) + '</div>').join('') : '');
