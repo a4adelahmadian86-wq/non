@@ -1,12 +1,11 @@
 <?php
 
-namespace App\\Services\\Storage;
+namespace App\Services\Storage;
 
-use App\\Models\\StorageVolume;
-use GuzzleHttp\\Client;
-use GuzzleHttp\\ClientInterface;
-use GuzzleHttp\\Exception\\GuzzleException;
-use GuzzleHttp\\Psr7\\Utils;
+use App\Models\StorageVolume;
+use GuzzleHttp\Client;
+use GuzzleHttp\ClientInterface;
+use GuzzleHttp\Exception\GuzzleException;
 use RuntimeException;
 
 /**
