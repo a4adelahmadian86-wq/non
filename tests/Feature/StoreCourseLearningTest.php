@@ -897,9 +897,17 @@ class StoreCourseLearningTest extends TestCase
         try {
             $submission->update(['source_html' => '<script>alert(1)</script>']);
             $this->fail('Learner submissions must be immutable.');
-        } catch (\LogicException $exception) {
+        } catch (\\LogicException $exception) {
             $this->assertSame('course_lab_submission_is_immutable', $exception->getMessage());
         }
+
+        try {
+            $submission->delete();
+            $this->fail('Learner submission history must not be deleted.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_lab_submission_history_cannot_be_deleted', $exception->getMessage());
+        }
+        $this->assertDatabaseHas('store_course_lab_submissions', ['id' => $submission->id]);
 
         $activity->update(['current_version' => 2]);
         StoreCourseLabActivityVersion::create([

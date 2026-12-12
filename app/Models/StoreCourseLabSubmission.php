@@ -13,7 +13,7 @@ class StoreCourseLabSubmission extends Model
             throw new \LogicException('course_lab_submission_is_immutable');
         });
         static::deleting(function (): void {
-            throw new LogicException('course_lab_submission_history_cannot_be_deleted');
+            throw new \\LogicException('course_lab_submission_history_cannot_be_deleted');
         });
     }
 
