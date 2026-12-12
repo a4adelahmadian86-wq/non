@@ -11,6 +11,10 @@ services:
     envVars:
       - key: SUPERVISOR_API_TOKEN
         generateValue: true
+      - key: PRODUCT_AI_BROKER_URL
+        sync: false
+      - key: PRODUCT_AI_BROKER_TOKEN
+        sync: false
       - key: SUPERVISOR_OFFLINE_MODE
         value: "false"
       - key: SUPERVISOR_EXTERNAL_AI_ENABLED
