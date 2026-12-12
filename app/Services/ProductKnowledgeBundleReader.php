@@ -239,7 +239,7 @@ class ProductKnowledgeBundleReader
         $structure['ai_review'] = $review;
         $analysis = (array) ($bundle['document_analysis'] ?? []);
         $structure['completeness'] = (array) ($analysis['completeness'] ?? []);
-        $inspection = (array) ($analysis['inspection'] ?? []);
+        $inspection = array_merge((array) data_get($structure, 'inspection', []), (array) ($analysis['inspection'] ?? []));
         $inspection['detected_type'] = (string) ($analysis['detected_type'] ?? $document->detected_type ?? '');
         $structure['inspection'] = $inspection;
         $document->setAttribute('structure_json', $structure);
