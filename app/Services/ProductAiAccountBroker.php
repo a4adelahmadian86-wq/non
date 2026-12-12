@@ -10,6 +10,7 @@ use RuntimeException;
 final class ProductAiAccountBroker
 {
     private const PROVIDERS = ['cloudflare', 'groq', 'gemini'];
+    private const CLOUDFLARE_FREE_DAILY_NEURONS = 10000;
 
     /**
      * Reserve capacity atomically across every key in the same provider account group.
@@ -161,6 +162,12 @@ final class ProductAiAccountBroker
                     'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
                     'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
                 ];
+                if ($account->provider === 'cloudflare') {
+                    $limits['daily_provider_units_limit'] = min(
+                        self::CLOUDFLARE_FREE_DAILY_NEURONS,
+                        $limits['daily_provider_units_limit'] ?? self::CLOUDFLARE_FREE_DAILY_NEURONS,
+                    );
+                }
                 $estimatedUnits = $account->provider === 'cloudflare'
                     ? max($estimatedProviderUnits, $this->estimateProviderUnits($account, $capability, 0, $estimatedTokens))
                     : 0;
@@ -363,6 +370,12 @@ final class ProductAiAccountBroker
             'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
             'daily_provider_units_limit' => $groupAccounts->pluck('daily_provider_units_limit')->filter(fn ($v) => $v !== null)->min(),
         ];
+        if ($account->provider === 'cloudflare') {
+            $limits['daily_provider_units_limit'] = min(
+                self::CLOUDFLARE_FREE_DAILY_NEURONS,
+                $limits['daily_provider_units_limit'] ?? self::CLOUDFLARE_FREE_DAILY_NEURONS,
+            );
+        }
 
         return ! (
             ($limits['requests_per_minute'] !== null && (clone $minute)->count() >= $limits['requests_per_minute'])
