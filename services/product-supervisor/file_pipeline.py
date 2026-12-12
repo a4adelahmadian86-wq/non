@@ -21,6 +21,7 @@ from cloudflare_provider import (
     cloudflare_model,
     cloudflare_provider_ready,
     cloudflare_run_model,
+    external_ai_enabled,
 )
 from docx import Document
 from PIL import Image, UnidentifiedImageError
@@ -1362,10 +1363,16 @@ def redact_sensitive_content(value: str) -> tuple[str, int]:
     return value, count
 
 def groq_provider_ready() -> bool:
-    """Fail closed unless the operator explicitly confirms Groq account-level ZDR."""
+    """Groq requires external-AI opt-in, free-tier confirmation and account-level ZDR."""
     key = os.getenv("GROQ_API_KEY", "").strip()
-    confirmation = os.getenv("GROQ_ZDR_CONFIRMED", "").strip().lower()
-    return bool(key and confirmation in {"1", "true", "yes", "on"})
+    zdr = os.getenv("GROQ_ZDR_CONFIRMED", "").strip().lower()
+    free_plan = os.getenv("GROQ_FREE_PLAN_CONFIRMED", "").strip().lower()
+    return bool(
+        external_ai_enabled()
+        and key
+        and zdr in {"1", "true", "yes", "on"}
+        and free_plan in {"1", "true", "yes", "on"}
+    )
 
 
 def _groq_api_key() -> str:
