@@ -18,6 +18,27 @@
             @endforeach
           </section>
         @endif
+        @if($liveSessions->isNotEmpty())
+          <section class="course-student-section">
+            <h3>کلاس‌های زنده</h3>
+            @foreach($liveSessions as $liveSession)
+              <article class="course-student-lesson">
+                <span class="course-student-lesson-icon"><i class="fa-solid fa-video"></i></span>
+                <span>
+                  <b>{{ $liveSession->title }}</b>
+                  <small>{{ $liveSession->starts_at->timezone($liveSession->timezone)->format('Y/m/d H:i') }} · {{ $liveSession->timezone }} · {{ ['scheduled'=>'زمان‌بندی‌شده','cancelled'=>'لغوشده','completed'=>'برگزارشده'][$liveSession->status] ?? $liveSession->status }}</small>
+                  @if($liveSession->lesson)<small>درس مرتبط: {{ $liveSession->lesson->title }}</small>@endif
+                  @if($liveSession->status === 'scheduled' && $liveSession->ends_at->isFuture() && $liveSession->meeting_url)
+                    <a href="{{ $liveSession->meeting_url }}" target="_blank" rel="noopener noreferrer">ورود به کلاس زنده</a>
+                  @elseif($liveSession->recording_url)
+                    <a href="{{ $liveSession->recording_url }}" target="_blank" rel="noopener noreferrer">مشاهده بازپخش</a>
+                  @endif
+                </span>
+                <i class="fa-solid fa-arrow-left"></i>
+              </article>
+            @endforeach
+          </section>
+        @endif
         @if($assessments->isNotEmpty())
           <section class="course-student-section">
             <h3>آزمون‌ها و ارزیابی‌ها</h3>

@@ -1,0 +1,168 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StoreCategory;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseLiveAttendance;
+use App\Models\StoreCourseLiveSession;
+use App\Models\StoreCourseSection;
+use App\Models\StoreLibraryItem;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\StoreOrderItem;
+use App\Models\StoreProduct;
+use App\Models\User;
+use App\Services\StoreCourseLiveSessionService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class StoreCourseLiveSessionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function courseFixture(string $suffix = 'live'): array
+    {
+        $mobile = ['live' => '09123456789', 'live-a' => '09123456780', 'live-b' => '09123456781'][$suffix] ?? '09123456782';
+        $user = User::create(['name' => 'Live QA', 'mobile' => $mobile, 'password' => 'secret']);
+        $category = StoreCategory::create(['name' => 'Live '.$suffix, 'slug' => $suffix.'-category', 'is_active' => true]);
+        $product = StoreProduct::create([
+            'category_id' => $category->id, 'title' => 'Live course '.$suffix, 'slug' => $suffix,
+            'sku' => strtoupper($suffix), 'type' => 'course', 'price_rials' => 0,
+            'status' => 'published', 'published_at' => now()->subMinute(),
+        ]);
+        $course = StoreCourse::create(['product_id' => $product->id, 'level' => 'beginner', 'language' => 'fa']);
+        $section = StoreCourseSection::create(['course_id' => $course->id, 'title' => 'Live section', 'sort_order' => 1]);
+        $lesson = StoreCourseLesson::create([
+            'section_id' => $section->id, 'title' => 'Live lesson', 'slug' => $suffix.'-lesson',
+            'lesson_type' => 'live', 'is_published' => true, 'sort_order' => 1,
+        ]);
+        $order = Order::create([
+            'user_id' => $user->id, 'document_id' => null, 'subtotal_rials' => 0,
+            'discount_rials' => 0, 'tax_rials' => 0, 'total_rials' => 0,
+            'status' => 'paid', 'pricing_snapshot' => ['kind' => 'store'], 'paid_at' => now(),
+        ]);
+        $orderItem = StoreOrderItem::create([
+            'order_id' => $order->id, 'product_id' => $product->id,
+            'title_snapshot' => $product->title, 'sku_snapshot' => $product->sku,
+            'quantity' => 1, 'unit_price_rials' => 0, 'discount_rials' => 0,
+            'tax_rials' => 0, 'total_rials' => 0,
+            'product_snapshot' => ['title' => $product->title, 'sku' => $product->sku],
+        ]);
+        Payment::create([
+            'order_id' => $order->id, 'gateway' => 'test', 'amount_rials' => 0,
+            'status' => 'paid', 'transaction_id' => 'LIVE-TEST-'.$suffix,
+            'idempotency_key' => 'live-test-'.$suffix, 'paid_at' => now(),
+        ]);
+        $library = StoreLibraryItem::create([
+            'user_id' => $user->id, 'product_id' => $product->id,
+            'order_id' => $order->id, 'order_item_id' => $orderItem->id,
+            'product_file_id' => null, 'granted_at' => now(),
+        ]);
+        $enrollment = StoreCourseEnrollment::create([
+            'course_id' => $course->id, 'product_id' => $product->id, 'user_id' => $user->id,
+            'library_item_id' => $library->id, 'starts_at' => now()->subDay(),
+        ]);
+
+        return [$user, $product, $course, $lesson, $enrollment];
+    }
+
+    public function test_manual_attendance_is_idempotent_and_bound_to_course_enrollment(): void
+    {
+        [$user, $product, $course, $lesson, $enrollment] = $this->courseFixture();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id, 'created_by' => $user->id,
+            'title' => 'جلسه آزمایشی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'scheduled',
+        ]);
+
+        $service = app(StoreCourseLiveSessionService::class);
+        $first = $service->markAttendance($session, $enrollment, 'present', $user->id, 'حضور تأیید شد', 1800);
+        $second = $service->markAttendance($session, $enrollment, 'late', $user->id, 'ورود با تأخیر', 900);
+
+        $this->assertSame($first->id, $second->id);
+        $this->assertSame(1, StoreCourseLiveAttendance::query()->where('live_session_id', $session->id)->count());
+        $this->assertSame('late', $second->fresh()->status);
+        $this->assertSame(900, $second->fresh()->duration_seconds);
+        $this->assertSame($user->id, $second->fresh()->user_id);
+    }
+
+    public function test_attendance_is_rejected_when_enrollment_expired_before_session(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
+        $enrollment->forceFill(['expires_at' => now()->subDay()])->saveQuietly();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه پس از انقضای دسترسی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'scheduled',
+        ]);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
+            $this->fail('Expired enrollment must not receive session attendance.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('enrollment', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+
+    public function test_cancelled_live_session_rejects_attendance_marking(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه لغوشده', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'cancelled',
+        ]);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
+            $this->fail('Cancelled sessions must reject attendance.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('session', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+
+    public function test_enrolled_learner_sees_live_session_and_join_link_on_course_dashboard(): void
+    {
+        [$user, $product, $course, $lesson] = $this->courseFixture();
+        $meetingUrl = 'https://meet.example.test/course-room';
+        StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'کلاس آنلاین هفتگی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'meeting_url' => $meetingUrl, 'status' => 'scheduled',
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('store.course.learn', $product))
+            ->assertOk()
+            ->assertSee('کلاس آنلاین هفتگی')
+            ->assertSee($meetingUrl);
+    }
+
+    public function test_attendance_cannot_be_recorded_for_an_enrollment_from_another_course(): void
+    {
+        [$user, , $course, $lesson] = $this->courseFixture('live-a');
+        [, , , , $otherEnrollment] = $this->courseFixture('live-b');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه آزمایشی', 'starts_at' => now()->addHour(), 'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran', 'status' => 'scheduled',
+        ]);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $otherEnrollment, 'present', $user->id);
+            $this->fail('Cross-course attendance must be rejected.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('enrollment', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+}

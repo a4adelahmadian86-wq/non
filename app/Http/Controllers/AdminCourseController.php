@@ -339,6 +339,7 @@ class AdminCourseController extends Controller
             || DB::table('store_course_lesson_annotations')->whereIn('lesson_id', $lessonIds)->exists()
             || DB::table('store_course_assessments')->whereIn('lesson_id', $lessonIds)->exists()
             || DB::table('store_course_lessons')->whereIn('prerequisite_lesson_id', $lessonIds)->exists()
+            || DB::table('store_course_live_sessions')->whereIn('lesson_id', $lessonIds)->exists()
             || DB::table('store_product_files')
                 ->where('product_id', $product->id)
                 ->where('purpose', 'lesson_resource')
