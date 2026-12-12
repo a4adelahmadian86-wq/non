@@ -52,6 +52,42 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await expect(hub.locator('[data-reader-hub-panel="annotate"] .farast-reader-annotation-panel')).toBeVisible();
   await expect(hub.locator('[data-reader-hub-tab="annotate"]')).toHaveAttribute('aria-selected', 'true');
 
+  await page.evaluate(() => {
+    const layer = document.querySelector('.farast-pdf-text-layer');
+    const node = document.createTextNode('متن قابل هایلایت و یادداشت');
+    layer.replaceChildren(node);
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, 14);
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  const selectionActions = page.locator('.farast-reader-selection-actions');
+  await expect(selectionActions).toBeVisible();
+  await selectionActions.locator('[data-reader-selection-action="highlight"]').click();
+  await expect.poll(() => requested.includes('/js/farast-reader-personal-tools.js')).toBe(true);
+  await expect(page.locator('.farast-reader-local-highlight')).toBeVisible();
+
+  await page.evaluate(() => {
+    window.prompt = () => { throw new Error('The Reader must not use browser prompt dialogs.'); };
+    const mark = document.querySelector('.farast-reader-local-highlight');
+    const node = mark?.firstChild;
+    const range = document.createRange();
+    range.setStart(node, 0);
+    range.setEnd(node, Math.min(8, node.length));
+    const selection = window.getSelection();
+    selection.removeAllRanges();
+    selection.addRange(range);
+  });
+  await expect(selectionActions).toBeVisible();
+  await selectionActions.locator('[data-reader-selection-action="note"]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت آزمایشی');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
+  await hub.locator('[data-reader-hub-tab="preferences"]').click();
+  await expect(page.locator('.farast-reader-local-notes')).toContainText('یادداشت آزمایشی');
+
   await hub.locator('[data-reader-hub-tab="preferences"]').click();
   await expect.poll(() => requested.includes('/js/farast-reader-personal-tools.js')).toBe(true);
   await expect(hub.locator('[data-reader-hub-panel="preferences"] .farast-reader-preferences-panel')).toBeVisible();
