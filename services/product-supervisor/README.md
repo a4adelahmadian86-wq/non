@@ -109,7 +109,7 @@ Official Runflare documentation:
 
 ## Provider secrets
 
-The service never needs a frontend key. Keep all provider keys and the dedicated supervisor token in the worker's secret environment only. Do not commit keys, put them in frontend code, or send them through chat.
+The service never needs a frontend key. Provider API keys are encrypted in Laravel's AI account pool and are entered only through `/admin/product-ai-providers`; they are never placed in the supervisor environment. For local Windows operation, the dedicated supervisor token and broker token are written only to Laravel's `.env` and `%LOCALAPPDATA%\\FARAST\\product-supervisor.env`, outside Git. Never commit secrets, place them in frontend code, or send them through chat.
 
 ## API
 
