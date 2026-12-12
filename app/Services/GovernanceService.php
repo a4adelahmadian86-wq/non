@@ -18,7 +18,7 @@ class GovernanceService
 {
     use RecordsGovernanceAudit;
 
-    public const ACTIONS = ['assign_role', 'grant_permission', 'revoke_role', 'revoke_permission'];
+    public const ACTIONS = ['assign_role', 'grant_permission', 'revoke_role', 'revoke_permission', 'create_role', 'update_role'];
 
     public function __construct(private readonly AuthorizationService $authorization, private readonly StaffLifecycleService $staffLifecycle)
     {
@@ -49,6 +49,8 @@ class GovernanceService
             'grant_permission' => 'اعطای مجوز مستقیم',
             'revoke_role' => 'لغو نقش',
             'revoke_permission' => 'لغو مجوز مستقیم',
+            'create_role' => 'ایجاد تعریف نقش',
+            'update_role' => 'ویرایش تعریف نقش',
         ][$action] ?? $action;
     }
 
@@ -99,6 +101,25 @@ class GovernanceService
 
             // اجرا با هویت مدیر اصلی تا همان قواعد و ممیزی موجود اعمال شود.
             switch ($row->action) {
+                case 'create_role':
+                    $this->authorization->createRole(
+                        $admin,
+                        (string) $p['key'],
+                        (string) $p['name'],
+                        (array) ($p['permissions'] ?? []),
+                        $request,
+                    );
+                    break;
+                case 'update_role':
+                    $this->authorization->updateRole(
+                        $admin,
+                        (string) $p['role_key'],
+                        (string) $p['name'],
+                        (array) ($p['permissions'] ?? []),
+                        array_key_exists('is_active', $p) ? (bool) $p['is_active'] : null,
+                        $request,
+                    );
+                    break;
                 case 'assign_role':
                     $this->authorization->assignRole(
                         $admin, User::query()->findOrFail((int) $row->subject_user_id),
