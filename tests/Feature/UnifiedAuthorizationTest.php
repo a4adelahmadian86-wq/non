@@ -362,7 +362,8 @@ class UnifiedAuthorizationTest extends TestCase
             'event' => 'permission.direct_revoked',
         ]);
 
-        $protectedAdmin = User::factory()->create(['role' => 'admin']);
+        // There is exactly one canonical master-admin identity in this scenario.
+        $protectedAdmin = $admin;
         try {
             $authorization->grantDirectPermission(
                 $admin,

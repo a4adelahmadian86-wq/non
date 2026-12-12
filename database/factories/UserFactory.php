@@ -16,7 +16,24 @@ class UserFactory extends Factory
             'mobile' => function (array $attributes): string {
                 if (($attributes['role'] ?? User::ROLE_EMPLOYEE) === User::ROLE_ADMIN) {
                     $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
-                    if ($masterMobile !== '' && ! User::query()->where('mobile', $masterMobile)->exists()) {
+                    $existingMaster = $masterMobile !== ''
+                        ? User::query()->where('mobile', $masterMobile)->first()
+                        : null;
+
+                    if ($masterMobile === '' || ($existingMaster && $existingMaster->role !== User::ROLE_ADMIN)) {
+                        $requestedMobile = $attributes['mobile'] ?? null;
+                        $candidate = is_string($requestedMobile) && trim($requestedMobile) !== ''
+                            ? trim($requestedMobile)
+                            : '09'.fake()->unique()->numerify('#########');
+                        if (User::query()->where('mobile', $candidate)->exists()) {
+                            $candidate = '09'.fake()->unique()->numerify('#########');
+                        }
+                        config(['farast_admin.master_admin_mobile' => $candidate]);
+
+                        return $candidate;
+                    }
+
+                    if ($existingMaster === null) {
                         return $masterMobile;
                     }
                 }
