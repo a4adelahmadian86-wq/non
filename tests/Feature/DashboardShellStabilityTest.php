@@ -27,6 +27,8 @@ class DashboardShellStabilityTest extends TestCase
     private function assertSingleSharedNavigation(string $html): void
     {
         $this->assertSame(1, substr_count($html, '<aside class="farast-dashboard-nav"'));
+        $this->assertGreaterThan(0, substr_count($html, 'name="farast-dashboard-navigation"'));
+        $this->assertStringContainsString('data-dashboard-nav-group', $html);
     }
 
     public function test_guest_storefront_keeps_public_chrome_instead_of_workspace_shell(): void
