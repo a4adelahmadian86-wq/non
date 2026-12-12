@@ -87,13 +87,12 @@ final class ProductAiAccountBroker
             ->get()
             ->filter(fn (AiProviderAccount $account) => $account->isEligibleFor($capability, $purpose));
 
-        $triedGroups = [];
+        $blockedGroups = [];
         foreach ($candidates as $candidate) {
             $groupKey = $candidate->provider.'|'.$candidate->quota_group;
-            if (isset($triedGroups[$groupKey])) {
+            if (isset($blockedGroups[$groupKey])) {
                 continue;
             }
-            $triedGroups[$groupKey] = true;
             $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens, $estimatedProviderUnits, $purpose) {
                 $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
                 if (! $account || ! $account->isEligibleFor($capability, $purpose)) {
@@ -214,6 +213,13 @@ final class ProductAiAccountBroker
 
             if ($lease !== null) {
                 return $lease;
+            }
+
+            // If one key is invalid or changed concurrently, try another key in
+            // the same quota group. Block the group only when its shared budget
+            // or concurrency limit is actually exhausted.
+            if (! $this->groupHasCapacity($candidate)) {
+                $blockedGroups[$groupKey] = true;
             }
         }
 
