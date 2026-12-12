@@ -229,6 +229,7 @@ class AdminStoreController extends Controller
         $data = $this->validated($request);
         $data['sku'] = filled($data['sku'] ?? null) ? $data['sku'] : $this->uniqueSku();
         $data['slug'] = $this->uniqueSlug($data['title'], $data['slug'] ?? null);
+        $data['download_policy'] = $data['download_policy'] ?? 'signed';
         $data['status'] = 'draft';
         $data['published_at'] = null;
         $tagIds = $data['tag_ids'] ?? [];
