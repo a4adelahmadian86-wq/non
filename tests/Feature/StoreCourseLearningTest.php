@@ -707,4 +707,54 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_learner_notes_and_bookmarks_are_private_to_their_course_enrollment(): void
+    {
+        $user = $this->makeUser();
+        $otherUser = User::create([
+            'name' => 'Other Course Learner',
+            'mobile' => '09123456782',
+            'password' => 'secret',
+        ]);
+        [$product, , , $lesson] = $this->makeCourse('lesson-private-annotation', 10000);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => 'نکته اختصاصی من',
+                'is_bookmarked' => '1',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_course_lesson_annotations', [
+            'lesson_id' => $lesson->id,
+            'is_bookmarked' => true,
+            'note' => 'نکته اختصاصی من',
+        ]);
+
+        $this->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('نکته اختصاصی من');
+
+        $this->actingAs($otherUser)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => 'یادداشت غیرمجاز',
+                'is_bookmarked' => '1',
+            ])
+            ->assertNotFound();
+
+        $this->actingAs($user)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => '',
+                'is_bookmarked' => '0',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseMissing('store_course_lesson_annotations', [
+            'enrollment_id' => \App\Models\StoreCourseEnrollment::query()->where('user_id', $user->id)->where('product_id', $product->id)->value('id'),
+            'lesson_id' => $lesson->id,
+        ]);
+    }
+
+
 }
