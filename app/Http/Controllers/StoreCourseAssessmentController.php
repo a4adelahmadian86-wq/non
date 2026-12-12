@@ -56,7 +56,7 @@ class StoreCourseAssessmentController extends Controller
     public function start(Request $request, StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseAssessmentService $service)
     {
         $enrollment = $this->enrollment($request, $product);
-        $assessment = $this->assessment($product, $assessment);
+        $assessment = $this->assessment($product, $assessment, $enrollment);
 
         try {
             $attempt = $service->start($assessment, $enrollment);
@@ -70,7 +70,7 @@ class StoreCourseAssessmentController extends Controller
     public function submit(Request $request, StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseAssessmentService $service)
     {
         $enrollment = $this->enrollment($request, $product);
-        $assessment = $this->assessment($product, $assessment);
+        $assessment = $this->assessment($product, $assessment, $enrollment);
         $data = $request->validate(['answers' => 'required|array']);
 
         $attempt = StoreCourseAssessmentAttempt::query()
@@ -81,6 +81,9 @@ class StoreCourseAssessmentController extends Controller
             ->latest('id')
             ->firstOrFail();
 
+        $timedOut = $assessment->time_limit_minutes
+            && now()->greaterThan($attempt->started_at->copy()->addMinutes((int) $assessment->time_limit_minutes));
+
         try {
             $service->submit($attempt, $enrollment, $data['answers']);
         } catch (RuntimeException $exception) {
@@ -88,7 +91,9 @@ class StoreCourseAssessmentController extends Controller
         }
 
         return redirect()->route('store.course.assessment.show', [$product, $assessment])
-            ->with('status', 'پاسخ‌های آزمون ثبت و ارزیابی شد.');
+            ->with('status', $timedOut
+                ? 'زمان آزمون به پایان رسیده بود؛ این تلاش با نمره صفر ثبت شد.'
+                : 'پاسخ‌های آزمون ثبت و ارزیابی شد.');
     }
 
     private function message(string $code): string
