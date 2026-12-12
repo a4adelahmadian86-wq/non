@@ -18,6 +18,23 @@ class ProductAiBrokerController extends Controller
         abort_unless($expected !== '' && $supplied !== '' && hash_equals($expected, $supplied), 401);
     }
 
+    public function status(Request $request, ProductAiAccountBroker $broker): JsonResponse
+    {
+        $this->authorizeSupervisor($request);
+        $accounts = $broker->publicStatus();
+        $readyText = collect($accounts)->contains(fn ($item) => $item['ready_for_text'] ?? false);
+        $readyVision = collect($accounts)->contains(fn ($item) => $item['ready_for_vision'] ?? false);
+        $readyAudio = collect($accounts)->contains(fn ($item) => $item['ready_for_audio'] ?? false);
+
+        return response()->json([
+            'configured' => true,
+            'ready_for_text' => $readyText,
+            'ready_for_vision' => $readyVision,
+            'ready_for_audio' => $readyAudio,
+            'accounts' => $accounts,
+        ])->header('Cache-Control', 'no-store, private');
+    }
+
     public function lease(Request $request, ProductAiAccountBroker $broker): JsonResponse
     {
         $this->authorizeSupervisor($request);
