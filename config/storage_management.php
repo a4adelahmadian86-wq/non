@@ -36,6 +36,10 @@ return [
         // Keep only the newest verified full snapshot per destination/type by default.
         'keep_latest' => max(1, min(10, (int) env('FARAST_BACKUP_KEEP_LATEST', 1))),
     ],
+    'files_ir' => [
+        // Files.ir REST API base; override only with an HTTPS endpoint on files.ir.
+        'endpoint' => env('FILES_IR_API_ENDPOINT', 'https://my.files.ir/api/v1'),
+    ],
     'health' => [
         'connect_timeout' => (int) env('FARAST_STORAGE_CONNECT_TIMEOUT', 8),
         'request_timeout' => (int) env('FARAST_STORAGE_REQUEST_TIMEOUT', 300),
