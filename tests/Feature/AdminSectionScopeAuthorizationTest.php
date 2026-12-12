@@ -258,7 +258,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organization = Organization::create(['name' => 'Restricted Org', 'slug' => 'restricted-org', 'status' => 'active']);
         $otherOrganization = Organization::create(['name' => 'Other Org', 'slug' => 'other-org', 'status' => 'active']);
-        $admin = $this->makeUser('09123456785', User::ROLE_ADMIN, $organization->id);
+        $admin = $this->makeUser('09123456785', User::ROLE_ORGANIZATION_MANAGER, $organization->id);
         $insideUser = $this->makeUser('09123456786', User::ROLE_EMPLOYEE, $organization->id);
         $outsideUser = $this->makeUser('09123456787', User::ROLE_EMPLOYEE, $otherOrganization->id);
 
@@ -328,7 +328,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Assigned Admin Org A', 'slug' => 'assigned-admin-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Assigned Admin Org B', 'slug' => 'assigned-admin-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456901', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456901', User::ROLE_EMPLOYEE);
         $memberA = $this->makeUser('09123456902', User::ROLE_EMPLOYEE, $organizationA->id);
         $memberB = $this->makeUser('09123456903', User::ROLE_EMPLOYEE, $organizationB->id);
 
@@ -351,7 +351,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Assigned Admin Team Org A', 'slug' => 'assigned-admin-team-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Assigned Admin Team Org B', 'slug' => 'assigned-admin-team-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456911', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456911', User::ROLE_EMPLOYEE);
         $memberA = $this->makeUser('09123456912', User::ROLE_EMPLOYEE, $organizationA->id);
         $memberB = $this->makeUser('09123456913', User::ROLE_EMPLOYEE, $organizationB->id);
         $supervisorA = $this->makeUser('09123456914', User::ROLE_TEAM_SUPERVISOR, $organizationA->id);
@@ -392,7 +392,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Admin Boundary Org A', 'slug' => 'admin-boundary-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Admin Boundary Org B', 'slug' => 'admin-boundary-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456931', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456931', User::ROLE_EMPLOYEE);
         $memberB = $this->makeUser('09123456932', User::ROLE_EMPLOYEE, $organizationB->id);
         $supervisorB = $this->makeUser('09123456933', User::ROLE_TEAM_SUPERVISOR, $organizationB->id);
         $teamB = Team::create([
@@ -431,7 +431,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Manage Scope Org A', 'slug' => 'manage-scope-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Manage Scope Org B', 'slug' => 'manage-scope-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456921', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456921', User::ROLE_EMPLOYEE);
         $memberA = $this->makeUser('09123456922', User::ROLE_EMPLOYEE, $organizationA->id);
         $memberB = $this->makeUser('09123456923', User::ROLE_EMPLOYEE, $organizationB->id);
 
@@ -483,7 +483,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Team Grant Boundary A', 'slug' => 'team-grant-boundary-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Team Grant Boundary B', 'slug' => 'team-grant-boundary-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456941', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456941', User::ROLE_EMPLOYEE);
         $memberB = $this->makeUser('09123456942', User::ROLE_EMPLOYEE, $organizationB->id);
         $supervisorB = $this->makeUser('09123456943', User::ROLE_TEAM_SUPERVISOR, $organizationB->id);
         $teamB = Team::create([
@@ -532,7 +532,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Narrow Team Assignment A', 'slug' => 'narrow-team-assignment-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Broad Org Grant B', 'slug' => 'broad-org-grant-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456951', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456951', User::ROLE_EMPLOYEE);
         $memberA = $this->makeUser('09123456952', User::ROLE_EMPLOYEE, $organizationA->id);
         $supervisorA = $this->makeUser('09123456953', User::ROLE_TEAM_SUPERVISOR, $organizationA->id);
         $teamA = Team::create([
@@ -582,7 +582,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Record Scope Org A', 'slug' => 'record-scope-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Record Scope Org B', 'slug' => 'record-scope-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456961', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456961', User::ROLE_EMPLOYEE);
         $memberB = $this->makeUser('09123456962', User::ROLE_EMPLOYEE, $organizationB->id);
         $supervisorB = $this->makeUser('09123456963', User::ROLE_TEAM_SUPERVISOR, $organizationB->id);
         $teamB = Team::create([
@@ -647,7 +647,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Team Record Org A', 'slug' => 'team-record-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Team Record Org B', 'slug' => 'team-record-org-b', 'status' => 'active']);
-        $admin = $this->makeUser('09123456971', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456971', User::ROLE_EMPLOYEE);
         $memberA = $this->makeUser('09123456972', User::ROLE_EMPLOYEE, $organizationA->id);
         $memberB = $this->makeUser('09123456973', User::ROLE_EMPLOYEE, $organizationB->id);
         $supervisorA = $this->makeUser('09123456974', User::ROLE_TEAM_SUPERVISOR, $organizationA->id);
@@ -700,7 +700,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     public function test_global_deny_grant_overrides_scoped_allow_within_assigned_organization(): void
     {
         $organization = Organization::create(['name' => 'Deny Precedence Org', 'slug' => 'deny-precedence-org', 'status' => 'active']);
-        $admin = $this->makeUser('09123456981', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09123456981', User::ROLE_EMPLOYEE);
 
         $this->assignScopedAdminRole(
             $admin,
@@ -763,7 +763,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     public function test_direct_own_grant_cannot_unlock_an_organization_scoped_admin_section(): void
     {
         $organization = Organization::create(['name' => 'Direct Grant Org', 'slug' => 'direct-grant-org', 'status' => 'active']);
-        $root = $this->makeUser('09123457001', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $manager = $this->makeUser('09123457002', User::ROLE_ORGANIZATION_MANAGER, $organization->id);
 
         config(['farast_admin.sections.direct_grant_scope_test' => [
@@ -793,7 +793,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Org Grant A', 'slug' => 'org-grant-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Org Grant B', 'slug' => 'org-grant-b', 'status' => 'active']);
-        $root = $this->makeUser('09123457003', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $admin = $this->makeUser('09123457004', User::ROLE_EMPLOYEE);
 
         $this->assignScopedAdminRole($admin, 'multi-org-dashboard-a', ['dashboard.view'], 'organization', $organizationA->id);
@@ -818,7 +818,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     public function test_team_scoped_section_grants_must_cover_every_visible_team(): void
     {
         $organization = Organization::create(['name' => 'Multi Team Grant Org', 'slug' => 'multi-team-grant-org', 'status' => 'active']);
-        $root = $this->makeUser('09123457005', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $supervisor = $this->makeUser('09123457006', User::ROLE_TEAM_SUPERVISOR, $organization->id);
         $teamA = Team::create([
             'organization_id' => $organization->id,
@@ -856,7 +856,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     {
         $organizationA = Organization::create(['name' => 'Grant Org A', 'slug' => 'grant-org-a', 'status' => 'active']);
         $organizationB = Organization::create(['name' => 'Grant Org B', 'slug' => 'grant-org-b', 'status' => 'active']);
-        $root = $this->makeUser('09123457007', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $admin = $this->makeUser('09123457008', User::ROLE_EMPLOYEE);
         $teamA = Team::create(['organization_id' => $organizationA->id, 'name' => 'Org A Team', 'slug' => 'org-a-team']);
         $teamB = Team::create(['organization_id' => $organizationB->id, 'name' => 'Org B Team', 'slug' => 'org-b-team']);
@@ -884,7 +884,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     public function test_team_grant_cannot_unlock_an_own_scope_section_with_unbounded_owner_records(): void
     {
         $organization = Organization::create(['name' => 'Own Scope Grant Org', 'slug' => 'own-scope-grant-org', 'status' => 'active']);
-        $root = $this->makeUser('09123457009', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $employee = $this->makeUser('09123457010', User::ROLE_EMPLOYEE, $organization->id);
         $team = Team::create(['organization_id' => $organization->id, 'name' => 'Own Scope Team', 'slug' => 'own-scope-team']);
         $employee->teams()->attach($team->id, ['team_role' => 'employee']);
@@ -983,7 +983,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
     public function test_direct_team_grant_can_target_a_scoped_manager_with_explicit_team_assignment(): void
     {
         $organization = Organization::create(['name' => 'Admin Team Grant Org', 'slug' => 'admin-team-grant-org', 'status' => 'active']);
-        $root = $this->makeUser('09123457014', User::ROLE_ADMIN);
+        $root = $this->mainAdmin();
         $admin = $this->makeUser('09123457015', User::ROLE_EMPLOYEE);
         $team = Team::create(['organization_id' => $organization->id, 'name' => 'Explicit Admin Team', 'slug' => 'explicit-admin-team']);
 

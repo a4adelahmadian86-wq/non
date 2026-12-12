@@ -32,4 +32,32 @@ abstract class TestCase extends BaseTestCase
             }
         });
     }
+
+    protected function mainAdmin(array $attributes = []): User
+    {
+        $mobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        if ($mobile === '') {
+            $mobile = '09120000000';
+            config(['farast_admin.master_admin_mobile' => $mobile]);
+        }
+
+        $admin = User::query()->where('mobile', $mobile)->first();
+        if (! $admin) {
+            $admin = User::factory()->create(array_merge($attributes, [
+                'mobile' => $mobile,
+                'role' => User::ROLE_ADMIN,
+                'is_verified' => true,
+                'is_blocked' => false,
+            ]));
+        } else {
+            $admin->forceFill(array_merge($attributes, [
+                'mobile' => $mobile,
+                'role' => User::ROLE_ADMIN,
+                'is_verified' => true,
+                'is_blocked' => false,
+            ]))->save();
+        }
+
+        return $admin->fresh();
+    }
 }
