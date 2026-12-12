@@ -107,9 +107,24 @@ class ReviewProductIntakeFile implements ShouldQueue
                 'sha256' => $actualChecksum,
             ]);
 
-            $review = $supervisor->reviewFile($stream, $ingestion->original_name, [
-                // The UUID is a correlation identifier for this intake session, not a catalog product.
+            $originalName = strtolower((string) $ingestion->original_name);
+            $extension = str_ends_with($originalName, '.tar.gz')
+                ? 'tar.gz'
+                : (str_ends_with($originalName, '.tar.bz2')
+                    ? 'tar.bz2'
+                    : strtolower(pathinfo($originalName, PATHINFO_EXTENSION)));
+            $safeUploadName = in_array($extension, [
+                'pdf', 'zip', 'tar', 'tar.gz', 'tar.bz2', 'jpg', 'jpeg', 'png', 'webp',
+                'gif', 'docx', 'xlsx', 'pptx', 'txt', 'csv', 'md', 'mp3', 'wav', 'ogg',
+                'flac', 'm4a', 'mp4', 'webm', 'mov',
+            ], true) ? 'upload.'.$extension : 'upload.bin';
+
+            $review = $supervisor->reviewFile($stream, $safeUploadName, [
+                // This UUID is only a correlation identifier, not a catalog product.
+                // A neutral title and filename prevent personal filenames from being
+                // forwarded to the external file-analysis node.
                 'product_id' => (string) $session->id,
+                'product_title' => 'ورودی فایل محصول',
                 'product_type' => (string) $session->product_type,
                 'primary_scan_status' => $ingestion->antivirus_status === 'clean'
                     ? 'clean'
@@ -126,7 +141,32 @@ class ReviewProductIntakeFile implements ShouldQueue
 
         $providerStatus = (array) ($review['provider_status'] ?? []);
         $securityGate = (string) ($review['security_gate'] ?? 'manual_scan_required');
-        $aiAnalysisComplete = ($providerStatus['groq'] ?? null) === 'completed';
+        $inspection = (array) ($review['inspection'] ?? []);
+
+        $detectedType = (string) ($inspection['detected_type'] ?? 'unknown');
+        $requiresTextReview = (int) ($inspection['extracted_characters'] ?? 0) > 0
+            || in_array($detectedType, ['pdf', 'docx', 'xlsx', 'pptx', 'text', 'csv', 'archive', 'zip', 'tar'], true);
+        $requiresVisionReview = (int) ($inspection['embedded_image_count'] ?? 0) > 0
+            || $detectedType === 'image';
+        $requiresAudioReview = $detectedType === 'audio';
+
+        $providerCompleted = static fn (array $keys): bool => collect($keys)
+            ->contains(fn ($key) => ($providerStatus[$key] ?? null) === 'completed');
+
+        // Accept only the provider configured for each required modality. In
+        // particular, Cloudflare text completion is valid when Groq is not
+        // configured or its ZDR gate is closed; never require Groq unconditionally.
+        $aiAnalysisComplete = ($requiresTextReview
+                ? $providerCompleted(['cloudflare_text', 'groq_text'])
+                : true)
+            && ($requiresVisionReview
+                ? $providerCompleted(['cloudflare_vision', 'groq_vision'])
+                : true)
+            && ($requiresAudioReview
+                ? $providerCompleted(['cloudflare_transcription', 'groq_transcription'])
+                : true)
+            && ($requiresTextReview || $requiresVisionReview || $requiresAudioReview);
+
         $status = match (true) {
             $securityGate === 'blocked' => 'blocked',
             $securityGate === 'manual_scan_required' => 'manual_review_required',
@@ -134,7 +174,6 @@ class ReviewProductIntakeFile implements ShouldQueue
             default => 'completed',
         };
 
-        $inspection = (array) ($review['inspection'] ?? []);
         $safeReview = [
             'status' => $status,
             'review_id' => (string) ($review['review_id'] ?? ''),
