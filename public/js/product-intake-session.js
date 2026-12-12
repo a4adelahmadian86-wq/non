@@ -89,24 +89,24 @@
     return collected;
   };
   document.addEventListener('dragenter', (event) => {
-    if (!state.sessionId || state.processing || !event.dataTransfer?.types?.includes('Files')) return;
+    if (!state.sessionId || state.processing || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
     event.preventDefault();
     dragDepth++;
     dropOverlay.hidden = false;
   });
   document.addEventListener('dragover', (event) => {
-    if (!state.sessionId || state.processing || !event.dataTransfer?.types?.includes('Files')) return;
+    if (!state.sessionId || state.processing || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
     event.preventDefault();
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     dropOverlay.hidden = false;
   });
   document.addEventListener('dragleave', (event) => {
-    if (!state.sessionId || !event.dataTransfer?.types?.includes('Files')) return;
+    if (!state.sessionId || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
     dragDepth = Math.max(0, dragDepth - 1);
     if (dragDepth === 0) dropOverlay.hidden = true;
   });
   document.addEventListener('drop', async (event) => {
-    if (!state.sessionId || !event.dataTransfer?.types?.includes('Files')) return;
+    if (!state.sessionId || ![...(event.dataTransfer?.types || [])].includes('Files')) return;
     event.preventDefault();
     dragDepth = 0;
     dropOverlay.hidden = true;
