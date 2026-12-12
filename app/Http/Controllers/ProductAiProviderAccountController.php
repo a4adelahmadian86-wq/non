@@ -288,12 +288,12 @@ class ProductAiProviderAccountController extends Controller
 
             if ($probeSucceeded && in_array('vision', $capabilities, true)) {
                 if ($account->provider !== 'cloudflare') {
-                    throw new \\RuntimeException('vision_provider_not_supported');
+                    throw new \RuntimeException('vision_provider_not_supported');
                 }
 
                 // A tiny synthetic image verifies the selected vision model without
                 // sending any product, user, or private content during account setup.
-                $visionProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                     ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                     ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.(string) data_get($account->models, 'vision'), [
                         'task' => 'query',
@@ -316,14 +316,14 @@ class ProductAiProviderAccountController extends Controller
 
             if ($probeSucceeded && in_array('audio', $capabilities, true)) {
                 $sampleRate = 16000;
-                $pcm = str_repeat("\\0", 1600);
+                $pcm = str_repeat("\0", 32000);
                 $wav = 'RIFF'.pack('V', 36 + strlen($pcm))
                     .'WAVEfmt '.pack('VvvVVvv', 16, 1, 1, $sampleRate, $sampleRate * 2, 2, 16)
                     .'data'.pack('V', strlen($pcm)).$pcm;
                 $audioModel = (string) data_get($account->models, 'audio', '');
 
                 if ($account->provider === 'cloudflare') {
-                    $audioProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    $audioProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                         ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(30)
                         ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.$audioModel, [
                             'audio' => base64_encode($wav),
@@ -332,7 +332,7 @@ class ProductAiProviderAccountController extends Controller
                         ]);
                     $audioText = $audioProbe->json('result.text');
                 } elseif ($account->provider === 'groq') {
-                    $audioProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    $audioProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                         ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(30)
                         ->attach('file', $wav, 'farast-audio-probe.wav', 'audio/wav')
                         ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
@@ -342,7 +342,7 @@ class ProductAiProviderAccountController extends Controller
                         ]);
                     $audioText = $audioProbe->json('text');
                 } else {
-                    throw new \\RuntimeException('audio_provider_not_supported');
+                    throw new \RuntimeException('audio_provider_not_supported');
                 }
 
                 $probeSucceeded = $audioProbe->successful() && is_string($audioText);
