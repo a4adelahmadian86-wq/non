@@ -381,11 +381,22 @@
         throw new Error(firstError || payload.message || 'ذخیره محصول انجام نشد.');
       }
       if (!payload.edit_url) throw new Error('سرور نشانی ادامه ویرایش محصول را برنگرداند.');
-      editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی در همین فضا…';
-      await loadProductEditor(payload.edit_url);
-      editorStatus.textContent = payload.product_type === 'course'
-        ? 'مشخصات دوره ذخیره شد. از همین فضای کاری می‌توانید رسانه‌ها را تکمیل و ساختار دوره را ادامه دهید.'
-        : 'مشخصات محصول ذخیره شد. رسانه‌ها و فایل‌های محصول را در همین فضای کاری تکمیل کنید.';
+      if (payload.created) {
+        editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی در همین فضا…';
+        await loadProductEditor(payload.edit_url);
+        editorStatus.textContent = payload.product_type === 'course'
+          ? 'مشخصات دوره ذخیره شد. از همین فضای کاری می‌توانید رسانه‌ها را تکمیل و ساختار دوره را ادامه دهید.'
+          : 'مشخصات محصول ذخیره شد. رسانه‌ها و فایل‌های محصول را در همین فضای کاری تکمیل کنید.';
+      } else {
+        editorStatus.textContent = 'تغییرات محصول ذخیره شد؛ فضای کاری و بخش‌های باز فعلی حفظ شدند.';
+        if (button) {
+          button.disabled = false;
+          button.removeAttribute('aria-busy');
+          button.dataset.workspaceSubmitting = '0';
+          button.dataset.submitting = '0';
+          button.textContent = button.dataset.originalText || 'ذخیره اطلاعات محصول';
+        }
+      }
     } catch (error) {
       editorStatus.textContent = error.message || 'ذخیره محصول ممکن نشد؛ اطلاعات فرم حفظ شده‌اند.';
       if (button) {
