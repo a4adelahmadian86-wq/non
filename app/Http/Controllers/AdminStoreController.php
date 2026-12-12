@@ -817,6 +817,7 @@ class AdminStoreController extends Controller
         $request->validate([
             'file' => ['required', 'file', 'max:'.$maxKilobytes],
             'is_primary' => 'nullable|boolean',
+            'relative_path' => 'nullable|string|max:1024',
         ]);
 
         $upload = $request->file('file');
