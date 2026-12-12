@@ -435,6 +435,13 @@
   };
   ensureDocumentText();
 
+  if (['pending', 'upgrading', 'failed', 'unavailable'].includes(root.dataset.readerAudioStatus)) {
+    loadModule('/js/farast-reader-document-audio.js?v=20261212workspace1').catch(error => {
+      console.error('[FARAST Reader audio readiness]', error);
+      setStatus('بررسی وضعیت آماده‌سازی صوت ناموفق بود.');
+    });
+  }
+
   const storage = window.FarastReaderDurableStore;
   if (storage) {
     const product = String(root.dataset.productId || location.pathname);
