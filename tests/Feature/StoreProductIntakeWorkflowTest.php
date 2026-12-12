@@ -267,6 +267,74 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->assertTrue($snapshot['has_structurally_valid_primary_file']);
     }
 
+    public function test_invalid_marketing_details_roll_back_product_and_file_attachment_together(): void
+    {
+        Storage::fake('private');
+        Queue::fake();
+        $admin = $this->admin();
+        $category = StoreCategory::create(['name' => 'دسته rollback', 'slug' => 'intake-marketing-rollback']);
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'files_reviewed',
+            'expires_at' => now()->addHours(2),
+        ]);
+        $contents = 'rollback product file bytes';
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('rollback.txt', $contents),
+            StorageManager::CRITICAL,
+            'products'
+        );
+        $ingestion = StoreProductIngestion::create([
+            'id' => (string) \Illuminate\Support\Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'rollback.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'inspection_json' => ['safe' => true],
+            'is_primary' => true,
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'completed',
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $this->actingAs($admin)->from(route('admin.store.intakes.details', $session))->post(
+            route('admin.store.intakes.submit', $session),
+            [
+                'category_id' => $category->id,
+                'title' => 'نباید ثبت شود',
+                'type' => 'digital_file',
+                'price_rials' => 100000,
+                'status' => 'draft',
+                'faqs' => [['question' => 'x', 'answer' => '']],
+                'audiences' => [],
+            ]
+        )->assertRedirect(route('admin.store.intakes.details', $session))
+            ->assertSessionHasErrors();
+
+        $this->assertDatabaseMissing('store_products', ['title' => 'نباید ثبت شود']);
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'id' => $ingestion->id,
+            'product_id' => null,
+            'status' => 'uploaded',
+            'managed_file_id' => $managed['managed_file_id'],
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'product_id' => null,
+            'status' => 'files_reviewed',
+        ]);
+    }
+
     public function test_cancelled_intake_file_cleanup_is_durable_and_retried_after_storage_failure(): void
     {
         Storage::fake('private');
