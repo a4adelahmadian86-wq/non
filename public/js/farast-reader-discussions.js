@@ -115,17 +115,28 @@
     const currentSection=Math.max(0,Number(activePage()?.dataset.index)||0);
     button.disabled=true;button.setAttribute('aria-busy','true');
     try{
-      if(currentSection!==targetSection){
-        const sectionChanged=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
+      const sectionChanged= currentSection!==targetSection;
+      if(sectionChanged){
+        const sectionReady=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
         const sectionThumb=root.querySelector('.farast-reader-thumb[data-goto="'+targetSection+'"]');
         if(!sectionThumb)throw new Error('Reader section control is unavailable');
         sectionThumb.click();
-        await sectionChanged;
+        await sectionReady;
       }
       const page=activePage();
-      if(page?.classList.contains('is-pdf')&&readerPageInput&&Number(readerPageInput.value)!==targetPage){
-        const changed=waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)===targetPage);
-        readerPageInput.value=String(targetPage);readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));await changed;
+      if(page?.classList.contains('is-pdf')&&readerPageInput){
+        // showItem() announces the section before its asynchronous PDF load/render completes.
+        // Wait for that first rendered-page event before changing the PDF page input.
+        const canvas=page.querySelector('.farast-pdf-canvas');
+        if(sectionChanged||!canvas||!canvas.width||!canvas.height){
+          await waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)>=1);
+        }
+        if(Number(readerPageInput.value)!==targetPage){
+          const changed=waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)===targetPage);
+          readerPageInput.value=String(targetPage);
+          readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));
+          await changed;
+        }
       }
       const active=activePage(),range=findQuoteRange(getTextContainer(active),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
       if(range){
