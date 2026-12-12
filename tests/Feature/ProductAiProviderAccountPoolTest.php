@@ -320,7 +320,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
     public function test_admin_cannot_add_a_second_free_quota_group_for_the_same_provider(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $this->account(['account_label' => 'First Cloudflare account']);
+        $this->account(['account_label' => 'First Cloudflare account', 'quota_group' => 'cloudflare-0123456789abcdef0123456789abcdef']);
 
         $this->actingAs($admin)
             ->post(route('admin.product-ai-providers.store'), [

@@ -144,7 +144,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["inspection"]["upstream_scan_status"], "clean")
         self.assertEqual(body["provider_status"]["gladia"], "disabled")
         self.assertEqual(body["provider_status"]["gemini"], "not_requested")
-        self.assertEqual(body["provider_status"]["groq_text"], "not_configured")
+        self.assertEqual(body["provider_status"]["groq_text"], "not_requested")
         self.assertTrue(any("هیچ متن فایلی" in warning for warning in body["warnings"]))
         self.assertEqual(body["analysis_batch_count"], 0)
         self.assertEqual(body["failed_analysis_batches"], 0)
@@ -164,7 +164,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "GEMINI_API_KEY": "AIza-test-only-not-a-real-key",
             "GROQ_API_KEY": "test-groq-key",
             "GROQ_ZDR_CONFIRMED": "",
-        }, clear=False), patch("file_pipeline.analyze_image_with_groq", new_callable=AsyncMock) as vision, patch(
+        }, clear=False), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
             "file_pipeline.analyze_extracted_content", new_callable=AsyncMock
         ) as text_review:
             response = self.client.post(
@@ -182,7 +182,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         body = response.json()
         self.assertEqual(body["provider_status"]["gemini"], "not_requested")
-        self.assertEqual(body["provider_status"]["groq_vision"], "not_configured")
+        self.assertEqual(body["provider_status"]["groq_vision"], "disabled_offline")
         self.assertEqual(body["provider_status"]["groq_text"], "not_configured")
         self.assertEqual(body["inspection"]["embedded_image_count"], 1)
         self.assertTrue(body["inspection"]["visual_review_required"])
@@ -280,10 +280,14 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(source["facts"][0]["verification_status"], "evidence_backed")
         self.assertEqual(source["facts"][0]["locator"]["page"], 3)
 
-    def test_gemini_model_identifier_is_not_accepted_as_api_key(self):
-        from main import _gemini_api_key_is_configured
-        with patch.dict(os.environ, {"GEMINI_API_KEY": "gemini-2.5-flash", "GEMINI_MODEL": "gemini-2.5-flash"}, clear=False):
-            self.assertFalse(_gemini_api_key_is_configured())
+    def test_legacy_gemini_environment_key_does_not_configure_the_provider_pool(self):
+        from provider_broker import broker_configured
+        with patch.dict(os.environ, {
+            "GEMINI_API_KEY": "gemini-3.8-flash",
+            "PRODUCT_AI_BROKER_URL": "",
+            "PRODUCT_AI_BROKER_TOKEN": "",
+        }, clear=False):
+            self.assertFalse(broker_configured())
 
     def test_docx_reader_source_keeps_semantic_blocks_while_pdf_remains_visual_artifact(self):
         document = Document()
@@ -451,7 +455,9 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "CLOUDFLARE_ACCOUNT_ID": "",
             "CLOUDFLARE_API_TOKEN": "",
             "GEMINI_API_KEY": "",
-        }, clear=False), patch("main.cloudflare_chat_completion", new_callable=AsyncMock) as model:
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
+        }, clear=False), patch("main.broker_configured", return_value=True) as broker:
             response = self.client.post(
                 "/v1/reviews/products",
                 headers={"Authorization": "Bearer test-token"},
@@ -465,7 +471,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["model"], "offline-structural-only")
         self.assertFalse(body["automated_publication"])
         self.assertIn("بازبینی انسانی", body["summary"])
-        model.assert_not_awaited()
+        broker.assert_not_called()
 
     def test_offline_mode_file_review_extracts_without_calling_external_models(self):
         with patch.dict(os.environ, {
