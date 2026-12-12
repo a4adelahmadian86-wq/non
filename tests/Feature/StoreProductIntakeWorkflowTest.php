@@ -5,7 +5,6 @@ namespace Tests\Feature;
 use App\Jobs\ReviewProductIntakeFile;
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
-use App\Models\StoreProductFile;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
