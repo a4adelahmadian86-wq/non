@@ -335,6 +335,9 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         }, ensure_ascii=False)
 
         class FakeProviderClient:
+            def __init__(self, *args, **kwargs):
+                pass
+
             async def __aenter__(self):
                 return self
 
