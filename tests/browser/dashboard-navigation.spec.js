@@ -56,7 +56,7 @@ test.describe('Dashboard navigation recovery', () => {
     await second.locator('summary').click();
     await expect(second).toHaveAttribute('open', '');
     await expect(first).not.toHaveAttribute('open', '');
-    await expect(groups.locator('details[open]')).toHaveCount(1);
+    await expect(page.locator('[data-dashboard-nav-group][open]')).toHaveCount(1);
   });
 
   test('mobile collapsed navigation keeps a visible, usable reopen control', async ({ page }) => {
