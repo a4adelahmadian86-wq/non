@@ -239,7 +239,10 @@ class ReviewProductIntakeFile implements ShouldQueue
                 return;
             }
 
-            $statuses = $lockedSession->ingestions()->pluck('supervisor_status');
+            $statuses = $lockedSession->ingestions()
+                ->whereNull('product_id')
+                ->whereNotIn('status', ['rejected', 'deleted'])
+                ->pluck('supervisor_status');
             $nextStatus = match (true) {
                 $statuses->contains(fn ($value) => in_array($value, ['blocked', 'failed', 'manual_review_required'], true)) => 'review_attention',
                 $statuses->isNotEmpty() && $statuses->every(fn ($value) => $value === 'completed') => 'files_reviewed',
