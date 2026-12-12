@@ -82,6 +82,22 @@ class StoreCourseLearningController extends Controller
             'completed' => 'sometimes|boolean',
         ]);
 
+
+        if ($request->boolean('completed') && $lesson->lesson_type === 'lab') {
+            $lab = $lesson->lab;
+            if ($lab && $lab->is_enabled && $lab->is_required_for_completion) {
+                $attempts = \App\Models\StoreCourseLabAttempt::query()
+                    ->where('lab_id', $lab->id)
+                    ->where('enrollment_id', $enrollment->id);
+                if ($lab->mode === 'exam') {
+                    $attempts->where('status', 'graded')->where('passed', true);
+                } else {
+                    $attempts->whereIn('status', ['submitted', 'graded']);
+                }
+                abort_unless($attempts->exists(), 403, 'برای تکمیل این جلسه ابتدا باید آزمایشگاه را ثبت کنید یا آزمون را با موفقیت بگذرانید.');
+            }
+        }
+
         $current = StoreCourseLessonProgress::query()
             ->where('enrollment_id', $enrollment->id)
             ->where('lesson_id', $lesson->id)
