@@ -39,6 +39,7 @@ return new class extends Migration
                 $table->string('last_failure_code', 80)->nullable();
                 $table->json('metadata')->nullable();
                 $table->timestamps();
+                $table->softDeletes();
                 $table->index(['provider', 'enabled', 'priority'], 'ai_provider_accounts_route_idx');
                 $table->index(['provider', 'quota_group'], 'ai_provider_accounts_quota_group_idx');
             });
