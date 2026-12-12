@@ -24,7 +24,8 @@ class DashboardShellStabilityTest extends TestCase
             ->get('/admin')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
-            ->assertSee('مرکز عملیات');
+            ->assertSee('مرکز عملیات')
+            ->assertDontSee('/css/finance.css', false);
 
         $users = $this->actingAs($admin)
             ->get('/admin/users')
@@ -32,9 +33,19 @@ class DashboardShellStabilityTest extends TestCase
             ->assertSee('farast-dashboard-nav')
             ->assertSee('مرکز عملیات');
 
+        $finance = $this->actingAs($admin)
+            ->get('/admin/finance')
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('/css/finance.css', false);
+
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($users->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($finance->getContent())
         );
     }
 
@@ -52,13 +63,15 @@ class DashboardShellStabilityTest extends TestCase
             ->get('/dashboard')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
-            ->assertSee('فضای کاری');
+            ->assertSee('فضای کاری')
+            ->assertDontSee('/css/finance.css', false);
 
         $wallet = $this->actingAs($customer)
             ->get('/wallet')
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
-            ->assertSee('کیف پول فراست');
+            ->assertSee('کیف پول فراست')
+            ->assertSee('/css/finance.css', false);
 
         $this->assertSame(
             $this->navigationLinks($dashboard->getContent()),

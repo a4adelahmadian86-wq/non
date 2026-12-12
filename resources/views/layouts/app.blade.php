@@ -27,7 +27,7 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 @endif
 @if(!$isReader)
 <link rel="stylesheet" href="/css/farast.css"><link rel="stylesheet" href="/css/ui-polish.css"><link rel="stylesheet" href="/css/site-premium.css?v=20261107nav1">
-@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1">@if(!$isDashboard)<link rel="stylesheet" href="/css/farast-search.css?v=20261115global1">@endif<link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1"><link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">
+@if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard&&!$isAuthPage)<link rel="stylesheet" href="/css/farast-public-chrome.css?v=20261110compact1">@endif<link rel="stylesheet" href="/css/farast-app.css?v=20261116ai1">@if(!$isDashboard)<link rel="stylesheet" href="/css/farast-search.css?v=20261115global1">@endif<link rel="stylesheet" href="/css/farast-experience.css?v=20261108ux1">@if(request()->routeIs('wallet', 'wallet.*', 'checkout', 'checkout.*', 'admin.finance', 'admin.social', 'social'))<link rel="stylesheet" href="/css/finance.css?v=20261110storecheckout1">@endif
 @if(request()->routeIs('home'))<link rel="stylesheet" href="{{ asset('css/home.css') }}">@endif
 @if($isDashboard)<link rel="stylesheet" href="/css/dashboard-navigation.css">@endif
 @if($isEditor)
