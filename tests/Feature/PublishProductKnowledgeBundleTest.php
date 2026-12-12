@@ -204,6 +204,9 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
 
         $this->approveKnowledgeSnapshot($product);
+        $stagedContext = app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh());
+        $this->assertSame([], $stagedContext['sources'], 'AI consumers must not read SQL staging before a verified private bundle exists.');
+        $this->assertSame(1, $document->chunks()->count(), 'The reviewer staging remains available until the bundle is published.');
         $currentApproval = $metadataReviewGate->checkKnowledge($product->fresh());
         $this->assertTrue($currentApproval['approved'], json_encode($currentApproval));
         $chunkText = $staleChunkText;
@@ -271,6 +274,9 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertArrayNotHasKey('summary', $persistedReview);
         $this->assertArrayNotHasKey('findings', $persistedReview);
         $this->assertArrayNotHasKey('media_reports', $persistedReview);
+        $approvedContext = app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh());
+        $this->assertSame($chunkText, data_get($approvedContext, 'sources.0.chunks.0.content'));
+        $this->assertSame('A verified visual report.', data_get($approvedContext, 'sources.0.media_reports.visual'));
         $this->assertSame(1, (int) data_get(StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->metadata, 'knowledge_bundle_encryption_version'));
         $hydratedDocument = $document->fresh(['file', 'product']);
         $bundleReader = app(ProductKnowledgeBundleReader::class);
