@@ -134,8 +134,10 @@ class DashboardMultiRoleWorkbenchTest extends TestCase
     public function test_reserved_responsibility_roles_do_not_enable_personalization_or_role_defaults(): void
     {
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
-        $unassignedId = $this->createRole('unassigned', 'نیازمند تعیین مسئولیت');
-        $responsibilityId = $this->createRole('responsibility', 'مسئولیت فرعی');
+        $unassignedId = (int) DB::table('roles')->where('key', 'unassigned')->value('id');
+        $responsibilityId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
+        $this->assertGreaterThan(0, $unassignedId);
+        $this->assertGreaterThan(0, $responsibilityId);
         $this->assignRole($user, $unassignedId);
         $this->assignRole($user, $responsibilityId);
 
