@@ -192,7 +192,7 @@
   };
   makeSelectionAction('highlight', 'هایلایت', 'fa-highlighter');
   makeSelectionAction('note', 'یادداشت', 'fa-note-sticky');
-  document.body.append(selectionActions);
+  root.append(selectionActions);
 
   let selectedRange = null;
   let selectedLayer = null;
