@@ -191,6 +191,9 @@ class ProductAiProviderAccountController extends Controller
     {
         $id = $account->id;
         $provider = $account->provider;
+        $account->api_key = '';
+        $account->enabled = false;
+        $account->save();
         $account->delete();
         app(AuditLogService::class)->record($request->user()->id, 'product_ai.account_deleted', $request->ip(), [
             'account_id' => $id,
