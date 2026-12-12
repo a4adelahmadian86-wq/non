@@ -57,7 +57,7 @@ class AdminAccessController extends Controller
     public function storeRole(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'key' => ['required', 'string', 'max:100'],
+            'key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_.-]{2,99}$/', 'unique:roles,key', 'not_in:admin,user,employee,organization_manager,team_supervisor,observer,guest,responsibility,unassigned'],
             'name' => ['required', 'string', 'max:160'],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', 'exists:permissions,key'],
