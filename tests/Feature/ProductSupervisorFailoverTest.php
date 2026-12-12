@@ -98,6 +98,22 @@ class ProductSupervisorFailoverTest extends TestCase
         Http::assertSent(fn (Request $request) => $request->url() === 'http://127.0.0.1:8088/v1/reviews/products');
     }
 
+    public function test_local_only_policy_rejects_link_local_cloud_metadata_address(): void
+    {
+        config([
+            'services.product_supervisor.local_only' => true,
+            'services.product_supervisor.url' => 'http://169.254.169.254',
+            'services.product_supervisor.token' => 'must-not-be-sent',
+            'services.product_supervisor.fallback_url' => null,
+            'services.product_supervisor.fallback_token' => null,
+        ]);
+
+        $this->expectException(\\RuntimeException::class);
+        $this->expectExceptionMessage('product_supervisor_not_configured');
+
+        app(ProductSupervisorClient::class)->review(['product_id' => '42']);
+    }
+
     public function test_product_review_falls_back_to_domestic_node_after_primary_server_error(): void
     {
         Http::fake([
