@@ -232,7 +232,7 @@ class ProductAiProviderAccountController extends Controller
             'provider_terms_confirmed' => ['required', 'accepted'],
             'zdr_confirmed' => ['required_if:provider,groq', 'nullable', 'accepted'],
             'requests_per_minute' => ['nullable', 'integer', 'min:1', 'max:100000'],
-            'requests_per_day' => ['required_without_all:requests_per_minute,requests_per_month,tokens_per_day,tokens_per_month', 'nullable', 'integer', 'min:1', 'max:10000000'],
+            'requests_per_day' => ['nullable', 'integer', 'min:1', 'max:10000000'],
 
             'requests_per_month' => ['nullable', 'integer', 'min:1', 'max:100000000'],
             'tokens_per_day' => ['nullable', 'integer', 'min:1'],
@@ -273,7 +273,7 @@ class ProductAiProviderAccountController extends Controller
                 $model = (string) ($defaults[$data['provider']][$capability] ?? '');
             }
             if ($model === '' || ! preg_match($patterns[$data['provider']], $model) || str_contains($model, '..')) {
-                throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                throw \Illuminate\Validation\ValidationException::withMessages([
                     $capability.'_model' => 'مدل پیش‌فرض برای این قابلیت موجود نیست؛ شناسه مدل معتبر وارد کنید.',
                 ]);
             }
