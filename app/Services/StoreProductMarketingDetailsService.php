@@ -87,8 +87,8 @@ class StoreProductMarketingDetailsService
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            if ($lockedProduct->type !== 'digital_file') {
-                throw new InvalidArgumentException('Marketing details in this workflow are limited to digital-file products.');
+            if (! in_array($lockedProduct->type, ['digital_file', 'course'], true)) {
+                throw new InvalidArgumentException('Marketing details are supported only for digital-file and course products.');
             }
 
             $faqIds = [];
