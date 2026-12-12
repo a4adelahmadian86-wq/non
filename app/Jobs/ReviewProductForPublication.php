@@ -6,7 +6,6 @@ use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\AuditEventService;
 use App\Services\AuthorizationService;
-use App\Services\ProductKnowledgeService;
 use App\Services\ProductPublicationReadiness;
 use App\Services\ProductSupervisorClient;
 use App\Services\ProductSupervisorSnapshotBuilder;
@@ -35,7 +34,6 @@ class ReviewProductForPublication implements ShouldQueue
     public function handle(
         ProductSupervisorClient $supervisor,
         ProductSupervisorSnapshotBuilder $snapshotBuilder,
-        ProductKnowledgeService $knowledge,
         ProductPublicationReadiness $readiness,
         AuthorizationService $authorization
     ): void {
@@ -77,12 +75,11 @@ class ReviewProductForPublication implements ShouldQueue
             'course' => true,
         ], (array) ($settings['checks'] ?? []));
 
-        $snapshot = $snapshotBuilder->build($product, $settings);
+        $snapshot = $snapshotBuilder->buildReviewSnapshot($product, $settings);
         if (($snapshot['checks'] ?? []) === []) {
             $settings['checks'] = array_fill_keys(['content', 'pricing', 'seo', 'media', 'policy', 'course'], true);
             $snapshot = $snapshotBuilder->build($product, $settings);
         }
-        $snapshot['document_knowledge'] = $knowledge->contextForProduct($product, 12000);
         $snapshotHash = $snapshotBuilder->fingerprint($snapshot);
 
         $review = $supervisor->review($snapshot);
@@ -95,8 +92,7 @@ class ReviewProductForPublication implements ShouldQueue
         $freshSettings['enabled'] = true;
         $freshSettings['mode'] = 'review_gate';
         $freshSettings['checks'] = $settings['checks'];
-        $freshSnapshot = $snapshotBuilder->build($product, $freshSettings);
-        $freshSnapshot['document_knowledge'] = $knowledge->contextForProduct($product, 12000);
+        $freshSnapshot = $snapshotBuilder->buildReviewSnapshot($product, $freshSettings);
         if (! hash_equals($snapshotHash, $snapshotBuilder->fingerprint($freshSnapshot))) {
             $this->storeWorkflow($product, [
                 'status' => 'stale',
@@ -106,25 +102,87 @@ class ReviewProductForPublication implements ShouldQueue
             return;
         }
 
-        $blockers = $readiness->publicationBlockers($product);
         $verdict = (string) ($review['verdict'] ?? 'blocked');
-        $submitterId = (int) data_get($product->metadata, 'publication_workflow.submitted_by', 0);
-        $submitter = $submitterId > 0 ? User::query()->find($submitterId) : null;
 
-        if ($blockers !== []) {
-            $status = 'blocked';
-        } elseif ($verdict === 'approved') {
-            $status = $submitter && $authorization->allows($submitter, 'store.publish_products')
-                ? 'published'
-                : 'awaiting_admin_approval';
-        } else {
-            // Any rejection or requested change requires an explicit human decision,
-            // including when the submitter has publication permission.
-            $status = 'awaiting_manual_approval';
-        }
-
-        DB::transaction(function () use ($product, $review, $status, $verdict, $blockers, $submitterId) {
+        DB::transaction(function () use ($product, $review, $verdict, $snapshotHash, $settings, $snapshotBuilder, $readiness, $authorization) {
             $locked = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+
+            // Lock the reviewed data and verify the snapshot again under the
+            // product lock immediately before any publication state transition.
+            if ($locked->type === 'course') {
+                $course = $locked->course()->lockForUpdate()->first();
+                if ($course) {
+                    $sectionIds = \App\Models\StoreCourseSection::query()
+                        ->where('course_id', $course->id)
+                        ->lockForUpdate()
+                        ->pluck('id')
+                        ->all();
+                    if ($sectionIds) {
+                        \App\Models\StoreCourseLesson::query()
+                            ->whereIn('section_id', $sectionIds)
+                            ->lockForUpdate()
+                            ->get(['id']);
+                    }
+                }
+            }
+            $locked->files()->lockForUpdate()->get(['id']);
+            $locked->images()->lockForUpdate()->get(['id']);
+            $locked->previews()->lockForUpdate()->get(['id']);
+            $locked->faqs()->lockForUpdate()->get(['id']);
+            $locked->audiences()->lockForUpdate()->get(['id']);
+            \App\Models\StoreProductDocument::query()->where('product_id', $locked->id)->lockForUpdate()->get(['id']);
+
+            $freshSettings = (array) data_get($locked->metadata, 'ai_supervisor', []);
+            $freshSettings['enabled'] = true;
+            $freshSettings['mode'] = 'review_gate';
+            $freshSettings['checks'] = $settings['checks'];
+            $freshSnapshot = $snapshotBuilder->buildReviewSnapshot($locked, $freshSettings);
+            if (! hash_equals($snapshotHash, $snapshotBuilder->fingerprint($freshSnapshot))) {
+                $metadata = (array) ($locked->metadata ?? []);
+                $supervisorMeta = (array) data_get($metadata, 'ai_supervisor', []);
+                $supervisorMeta['last_review'] = $review;
+                $supervisorMeta['last_reviewed_at'] = now()->toISOString();
+                $metadata['ai_supervisor'] = $supervisorMeta;
+
+                $workflow = (array) data_get($metadata, 'publication_workflow', []);
+                $workflow['status'] = 'stale';
+                $workflow['review_id'] = (string) ($review['review_id'] ?? '');
+                $workflow['last_error_code'] = 'product_changed_before_supervisor_result_commit';
+                $workflow['stale_at'] = now()->toISOString();
+                $workflow['publication_authorized'] = false;
+                $workflow['automated_publication'] = false;
+                $metadata['publication_workflow'] = $workflow;
+                $locked->metadata = $metadata;
+                $locked->save();
+
+                app(AuditEventService::class)->record(
+                    'store.product.publication_supervisor_result_stale',
+                    null,
+                    null,
+                    'store_product',
+                    $locked->id,
+                    ['review_id' => $workflow['review_id'], 'snapshot_hash' => $snapshotHash],
+                    'system'
+                );
+
+                return;
+            }
+
+            $blockers = $readiness->publicationBlockers($locked);
+            $submitterId = (int) data_get($locked->metadata, 'publication_workflow.submitted_by', 0);
+            $submitter = $submitterId > 0 ? User::query()->find($submitterId) : null;
+
+            if ($blockers !== []) {
+                $status = 'blocked';
+            } elseif ($verdict === 'approved') {
+                $status = $submitter && $authorization->allows($submitter, 'store.products.publish')
+                    ? 'published'
+                    : 'awaiting_admin_approval';
+            } else {
+                // Any rejection or requested change requires an explicit human decision.
+                $status = 'awaiting_manual_approval';
+            }
+
             $metadata = (array) ($locked->metadata ?? []);
             $supervisorMeta = (array) data_get($metadata, 'ai_supervisor', []);
             $supervisorMeta['last_review'] = $review;

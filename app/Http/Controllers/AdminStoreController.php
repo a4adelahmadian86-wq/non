@@ -435,70 +435,47 @@ class AdminStoreController extends Controller
             : redirect()->to(route('admin.store.edit', $product).'#product-files')->with('status', 'محصول و فایل‌های بررسی‌شده ثبت شدند؛ انتشار فقط پس از بررسی ناظر و مجوز لازم انجام می‌شود.');
     }
 
-    public function approveManualPublication(Request $request, StoreProduct $product, AuthorizationService $authorization, \App\Services\ProductPublicationReadiness $readiness)
-    {
-        abort_unless($authorization->allows($request->user(), 'store.publish_products'), 403, 'مجوز انتشار محصول را ندارید.');
+    public function approveManualPublication(
+        Request $request,
+        StoreProduct $product,
+        AuthorizationService $authorization,
+        \App\Services\ProductPublicationReadiness $readiness,
+        ProductSupervisorSnapshotBuilder $snapshotBuilder
+    ) {
+        abort_unless($authorization->allows($request->user(), 'store.products.publish'), 403, 'مجوز انتشار محصول را ندارید.');
         $data = $request->validate([
             'reason' => 'required|string|min:10|max:1000',
         ]);
 
-        DB::transaction(function () use ($request, $product, $readiness, $data) {
+        $staleReview = false;
+        DB::transaction(function () use ($request, $product, $readiness, $snapshotBuilder, $data, &$staleReview) {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
 
-            $marketingDetailsChanged = false;
-            if ($saveMarketingDetails) {
-                $existingFaqs = \App\Models\StoreProductFaq::query()
-                    ->where('product_id', $lockedProduct->id)
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('id')
-                    ->get(['question', 'answer', 'sort_order'])
-                    ->map(fn ($item) => [
-                        'question' => trim((string) $item->question),
-                        'answer' => trim((string) $item->answer),
-                        'sort_order' => (int) $item->sort_order,
-                    ])->all();
-                $submittedFaqs = collect($faqs)->map(function ($item, $index): array {
-                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
-
-                    return [
-                        'question' => trim((string) ($item['question'] ?? '')),
-                        'answer' => trim((string) ($item['answer'] ?? '')),
-                        'sort_order' => (int) ($item['sort_order'] ?? $index),
-                    ];
-                })->values()->all();
-                $existingAudiences = \App\Models\StoreProductAudience::query()
-                    ->where('product_id', $lockedProduct->id)
-                    ->where('is_active', true)
-                    ->orderBy('sort_order')
-                    ->orderBy('id')
-                    ->get(['name', 'description', 'sort_order'])
-                    ->map(fn ($item) => [
-                        'name' => trim((string) $item->name),
-                        'description' => filled($item->description) ? trim((string) $item->description) : null,
-                        'sort_order' => (int) $item->sort_order,
-                    ])->all();
-                $submittedAudiences = collect($audiences)->map(function ($item, $index): array {
-                    if (! is_array($item)) return ['invalid' => get_debug_type($item)];
-                    $description = trim((string) ($item['description'] ?? ''));
-
-                    return [
-                        'name' => trim((string) ($item['name'] ?? '')),
-                        'description' => $description !== '' ? $description : null,
-                        'sort_order' => (int) ($item['sort_order'] ?? $index),
-                    ];
-                })->values()->all();
-
-                $existingMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
-                    'faqs' => $existingFaqs,
-                    'audiences' => $existingAudiences,
-                ]);
-                $submittedMarketingFingerprint = ProductSupervisorSnapshotBuilder::fingerprintMetadata([
-                    'faqs' => $submittedFaqs,
-                    'audiences' => $submittedAudiences,
-                ]);
-                $marketingDetailsChanged = ! hash_equals($existingMarketingFingerprint, $submittedMarketingFingerprint);
+            // Lock the reviewed inputs in the same transaction before rebuilding
+            // the supervisor snapshot. This closes the stale-review approval gap.
+            if ($lockedProduct->type === 'course') {
+                $course = $lockedProduct->course()->lockForUpdate()->first();
+                if ($course) {
+                    $sectionIds = \App\Models\StoreCourseSection::query()
+                        ->where('course_id', $course->id)
+                        ->lockForUpdate()
+                        ->pluck('id')
+                        ->all();
+                    if ($sectionIds) {
+                        \App\Models\StoreCourseLesson::query()
+                            ->whereIn('section_id', $sectionIds)
+                            ->lockForUpdate()
+                            ->get(['id']);
+                    }
+                }
             }
+            StoreProductFile::query()->where('product_id', $lockedProduct->id)->lockForUpdate()->get(['id']);
+            \App\Models\StoreProductDocument::query()->where('product_id', $lockedProduct->id)->lockForUpdate()->get(['id']);
+            $lockedProduct->images()->lockForUpdate()->get(['id']);
+            $lockedProduct->previews()->lockForUpdate()->get(['id']);
+            $lockedProduct->faqs()->lockForUpdate()->get(['id']);
+            $lockedProduct->audiences()->lockForUpdate()->get(['id']);
+
             $metadata = (array) ($lockedProduct->metadata ?? []);
             $workflow = (array) data_get($metadata, 'publication_workflow', []);
             abort_unless(
@@ -509,6 +486,38 @@ class AdminStoreController extends Controller
 
             $review = data_get($metadata, 'ai_supervisor.last_review');
             abort_unless(is_array($review) && filled($review['review_id'] ?? null), 409, 'گزارش ناظر برای تأیید دستی موجود نیست.');
+
+            $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
+            $supervisorSettings['enabled'] = true;
+            $supervisorSettings['mode'] = 'review_gate';
+            $supervisorSettings['checks'] = array_replace([
+                'content' => true,
+                'pricing' => true,
+                'seo' => true,
+                'media' => true,
+                'policy' => true,
+                'course' => true,
+            ], (array) ($supervisorSettings['checks'] ?? []));
+
+            $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($lockedProduct, $supervisorSettings);
+            $currentSnapshotHash = $snapshotBuilder->fingerprint($currentSnapshot);
+            if (! filled($review['snapshot_hash'] ?? null)
+                || ! hash_equals((string) $review['snapshot_hash'], $currentSnapshotHash)) {
+                $workflow['status'] = 'stale';
+                $workflow['last_error_code'] = 'manual_approval_rejected_stale_supervisor_snapshot';
+                $workflow['stale_at'] = now()->toISOString();
+                $metadata['publication_workflow'] = $workflow;
+                $lockedProduct->metadata = $metadata;
+                $lockedProduct->save();
+                $staleReview = true;
+
+                $this->audit('store.product.manual_publication_rejected_stale_review', $lockedProduct, [
+                    'review_id' => (string) ($review['review_id'] ?? ''),
+                    'reason' => 'supervisor_snapshot_changed_before_manual_approval',
+                ]);
+
+                return;
+            }
 
             $blockers = $readiness->publicationBlockers($lockedProduct);
             abort_if($blockers !== [], 409, 'ابتدا موانع فنی انتشار را برطرف کنید: '.implode(' ', $blockers));
@@ -522,6 +531,7 @@ class AdminStoreController extends Controller
             $workflow['publication_authorized'] = true;
             $workflow['automated_publication'] = false;
             $workflow['published_at'] = now()->toISOString();
+            $workflow['last_error_code'] = null;
             $metadata['publication_workflow'] = $workflow;
             $lockedProduct->metadata = $metadata;
             $lockedProduct->save();
@@ -530,52 +540,18 @@ class AdminStoreController extends Controller
                 'ai_verdict' => (string) ($workflow['ai_verdict'] ?? data_get($review, 'verdict', 'unknown')),
                 'reason' => trim($data['reason']),
                 'manual_approved_by' => (int) $request->user()->id,
+                'review_id' => (string) $review['review_id'],
+                'snapshot_hash' => (string) $review['snapshot_hash'],
             ]);
         }, 3);
 
-        return redirect()->route('admin.store.edit', $product)->with('status', 'تأیید دستی ثبت شد و محصول منتشر گردید.');
-    }
-
-    public function edit(StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator)
-    {
-        $product->load(['files.document', 'previews', 'images', 'category', 'course.sections.lessons', 'tags', 'related']);
-        $categories = StoreCategory::orderBy('sort_order')->get();
-        $tags = StoreTag::query()->orderBy('name')->get();
-        $relatedProducts = app(ProductRelatedProductsService::class)->recommend($product);
-        $aiContentReadiness = $contentGenerator->readiness($product);
-
-        $hasSafePrimaryFile = $product->files->contains(fn ($file) => $file->purpose === 'product_download'
-            && $file->is_active && $file->is_primary && in_array($file->scan_status, ['clean', 'structural'], true));
-        $hasReadyReaderDocument = ($product->download_policy ?? 'signed') === 'reader_only'
-            && $publicationReadiness->hasReadyPrimaryReader($product);
-        $contentReady = $product->type === 'course'
-            ? ($product->course?->sections()->whereHas('lessons', fn ($query) => $query->publishable())->exists() ?? false)
-            : ($hasSafePrimaryFile && (($product->download_policy ?? 'signed') !== 'reader_only' || $hasReadyReaderDocument));
-
-        $supervisorSettings = (array) data_get($product->metadata, 'ai_supervisor', []);
-        $supervisorEnabled = (bool) data_get($supervisorSettings, 'enabled', false);
-        $storedSupervisorReview = data_get($supervisorSettings, 'last_review');
-        $supervisorReviewFresh = false;
-        if (is_array($storedSupervisorReview) && filled($storedSupervisorReview['snapshot_hash'] ?? null)) {
-            $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($product, $supervisorSettings);
-            $supervisorReviewFresh = hash_equals(
-                (string) $storedSupervisorReview['snapshot_hash'],
-                $snapshotBuilder->fingerprint($currentSnapshot)
-            );
+        if ($staleReview) {
+            return back()->withErrors([
+                'status' => 'گزارش ناظر با وضعیت فعلی محصول منطبق نیست؛ محصول به وضعیت بازبینی مجدد منتقل شد و تأیید دستی انجام نشد.',
+            ]);
         }
-        $readiness = [
-            ['label' => 'مشخصات و دسته‌بندی', 'ready' => filled($product->title) && filled($product->sku) && $product->category !== null && (bool) $product->category?->is_active, 'required' => true],
-            ['label' => 'قیمت‌گذاری', 'ready' => $product->price_rials !== null && $product->price_rials >= 0 && ($product->compare_at_price_rials === null || $product->compare_at_price_rials > $product->price_rials), 'required' => true],
-            ['label' => 'معرفی محصول', 'ready' => filled($product->short_description) || filled($product->description), 'required' => false],
-            ['label' => 'تصویر کاور', 'ready' => filled($product->cover_path), 'required' => false],
-            ['label' => $product->type === 'course' ? 'حداقل یک جلسه معتبر و منتشرشده' : (($product->download_policy ?? 'signed') === 'reader_only' ? 'فایل اصلی سالم و محتوای کامل خوانشگر' : 'فایل اصلی سالم و فعال'), 'ready' => $contentReady, 'required' => true],
-            ['label' => 'اطلاعات سئو', 'ready' => filled($product->seo_title) && filled($product->seo_description), 'required' => false],
-            ['label' => 'سیاست ناظر هوشمند', 'ready' => ! $supervisorEnabled || filled(data_get($product->metadata, 'ai_supervisor.mode')), 'required' => false],
-        ];
-        $publicationReady = collect($readiness)->where('required', true)->every(fn ($item) => $item['ready']);
-        $canPublishProducts = app(AuthorizationService::class)->allows(request()->user(), 'store.publish_products');
 
-        return view('admin.store.form', compact('product', 'categories', 'tags', 'relatedProducts', 'readiness', 'publicationReady', 'supervisorReviewFresh', 'aiContentReadiness', 'canPublishProducts'));
+        return redirect()->route('admin.store.edit', $product)->with('status', 'تأیید دستی ثبت شد و محصول منتشر گردید.');
     }
 
     public function update(Request $request, StoreProduct $product, ProductSupervisorSnapshotBuilder $snapshotBuilder, \App\Services\ProductPublicationReadiness $publicationReadiness, \App\Services\ProductContentGenerationService $contentGenerator, StoreProductMarketingDetailsService $marketingDetails)
