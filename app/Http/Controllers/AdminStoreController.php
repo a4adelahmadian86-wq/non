@@ -569,6 +569,7 @@ class AdminStoreController extends Controller
             $workflow['publication_authorized'] = true;
             $workflow['automated_publication'] = false;
             $workflow['manual_structural_scan_override'] = $structuralOnlyOverride;
+            $workflow['manual_structural_scan_override_available'] = false;
             $workflow['published_at'] = now()->toISOString();
             $workflow['last_error_code'] = null;
             $metadata['publication_workflow'] = $workflow;
@@ -913,6 +914,7 @@ class AdminStoreController extends Controller
                 $publicationMetadata = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
                 $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
                 $publicationWorkflow['manual_structural_scan_override'] = $structuralOnlyOverride;
+                $publicationWorkflow['manual_structural_scan_override_available'] = false;
                 if ($structuralOnlyOverride) {
                     if ($lockedProduct->status !== 'published' && ! filled($manualPublicationReason)) {
                         throw ValidationException::withMessages([
@@ -937,6 +939,7 @@ class AdminStoreController extends Controller
                 $publicationMetadata = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
                 $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
                 $publicationWorkflow['manual_structural_scan_override'] = false;
+                $publicationWorkflow['manual_structural_scan_override_available'] = false;
                 unset(
                     $publicationWorkflow['manual_structural_scan_override_by'],
                     $publicationWorkflow['manual_structural_scan_override_at'],
