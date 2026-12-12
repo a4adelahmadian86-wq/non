@@ -30,3 +30,18 @@
 .farast-reader-display-controls-content .reader-search-group{max-width:100%}
 .farast-reader-hub-panel>.farast-reader-advanced-panel{margin:0;border:0;background:transparent}
 @media(max-width:700px){.farast-reader-display-controls-content{display:grid;gap:8px;padding:8px}.farast-reader-display-controls-content>.farast-reader-toolgroup{min-width:0}}
+
+.farast-reader-selection-actions{position:fixed;z-index:1200;display:flex;align-items:center;gap:5px;padding:6px;border:1px solid var(--reader-line,#334155);border-radius:11px;background:var(--reader-panel,#111827);color:var(--reader-text,#e5e7eb);box-shadow:0 12px 36px rgba(0,0,0,.28);direction:rtl}
+.farast-reader-selection-actions[hidden]{display:none!important}
+.farast-reader-selection-actions button{display:inline-flex;align-items:center;gap:7px;min-height:34px;padding:6px 10px;border:1px solid transparent;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:.75rem;white-space:nowrap;cursor:pointer}
+.farast-reader-selection-actions button:hover,.farast-reader-selection-actions button:focus-visible{background:rgba(59,130,246,.16);border-color:rgba(96,165,250,.35);outline:none}
+.farast-reader-text-dialog{width:min(92vw,460px);max-width:460px;border:1px solid var(--reader-line,#334155);border-radius:14px;padding:0;background:var(--reader-panel,#111827);color:var(--reader-text,#e5e7eb);box-shadow:0 24px 80px rgba(0,0,0,.38)}
+.farast-reader-text-dialog::backdrop{background:rgba(3,8,18,.62);backdrop-filter:blur(3px)}
+.farast-reader-text-form{display:grid;gap:12px;padding:18px}
+.farast-reader-text-form strong{font-size:.92rem}
+.farast-reader-text-form textarea{width:100%;min-height:112px;resize:vertical;border:1px solid var(--reader-line,#334155);border-radius:9px;padding:10px;background:var(--reader-bg,#0f172a);color:var(--reader-text,#e5e7eb);font:inherit;line-height:1.7}
+.farast-reader-text-actions{display:flex;justify-content:flex-end;gap:8px}
+.farast-reader-text-actions button{min-height:36px;padding:6px 14px;border:1px solid var(--reader-line,#334155);border-radius:8px;background:transparent;color:var(--reader-text,#e5e7eb);font:inherit;cursor:pointer}
+.farast-reader-text-actions button[type=submit]{background:#2563eb;border-color:#2563eb;color:#fff}
+.farast-reader-text-form textarea:focus-visible{outline:2px solid #568cf0;outline-offset:2px}
+@media(max-width:520px){.farast-reader-selection-actions{gap:3px;padding:4px}.farast-reader-selection-actions button{padding:6px 8px;font-size:.7rem}}
