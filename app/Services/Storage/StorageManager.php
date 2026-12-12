@@ -664,8 +664,9 @@ class StorageManager
                 try {
                     $this->filesIr->downloadTo($volume, $path, $temporary);
                     $source = fopen($temporary, 'rb');
-                    if (! is_resource($source) || fseek($source, $start) !== 0) throw new RuntimeException('پرش به محدوده فایل Files.ir ناموفق بود.');
+                    if (! is_resource($source)) throw new RuntimeException('بازکردن فایل موقت محدوده Files.ir ناموفق بود.');
                     try {
+                        if (fseek($source, $start) !== 0) throw new RuntimeException('پرش به محدوده فایل Files.ir ناموفق بود.');
                         $remaining = $length;
                         while ($remaining > 0 && ! feof($source)) {
                             $chunk = fread($source, min(65536, $remaining));
