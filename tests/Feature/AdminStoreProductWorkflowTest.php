@@ -12,6 +12,7 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseSection;
 use App\Models\StoreCourseLesson;
 use App\Jobs\ProcessProductDocument;
+use App\Jobs\ReviewProductIntakeFile;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductIngestion;
 use App\Models\StoreProductIntakeSession;
@@ -28,6 +29,7 @@ use App\Services\ProductContentGenerationService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\DB;
 use Mockery;
 use Illuminate\Support\Facades\Queue;
@@ -1752,7 +1754,8 @@ class AdminStoreProductWorkflowTest extends TestCase
             'id' => $ingestion->id,
             'status' => 'uploaded',
         ]);
-        Queue::assertPushed(ProcessProductDocument::class);
+        Queue::assertPushed(ReviewProductIntakeFile::class);
+        Queue::assertNotPushed(ProcessProductDocument::class);
     }
 
 
