@@ -16,11 +16,13 @@ use App\Models\User;
 use App\Services\EditorAiAssistService;
 use App\Services\ProductContentGenerationService;
 use App\Services\ProductContentPrivacyFilter;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Services\ProductKnowledgeService;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductSupervisorClient;
 use App\Services\ProductMetadataReviewGate;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -334,7 +336,7 @@ class ProductContentGenerationTest extends TestCase
     {
         $data = $this->productWithKnowledge();
 
-        $reader = \\Mockery::mock(ProductKnowledgeBundleReader::class);
+        $reader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $reader->shouldReceive('hydrateDocument')->twice()->andReturnUsing(function (StoreProductDocument $document): bool {
             $chunkText = 'BUNDLE_ONLY_CHUNK: validated bundle content';
             $document->setRelation('chunks', collect([
@@ -365,7 +367,7 @@ class ProductContentGenerationTest extends TestCase
         });
         $this->app->instance(ProductKnowledgeBundleReader::class, $reader);
 
-        $gate = \\Mockery::mock(ProductMetadataReviewGate::class);
+        $gate = \Mockery::mock(ProductMetadataReviewGate::class);
         $gate->shouldReceive('check')->twice()->andReturn(['approved' => true]);
         $gate->shouldReceive('checkKnowledge')->twice()->andReturn(['approved' => true]);
         $this->app->instance(ProductMetadataReviewGate::class, $gate);
@@ -385,7 +387,7 @@ class ProductContentGenerationTest extends TestCase
 
         $queries = collect(array_merge($firstQueries, $secondQueries))
             ->pluck('query')
-            ->implode("\\n");
+            ->implode("\n");
 
         $this->assertDoesNotMatchRegularExpression(
             '/store_product_document_(?:chunks|facts|pages)/i',
