@@ -873,8 +873,6 @@ class StaffLifecycleServiceTest extends TestCase
         $senior = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $authorization = app(AuthorizationService::class);
         $authorization->syncDefaults();
-        $authorization->createRole($root, 'senior_manager', 'مدیر ارشد', ['access.manage']);
-
         app(StaffLifecycleService::class)->setPrimaryResponsibility(
             $root,
             $senior,

@@ -547,7 +547,7 @@ class AuthorizationService
         $name = trim($name);
         abort_unless((bool) preg_match('/^[a-z][a-z0-9_.-]{2,99}$/', $key), 422, 'کلید نقش معتبر نیست.');
         abort_unless($name !== '' && mb_strlen($name) <= 160, 422, 'نام نقش معتبر نیست.');
-        abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
+        abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'senior_manager', 'responsibility', 'unassigned', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
 
         return DB::transaction(function () use ($actor, $key, $name, $permissionKeys, $request): object {
             $roleId = DB::table('roles')->insertGetId([
