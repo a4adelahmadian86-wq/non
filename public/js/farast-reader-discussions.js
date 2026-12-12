@@ -16,10 +16,11 @@
   const clampText=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
   const activePage=()=>root.querySelector('.farast-reader-page-item.is-active');
   const getTextContainer=(page,pageNumber=null)=>{
-    const targetPage=Number(pageNumber);
-    if(Number.isInteger(targetPage)&&targetPage>0){
-      const continuousText=page?.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"] .farast-pdf-cont-text');
-      if(continuousText)return continuousText;
+    const requestedPage=Number(pageNumber);
+    const targetPage=Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:Math.max(1,Number(readerPageInput?.value)||1);
+    if(page?.querySelector('.farast-pdf-cont-page')){
+      const continuousPage=page.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"]');
+      return continuousPage?.querySelector('.farast-pdf-cont-text')||null;
     }
     return page?.querySelector('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer],.farast-reader-page-content');
   };
@@ -132,17 +133,24 @@
       }
       const page=activePage();
       if(page?.classList.contains('is-pdf')&&readerPageInput){
-        // showItem() announces the section before its asynchronous PDF load/render completes.
-        // Wait for that first rendered-page event before changing the PDF page input.
+        // showItem() announces the section before PDF.js has rendered its first page.
+        // The page-loaded event is the readiness signal for both single-page and continuous modes.
+        const hasContinuousPages=Boolean(page.querySelector('.farast-pdf-cont-page'));
         const canvas=page.querySelector('.farast-pdf-canvas');
-        if(sectionChanged||!canvas||!canvas.width||!canvas.height){
-          await waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)>=1);
+        if(sectionChanged||(!hasContinuousPages&&(!canvas||!canvas.width||!canvas.height))){
+          await waitForReaderEvent('farast:reader-page-loaded',event=>Number(event.detail?.page)>=1);
         }
         if(Number(readerPageInput.value)!==targetPage){
           const changed=waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)===targetPage);
           readerPageInput.value=String(targetPage);
           readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));
           await changed;
+        }
+        const continuousPage=page.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"]');
+        if(continuousPage&&continuousPage.dataset.rendered!=='1'){
+          const loaded=waitForReaderEvent('farast:reader-page-loaded',event=>Number(event.detail?.page)===targetPage);
+          continuousPage.scrollIntoView({behavior:'auto',block:'start'});
+          if(continuousPage.dataset.rendered!=='1')await loaded;
         }
       }
       const active=activePage(),range=findQuoteRange(getTextContainer(active,targetPage),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
