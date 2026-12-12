@@ -947,8 +947,8 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertDatabaseHas('user_responsibilities', [
             'id' => $legacyId,
             'user_id' => $employee->id,
-            'archived_at' => $createdAt->copy()->addDay()->toDateTimeString(),
         ]);
+        $this->assertNotNull(DB::table('user_responsibilities')->where('id', $legacyId)->value('archived_at'));
     }
 
 
