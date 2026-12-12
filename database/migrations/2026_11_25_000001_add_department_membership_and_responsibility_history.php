@@ -73,6 +73,14 @@ return new class extends Migration {
                     'created_at' => now(),
                     'updated_at' => now(),
                 ],
+                [
+                    'key' => 'responsibility',
+                    'name' => 'مسئولیت فرعی بدون مجوز مستقل',
+                    'is_system' => true,
+                    'is_active' => true,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ],
             ]);
         }
 

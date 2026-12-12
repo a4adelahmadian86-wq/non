@@ -100,7 +100,9 @@ class GovernanceAndLifecycleTest extends TestCase
         $this->assertSame(1, DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNull('ended_at')->count());
         $this->assertSame('کارشناس ارشد', DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNull('ended_at')->value('title'));
 
-        $g->addSecondary($admin, $person, 'پشتیبانی', null, true);
+        $secondaryId = $g->addSecondary($admin, $person, 'پشتیبانی', null, true);
+        $this->assertSame('responsibility', DB::table('role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.id', $secondaryId)->value('r.key'));
+        $this->assertSame(0, DB::table('role_permissions as rp')->join('roles as r', 'r.id', '=', 'rp.role_id')->where('r.key', 'responsibility')->count());
         $this->expectException(ValidationException::class);
         $g->addSecondary($admin, $person, 'مالی', null, true);
     }
