@@ -213,14 +213,14 @@ class StoreCourseCertificateTest extends TestCase
         try {
             $certificate->update(['course_title' => 'Tampered title']);
             $this->fail('Issued certificate snapshots must be immutable.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_certificate_snapshot_is_immutable', $exception->getMessage());
         }
 
         try {
             $certificate->delete();
             $this->fail('Certificate history must not be deleted.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_certificate_history_cannot_be_deleted', $exception->getMessage());
         }
 
