@@ -124,7 +124,11 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
     public function test_cloudflare_free_cap_cannot_be_raised_by_account_configuration(): void
     {
-        $this->account(['requests_per_day' => 100, 'daily_provider_units_limit' => 50000]);
+        $this->account([
+            'requests_per_day' => 100,
+            'tokens_per_day' => 1000000,
+            'daily_provider_units_limit' => 50000,
+        ]);
         $broker = app(ProductAiAccountBroker::class);
 
         $lease = $broker->lease('text', 200000);
