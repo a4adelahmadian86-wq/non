@@ -110,6 +110,21 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         self.assertEqual(call["headers"]["Authorization"], "Bearer broker-groq-key")
         self.assertEqual(call["json"]["model"], "openai/gpt-oss-20b")
 
+    async def test_gemini_lease_is_rejected_before_raw_file_content_is_sent(self):
+        _FakeAsyncClient.calls = []
+        self.broker_lease_mock.side_effect = None
+        self.broker_lease_mock.return_value = {
+            "request_id": "00000000-0000-4000-8000-000000000003",
+            "provider": "gemini",
+            "api_key": "must-not-be-used",
+            "model": "gemini-3.8-flash",
+            "capability": "text",
+        }
+        result = await analyze_extracted_content("محتوای محرمانه فایل", {})
+        self.assertEqual(result["analysis_status"], "failed")
+        self.assertEqual(result["analysis_failure_categories"], {"provider_policy_blocked": 1})
+        self.assertEqual(_FakeAsyncClient.calls, [])
+
     async def test_unapproved_provider_account_is_rejected_by_broker_before_file_submission(self):
         _FakeAsyncClient.calls = []
         self.broker_lease_mock.side_effect = RuntimeError("no_eligible_ai_provider_capacity")
