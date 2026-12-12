@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
+use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Services\ProductDocumentAudioService;
 use App\Services\ProductKnowledgeBundleReader;
@@ -51,6 +52,21 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
         if (! $document) {
             return;
         }
+
+        $sourceFile = $document->file;
+        $sourceFileId = (int) ($sourceFile?->id ?? 0);
+        $sourceSha = (string) $document->source_sha256;
+        if (! $sourceFile
+            || $sourceFileId < 1
+            || (int) $document->product_file_id !== $sourceFileId
+            || (int) $sourceFile->product_id !== (int) $document->product_id
+            || ! $sourceFile->is_active
+            || $sourceFile->scan_status !== 'clean'
+            || ! hash_equals($sourceSha, (string) $sourceFile->sha256)) {
+            $this->setAudioState($document, ['status' => 'failed', 'reason' => 'source_file_not_active_or_clean']);
+            return;
+        }
+
         $bundleReader->hydrateDocument($document);
         if ($document->chunks->isEmpty()) {
             return;
@@ -138,8 +154,19 @@ class GenerateProductDocumentAudio implements ShouldQueue, ShouldBeUnique
             $granularity = $this->granularityForSegments((array) ($generated['segments'] ?? []));
 
             try {
-                [$artifact, $oldDisk, $oldPath] = DB::transaction(function () use ($document, $managed, $storage, $generated, $bytes, $sha256, $readerTimings, $granularity): array {
+                [$artifact, $oldDisk, $oldPath] = DB::transaction(function () use ($document, $managed, $storage, $generated, $bytes, $sha256, $readerTimings, $granularity, $sourceFileId, $sourceSha): array {
                     $lockedDocument = StoreProductDocument::query()->whereKey($document->id)->lockForUpdate()->firstOrFail();
+                    $lockedSourceFile = StoreProductFile::query()->whereKey($lockedDocument->product_file_id)->lockForUpdate()->first();
+                    if (! $lockedSourceFile
+                        || (int) $lockedDocument->product_file_id !== $sourceFileId
+                        || (int) $lockedSourceFile->product_id !== (int) $lockedDocument->product_id
+                        || ! $lockedSourceFile->is_active
+                        || $lockedSourceFile->scan_status !== 'clean'
+                        || ! hash_equals($sourceSha, (string) $lockedDocument->source_sha256)
+                        || ! hash_equals($sourceSha, (string) $lockedSourceFile->sha256)) {
+                        throw new \RuntimeException('product_document_audio_source_not_active_or_clean');
+                    }
+
                     $oldArtifact = $lockedDocument->artifacts()
                         ->where('artifact_type', 'audio_full_wav')
                         ->where('version', 3)

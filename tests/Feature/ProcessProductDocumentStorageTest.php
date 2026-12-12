@@ -496,4 +496,67 @@ class ProcessProductDocumentStorageTest extends TestCase
         $this->assertTrue(true);
     }
 
+
+    public function test_product_document_job_rejects_inactive_or_unscanned_source_before_provider_or_storage_access(): void
+    {
+        $category = StoreCategory::create([
+            'name' => 'دسته کنترل منبع',
+            'slug' => 'source-state-guard-tests',
+            'is_active' => true,
+        ]);
+
+        foreach ([
+            ['version' => 1, 'is_active' => false, 'scan_status' => 'clean'],
+            ['version' => 2, 'is_active' => true, 'scan_status' => 'pending'],
+        ] as $state) {
+            $product = StoreProduct::create([
+                'category_id' => $category->id,
+                'title' => 'محصول کنترل منبع '.$state['version'],
+                'slug' => 'source-state-guard-product-'.$state['version'],
+                'sku' => 'SOURCE-STATE-GUARD-'.$state['version'],
+                'type' => 'digital_file',
+                'price_rials' => 0,
+                'status' => 'published',
+                'published_at' => now(),
+                'download_policy' => 'reader_only',
+                'version' => '1.0',
+            ]);
+            $sourceBytes = 'source state fixture '.$state['version'];
+            $sourceHash = hash('sha256', $sourceBytes);
+            $file = StoreProductFile::create([
+                'product_id' => $product->id,
+                'purpose' => 'product_download',
+                'version' => $state['version'],
+                'disk' => 'private',
+                'path' => 'not-read/source-'.$state['version'].'.pdf',
+                'original_name' => 'source-'.$state['version'].'.pdf',
+                'mime' => 'application/pdf',
+                'size_bytes' => strlen($sourceBytes),
+                'sha256' => $sourceHash,
+                'is_primary' => $state['version'] === 1,
+                'is_active' => $state['is_active'],
+                'scan_status' => $state['scan_status'],
+            ]);
+            $document = StoreProductDocument::create([
+                'product_id' => $product->id,
+                'product_file_id' => $file->id,
+                'source_sha256' => $sourceHash,
+                'processing_status' => 'pending',
+            ]);
+
+            $supervisor = Mockery::mock(ProductSupervisorClient::class);
+            $supervisor->shouldNotReceive('configured');
+            $storage = Mockery::mock(StorageManager::class);
+            $storage->shouldNotReceive('downloadTo');
+
+            (new ProcessProductDocument($document->id))->handle($supervisor, $storage);
+
+            $this->assertDatabaseHas('store_product_documents', [
+                'id' => $document->id,
+                'processing_status' => 'stale',
+                'failure_code' => 'source_file_not_active_or_clean',
+            ]);
+        }
+    }
+
 }
