@@ -66,6 +66,25 @@ class ArvanStorageInventoryWriteGateTest extends TestCase
         $this->assertDatabaseCount('storage_volume_reservations', 0);
     }
 
+    public function test_new_arvan_volume_without_a_configured_cap_still_obeys_the_runtime_ceiling(): void
+    {
+        $volume = $this->arvanVolume(null);
+        $volume->update([
+            'used_bytes' => 4_500_000_000 - 16,
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_source' => 'arvan_bucket_metrics',
+                'inventory_snapshot_used_bytes' => 4_500_000_000 - 16,
+                'inventory_snapshot_object_count' => 1,
+            ],
+        ]);
+
+        $storage = new StorageManager(\\Mockery::mock(S3CompatibleAdapter::class));
+
+        $this->assertNull($storage->reserveManagedFileTransfer($volume->fresh(), $this->managedFile()));
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+    }
+
     public function test_arvan_capacity_migration_sets_a_conservative_cap_and_preserves_lower_caps(): void
     {
         $uncapped = $this->arvanVolume(null);
