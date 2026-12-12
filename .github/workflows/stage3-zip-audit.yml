@@ -88,7 +88,7 @@ jobs:
               p=a[name]; rel=Path(name)
               if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
               raw=p.read_bytes()
-              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb'(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*["'][^"']{8,}',raw): continue
+              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
               target=added_snap/rel; target.parent.mkdir(parents=True,exist_ok=True); target.write_bytes(raw)
           # Emit unified diffs for eligible changed text/code files, bounded in size.
           import difflib
@@ -97,7 +97,7 @@ jobs:
               p=a[name]; old=b[name]
               if p.suffix.lower() not in safe_ext or any(k in name.lower() for k in ("secret","credential","private","token","key")): continue
               raw=p.read_bytes()
-              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb'(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*["'][^"']{8,}',raw): continue
+              if len(raw)>1_000_000 or b"-----BEGIN " in raw or re.search(rb"(?i)(password|passwd|secret|api[_-]?key)\s*[:=]\s*['\"][^'\"]{8,}",raw): continue
               try:
                   old_lines=old.read_text(encoding="utf-8").splitlines(True)
                   new_lines=p.read_text(encoding="utf-8").splitlines(True)
