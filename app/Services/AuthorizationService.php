@@ -20,6 +20,7 @@ use Illuminate\Http\Request;
 class AuthorizationService
 {
     public const SCOPES = ['global', 'organization', 'team', 'own'];
+    public const SCOPE_RANK = ['global' => 0, 'organization' => 1, 'team' => 2, 'own' => 3];
 
     private array $permissionIds = [];
     private array $decisionCache = [];
@@ -51,9 +52,8 @@ class AuthorizationService
             return $user->access_control_managed ? 'own' : $this->legacyScope($user);
         }
 
-        $rank = ['global' => 0, 'organization' => 1, 'team' => 2, 'own' => 3];
         return $assignments->pluck('scope')
-            ->sortByDesc(fn ($scope) => $rank[$scope] ?? 4)
+            ->sortByDesc(fn ($scope) => self::SCOPE_RANK[$scope] ?? 4)
             ->first() ?: 'own';
     }
 

@@ -2,10 +2,15 @@
 
 namespace Tests\Feature;
 
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
+use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class DashboardWorkbenchTest extends TestCase
@@ -118,4 +123,128 @@ class DashboardWorkbenchTest extends TestCase
 
         $this->assertSame($before, $this->navKeys($admin->fresh()));
     }
+
+    public function test_scoped_admin_navigation_hides_items_outside_the_assigned_scope(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $roleKey = 'dashboard_navigation_scope_test';
+        $roleId = DB::table('roles')->insertGetId([
+            'key' => $roleKey,
+            'name' => 'Dashboard navigation scope test',
+            'is_system' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $permission = Permission::query()->where('key', 'workflows.view')->firstOrFail();
+        RolePermission::firstOrCreate([
+            'role' => $roleKey,
+            'permission_id' => $permission->id,
+        ]);
+
+        DB::table('users')->where('id', $admin->id)->update([
+            'access_control_managed' => true,
+            'updated_at' => now(),
+        ]);
+        DB::table('role_assignments')->insert([
+            'user_id' => $admin->id,
+            'role_id' => $roleId,
+            'scope' => 'own',
+            'organization_id' => null,
+            'team_id' => null,
+            'assigned_by' => null,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $admin->refresh();
+        $this->assertTrue($authorization->allows($admin, 'workflows.view'));
+        $this->assertFalse($authorization->allowsWithinEffectiveScope($admin, 'workflows.view', 'team'));
+        $this->assertTrue(Route::has('platform.workflows'));
+        $this->assertNotContains('automation.workflows', $this->navKeys($admin));
+    }
+
+    public function test_unrestricted_main_admin_keeps_existing_navigation_access(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->assertContains('automation.workflows', $this->navKeys($admin));
+    }
+
+
+    public function test_every_live_admin_navigation_item_declares_its_required_permission_and_scope(): void
+    {
+        foreach ((array) config('dashboard.navigation', []) as $group) {
+            foreach ((array) ($group['items'] ?? []) as $item) {
+                if (empty($item['admin_only']) || ! empty($item['planned']) || ! is_string($item['route'] ?? null)) {
+                    continue;
+                }
+
+                $this->assertNotEmpty($item['permission'] ?? null, 'Admin navigation item '.$item['key'].' must declare a permission.');
+                $this->assertContains($item['scope'] ?? null, AuthorizationService::SCOPES, 'Admin navigation item '.$item['key'].' must declare a valid scope.');
+            }
+        }
+    }
+
+
+    public function test_legacy_own_scope_user_does_not_see_team_navigation_even_with_role_permission(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $permission = Permission::query()->where('key', 'workflows.view')->firstOrFail();
+        RolePermission::firstOrCreate([
+            'role' => User::ROLE_EMPLOYEE,
+            'permission_id' => $permission->id,
+        ]);
+
+        $this->assertTrue($authorization->allows($employee, 'workflows.view'));
+        $this->assertSame('own', $authorization->effectiveScope($employee));
+        $this->assertNotContains('automation.workflows', $this->navKeys($employee));
+    }
+
+
+    public function test_document_subnavigation_requires_view_even_when_share_or_delete_is_allowed(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization->grantDirectPermission($admin, $user, 'documents.share', 'allow', 'own');
+        $authorization->grantDirectPermission($admin, $user, 'documents.delete', 'allow', 'own');
+        $authorization->grantDirectPermission($admin, $user, 'documents.view', 'deny', 'own');
+
+        $keys = $this->navKeys($user);
+
+        $this->assertNotContains('documents.mine', $keys);
+        $this->assertNotContains('documents.shared', $keys);
+        $this->assertNotContains('documents.deleted', $keys);
+    }
+
+
+    public function test_narrowest_active_assignment_wins_when_multiple_roles_have_different_scopes(): void
+    {
+        $authorization = app(AuthorizationService::class);
+        $authorization->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization->createRole($admin, 'dashboard_wide_scope_test', 'Wide scope test', ['workflows.view']);
+        $authorization->createRole($admin, 'dashboard_own_scope_test', 'Own scope test', ['dashboard.view']);
+
+        $authorization->assignRole($admin, $user, 'dashboard_wide_scope_test', 'global');
+        $authorization->assignRole($admin, $user, 'dashboard_own_scope_test', 'own');
+
+        $this->assertSame('own', $authorization->effectiveScope($user));
+        $this->assertTrue($authorization->allows($user, 'workflows.view'));
+        $this->assertNotContains('automation.workflows', $this->navKeys($user));
+    }
+
 }

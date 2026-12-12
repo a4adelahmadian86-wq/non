@@ -126,9 +126,14 @@ class DashboardNavigationService
             return false;
         }
 
-        $permission = $definition['permission'] ?? null;
-        if ($permission !== null && ! $this->allows($user, $permission, $definition['scope'] ?? 'own')) {
-            return false;
+        $permissions = array_merge(
+            isset($definition['permission']) ? [(string) $definition['permission']] : [],
+            is_array($definition['permissions'] ?? null) ? $definition['permissions'] : []
+        );
+        foreach (array_values(array_unique(array_filter($permissions, fn ($permission) => is_string($permission) && $permission !== ''))) as $permission) {
+            if (! $this->allows($user, $permission, $definition['scope'] ?? 'own')) {
+                return false;
+            }
         }
 
         return true;
@@ -178,10 +183,19 @@ class DashboardNavigationService
 
     private function allows(User $user, string $permission, string $scope): bool
     {
-        if ($user->isAdmin()) return true;
-
         if (in_array($permission, AuthorizationService::PERMISSIONS, true)) {
-            return $this->authorization->allows($user, $permission);
+            $effectiveScope = $this->authorization->effectiveScope($user);
+            $scopeRank = AuthorizationService::SCOPE_RANK;
+            $effectiveRank = $scopeRank[$effectiveScope] ?? null;
+            $requiredRank = $scopeRank[$scope] ?? null;
+
+            // A navigation item is visible only when the user's effective boundary
+            // is at least as broad as the minimum scope required by that item.
+            if ($effectiveRank === null || $requiredRank === null || $effectiveRank > $requiredRank) {
+                return false;
+            }
+
+            return $this->authorization->allowsWithinEffectiveScope($user, $permission, $effectiveScope);
         }
 
         $capability = match ($permission) {
