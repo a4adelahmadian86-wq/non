@@ -381,6 +381,8 @@ class AdminStoreController extends Controller
                     'type' => $product->type,
                     'intake_session_id' => $lockedSession->id,
                     'file_count' => $lockedIngestions->count(),
+                    'faq_count' => count($faqs),
+                    'audience_count' => count($audiences),
                 ]);
 
                 return $product;
@@ -807,6 +809,9 @@ class AdminStoreController extends Controller
                 'previous_status' => $previousStatus,
                 'status' => $lockedProduct->status,
                 'price_rials' => $lockedProduct->price_rials,
+                'marketing_details_changed' => $marketingDetailsChanged,
+                'faq_count' => $marketingDetailsChanged ? count($faqs) : null,
+                'audience_count' => $marketingDetailsChanged ? count($audiences) : null,
                 'approval_action' => $eventType === 'store.product.published',
             ]);
         });
