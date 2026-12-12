@@ -221,6 +221,10 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/providers/voice/{provider}/test', [ProviderAdminController::class, 'testVoice'])->middleware('admin.section:voice')->name('providers.voice.test');
     Route::post('/providers/groq', [ProviderAdminController::class, 'updateGroq'])->middleware('admin.section:ai_providers')->name('providers.groq.update');
     Route::get('/providers/groq/test', [ProviderAdminController::class, 'testGroq'])->middleware(['admin.section:ai_providers', 'throttle:5,1'])->name('providers.groq.test');
+    Route::get('/product-ai-providers', [\\App\\Http\\Controllers\\ProductAiProviderAccountController::class, 'index'])->middleware('admin.section:ai_providers')->name('product-ai-providers.index');
+    Route::post('/product-ai-providers', [\\App\\Http\\Controllers\\ProductAiProviderAccountController::class, 'store'])->middleware(['admin.section:ai_providers', 'throttle:20,10'])->name('product-ai-providers.store');
+    Route::patch('/product-ai-providers/{account}/toggle', [\\App\\Http\\Controllers\\ProductAiProviderAccountController::class, 'toggle'])->middleware(['admin.section:ai_providers', 'throttle:30,10'])->name('product-ai-providers.toggle');
+    Route::delete('/product-ai-providers/{account}', [\\App\\Http\\Controllers\\ProductAiProviderAccountController::class, 'destroy'])->middleware(['admin.section:ai_providers', 'throttle:10,10'])->name('product-ai-providers.destroy');
 
     Route::get('/support-sms', [AdminController::class, 'supportSms'])->middleware('admin.section:support_admin')->name('support.sms');
     Route::post('/support-sms', [AdminController::class, 'updateSupportSms'])->middleware('admin.section:support_admin')->name('support.sms.update');
