@@ -44,9 +44,19 @@ class DashboardShellStabilityTest extends TestCase
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($users->getContent())
         );
+        $social = $this->actingAs($admin)
+            ->get('/admin/social')
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertSee('/css/finance.css', false);
+
         $this->assertSame(
             $this->navigationLinks($overview->getContent()),
             $this->navigationLinks($finance->getContent())
+        );
+        $this->assertSame(
+            $this->navigationLinks($overview->getContent()),
+            $this->navigationLinks($social->getContent())
         );
     }
 
