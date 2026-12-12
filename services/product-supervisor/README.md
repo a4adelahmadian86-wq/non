@@ -2,21 +2,23 @@
 
 An isolated, stateless product-quality review service. It is separate from the existing voice/AI gateway and never publishes a product.
 
-## Provider routing
+## Provider routing and account pools
 
-| Task | Primary free provider | Data sent |
-|---|---|---|
-| Product metadata, SEO and review of persisted reports | Cloudflare Workers AI GPT-OSS 120B | Redacted product metadata plus bounded DB summaries, findings and short evidence-backed facts; never raw source chunks in this endpoint |
-| Extracted file text and content quality | Cloudflare Workers AI GPT-OSS 20B | Redacted extracted text in bounded batches |
-| Product image understanding | Cloudflare Workers AI Moondream 3.1 | Disabled unless `CLOUDFLARE_VISION_PRIVACY_CONFIRMED=true`; resized image bytes are not content-redacted |
-| Audio transcription | Cloudflare Workers AI Whisper Large V3 Turbo | Disabled unless `CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED=true`; extracted audio bytes are not content-redacted |
-| Optional product-metadata fallback | Gemini | Disabled unless `GEMINI_FREE_PLAN_CONFIRMED=true` and `GEMINI_PRIVACY_REVIEW_CONFIRMED=true`; never receives raw file text or original files |
-| Optional text/audio fallback | Groq | Disabled unless `GROQ_FREE_PLAN_CONFIRMED=true` and account-level ZDR is enabled with `GROQ_ZDR_CONFIRMED=true`; image analysis is not routed to Groq |
-| Optional audio provider | Gladia | Disabled; no Gladia request is made |
+All Product Supervisor provider credentials are managed in Laravel, not in this worker's environment. The admin page is `/admin/product-ai-providers` (Integrations → Product AI). It supports an unbounded number of account/key records with pagination, encrypted secrets, model/capability selection, explicit privacy and free-tier acknowledgements, per-account tests, enable/disable, and retirement.
 
-External model calls are disabled by default. Before any customer data can leave the supervisor for a model, the operator must explicitly set `SUPERVISOR_EXTERNAL_AI_ENABLED=true` and separately confirm the provider's free plan and privacy conditions. Cloudflare additionally requires `CLOUDFLARE_FREE_PLAN_CONFIRMED=true`; image and audio inputs also require their separate privacy confirmations. These are operator assertions, not account-plan API checks. Use only a Cloudflare Workers Free account for the zero-cost guarantee: its 10,000-Neuron daily allocation hard-stops when exhausted, while Workers Paid can bill usage above that allocation. Do not enable this flag on a Workers Paid account. The selected models are `@cf/openai/gpt-oss-120b` for compact final product metadata review, `@cf/openai/gpt-oss-20b` for bulk file-text analysis, `@cf/moondream/moondream3.1-9B-A2B` for images and `@cf/openai/whisper-large-v3-turbo` for audio. Its Free plan includes 10,000 neurons per day across the account's Workers AI usage (shared with the site's assistant/editor if they use the same account). GPT-OSS 120B uses more neurons, so it is reserved for the short final metadata review; GPT-OSS 20B handles bulk document text. When the allowance is exhausted, the primary endpoint returns a retryable rate-limit response; Laravel may use the domestic offline node for extraction only, then the scheduled recovery command requeues the full AI review after the primary provider is ready. No automatic paid-provider fallback is performed after a Cloudflare error.
+The worker obtains a short-lived account lease from Laravel for each model request. The broker:
+- chooses only a recently verified, enabled account whose provider terms, free-tier and privacy confirmations are present;
+- enforces separate raw-image/audio approval and requires account-level ZDR for Groq;
+- groups keys that share one provider billing account so their quota is counted once;
+- reserves requests/tokens atomically before sending data, distributes work across keys in the same billing group, and tracks actual token usage where the provider reports it;
+- reads supported rate-limit response headers, cools down a depleted billing group, and tries another eligible provider/group rather than rotating keys to evade a quota;
+- disables credentials after authentication failures and preserves non-secret usage history when a key is retired.
 
-The service never sends private user profiles, behavioral observations or account memory to these provider calls. Product metadata and product-file content are separate from those user records. Cloudflare Workers AI inference is not used to train models and is processed under Cloudflare's Workers AI data-handling policy. The later AI Search index is a separate persistent knowledge store; only verified product knowledge and explicitly approved, sanitized experiences may be indexed there.
+Supported capabilities are deliberately constrained: Cloudflare supports text, image and audio; Groq supports text and audio only and requires confirmed ZDR; Gemini is currently used for text/product metadata review only. The exact model is selected per account in the admin panel. More providers can be added through the same broker contract without creating another queue or credential store.
+
+Quota values entered in the panel are conservative operator-configured caps. Provider-reported rate-limit headers and actual usage are recorded automatically when available, but not every provider exposes its full daily/monthly free allocation through an API. A green connection test is not proof of unlimited free usage. The operator must verify the account's current free plan, terms, retention controls and any shared billing/project quota. Multiple accounts may be used only where the provider permits it; keys belonging to one billing account must share one quota-group name. A 429 pauses every key in that group.
+
+No provider key is stored in Render environment variables. The worker needs only `PRODUCT_AI_BROKER_URL` (the Laravel base URL ending in `/api/internal/product-ai`) and `PRODUCT_AI_BROKER_TOKEN`, which must match Laravel's `PRODUCT_AI_BROKER_TOKEN`. Both values are secrets; the broker returns only one leased key over authenticated HTTPS for the duration of a request. `SUPERVISOR_OFFLINE_MODE=true` is the hard kill switch. The domestic fallback remains offline and has no provider credentials.
 
 ## File safety and privacy
 
