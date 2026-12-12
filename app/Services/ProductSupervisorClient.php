@@ -44,8 +44,7 @@ class ProductSupervisorClient
                 return false;
             }
 
-            return data_get($payload, 'providers.cloudflare_workers_ai.ready_for_file_text') === true
-                || data_get($payload, 'providers.groq.ready_for_file_review') === true;
+            return data_get($payload, 'providers.product_ai_broker.ready_for_text') === true;
         } catch (Throwable) {
             return false;
         }
