@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\SiteSetting;
 use App\Models\User;
 use App\Models\UserCapability;
+use Illuminate\Support\Facades\Schema;
 
 class CapabilityService
 {
@@ -57,7 +58,11 @@ class CapabilityService
 
         $global = [];
         foreach (self::DEFAULTS as $key => $default) {
-            $global[$key] = SiteSetting::read($key, $default);
+            try {
+                $global[$key] = Schema::hasTable('site_settings') ? SiteSetting::read($key, $default) : $default;
+            } catch (\Throwable) {
+                $global[$key] = $default;
+            }
             if (in_array($key, self::BOOLEAN_KEYS, true)) $global[$key] = filter_var($global[$key], FILTER_VALIDATE_BOOLEAN);
             else $global[$key] = (int) $global[$key];
         }

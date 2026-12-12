@@ -3,8 +3,10 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\GlobalAssistantController;
+use App\Models\AiInteraction;
 use App\Models\SiteSetting;
 use App\Models\User;
+use App\Services\UserKnowledgeService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request as ClientRequest;
 use Illuminate\Http\Request;
@@ -123,6 +125,73 @@ class GlobalAssistantGatewayTest extends TestCase
             && $request->header('cf-aig-collect-log') === ['false']
             && $request->header('cf-aig-collect-log-payload') === ['false']
             && ($request->data()['model'] ?? null) === '@cf/openai/gpt-oss-20b'
+        );
+    }
+
+
+    public function test_global_assistant_enforces_ai_capability_before_contacting_provider(): void
+    {
+        config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
+        SiteSetting::write('can_ai', '0');
+        Http::fake();
+
+        $this->actingAs(User::factory()->create())->postJson('/assistant/chat', ['message' => 'سلام'])->assertForbidden();
+        Http::assertNothingSent();
+        $this->assertDatabaseCount('ai_interactions', 0);
+    }
+
+    public function test_global_assistant_reserves_daily_quota_and_records_successful_interaction(): void
+    {
+        config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
+        $user = User::factory()->create();
+        Http::fake(['https://gateway.example/v1/chat/completions' => Http::response([
+            'id' => 'chatcmpl-accounted', 'model' => 'farast-general',
+            'choices' => [['message' => ['role' => 'assistant', 'content' => 'سلام، خوش آمدی.']]],
+        ], 200)]);
+
+        $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertOk()->assertJsonPath('reply', 'سلام، خوش آمدی.');
+        Http::assertSent(fn (ClientRequest $request): bool =>
+            $request->url() === 'https://gateway.example/v1/chat/completions'
+        );
+
+        $interaction = AiInteraction::where('user_id', $user->id)->where('operation', 'assistant.chat')->firstOrFail();
+        $this->assertSame('completed', $interaction->status);
+        $this->assertSame('gateway', $interaction->provider);
+        $this->assertSame('farast-general', $interaction->model);
+        $this->assertSame('global_assistant', data_get($interaction->input_meta, 'scope'));
+    }
+
+    public function test_global_assistant_quota_blocks_before_provider_request(): void
+    {
+        config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
+        $user = User::factory()->create();
+        for ($i = 0; $i < 20; $i++) {
+            AiInteraction::create([
+                'user_id' => $user->id, 'provider' => 'test', 'model' => 'test',
+                'operation' => 'previous', 'request_id' => 'assistant-quota-'.$i, 'status' => 'completed',
+            ]);
+        }
+        Http::fake();
+        $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertStatus(429);
+        Http::assertNothingSent();
+        $this->assertSame(20, AiInteraction::where('user_id', $user->id)->count());
+    }
+
+
+    public function test_public_gateway_does_not_receive_confirmed_private_user_knowledge(): void
+    {
+        config(['services.ai_gateway.url' => 'https://gateway.example', 'services.ai_gateway.token' => 'gateway-test-token']);
+        $user = User::factory()->create();
+        app(UserKnowledgeService::class)->rememberConfirmed($user, 'private_context', 'این متن محرمانه نباید به درگاه عمومی برسد');
+        Http::fake(['https://gateway.example/v1/chat/completions' => Http::response([
+            'id' => 'chatcmpl-private-safe', 'model' => 'farast-general',
+            'choices' => [['message' => ['role' => 'assistant', 'content' => 'سلام.']]],
+        ], 200)]);
+
+        $this->actingAs($user)->postJson('/assistant/chat', ['message' => 'سلام'])->assertOk();
+        Http::assertSent(fn (ClientRequest $request): bool =>
+            $request->url() === 'https://gateway.example/v1/chat/completions'
+            && ! str_contains((string) data_get($request->data(), 'messages.0.content', ''), 'این متن محرمانه')
         );
     }
 
