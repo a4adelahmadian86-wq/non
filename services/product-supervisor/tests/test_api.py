@@ -217,7 +217,9 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
             "CLOUDFLARE_ACCOUNT_ID": "test-cloudflare-account",
             "CLOUDFLARE_API_TOKEN": "test-cloudflare-token",
             "CLOUDFLARE_VISION_MODEL": "@cf/moondream/moondream3.1-9B-A2B",
-        }, clear=False), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
+        }, clear=False), patch("main.broker_configured", return_value=True), patch("file_pipeline.analyze_image_with_cloudflare", new_callable=AsyncMock) as vision, patch(
             "file_pipeline.analyze_extracted_content", new_callable=AsyncMock, return_value=review
         ):
             vision.return_value = "روی تصویر شماره تماس 09121234567 درج شده است."
