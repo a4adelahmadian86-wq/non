@@ -200,6 +200,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $product->update(['price_rials' => 150000]);
 
         $this->actingAs($admin)
+            ->from(route('admin.store.edit', $product))
             ->post(route('admin.store.publication.manual-approve', $product), [
                 'reason' => 'بررسی دستی پس از تغییر قیمت',
             ])
@@ -208,7 +209,6 @@ class ProductPublicationReviewLifecycleTest extends TestCase
 
         $this->assertSame('draft', $product->fresh()->status);
         $this->assertSame('stale', data_get($product->fresh()->metadata, 'publication_workflow.status'));
-        $this->assertSame('awaiting_admin_approval', data_get($product->fresh()->metadata, 'publication_workflow.status'));
     }
 
 }
