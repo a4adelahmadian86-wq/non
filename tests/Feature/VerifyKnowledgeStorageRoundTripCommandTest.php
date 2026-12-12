@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -75,6 +76,43 @@ class VerifyKnowledgeStorageRoundTripCommandTest extends TestCase
             'credentials' => ['key' => 'test-access-key', 'secret' => 'test-secret-key'],
             'is_active' => true,
             'status' => 'healthy',
+        ]);
+
+        $s3 = Mockery::mock(S3CompatibleAdapter::class);
+        $s3->shouldNotReceive('putProbeContents');
+        $this->app->instance(S3CompatibleAdapter::class, $s3);
+
+        $this->assertSame(1, Artisan::call('farast:verify-knowledge-storage-roundtrip'));
+    }
+
+    public function test_round_trip_fails_closed_when_iran_primary_contains_legacy_product_objects(): void
+    {
+        $volume = StorageVolume::query()->create([
+            'drive_key' => 'iran_primary',
+            'name' => 'FARAST AI Knowledge',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-access-key', 'secret' => 'test-secret-key'],
+            'is_active' => true,
+            'status' => 'healthy',
+        ]);
+        StorageManagedFile::query()->create([
+            'storage_volume_id' => $volume->id,
+            'drive_key' => 'iran_primary',
+            'file_key' => 'products/legacy-product.bin',
+            'file_key_hash' => hash('sha256', 'products/legacy-product.bin'),
+            'original_name' => 'legacy-product.bin',
+            'mime' => 'application/octet-stream',
+            'size_bytes' => 12,
+            'checksum' => hash('sha256', 'legacy product'),
+            'classification' => 'critical',
+            'source_module' => 'products',
+            'visibility' => 'private',
+            'status' => 'active',
+            'metadata' => [],
         ]);
 
         $s3 = Mockery::mock(S3CompatibleAdapter::class);

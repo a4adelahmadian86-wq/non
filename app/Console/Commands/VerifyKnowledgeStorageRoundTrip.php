@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
 use App\Services\Storage\KnowledgeBundleCipher;
 use App\Services\Storage\S3CompatibleAdapter;
@@ -36,6 +37,34 @@ class VerifyKnowledgeStorageRoundTrip extends Command
         $volume = StorageVolume::uniquePhysicalConnections($volumes)->first();
         if (! $volume) {
             $this->error('درایو iran_primary به باکت خصوصی مورد انتظار Arvan متصل و سالم نیست؛ هیچ شیء آزمایشی نوشته نشد.');
+            return self::FAILURE;
+        }
+
+        $legacyProductObjects = StorageManagedFile::query()
+            ->where('drive_key', 'iran_primary')
+            ->where('status', '!=', 'deleted')
+            ->where(function ($query): void {
+                $query->where(function ($productRows): void {
+                    $productRows->whereNotNull('product_id')
+                        ->where(function ($module): void {
+                            $module->whereNull('source_module')
+                                ->orWhere('source_module', '!=', 'ai-knowledge-bundle');
+                        });
+                })
+                    ->orWhere('source_module', 'like', '%product%')
+                    ->orWhereIn('source_module', ['products', 'store-cover'])
+                    ->orWhereIn('source_type', [
+                        \App\Models\StoreProduct::class,
+                        \App\Models\StoreProductFile::class,
+                        \App\Models\StoreProductDocumentArtifact::class,
+                        \App\Models\StoreProductImage::class,
+                        \App\Models\StoreProductPreview::class,
+                    ]);
+            })
+            ->exists();
+
+        if ($legacyProductObjects) {
+            $this->error('درایو iran_primary هنوز رکورد فایل محصول دارد؛ برای جلوگیری از قرارگرفتن فایل محصول در باکت دانش، هیچ آزمون یا ذخیره‌ای انجام نشد.');
             return self::FAILURE;
         }
 
