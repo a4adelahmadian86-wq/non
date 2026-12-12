@@ -60,7 +60,7 @@ class CapabilityService
         foreach (self::DEFAULTS as $key => $default) {
             try {
                 $global[$key] = Schema::hasTable('site_settings') ? SiteSetting::read($key, $default) : $default;
-            } catch (\\Throwable) {
+            } catch (\Throwable) {
                 $global[$key] = $default;
             }
             if (in_array($key, self::BOOLEAN_KEYS, true)) $global[$key] = filter_var($global[$key], FILTER_VALIDATE_BOOLEAN);
