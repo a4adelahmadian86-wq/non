@@ -36,7 +36,7 @@ abstract class TestCase extends BaseTestCase
 
     protected function supportAgent(array $attributes = []): User
     {
-        app(\\App\\Services\\AuthorizationService::class)->syncDefaults();
+        app(\App\Services\AuthorizationService::class)->syncDefaults();
 
         $root = $this->mainAdmin();
         $agent = User::factory()->create(array_merge($attributes, [
@@ -44,7 +44,7 @@ abstract class TestCase extends BaseTestCase
             'is_blocked' => false,
         ]));
 
-        $permission = \\App\\Models\\Permission::firstOrCreate(
+        $permission = \App\Models\Permission::firstOrCreate(
             ['key' => 'support.manage'],
             ['label' => 'Support management', 'group' => 'support'],
         );
@@ -57,12 +57,12 @@ abstract class TestCase extends BaseTestCase
             'created_at' => now(),
             'updated_at' => now(),
         ]);
-        \\App\\Models\\RolePermission::firstOrCreate([
+        \App\Models\RolePermission::firstOrCreate([
             'role' => $roleKey,
             'permission_id' => $permission->id,
         ]);
 
-        app(\\App\\Services\\AuthorizationService::class)->assignRole(
+        app(\App\Services\AuthorizationService::class)->assignRole(
             $root,
             $agent,
             $roleKey,
