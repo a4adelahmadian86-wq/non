@@ -8,6 +8,7 @@ use App\Models\StoreProduct;
 use App\Services\StoreCourseLiveSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
+use Carbon\Carbon;
 
 class AdminCourseLiveSessionController extends Controller
 {
@@ -59,7 +60,9 @@ class AdminCourseLiveSessionController extends Controller
             'recording_url' => 'nullable|url:https|max:2048',
             'capacity' => 'nullable|integer|min:1|max:1000000',
         ]);
-        $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();\n        $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();\n        $data['created_by'] = $request->user()->id;
+        $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();
+        $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();
+        $data['created_by'] = $request->user()->id;
         $data['status'] = StoreCourseLiveSession::STATUS_SCHEDULED;
         $session = $course->liveSessions()->create($data);
 
@@ -79,15 +82,17 @@ class AdminCourseLiveSessionController extends Controller
             'lesson_id' => ['nullable', 'integer', Rule::exists('store_course_lessons', 'id')->where(fn ($q) => $q->where('lesson_type', 'live')->whereIn('section_id', $course->sections()->select('id')))],
             'title' => 'required|string|max:180',
             'description' => 'nullable|string|max:4000',
-            'starts_at' => 'required|date',
-            'ends_at' => 'required|date|after:starts_at',
+            'starts_at' => 'required|date_format:Y-m-d\\TH:i',
+            'ends_at' => 'required|date_format:Y-m-d\\TH:i|after:starts_at',
             'timezone' => ['required', 'string', Rule::in(timezone_identifiers_list())],
-            'meeting_url' => 'nullable|url|max:2048',
-            'recording_url' => 'nullable|url|max:2048',
+            'meeting_url' => 'nullable|url:https|max:2048',
+            'recording_url' => 'nullable|url:https|max:2048',
             'capacity' => 'nullable|integer|min:1|max:1000000',
             'status' => ['required', Rule::in(['scheduled', 'cancelled', 'completed'])],
         ]);
-        $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();\n        $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();\n        $session->update($data);
+        $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();
+        $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();
+        $session->update($data);
 
         app(\App\Services\AuditEventService::class)->record(
             'store.course.live_session_updated', $request->user()->id, null, 'store_course_live_session',
