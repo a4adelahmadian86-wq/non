@@ -46,7 +46,7 @@ class StoreProductIntakeService
             ->whereNotIn('status', ['rejected', 'deleted'])
             ->get([
                 'id', 'status', 'original_name', 'mime', 'size_bytes', 'inspection_json',
-                'supervisor_status', 'antivirus_status', 'is_primary',
+                'supervisor_status', 'supervisor_review_json', 'antivirus_status', 'is_primary',
             ]);
 
         $archiveFileCount = $ingestions->filter(function ($item) {
@@ -75,6 +75,7 @@ class StoreProductIntakeService
                 'size_bytes' => $item->size_bytes,
                 'status' => $item->status,
                 'supervisor_status' => $item->supervisor_status,
+                'review_reason' => data_get($item->supervisor_review_json, 'reason'),
                 'antivirus_status' => $item->antivirus_status,
                 'is_primary' => $item->is_primary,
             ])->values()->all(),
