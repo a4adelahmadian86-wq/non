@@ -23,8 +23,6 @@ use App\Services\WorkflowEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Mockery;
-use RuntimeException;
-use LogicException;
 use Tests\TestCase;
 
 class StoreCourseLearningTest extends TestCase
@@ -317,7 +315,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $libraryItem->update(['user_id' => $otherUser->id]);
             $this->fail('A purchased entitlement must not be reassigned to another customer.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('store_library_entitlement_identity_is_immutable', $exception->getMessage());
         }
 
@@ -328,7 +326,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $libraryItem->delete();
             $this->fail('A purchased entitlement must be revoked, not deleted.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('purchased_library_entitlements_must_be_revoked_not_deleted', $exception->getMessage());
         }
     }
@@ -348,14 +346,14 @@ class StoreCourseLearningTest extends TestCase
         try {
             $enrollment->update(['user_id' => $otherUser->id]);
             $this->fail('A course enrollment must not be reassigned to another customer.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_enrollment_identity_is_immutable', $exception->getMessage());
         }
 
         try {
             $enrollment->delete();
             $this->fail('Course enrollment history must not be deleted.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_enrollment_history_cannot_be_deleted', $exception->getMessage());
         }
 
@@ -371,7 +369,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $progress->update(['enrollment_id' => $enrollment->id + 100]);
             $this->fail('Progress must remain bound to its original enrollment.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_progress_identity_is_immutable', $exception->getMessage());
         }
 
@@ -382,7 +380,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $progress->delete();
             $this->fail('Course progress history must not be deleted.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_progress_history_cannot_be_deleted', $exception->getMessage());
         }
     }
@@ -898,7 +896,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $submission->update(['source_html' => '<script>alert(1)</script>']);
             $this->fail('Learner submissions must be immutable.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_lab_submission_is_immutable', $exception->getMessage());
         }
 
@@ -1019,7 +1017,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $version->update(['starter_html' => '<p>تغییر غیرمجاز</p>']);
             $this->fail('Activity versions must be immutable.');
-        } catch (LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_lab_activity_version_is_immutable', $exception->getMessage());
         }
 
@@ -1179,7 +1177,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $migration->down();
             $this->fail('A migration rollback must not drop browser-lab history.');
-        } catch (RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('course_browser_lab_history_exists_rollback_refused', $exception->getMessage());
         }
 
