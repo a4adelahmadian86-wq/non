@@ -334,7 +334,7 @@ class ProductAiProviderAccountController extends Controller
                 } elseif ($account->provider === 'groq') {
                     $audioProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                         ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(30)
-                        ->attach('file', $wav, 'farast-audio-probe.wav', 'audio/wav')
+                        ->attach('file', $wav, 'farast-audio-probe.wav', ['Content-Type' => 'audio/wav'])
                         ->post('https://api.groq.com/openai/v1/audio/transcriptions', [
                             'model' => $audioModel,
                             'response_format' => 'json',
