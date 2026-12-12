@@ -22,7 +22,7 @@ class StoreCourseAssessmentAttempt extends Model
 
                 $allowed = [
                     'answers', 'earned_points', 'total_points', 'score_percentage', 'passed',
-                    'review_status', 'reviewed_by', 'reviewed_at', 'review_feedback',
+                    'review_status', 'reviewed_by', 'reviewed_at', 'review_feedback', 'updated_at',
                 ];
                 if (array_diff(array_keys($attempt->getDirty()), $allowed) || $attempt->review_status !== 'graded') {
                     throw new LogicException('course_assessment_review_transition_invalid');
