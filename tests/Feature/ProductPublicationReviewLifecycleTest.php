@@ -16,12 +16,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
-            'name' => 'Publication QA',
-            'mobile' => '09120000071',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        return $this->mainAdmin(['name' => 'Publication QA']);
     }
 
     private function product(): StoreProduct

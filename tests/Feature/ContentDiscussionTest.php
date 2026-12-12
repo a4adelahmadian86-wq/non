@@ -11,7 +11,11 @@ use Tests\TestCase;
 class ContentDiscussionTest extends TestCase {
  use RefreshDatabase;
  private function product(): StoreProduct {$c=StoreCategory::create(['name'=>'دسته گفت‌وگو','slug'=>'discussion-test-category','is_active'=>true]);return StoreProduct::create(['category_id'=>$c->id,'title'=>'محصول گفت‌وگو','slug'=>'discussion-test-product','sku'=>'DISCUSSION-TEST-001','type'=>'digital_file','price_rials'=>100000,'status'=>'published','published_at'=>now()]);}
- private function user(string $mobile,string $role='user'): User {return User::create(['name'=>$role==='admin'?'مدیر فراست':'کاربر آزمایشی','mobile'=>$mobile,'password'=>'secret','role'=>$role]);}
+ private function user(string $mobile, string $role = 'user'): User
+ {
+  if ($role === User::ROLE_ADMIN) return $this->mainAdmin(['name' => 'مدیر فراست']);
+  return User::create(['name' => 'کاربر آزمایشی', 'mobile' => $mobile, 'password' => 'secret', 'role' => $role]);
+ }
  public function test_new_discussions_and_reports_notify_moderators_through_the_central_ledger(): void {
   $product=$this->product();$author=$this->user('09123456901');$admin=$this->user('09123456902','admin');$reporter=$this->user('09123456903');
   $this->actingAs($author)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$product->id,'kind'=>'question','body'=>'آیا این محصول برای استفاده در کلاس آموزشی مناسب است؟'])->assertRedirect();

@@ -12,13 +12,7 @@ class DashboardRuntimeHealthIndicatorTest extends TestCase
 
     public function test_admin_dashboard_sidebar_uses_measured_runtime_state_instead_of_static_green_status(): void
     {
-        $admin = User::create([
-            'name' => 'Runtime Health Admin',
-            'email' => 'runtime-health-admin@example.test',
-            'mobile' => '09123456789',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Runtime Health Admin', 'email' => 'runtime-health-admin@example.test']);
 
         $this->actingAs($admin)
             ->get('/admin')

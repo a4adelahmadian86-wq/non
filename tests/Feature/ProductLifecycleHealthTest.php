@@ -77,12 +77,7 @@ class ProductLifecycleHealthTest extends TestCase
 
     public function test_operations_center_exposes_cross_layer_lifecycle_snapshot_to_admins(): void
     {
-        $admin = User::create([
-            'name' => 'Lifecycle Admin',
-            'mobile' => '09123456789',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        $admin = $this->mainAdmin(['name' => 'Lifecycle Admin']);
 
         $this->actingAs($admin)
             ->get(route('admin.store.operations'))
