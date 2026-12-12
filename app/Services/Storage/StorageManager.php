@@ -85,28 +85,50 @@ class StorageManager
         // never spill into a foreign region, and a non-critical file cannot
         // consume the Iranian primary pool.
         foreach ($volumes as $volume) {
+            // Reserve capacity atomically before the first remote/local write.
+            // A capacity conflict is not a provider-health failure; try the next
+            // volume in the same policy-selected drive or stage locally.
+            try {
+                $reservationKey = $this->reserveVolumeUpload($volume, $key, (int) $file->getSize(), 'managed_file_upload', $drive);
+            } catch (\Throwable $reservationException) {
+                report($reservationException);
+                continue;
+            }
+            if (! is_string($reservationKey) || $reservationKey === '') {
+                continue;
+            }
+
+            $writeVerified = false;
             try {
                 $this->writeToVolume($volume, $key, $file->getRealPath());
                 $this->verifyWrittenObject($volume, $key, $checksum, (int) $file->getSize());
-                try {
-                    return $this->register($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, 'active');
-                } catch (\Throwable $exception) {
-                    if ($volume->driver === 's3') $this->s3->delete($volume, $key);
-                    else @unlink($this->localVolumePath($volume, $key));
-                    throw $exception;
-                }
+                $writeVerified = true;
+
+                return $this->register(
+                    $volume,
+                    $key,
+                    $file,
+                    $checksum,
+                    $classification,
+                    $drive,
+                    $sourceModule,
+                    $sourceType,
+                    $sourceId,
+                    $productId,
+                    $visibility,
+                    'active',
+                    [],
+                    $reservationKey
+                );
             } catch (\Throwable $exception) {
-                try {
-                    if ($volume->driver === 's3') $this->s3->delete($volume, $key);
-                    elseif ($volume->driver === 'local') @unlink($this->localVolumePath($volume, $key));
-                } catch (\Throwable $cleanupException) {
-                    report($cleanupException);
+                $this->rollbackVolumeUploadReservation($reservationKey, $volume, StoragePath::normalizeObjectKey($key));
+                if (! $writeVerified) {
+                    $volume->forceFill([
+                        'status' => 'error',
+                        'last_checked_at' => now(),
+                        'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
+                    ])->save();
                 }
-                $volume->forceFill([
-                    'status' => 'error',
-                    'last_checked_at' => now(),
-                    'metadata' => array_merge((array) $volume->metadata, ['last_error' => mb_substr($exception->getMessage(), 0, 400)]),
-                ])->save();
                 report($exception);
             }
         }
@@ -721,6 +743,380 @@ class StorageManager
         return self::driveForStoragePolicy($classification, $knowledgeBundle, $productAsset);
     }
 
+
+    public function reserveManagedFileTransfer(StorageVolume $volume, StorageManagedFile $file): ?string
+    {
+        if ($volume->drive_key !== $file->drive_key) {
+            throw new RuntimeException('درایو مقصد با درایو رزرو فایل انتقالی مطابقت ندارد.');
+        }
+
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey((string) $file->file_key), (int) $file->size_bytes, 'managed_file_upload', $file->drive_key);
+    }
+
+    public function reserveBackupObject(StorageVolume $volume, string $key, int $bytes): ?string
+    {
+        if ($volume->drive_key !== 'foreign_backup') {
+            throw new RuntimeException('رزرو ظرفیت بکاپ فقط برای درایو foreign_backup مجاز است.');
+        }
+
+        return $this->reserveVolumeUpload($volume, StoragePath::normalizeObjectKey($key), $bytes, 'backup_archive', 'foreign_backup');
+    }
+
+    public function commitManagedFileTransferReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes): void
+    {
+        $this->commitVolumeCapacityReservation($reservationKey, $volume, $key, $bytes, 'managed_file_upload');
+    }
+
+    public function commitVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes, string $purpose = 'backup_archive'): void
+    {
+        DB::transaction(function () use ($reservationKey, $volume, $key, $bytes, $purpose): void {
+            $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, $bytes, $purpose);
+            $lockedVolume->increment('used_bytes', $bytes);
+            $lockedVolume->increment('object_count');
+            DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
+        }, 3);
+    }
+
+    public function rollbackVolumeCapacityReservation(string $reservationKey, StorageVolume $volume, string $key): void
+    {
+        $this->rollbackVolumeUploadReservation($reservationKey, $volume, StoragePath::normalizeObjectKey($key));
+    }
+
+    public function releaseVolumeCapacityReservation(string $reservationKey): void
+    {
+        DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservationKey)
+            ->where('status', 'active')
+            ->delete();
+    }
+
+    public function verifyBackupUpload(StorageVolume $volume, string $key, string $checksum, int $bytes): void
+    {
+        if ($volume->driver === 's3') {
+            $this->s3->verifyUploadedObject($volume, StoragePath::normalizeObjectKey($key), $checksum, $bytes);
+            return;
+        }
+
+        if ($volume->driver !== 'local') {
+            throw new RuntimeException('درایور مقصد بکاپ برای تأیید صحت فایل پشتیبان پشتیبانی نمی‌شود.');
+        }
+
+        $path = $this->localVolumePath($volume, StoragePath::normalizeObjectKey($key));
+        $actualSize = @filesize($path);
+        $actualChecksum = @hash_file('sha256', $path);
+        if (! is_int($actualSize) || $actualSize !== $bytes
+            || ! is_string($actualChecksum) || ! hash_equals($checksum, $actualChecksum)) {
+            throw new RuntimeException('اندازه یا checksum فایل بکاپ در مقصد با نسخه محلی مطابقت ندارد.');
+        }
+    }
+
+    public function releaseManagedFileTransferReservation(string $reservationKey): void
+    {
+        DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservationKey)
+            ->where('status', 'active')
+            ->delete();
+    }
+
+    public function rollbackManagedFileTransfer(string $reservationKey, StorageVolume $volume, string $key): void
+    {
+        $this->rollbackVolumeUploadReservation($reservationKey, $volume, $key);
+    }
+
+    private function reservationConnectionFingerprint(StorageVolume $volume): string
+    {
+        $credentials = (array) $volume->credentials;
+        ksort($credentials);
+
+        $identity = [
+            'drive_key' => (string) $volume->drive_key,
+            'driver' => (string) $volume->driver,
+            'provider' => strtolower((string) $volume->provider),
+            'region' => strtolower((string) $volume->region),
+            'endpoint' => strtolower(rtrim(trim((string) $volume->endpoint), '/')),
+            'bucket' => strtolower(trim((string) $volume->bucket)),
+            'credentials_sha256' => hash('sha256', json_encode($credentials, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)),
+        ];
+
+        return hash('sha256', json_encode($identity, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR));
+    }
+
+    private function reserveVolumeUpload(StorageVolume $candidate, string $key, int $bytes, string $purpose = 'managed_file_upload', ?string $expectedDrive = null): ?string
+    {
+        if ($bytes < 0) {
+            throw new RuntimeException('اندازه فایل برای رزرو فضای ذخیره‌سازی نمی‌تواند منفی باشد.');
+        }
+
+        $this->cleanupStaleUploadReservations(2, $candidate->id);
+
+        return DB::transaction(function () use ($candidate, $key, $bytes, $purpose, $expectedDrive): ?string {
+            $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
+            if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
+                || ! in_array($volume->driver, ['s3', 'local'], true)
+                || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
+                return null;
+            }
+            if ($volume->max_file_bytes !== null && $bytes > (int) $volume->max_file_bytes) {
+                return null;
+            }
+
+            $reserved = DB::table('storage_volume_reservations')
+                ->where('storage_volume_id', $volume->id)
+                ->where(function ($query): void {
+                    $query->whereIn('status', ['cleanup_pending', 'cleaning'])
+                        ->orWhere(function ($active): void {
+                            $active->where('status', 'active')
+                                ->where(function ($expiry): void {
+                                    $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                                });
+                        });
+                });
+            $reservedBytes = (int) (clone $reserved)->sum('bytes');
+            $reservedObjects = (int) (clone $reserved)->sum('objects');
+
+            if ($volume->capacity_bytes !== null
+                && ((int) $volume->used_bytes + $reservedBytes + $bytes) > (int) $volume->capacity_bytes) {
+                return null;
+            }
+            if ($volume->file_limit !== null
+                && ((int) $volume->object_count + $reservedObjects + 1) > (int) $volume->file_limit) {
+                return null;
+            }
+
+            $reservationKey = (string) Str::uuid();
+            DB::table('storage_volume_reservations')->insert([
+                'storage_volume_id' => $volume->id,
+                'reservation_key' => $reservationKey,
+                'object_key' => $key,
+                'bytes' => $bytes,
+                'objects' => 1,
+                'status' => 'active',
+                'expires_at' => now()->addHours(48),
+                'metadata' => json_encode(['purpose' => $purpose, 'connection_fingerprint' => $this->reservationConnectionFingerprint($volume)], JSON_THROW_ON_ERROR),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            return $reservationKey;
+        }, 3);
+    }
+
+    private function lockActiveVolumeReservation(string $reservationKey, StorageVolume $volume, string $key, int $bytes, string $expectedPurpose): StorageVolume
+    {
+        $reservation = DB::table('storage_volume_reservations')
+            ->where('reservation_key', $reservationKey)
+            ->lockForUpdate()
+            ->first();
+
+        if (! $reservation
+            || (int) $reservation->storage_volume_id !== (int) $volume->id
+            || $reservation->status !== 'active'
+            || (string) $reservation->object_key !== $key
+            || (int) $reservation->bytes !== $bytes
+            || (int) $reservation->objects !== 1
+            || $reservation->expires_at === null
+            || now()->greaterThanOrEqualTo($reservation->expires_at)) {
+            throw new RuntimeException('رزرو ظرفیت آپلود منقضی یا نامعتبر شده است.');
+        }
+
+        $lockedVolume = StorageVolume::query()->lockForUpdate()->findOrFail($volume->id);
+        $reservationMetadata = json_decode((string) $reservation->metadata, true);
+        if (data_get($reservationMetadata, 'purpose') !== $expectedPurpose) {
+            throw new RuntimeException('نوع رزرو ظرفیت با عملیات ثبت فعلی مطابقت ندارد.');
+        }
+        $expectedFingerprint = data_get($reservationMetadata, 'connection_fingerprint');
+        if (! is_string($expectedFingerprint)
+            || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($lockedVolume))) {
+            throw new RuntimeException('هویت اتصال حجم پس از رزرو تغییر کرده است؛ ثبت فایل متوقف شد.');
+        }
+        if (! $lockedVolume->is_active || $lockedVolume->status !== 'healthy') {
+            throw new RuntimeException('حجم ذخیره‌سازی هنگام ثبت آپلود دیگر فعال و سالم نیست.');
+        }
+        if ($lockedVolume->max_file_bytes !== null && $bytes > (int) $lockedVolume->max_file_bytes) {
+            throw new RuntimeException('حداکثر اندازه مجاز فایل پس از رزرو کاهش یافته است.');
+        }
+
+        $otherReservations = DB::table('storage_volume_reservations')
+            ->where('storage_volume_id', $lockedVolume->id)
+            ->where('id', '!=', $reservation->id)
+            ->where(function ($query): void {
+                $query->whereIn('status', ['cleanup_pending', 'cleaning'])
+                    ->orWhere(function ($active): void {
+                        $active->where('status', 'active')
+                            ->where(function ($expiry): void {
+                                $expiry->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                            });
+                    });
+            });
+        $otherBytes = (int) (clone $otherReservations)->sum('bytes');
+        $otherObjects = (int) (clone $otherReservations)->sum('objects');
+
+        if ($lockedVolume->capacity_bytes !== null
+            && ((int) $lockedVolume->used_bytes + $otherBytes + $bytes) > (int) $lockedVolume->capacity_bytes) {
+            throw new RuntimeException('ظرفیت واقعی حجم پس از رزرو تغییر کرده و ثبت فایل مجاز نیست.');
+        }
+        if ($lockedVolume->file_limit !== null
+            && ((int) $lockedVolume->object_count + $otherObjects + 1) > (int) $lockedVolume->file_limit) {
+            throw new RuntimeException('سقف تعداد فایل حجم پس از رزرو تغییر کرده و ثبت فایل مجاز نیست.');
+        }
+
+        return $lockedVolume;
+    }
+
+    private function rollbackVolumeUploadReservation(string $reservationKey, StorageVolume $volume, string $key): void
+    {
+        $claimed = DB::transaction(function () use ($reservationKey): ?object {
+            $reservation = DB::table('storage_volume_reservations')
+                ->where('reservation_key', $reservationKey)
+                ->lockForUpdate()
+                ->first();
+            if (! $reservation || ! in_array($reservation->status, ['active', 'cleanup_pending'], true)) {
+                return null;
+            }
+
+            DB::table('storage_volume_reservations')
+                ->where('id', $reservation->id)
+                ->update(['status' => 'cleaning', 'expires_at' => null, 'updated_at' => now()]);
+
+            return $reservation;
+        }, 3);
+
+        if (! $claimed) {
+            return;
+        }
+
+        try {
+            $claimedMetadata = json_decode((string) $claimed->metadata, true);
+            $expectedFingerprint = data_get($claimedMetadata, 'connection_fingerprint');
+            if (! is_string($expectedFingerprint)
+                || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($volume))) {
+                throw new RuntimeException('هویت اتصال حجم تغییر کرده است؛ پاک‌سازی شیء رزروشده تا بازگرداندن اتصال قبلی متوقف شد.');
+            }
+
+            if ($volume->driver === 'local') {
+                $localPath = $this->localVolumePath($volume, $key);
+                if (is_file($localPath) && ! @unlink($localPath)) {
+                    throw new RuntimeException('حذف فایل ناقص از فضای محلی ناموفق بود.');
+                }
+            } elseif ($volume->driver === 's3') {
+                $this->s3->delete($volume, $key);
+            } else {
+                throw new RuntimeException('درایور حجم برای پاک‌سازی رزرو پشتیبانی نمی‌شود.');
+            }
+
+            DB::table('storage_volume_reservations')
+                ->where('reservation_key', $reservationKey)
+                ->where('status', 'cleaning')
+                ->delete();
+        } catch (\Throwable $exception) {
+            DB::table('storage_volume_reservations')
+                ->where('reservation_key', $reservationKey)
+                ->where('status', 'cleaning')
+                ->update([
+                    'status' => 'cleanup_pending',
+                    'expires_at' => null,
+                    'metadata' => json_encode(array_merge(
+                        (array) json_decode((string) $claimed->metadata, true),
+                        ['cleanup_error' => mb_substr($exception->getMessage(), 0, 400)]
+                    ), JSON_THROW_ON_ERROR),
+                    'updated_at' => now(),
+                ]);
+            report($exception);
+        }
+    }
+
+    public function cleanupStaleUploadReservations(int $limit = 100, ?int $volumeId = null): int
+    {
+        $query = DB::table('storage_volume_reservations')
+            ->where(function ($builder): void {
+                $builder->where('status', 'cleanup_pending')
+                    ->orWhere(function ($active): void {
+                        $active->where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now());
+                    })
+                    ->orWhere(function ($staleCleaning): void {
+                        $staleCleaning->where('status', 'cleaning')->where('updated_at', '<=', now()->subMinutes(10));
+                    });
+            })
+            ->orderBy('id')
+            ->limit(max(1, min(500, $limit)));
+        if ($volumeId !== null) {
+            $query->where('storage_volume_id', $volumeId);
+        }
+
+        $candidateIds = $query->pluck('id');
+        $cleaned = 0;
+        foreach ($candidateIds as $candidateId) {
+            $reservation = DB::transaction(function () use ($candidateId): ?object {
+                $locked = DB::table('storage_volume_reservations')->where('id', $candidateId)->lockForUpdate()->first();
+                if (! $locked) return null;
+
+                $eligible = $locked->status === 'cleanup_pending'
+                    || ($locked->status === 'active' && $locked->expires_at !== null && now()->greaterThanOrEqualTo($locked->expires_at))
+                    || ($locked->status === 'cleaning' && $locked->updated_at !== null && now()->subMinutes(10)->greaterThanOrEqualTo($locked->updated_at));
+                if (! $eligible) return null;
+
+                DB::table('storage_volume_reservations')->where('id', $candidateId)->update([
+                    'status' => 'cleaning',
+                    'expires_at' => null,
+                    'updated_at' => now(),
+                ]);
+
+                return $locked;
+            }, 3);
+
+            if (! $reservation) continue;
+
+            try {
+                $volume = StorageVolume::query()->find((int) $reservation->storage_volume_id);
+                if (! $volume) {
+                    DB::table('storage_volume_reservations')->where('id', $candidateId)->delete();
+                    $cleaned++;
+                    continue;
+                }
+
+                $reservationMetadata = json_decode((string) $reservation->metadata, true);
+                $expectedFingerprint = data_get($reservationMetadata, 'connection_fingerprint');
+                if (! is_string($expectedFingerprint)
+                    || ! hash_equals($expectedFingerprint, $this->reservationConnectionFingerprint($volume))) {
+                    throw new RuntimeException('هویت اتصال حجم تغییر کرده است؛ پاک‌سازی رزرو تا بازگرداندن اتصال قبلی متوقف شد.');
+                }
+
+                if ($volume->driver === 'local') {
+                    $localPath = $this->localVolumePath($volume, $reservation->object_key);
+                    if (is_file($localPath) && ! @unlink($localPath)) {
+                        throw new RuntimeException('حذف فایل رزرو منقضی‌شده از فضای محلی ناموفق بود.');
+                    }
+                } elseif ($volume->driver === 's3') {
+                    $this->s3->delete($volume, $reservation->object_key);
+                } else {
+                    throw new RuntimeException('درایور حجم برای پاک‌سازی رزرو پشتیبانی نمی‌شود.');
+                }
+
+                DB::table('storage_volume_reservations')
+                    ->where('id', $candidateId)
+                    ->where('status', 'cleaning')
+                    ->delete();
+                $cleaned++;
+            } catch (\Throwable $exception) {
+                DB::table('storage_volume_reservations')
+                    ->where('id', $candidateId)
+                    ->where('status', 'cleaning')
+                    ->update([
+                        'status' => 'cleanup_pending',
+                        'expires_at' => null,
+                        'metadata' => json_encode(array_merge(
+                            (array) json_decode((string) $reservation->metadata, true),
+                            ['cleanup_error' => mb_substr($exception->getMessage(), 0, 400)]
+                        ), JSON_THROW_ON_ERROR),
+                        'updated_at' => now(),
+                    ]);
+                report($exception);
+            }
+        }
+
+        return $cleaned;
+    }
+
     private function selectVolumes(string $drive, int $bytes)
     {
         $candidates = StorageVolume::query()
@@ -800,12 +1196,17 @@ class StorageManager
         ?int $productId,
         string $visibility,
         string $status,
-        array $metadata = []
+        array $metadata = [],
+        ?string $reservationKey = null
     ): array {
-        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata): array {
-            $disk = $volume ? $this->volumeDisk($volume) : 'private';
+        return DB::transaction(function () use ($volume, $key, $file, $checksum, $classification, $drive, $sourceModule, $sourceType, $sourceId, $productId, $visibility, $status, $metadata, $reservationKey): array {
+            $lockedVolume = $volume;
+            if ($volume && $reservationKey !== null) {
+                $lockedVolume = $this->lockActiveVolumeReservation($reservationKey, $volume, $key, (int) $file->getSize(), 'managed_file_upload');
+            }
+            $disk = $lockedVolume ? $this->volumeDisk($lockedVolume) : 'private';
             $record = StorageManagedFile::create([
-                'storage_volume_id' => $volume?->id,
+                'storage_volume_id' => $lockedVolume?->id,
                 'drive_key' => $drive,
                 'file_key' => $key,
                 'file_key_hash' => hash('sha256', $key),
@@ -823,16 +1224,19 @@ class StorageManager
                 'metadata' => array_merge($metadata, ['disk' => $disk, 'original_extension' => $file->getClientOriginalExtension(), 'reference_pending' => true]),
             ]);
 
-            if ($volume) {
-                $volume->increment('used_bytes', (int) $file->getSize());
-                $volume->increment('object_count');
+            if ($lockedVolume) {
+                $lockedVolume->increment('used_bytes', (int) $file->getSize());
+                $lockedVolume->increment('object_count');
+                if ($reservationKey !== null) {
+                    DB::table('storage_volume_reservations')->where('reservation_key', $reservationKey)->delete();
+                }
             }
 
             return [
                 'managed_file_id' => $record->id,
                 'disk' => $disk,
                 'path' => $key,
-                'volume_id' => $volume?->id,
+                'volume_id' => $lockedVolume?->id,
                 'size_bytes' => (int) $file->getSize(),
                 'mime' => $file->getMimeType(),
                 'sha256' => $checksum,
