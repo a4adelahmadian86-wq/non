@@ -87,8 +87,6 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   await hub.locator('[data-reader-hub-tab="preferences"]').click();
   await expect(page.locator('.farast-reader-local-notes')).toContainText('یادداشت آزمایشی');
-
-  await hub.locator('[data-reader-hub-tab="preferences"]').click();
   await expect.poll(() => requested.includes('/js/farast-reader-personal-tools.js')).toBe(true);
   await expect(hub.locator('[data-reader-hub-panel="preferences"] .farast-reader-preferences-panel')).toBeVisible();
   await expect(hub.locator('[data-reader-hub-panel="annotate"]')).toBeHidden();
