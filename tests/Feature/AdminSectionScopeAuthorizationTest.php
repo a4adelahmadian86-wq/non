@@ -312,6 +312,12 @@ class AdminSectionScopeAuthorizationTest extends TestCase
             'updated_at' => now(),
         ]);
 
+        $hasPrimary = DB::table('role_assignments')
+            ->where('user_id', $admin->id)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->exists();
+
         DB::table('role_assignments')->insert([
             'user_id' => $admin->id,
             'role_id' => $roleId,
@@ -321,6 +327,9 @@ class AdminSectionScopeAuthorizationTest extends TestCase
             'assigned_by' => null,
             'starts_at' => now()->subMinute(),
             'expires_at' => null,
+            'is_primary' => ! $hasPrimary,
+            'active_primary_user_id' => $hasPrimary ? null : $admin->id,
+            'ended_at' => null,
             'created_at' => now(),
             'updated_at' => now(),
         ]);
