@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\StoreCourse;
 use App\Models\StoreCourseAssessment;
-use App\Models\StoreCourseAssessmentQuestion;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
@@ -12,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use App\Services\StoreCourseAssessmentService;
 use RuntimeException;
+use Illuminate\Support\Facades\DB;
 
 class AdminCourseAssessmentController extends Controller
 {
@@ -71,7 +71,6 @@ class AdminCourseAssessmentController extends Controller
     {
         $course = $this->course($product);
         abort_unless((int) $assessment->course_id === (int) $course->id, 404);
-        abort_if($assessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
 
         $data = $request->validate([
             'prompt' => 'required|string|max:5000',
@@ -106,14 +105,20 @@ class AdminCourseAssessmentController extends Controller
             abort_if(array_diff($correctIds, $options->pluck('id')->all()), 422, 'گزینه صحیح انتخاب‌شده معتبر نیست.');
         }
 
-        $assessment->questions()->create([
-            'prompt' => $data['prompt'],
-            'question_type' => $data['question_type'],
-            'options' => $options->all(),
-            'correct_answers' => $correctIds,
-            'points' => $data['points'],
-            'sort_order' => $data['sort_order'] ?? 0,
-        ]);
+        DB::transaction(function () use ($assessment, $course, $data, $options, $correctIds): void {
+            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
+            abort_if($lockedAssessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
+
+            $lockedAssessment->questions()->create([
+                'prompt' => $data['prompt'],
+                'question_type' => $data['question_type'],
+                'options' => $options->all(),
+                'correct_answers' => $correctIds,
+                'points' => $data['points'],
+                'sort_order' => $data['sort_order'] ?? 0,
+            ]);
+        }, 3);
 
         return back()->with('status', 'سؤال به آزمون اضافه شد.');
     }
@@ -170,10 +175,12 @@ class AdminCourseAssessmentController extends Controller
     public function publish(StoreProduct $product, StoreCourseAssessment $assessment)
     {
         $course = $this->course($product);
-        abort_unless((int) $assessment->course_id === (int) $course->id, 404);
-        abort_if($assessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
-
-        $assessment->update(['is_published' => true]);
+        DB::transaction(function () use ($assessment, $course): void {
+            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
+            abort_if($lockedAssessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
+            $lockedAssessment->update(['is_published' => true]);
+        }, 3);
 
         app(\App\Services\AuditEventService::class)->record(
             'store.course.assessment_published',
