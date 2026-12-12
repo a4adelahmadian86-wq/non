@@ -65,8 +65,25 @@ class ResolveAdminScope
                 $scope = self::SCOPE_OWN;
             }
         }
-        if ($scope === self::SCOPE_TEAM && ! $this->hasManagedTeams($user)) {
-            $scope = self::SCOPE_OWN;
+        if ($scope === self::SCOPE_TEAM) {
+            $teamIds = $this->authorization->effectiveTeamIds($user);
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
+            $hasManagedTeams = $this->hasManagedTeams($user);
+            $teamAssignmentsStayInsideOrganization = true;
+
+            if ($teamIds !== null && $organizationIds !== null) {
+                $validAssignedTeamCount = $teamIds === []
+                    ? 0
+                    : Team::query()
+                        ->whereIn('id', $teamIds)
+                        ->whereIn('organization_id', $organizationIds)
+                        ->count();
+                $teamAssignmentsStayInsideOrganization = $validAssignedTeamCount === count($teamIds);
+            }
+
+            if (! $hasManagedTeams || ! $teamAssignmentsStayInsideOrganization) {
+                $scope = self::SCOPE_OWN;
+            }
         }
 
         // دامنهٔ قابل‌ویرایش: ادمین می‌تواند دامنهٔ مؤثر را محدودتر کند.
