@@ -15,7 +15,7 @@ class AiProviderAccount extends Model
         'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'models', 'capabilities',
         'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
         'provider_terms_confirmed', 'zdr_confirmed', 'requests_per_minute', 'requests_per_day',
-        'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
+        'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'daily_provider_units_limit', 'max_concurrency',
         'priority', 'consecutive_failures', 'cooldown_until', 'last_used_at', 'last_success_at',
         'last_failure_at', 'last_latency_ms', 'last_failure_code', 'metadata',
     ];
