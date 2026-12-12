@@ -345,7 +345,7 @@ class FilesIrAdapter
 
         $status = $response->getStatusCode();
         if ($status < 200 || $status >= 300) {
-            throw new RuntimeException('درخواست Files.ir با وضعیت HTTP '.$status.' ناموفق بود.');
+            throw new StorageHttpException($status, $response->getHeaderLine('Retry-After') ?: null);
         }
 
         return $response;
