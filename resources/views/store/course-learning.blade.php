@@ -6,7 +6,7 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
     <div class="store-panel course-progress-card"><div><strong>پیشرفت یادگیری</strong><span>{{ $completed }} از {{ $total }} جلسه تکمیل شده</span></div><b>{{ $progressPercent }}٪</b><div class="course-progress-track"><i style="width:{{ $progressPercent }}%"></i></div></div>
-    @if($enrollment->course->certificate_enabled)
+    @if($enrollment->certificate || $enrollment->course->certificate_enabled)
       <section class="store-panel" style="margin-top:14px;display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap">
         <div><strong>گواهی پایان دوره</strong>
           @if($enrollment->certificate?->status === 'issued')
