@@ -517,16 +517,19 @@ class AdminStoreController extends Controller
             $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
             $supervisorSettings['enabled'] = true;
             $supervisorSettings['mode'] = 'review_gate';
-            $supervisorSettings['checks'] = array_replace([
+            $defaultChecks = [
                 'content' => true,
                 'pricing' => true,
                 'seo' => true,
                 'media' => true,
                 'policy' => true,
                 'course' => true,
-            ], (array) ($supervisorSettings['checks'] ?? []));
+            ];
+            $configuredChecks = (array) ($supervisorSettings['checks'] ?? []);
+            $supervisorSettings['checks'] = $configuredChecks === [] ? $defaultChecks : $configuredChecks;
 
             $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($lockedProduct, $supervisorSettings);
+            abort_unless(($currentSnapshot['checks'] ?? []) !== [], 409, 'برای تأیید انتشار باید دست‌کم یک حوزه بازبینی فعال باشد.');
             $currentSnapshotHash = $snapshotBuilder->fingerprint($currentSnapshot);
             if (! filled($review['snapshot_hash'] ?? null)
                 || ! hash_equals((string) $review['snapshot_hash'], $currentSnapshotHash)) {
@@ -840,7 +843,7 @@ class AdminStoreController extends Controller
                         ->where('purpose', 'product_download')
                         ->where('is_active', true)
                         ->where('is_primary', true)
-                        ->where('scan_status', 'clean')
+                        ->whereIn('scan_status', ['clean', 'structural'])
                         ->exists();
                     if (! $hasSafePrimaryFile) {
                         throw ValidationException::withMessages(['status' => 'برای انتشار محصول، یک فایل اصلی فعال با اسکن امنیتی موفق لازم است.']);
@@ -895,6 +898,28 @@ class AdminStoreController extends Controller
                 }
                 $data['metadata'] = $metadata;
             }
+            $primaryScanStatus = $lockedProduct->files()
+                ->where('purpose', 'product_download')
+                ->where('is_active', true)
+                ->where('is_primary', true)
+                ->value('scan_status');
+            $structuralOnlyOverride = ($data['status'] ?? $lockedProduct->status) === 'published'
+                && $lockedProduct->type === 'digital_file'
+                && $primaryScanStatus === 'structural';
+            if (($data['status'] ?? null) === 'published') {
+                $publicationMetadata = (array) ($data['metadata'] ?? $lockedProduct->metadata ?? []);
+                $publicationWorkflow = (array) data_get($publicationMetadata, 'publication_workflow', []);
+                $publicationWorkflow['manual_structural_scan_override'] = $structuralOnlyOverride;
+                if ($structuralOnlyOverride) {
+                    $publicationWorkflow['manual_structural_scan_override_by'] = (int) request()->user()->id;
+                    $publicationWorkflow['manual_structural_scan_override_at'] = now()->toISOString();
+                } else {
+                    unset($publicationWorkflow['manual_structural_scan_override_by'], $publicationWorkflow['manual_structural_scan_override_at']);
+                }
+                $publicationMetadata['publication_workflow'] = $publicationWorkflow;
+                $data['metadata'] = $publicationMetadata;
+            }
+
             $previousStatus = (string) $lockedProduct->status;
             $lockedProduct->update($data);
             if ($marketingDetailsChanged) {
@@ -922,6 +947,7 @@ class AdminStoreController extends Controller
                 'faq_count' => $marketingDetailsChanged ? count($faqs) : null,
                 'audience_count' => $marketingDetailsChanged ? count($audiences) : null,
                 'approval_action' => $eventType === 'store.product.published',
+                'structural_only_scan_override' => $eventType === 'store.product.published' && $structuralOnlyOverride,
             ]);
         });
 
