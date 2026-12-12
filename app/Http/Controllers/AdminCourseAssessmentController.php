@@ -25,7 +25,7 @@ class AdminCourseAssessmentController extends Controller
     {
         $course = $this->course($product);
         $course->load('sections.lessons');
-        $assessments = $course->assessments()->withCount('questions')->orderBy('sort_order')->orderBy('id')->get();
+        $assessments = $course->assessments()->withCount(['questions', 'attempts'])->orderBy('sort_order')->orderBy('id')->get();
 
         return view('admin.store.course-assessments', compact('product', 'course', 'assessments'));
     }
