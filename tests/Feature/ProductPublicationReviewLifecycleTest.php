@@ -6,6 +6,10 @@ use App\Models\StoreCategory;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseSection;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreProductFile;
 use App\Models\User;
 use App\Services\ProductSupervisorSnapshotBuilder;
 use App\Services\ProductSupervisorClient;
@@ -217,6 +221,50 @@ class ProductPublicationReviewLifecycleTest extends TestCase
 
         $after = $builder->fingerprint($builder->buildReviewSnapshot($product->fresh(), $settings));
         $this->assertNotSame($before, $after);
+    }
+
+    public function test_published_course_resources_require_antivirus_clean_or_manual_structural_override(): void
+    {
+        $product = $this->product();
+        $product->update(['type' => 'course']);
+        $course = StoreCourse::create(['product_id' => $product->id]);
+        $section = StoreCourseSection::create([
+            'course_id' => $course->id,
+            'title' => 'بخش اول',
+            'sort_order' => 0,
+        ]);
+        $lesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه اول',
+            'lesson_type' => 'text',
+            'content' => 'محتوای جلسه برای انتشار دوره.',
+            'is_published' => true,
+            'sort_order' => 0,
+        ]);
+        $resource = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/lessons/resource.pdf',
+            'original_name' => 'resource.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 1024,
+            'sha256' => hash('sha256', 'course resource'),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'structural',
+            'scan_engine' => 'internal-structural',
+            'scanned_at' => now(),
+        ]);
+
+        $readiness = app(ProductPublicationReadiness::class);
+        $this->assertNotEmpty($readiness->publicationBlockers($product));
+        $this->assertSame([], $readiness->publicationBlockers($product, true));
+
+        $resource->update(['scan_status' => 'warning']);
+        $this->assertNotEmpty($readiness->publicationBlockers($product, true));
     }
 
     public function test_structural_only_scan_routes_supervisor_result_to_manual_approval(): void
