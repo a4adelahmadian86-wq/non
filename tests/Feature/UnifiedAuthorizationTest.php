@@ -354,17 +354,20 @@ class UnifiedAuthorizationTest extends TestCase
             'event' => 'permission.direct_revoked',
         ]);
 
-        $limitedAdmin = User::factory()->create(['role' => 'admin']);
-        $adminGrant = $authorization->grantDirectPermission(
-            $admin,
-            $limitedAdmin,
-            'reports.view',
-            'allow',
-            'own',
-        );
-        self::assertTrue($authorization->allows($limitedAdmin, 'reports.view'));
-        $authorization->revokeDirectPermission($admin, (int) $adminGrant->id);
-        self::assertFalse($authorization->allows($limitedAdmin, 'reports.view'));
+        $protectedAdmin = User::factory()->create(['role' => 'admin']);
+        try {
+            $authorization->grantDirectPermission(
+                $admin,
+                $protectedAdmin,
+                'reports.view',
+                'allow',
+                'own',
+            );
+            self::fail('The protected master-admin identity must not receive scoped direct grants.');
+        } catch (\\Symfony\\Component\\HttpKernel\\Exception\\HttpException $exception) {
+            self::assertSame(403, $exception->getStatusCode());
+        }
+        self::assertSame('global', $authorization->effectiveScope($protectedAdmin));
     }
 
     public function test_admin_can_create_and_assign_a_custom_role_with_an_audit_record(): void
