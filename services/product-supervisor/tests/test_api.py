@@ -396,6 +396,27 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.json()["providers"]["groq"]["configured"], bool(os.getenv("GROQ_API_KEY", "").strip()))
 
 
+    def test_online_file_review_fails_closed_when_provider_broker_is_missing(self):
+        with patch.dict(os.environ, {
+            "SUPERVISOR_OFFLINE_MODE": "false",
+            "PRODUCT_AI_BROKER_URL": "",
+            "PRODUCT_AI_BROKER_TOKEN": "",
+        }, clear=False), patch("file_pipeline.inspect_file") as inspect:
+            response = self.client.post(
+                "/v1/reviews/files",
+                headers={"Authorization": "Bearer test-token"},
+                data={
+                    "product_id": "p-no-broker",
+                    "product_title": "آزمون بدون موتور",
+                    "product_type": "digital_file",
+                    "primary_scan_status": "clean",
+                },
+                files={"file": ("sample.txt", b"private file content", "text/plain")},
+            )
+
+        self.assertEqual(response.status_code, 503)
+        inspect.assert_not_called()
+
     def test_authenticated_readiness_verifies_shared_token_without_provider_call(self):
         with patch.dict(os.environ, {"GEMINI_API_KEY": "", "GROQ_API_KEY": ""}):
             response = self.client.get(
