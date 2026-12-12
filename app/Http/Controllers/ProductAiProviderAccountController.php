@@ -277,6 +277,18 @@ class ProductAiProviderAccountController extends Controller
                     $capability.'_model' => 'مدل پیش‌فرض برای این قابلیت موجود نیست؛ شناسه مدل معتبر وارد کنید.',
                 ]);
             }
+            if ($data['provider'] === 'cloudflare') {
+                $freeModels = [
+                    'text' => ['@cf/openai/gpt-oss-20b', '@cf/openai/gpt-oss-120b'],
+                    'vision' => ['@cf/moondream/moondream3.1-9B-A2B'],
+                    'audio' => ['@cf/openai/whisper-large-v3-turbo'],
+                ];
+                if (! in_array($model, $freeModels[$capability] ?? [], true)) {
+                    throw \Illuminate\Validation\ValidationException::withMessages([
+                        $capability.'_model' => 'برای حفظ سقف رایگان Neurons فقط مدل‌های تأییدشدهٔ رایگان مجازند.',
+                    ]);
+                }
+            }
             $models[$capability] = $model;
         }
 
