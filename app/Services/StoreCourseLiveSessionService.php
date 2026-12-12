@@ -51,8 +51,8 @@ class StoreCourseLiveSessionService
                     'marked_by' => $actorId,
                     'status' => $status,
                     'source' => 'manual',
-                    'joined_at' => $present ? ($existing?->joined_at ?? $lockedSession->starts_at) : null,
-                    'left_at' => $present ? $existing?->left_at : null,
+                    'joined_at' => $existing?->joined_at,
+                    'left_at' => $existing?->left_at,
                     'duration_seconds' => $present ? max(0, $durationSeconds ?? 0) : 0,
                     'note' => $note,
                 ]
