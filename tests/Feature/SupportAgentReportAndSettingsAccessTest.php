@@ -19,7 +19,7 @@ class SupportAgentReportAndSettingsAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function supportAgent(): User
+    private function makeSupportAgentForReport(): User
     {
         $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
@@ -55,7 +55,7 @@ class SupportAgentReportAndSettingsAccessTest extends TestCase
     {
         config(['farast_admin.multi_role_console' => true]);
 
-        $this->actingAs($this->supportAgent())
+        $this->actingAs($this->makeSupportAgentForReport())
             ->get(route('admin.support.report'))
             ->assertOk();
     }
@@ -188,7 +188,7 @@ class SupportAgentReportAndSettingsAccessTest extends TestCase
     public function test_scoped_support_agent_can_open_and_update_support_sms_settings(): void
     {
         config(['farast_admin.multi_role_console' => true]);
-        $agent = $this->supportAgent();
+        $agent = $this->makeSupportAgentForReport();
 
         $this->actingAs($agent)
             ->get(route('admin.support.sms'))
