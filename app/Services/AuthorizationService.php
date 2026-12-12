@@ -150,17 +150,24 @@ class AuthorizationService
      * A legacy customer is upgraded only when a non-reserved primary role
      * assignment exists. Secondary assignments alone never change customer status.
      */
+    public function primaryRoleKeyFor(User $user): ?string
+    {
+        $primary = $this->activeAssignments($user)
+            ->first(fn ($assignment) => (bool) $assignment->is_primary);
+
+        return $primary?->role_key;
+    }
+
     public function isOrdinaryCustomer(User $user): bool
     {
         if ($user->role !== User::ROLE_USER) {
             return false;
         }
 
-        $primary = $this->activeAssignments($user)
-            ->first(fn ($assignment) => (bool) $assignment->is_primary);
+        $primaryRoleKey = $this->primaryRoleKeyFor($user);
 
-        return ! $primary
-            || in_array($primary->role_key, [User::ROLE_USER, 'unassigned', 'responsibility'], true);
+        return $primaryRoleKey === null
+            || in_array($primaryRoleKey, [User::ROLE_USER, 'unassigned', 'responsibility'], true);
     }
 
     public function allows(?User $user, string $permission): bool
