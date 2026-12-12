@@ -30,6 +30,38 @@ class ProductContentGenerationTest extends TestCase
 {
     use RefreshDatabase;
 
+    private function mockApprovedKnowledgeBundle(array $data, bool $includeFacts = true, bool $includeSummary = true): void
+    {
+        $reader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $reader->shouldReceive('hydrateDocument')->zeroOrMoreTimes()
+            ->andReturnUsing(function (StoreProductDocument $document) use ($data, $includeFacts, $includeSummary): bool {
+                $chunkText = 'BUNDLE_ONLY: approved, source-grounded content';
+                $document->setRelation('chunks', collect([new StoreProductDocumentChunk([
+                    'document_id' => $document->id, 'chunk_index' => 0, 'chunk_type' => 'page',
+                    'locator_json' => ['page' => 1], 'content_text' => $chunkText,
+                    'content_sha256' => hash('sha256', $chunkText),
+                ])]));
+                $fact = $includeFacts ? $data['fact']->fresh() : null;
+                $document->setRelation('facts', $fact ? collect([$fact]) : collect());
+                $document->setRelation('pages', collect());
+                $structure = (array) ($document->structure_json ?? []);
+                $review = (array) data_get($structure, 'ai_review', []);
+                if (! $includeSummary) unset($review['summary']);
+                $structure['ai_review'] = $review;
+                $document->setAttribute('structure_json', $structure);
+                return true;
+            });
+        $this->app->instance(ProductKnowledgeBundleReader::class, $reader);
+
+        $gate = \Mockery::mock(ProductMetadataReviewGate::class);
+        $gate->shouldReceive('check')->zeroOrMoreTimes()->andReturn(['approved' => true, 'reason' => null]);
+        $gate->shouldReceive('checkKnowledge')->zeroOrMoreTimes()->andReturn([
+            'approved' => true, 'reason' => null, 'review_id' => 'test-approved-private-bundle',
+            'snapshot_sha256' => str_repeat('a', 64),
+        ]);
+        $this->app->instance(ProductMetadataReviewGate::class, $gate);
+    }
+
     private function productWithKnowledge(): array
     {
         $admin = User::create([
@@ -167,6 +199,7 @@ class ProductContentGenerationTest extends TestCase
             'fact_value' => 'راهنمای نصب مرحله‌به‌مرحله؛ شبا DE89370400440532013000؛ کارت 4111111111111111؛ کارت فارسی '.'۴'.str_repeat('۱', 15).'; کد ملی 0012345679 و شناسه فارسی ۰۰۱۲۳۴۵۶۷۹; pass'.'word: demo1234; postgres'.'://user:demo@db.example.com/app',
             'evidence_text' => 'در صفحه نخست راهنما آمده است؛ کلید '.'sk-'.str_repeat('a', 32),
         ]);
+        $this->mockApprovedKnowledgeBundle($data);
 
         $this->mock(EditorAiAssistService::class, function ($mock) use ($data) {
             $mock->shouldReceive('assist')
@@ -287,6 +320,7 @@ class ProductContentGenerationTest extends TestCase
             'character_count' => 0,
             'structure_json' => $structure,
         ]);
+        $this->mockApprovedKnowledgeBundle($data, false, false);
 
         $readiness = app(ProductContentGenerationService::class)->readiness($data['product']->fresh());
 
@@ -411,7 +445,7 @@ class ProductContentGenerationTest extends TestCase
         $this->assertSame('not_approved', $normalContext['product_metadata_status']);
         $this->assertSame('محصول آزمایشی', $reviewContext['product_title']);
         $this->assertSame('review_input', $reviewContext['product_metadata_status']);
-        $this->assertSame('partial', $generationContext['knowledge_status']);
+        $this->assertSame('not_available', $generationContext['knowledge_status']);
         $this->assertSame([], $generationContext['product_context']);
         $this->assertContains('product_metadata_not_approved', collect($generationContext['reasons'])->pluck('code')->all());
     }
@@ -423,7 +457,7 @@ class ProductContentGenerationTest extends TestCase
 
         $context = app(ProductKnowledgeService::class)->contentGenerationContext($data['product']->fresh());
 
-        $this->assertSame('partial', $context['knowledge_status']);
+        $this->assertSame('not_available', $context['knowledge_status']);
         $this->assertContains('product_metadata_review_scope_incomplete', collect($context['reasons'])->pluck('code')->all());
         $this->assertSame([], $context['product_context']);
     }
@@ -435,7 +469,7 @@ class ProductContentGenerationTest extends TestCase
 
         $context = app(ProductKnowledgeService::class)->contentGenerationContext($data['product']->fresh());
 
-        $this->assertSame('partial', $context['knowledge_status']);
+        $this->assertSame('not_available', $context['knowledge_status']);
         $this->assertContains('product_metadata_review_stale', collect($context['reasons'])->pluck('code')->all());
         $this->assertSame([], $context['product_context']);
     }
@@ -505,6 +539,7 @@ class ProductContentGenerationTest extends TestCase
     public function test_saved_field_evidence_is_validated_against_the_current_knowledge_store(): void
     {
         $data = $this->productWithKnowledge();
+        $this->mockApprovedKnowledgeBundle($data);
         $fields = [];
         foreach (['title', 'short_description', 'description', 'seo_title', 'seo_description'] as $field) {
             $fields[$field] = [
@@ -525,6 +560,7 @@ class ProductContentGenerationTest extends TestCase
     public function test_saved_field_evidence_rejects_a_source_that_does_not_own_the_fact(): void
     {
         $data = $this->productWithKnowledge();
+        $this->mockApprovedKnowledgeBundle($data);
         $fields = [];
         foreach (['title', 'short_description', 'description', 'seo_title', 'seo_description'] as $field) {
             $fields[$field] = [
