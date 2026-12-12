@@ -25,4 +25,5 @@ class StoreCourse extends Model
 
     public function product(): BelongsTo { return $this->belongsTo(StoreProduct::class, 'product_id'); }
     public function sections(): HasMany { return $this->hasMany(StoreCourseSection::class, 'course_id')->orderBy('sort_order')->orderBy('id'); }
+    public function assessments(): HasMany { return $this->hasMany(StoreCourseAssessment::class, 'course_id')->orderBy('sort_order')->orderBy('id'); }
 }
