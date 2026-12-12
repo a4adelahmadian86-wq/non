@@ -231,6 +231,8 @@ class UserDashboardDataIntegrationTest extends TestCase
             ->pluck('key')
             ->all();
         $this->assertNotContains('workspace.recent', $navigationKeys);
+        $this->assertNotContains('documents.mine', $navigationKeys);
+        $this->assertNotContains('documents.folders', $navigationKeys);
         $this->assertNotContains('documents.shared', $navigationKeys);
         $this->assertNotContains('documents.deleted', $navigationKeys);
 

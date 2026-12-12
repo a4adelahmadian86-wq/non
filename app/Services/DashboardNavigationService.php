@@ -30,11 +30,64 @@ class DashboardNavigationService
             $this->authorization->invalidateUserDecisions((int) $user->id);
         }
 
-        return collect(config('dashboard.navigation', []))
+        $navigation = collect(config('dashboard.navigation', []))
             ->map(fn (array $group) => $this->filterGroup($group, $user))
             ->filter()
             ->values()
             ->all();
+
+        // Keep the legacy store destination available to the main admin whenever
+        // the canonical store section gate and route both exist. This fallback
+        // is still subject to the same section authorization check.
+        if ($user->isAdmin() && app(AdminConsoleService::class)->sectionAllowed($user, 'store')) {
+            $storeGroup = collect(config('dashboard.navigation', []))->firstWhere('key', 'store_operations');
+            if (is_array($storeGroup)) {
+                $existingKeys = collect($navigation)
+                    ->flatMap(fn (array $group) => collect($group['items'] ?? [])->pluck('key'))
+                    ->all();
+                $missingItems = collect($storeGroup['items'] ?? [])
+                    ->filter(fn (array $item): bool => ($item['admin_section'] ?? null) === 'store'
+                        && is_string($item['route'] ?? null)
+                        && Route::has($item['route'])
+                        && ! in_array($item['key'] ?? null, $existingKeys, true))
+                    ->map(function (array $item): array {
+                        $routeName = (string) $item['route'];
+                        return [
+                            'key' => $item['key'] ?? null,
+                            'label' => $item['label'],
+                            'icon' => $item['icon'],
+                            'href' => route($routeName),
+                            'active' => request()->routeIs($routeName),
+                            'disabled' => false,
+                            'planned' => false,
+                            'permission' => null,
+                            'scope' => null,
+                            'badge' => $this->itemBadge($item['key'] ?? null, request()->user()),
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
+                if ($missingItems !== []) {
+                    $storeGroupIndex = collect($navigation)->search(fn (array $group): bool => ($group['key'] ?? null) === 'store_operations');
+                    if ($storeGroupIndex === false) {
+                        $navigation[] = [
+                            'key' => 'store_operations',
+                            'label' => $storeGroup['label'],
+                            'icon' => $storeGroup['icon'],
+                            'items' => $missingItems,
+                        ];
+                    } else {
+                        $navigation[$storeGroupIndex]['items'] = array_values(array_merge(
+                            $navigation[$storeGroupIndex]['items'] ?? [],
+                            $missingItems
+                        ));
+                    }
+                }
+            }
+        }
+
+        return $navigation;
     }
 
     private function filterGroup(array $group, ?User $user): ?array

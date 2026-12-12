@@ -1,5 +1,19 @@
 @php
     $navigation = app(\App\Services\DashboardNavigationService::class)->forUser(auth()->user());
+    $canViewDocumentsForNavigation = isset($canViewDocuments)
+        ? (bool) $canViewDocuments
+        : app(\App\Services\AuthorizationService::class)->allows(auth()->user(), 'documents.view');
+    if (! $canViewDocumentsForNavigation) {
+        $documentsPath = parse_url(route('platform.documents'), PHP_URL_PATH);
+        $navigation = collect($navigation)->map(function (array $group) use ($documentsPath) {
+            $group['items'] = collect($group['items'] ?? [])
+                ->reject(fn (array $item): bool => parse_url((string) ($item['href'] ?? ''), PHP_URL_PATH) === $documentsPath)
+                ->values()
+                ->all();
+
+            return $group['items'] === [] ? null : $group;
+        })->filter()->values()->all();
+    }
     $isAdminNavigation = auth()->user()?->isAdmin() === true;
 @endphp
 
