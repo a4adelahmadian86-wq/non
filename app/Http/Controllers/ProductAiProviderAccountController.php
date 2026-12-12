@@ -133,6 +133,7 @@ class ProductAiProviderAccountController extends Controller
             if ($http->successful() && $modelAvailable) {
                 $account->forceFill([
                     'last_success_at' => now(),
+                    'last_failure_at' => null,
                     'last_latency_ms' => $latency,
                     'last_failure_code' => null,
                     'consecutive_failures' => 0,
@@ -145,6 +146,7 @@ class ProductAiProviderAccountController extends Controller
             $status = $http->status();
             $retry = min(3600, max(30, (int) $http->header('Retry-After', 60)));
             $account->forceFill([
+                'enabled' => in_array($status, [401, 403], true) ? false : $account->enabled,
                 'last_failure_at' => now(),
                 'last_failure_code' => 'http_'.$status.($http->successful() ? '_model_missing' : ''),
                 'cooldown_until' => $status === 429 ? now()->addSeconds($retry) : $account->cooldown_until,
@@ -201,15 +203,15 @@ class ProductAiProviderAccountController extends Controller
             'provider' => $provider,
         ]);
 
-        return back()->with('status', 'حساب و کلید رمزنگاری‌شده آن حذف شد؛ سوابق مصرف برای حساب حذف‌شده طبق رابطه پایگاه داده پاک می‌شوند.');
+        return back()->with('status', 'حساب و کلید رمزنگاری‌شده آن حذف شد؛ سوابق مصرف حفظ می‌شوند و فقط کلید رمزنگاری‌شده حذف می‌شود.');
     }
 
     private function validated(Request $request, bool $updating = false): array
     {
-        return $request->validate([
+        $data = $request->validate([
             'provider' => ['required', Rule::in(['cloudflare', 'groq', 'gemini'])],
             'account_label' => ['required', 'string', 'max:120'],
-            'account_identifier' => ['required_if:provider,cloudflare', 'nullable', 'string', 'max:180'],
+            'account_identifier' => ['required_if:provider,cloudflare', 'nullable', 'string', 'regex:/^[a-f0-9]{32}$/i', 'max:32'],
             'quota_group' => ['required', 'string', 'max:120', 'regex:/^[A-Za-z0-9._:-]+$/'],
             'api_key' => [$updating ? 'nullable' : 'required', 'string', 'max:5000'],
             'model' => ['required', 'string', 'max:180', 'regex:/^[A-Za-z0-9@._:\/-]+$/'],
@@ -229,6 +231,19 @@ class ProductAiProviderAccountController extends Controller
             'max_concurrency' => ['required', 'integer', 'min:1', 'max:1000'],
             'priority' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
+
+        $modelPattern = match ($data['provider']) {
+            'cloudflare' => '/^@[A-Za-z0-9._\\/-]+$/',
+            'groq' => '/^[A-Za-z0-9._:-]+(?:\\/[A-Za-z0-9._:-]+)?$/',
+            'gemini' => '/^[A-Za-z0-9._-]+$/',
+        };
+        if (! preg_match($modelPattern, $data['model']) || str_contains($data['model'], '..')) {
+            throw \\Illuminate\\Validation\\ValidationException::withMessages([
+                'model' => 'شناسه مدل با قالب مجاز این ارائه‌دهنده مطابقت ندارد.',
+            ]);
+        }
+
+        return $data;
     }
 
     private function accountFields(array $data): array
