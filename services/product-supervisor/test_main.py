@@ -40,6 +40,9 @@ def test_review_requires_dedicated_bearer_token(monkeypatch):
 
 def test_review_requires_provider_configuration(monkeypatch):
     monkeypatch.setenv("SUPERVISOR_API_TOKEN", "dedicated-secret")
+    monkeypatch.setenv("SUPERVISOR_OFFLINE_MODE", "false")
+    monkeypatch.delenv("PRODUCT_AI_BROKER_URL", raising=False)
+    monkeypatch.delenv("PRODUCT_AI_BROKER_TOKEN", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     response = client.post(
         "/v1/reviews/products",
