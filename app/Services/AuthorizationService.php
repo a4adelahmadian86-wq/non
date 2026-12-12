@@ -168,7 +168,7 @@ class AuthorizationService
             return false;
         }
 
-        $seniorRoles = array_values(array_unique(array_merge((array) config('governance.senior_roles', []), ['senior_manager'])));
+        $seniorRoles = (array) config('governance.senior_roles', []);
         if (in_array((string) $user->role, $seniorRoles, true)) {
             return true;
         }
