@@ -182,7 +182,7 @@ def main() -> int:
             check=True,
         )
     print("۳/۸ تازه‌سازی موجودی واقعی باکت آروان؛ فقط درخواست خواندنی به API مدیریت...")
-    subprocess.run([php, "artisan", "storage:refresh-arvan-usage-reports", "--force"], cwd=ROOT, check=True)
+    subprocess.run([php, "artisan", "storage:verify-arvan-knowledge-volume"], cwd=ROOT, check=True)
     print("۴/۸ بررسی و آماده‌سازی کلید مستقل رمزنگاری پایگاه دانش...")
     subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
     print("۵/۸ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
