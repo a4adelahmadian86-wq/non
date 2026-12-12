@@ -33,10 +33,23 @@ class StoreCourseCertificateService
                 return $existing;
             }
 
-            $progress = app(StoreCourseProgressService::class)->summarize($lockedEnrollment);
+            $publishedLessonIds = StoreCourseLesson::query()
+                ->where('is_published', true)
+                ->whereHas('section', fn ($query) => $query->where('course_id', $course->id))
+                ->pluck('id');
+            $totalPublishedLessons = $publishedLessonIds->count();
+            $completedPublishedLessons = $totalPublishedLessons > 0
+                ? $lockedEnrollment->progress()
+                    ->whereIn('lesson_id', $publishedLessonIds)
+                    ->whereNotNull('completed_at')
+                    ->count()
+                : 0;
+            $completionPercent = $totalPublishedLessons > 0
+                ? (int) floor($completedPublishedLessons * 100 / $totalPublishedLessons)
+                : 0;
             $minimumCompletion = (int) $course->certificate_min_completion_percent;
-            if ($progress['progress_percent'] < $minimumCompletion) {
-                throw ValidationException::withMessages(['certificate' => 'درصد تکمیل دوره هنوز به حدنصاب صدور گواهی نرسیده است.']);
+            if ($completionPercent < $minimumCompletion) {
+                throw ValidationException::withMessages(['certificate' => 'درصد تکمیل همه جلسات منتشرشده هنوز به حدنصاب صدور گواهی نرسیده است.']);
             }
 
             $assessmentSnapshot = [];
@@ -115,7 +128,7 @@ class StoreCourseCertificateService
                 'issued_to_name' => $lockedEnrollment->user?->name ?: 'فراگیر',
                 'course_title' => $course->product?->title ?: 'دوره آموزشی',
                 'issuer_name' => 'FARAST',
-                'completion_percent' => $progress['progress_percent'],
+                'completion_percent' => $completionPercent,
                 'attendance_percent' => $attendancePercent,
                 'assessment_snapshot' => $assessmentSnapshot,
                 'approval_required' => $approvalRequired,
