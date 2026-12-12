@@ -282,13 +282,13 @@
 
   let editorLoaded = false;
   let editorLoading = false;
-  const loadProductEditor = async () => {
-    if (editorLoaded || editorLoading || !state.sessionId) return;
+  const loadProductEditor = async (targetOverride = null) => {
+    if (editorLoading || (!targetOverride && (editorLoaded || !state.sessionId))) return;
     editorLoading = true;
     detailsButton.disabled = true;
     editorStatus.textContent = 'در حال آماده‌سازی فرم مشخصات در همین فضای کاری…';
     try {
-      const target = url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
+      const target = targetOverride || url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
       const response = await fetch(target, {
         credentials: 'same-origin',
         cache: 'no-store',
@@ -322,9 +322,11 @@
       const editorScript = [...parsed.querySelectorAll('script')].find(script =>
         (script.textContent || '').includes("document.getElementById('productEditorForm')")
       );
-      if (editorScript && !document.querySelector('[data-intake-editor-runtime]')) {
+      if (editorScript) {
         const runtime = document.createElement('script');
-        runtime.dataset.intakeEditorRuntime = '1';
+        runtime.dataset.intakeEditorRuntime = String(Date.now());
+        const nonceSource = document.querySelector('script[nonce]');
+        if (nonceSource?.nonce) runtime.nonce = nonceSource.nonce;
         runtime.textContent = editorScript.textContent || '';
         document.body.appendChild(runtime);
       }
@@ -340,6 +342,51 @@
     }
   };
   detailsButton?.addEventListener('click', loadProductEditor);
+
+  editorHost?.addEventListener('submit', async (event) => {
+    const form = event.target.closest('#productEditorForm');
+    if (!form) return;
+    event.preventDefault();
+    const button = form.querySelector('#productSaveButton, button[type="submit"]');
+    if (button?.dataset.workspaceSubmitting === '1') return;
+    if (button) {
+      button.dataset.workspaceSubmitting = '1';
+      button.disabled = true;
+      button.setAttribute('aria-busy', 'true');
+    }
+    editorStatus.textContent = 'در حال ذخیره محصول در همین فضای کاری…';
+    try {
+      const response = await fetch(form.action, {
+        method: (form.method || 'POST').toUpperCase(),
+        body: new FormData(form),
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: {
+          'Accept': 'application/json',
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-CSRF-TOKEN': csrf,
+        },
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        const firstError = Object.values(payload.errors || {}).flat()[0];
+        throw new Error(firstError || payload.message || 'ذخیره محصول انجام نشد.');
+      }
+      if (!payload.edit_url) throw new Error('سرور نشانی ادامه ویرایش محصول را برنگرداند.');
+      editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی در همین فضا…';
+      await loadProductEditor(payload.edit_url);
+      editorStatus.textContent = payload.product_type === 'course'
+        ? 'مشخصات دوره ذخیره شد. از همین فضای کاری می‌توانید رسانه‌ها را تکمیل و ساختار دوره را ادامه دهید.'
+        : 'مشخصات محصول ذخیره شد. رسانه‌ها و فایل‌های محصول را در همین فضای کاری تکمیل کنید.';
+    } catch (error) {
+      editorStatus.textContent = error.message || 'ذخیره محصول ممکن نشد؛ اطلاعات فرم حفظ شده‌اند.';
+      if (button) {
+        button.disabled = false;
+        button.removeAttribute('aria-busy');
+        button.dataset.workspaceSubmitting = '0';
+      }
+    }
+  });
 
   const pollProgress = async () => {
     if (!state.sessionId) return;
