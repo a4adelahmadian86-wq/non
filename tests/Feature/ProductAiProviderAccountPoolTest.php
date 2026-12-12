@@ -148,6 +148,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $account = $this->account([
             'account_label' => 'Separate media consent',
             'capabilities' => ['vision', 'audio'],
+            'models' => ['vision' => '@cf/moondream/moondream3.1-9B-A2B', 'audio' => '@cf/openai/whisper-large-v3-turbo'],
             'vision_privacy_confirmed' => false,
             'audio_privacy_confirmed' => true,
         ]);
