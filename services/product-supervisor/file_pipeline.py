@@ -1520,7 +1520,9 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
             if segment.strip()
         )
 
-    batch_size = 24_000
+    # Keep each request below Groq Free's shared 8K TPM ceiling while
+    # allowing the full 120K-character extraction cap to fit its daily token budget.
+    batch_size = 5_000
     batches = [source_content[offset:offset + batch_size] for offset in range(0, len(source_content), batch_size)]
     if not batches:
         return {"analysis_status": "no_content", "analysis_batch_count": 0}
@@ -1634,6 +1636,8 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
                         record_failure("provider_unavailable")
                     else:
                         record_failure("provider_request_rejected")
+                    if not quota_exhausted and status_code in {429, 500, 502, 503, 504}:
+                        await asyncio.sleep(min(max(retry_after, 1), 30))
                     if not quota_exhausted and status_code not in {401, 403, 429} and status_code < 500:
                         break
                 except httpx.HTTPError:
