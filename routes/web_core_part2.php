@@ -224,7 +224,7 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::get('/product-ai-providers', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'index'])->middleware('admin.section:ai_providers')->name('product-ai-providers.index');
     Route::post('/product-ai-providers', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'store'])->middleware(['admin.section:ai_providers', 'throttle:20,10'])->name('product-ai-providers.store');
     Route::put('/product-ai-providers/{account}', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'update'])->middleware(['admin.section:ai_providers', 'throttle:20,10'])->name('product-ai-providers.update');
-    Route::get('/product-ai-providers/{account}/test', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'test'])->middleware(['admin.section:ai_providers', 'throttle:10,1'])->name('product-ai-providers.test');
+    Route::post('/product-ai-providers/{account}/test', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'test'])->middleware(['admin.section:ai_providers', 'throttle:10,1'])->name('product-ai-providers.test');
     Route::patch('/product-ai-providers/{account}/toggle', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'toggle'])->middleware(['admin.section:ai_providers', 'throttle:30,10'])->name('product-ai-providers.toggle');
     Route::delete('/product-ai-providers/{account}', [\App\Http\Controllers\ProductAiProviderAccountController::class, 'destroy'])->middleware(['admin.section:ai_providers', 'throttle:10,10'])->name('product-ai-providers.destroy');
 
