@@ -239,7 +239,7 @@ final class ProductAiAccountBroker
             ]);
             $rateLimitExhausted = (isset($rateLimits['requests_remaining']) && (int) $rateLimits['requests_remaining'] <= 0)
                 || (isset($rateLimits['tokens_remaining']) && (int) $rateLimits['tokens_remaining'] <= 0);
-            $retryAfter = min(3600, max(30, (int) ($rateLimits['reset_seconds'] ?? ($result['retry_after_seconds'] ?? 60))));
+            $retryAfter = min(86400, max(30, (int) ($rateLimits['reset_seconds'] ?? ($result['retry_after_seconds'] ?? 60))));
 
             if ($success) {
                 $account->forceFill([
