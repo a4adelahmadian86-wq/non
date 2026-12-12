@@ -1012,6 +1012,39 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('reader_only', $snapshot['download_policy']);
     }
 
+    public function test_course_submission_creates_course_shell_and_attaches_reviewed_intake_resources(): void
+    {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $response = $this->actingAs($admin)->post(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره ثبت‌شده پس از بررسی',
+                'sku' => 'TEST-COURSE-INTAKE-001',
+                'type' => 'course',
+            ])
+        );
+
+        $product = StoreProduct::query()->where('sku', 'TEST-COURSE-INTAKE-001')->firstOrFail();
+        $response->assertRedirect(route('admin.store.course.edit', $product));
+        $this->assertSame('draft', $product->status);
+        $this->assertDatabaseHas('store_courses', ['product_id' => $product->id]);
+        $this->assertDatabaseHas('store_product_files', [
+            'product_id' => $product->id,
+            'purpose' => 'course_resource',
+            'course_lesson_id' => null,
+            'is_primary' => false,
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'product_id' => $product->id,
+            'status' => 'submitted',
+        ]);
+    }
+
     public function test_delivery_policy_is_exposed_after_intake_and_reader_only_publication_requires_a_ready_reader(): void
     {
         Storage::fake('private');
