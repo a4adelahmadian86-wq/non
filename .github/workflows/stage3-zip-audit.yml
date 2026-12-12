@@ -110,6 +110,28 @@ jobs:
                       diff_lines.append("\n[DIFF TRUNCATED AT 18,000 LINES]\n")
                       break
           (out/"CHANGED_FILES_DIFF.patch").write_text("".join(diff_lines),encoding="utf-8")
+          # Scan the extracted ZIP for call sites of public APIs removed from StorageManager/S3 adapter.
+          removed_apis=[
+              "storeKnowledgeBundle","driveForStoragePolicy","reserveManagedFileTransfer","reserveBackupObject",
+              "commitManagedFileTransferReservation","commitVolumeCapacityReservation","rollbackVolumeCapacityReservation",
+              "releaseVolumeCapacityReservation","verifyBackupUpload","releaseManagedFileTransferReservation",
+              "rollbackManagedFileTransfer","cleanupStaleUploadReservations","probeWriteAccess","putProbeContents",
+              "deleteProbeContents","physicalConnectionKey","uniquePhysicalConnections"
+          ]
+          hits=[]
+          lifecycle_hits=[]
+          for name,p in a.items():
+              if p.suffix.lower() not in {".php",".blade.php"}: continue
+              try: text=p.read_text(encoding="utf-8")
+              except UnicodeDecodeError: continue
+              for no,line in enumerate(text.splitlines(),1):
+                  for method in removed_apis:
+                      if re.search(r'(?:->|::)\s*'+re.escape(method)+r'\s*\(',line):
+                          hits.append(f"{name}:{no} calls removed API {method}: {line.strip()[:220]}")
+                  if "blocked_before_lifecycle" in line or "beginLifecycle(" in line or "restoreLifecycle(" in line or "updatePendingDeletion(" in line:
+                      lifecycle_hits.append(f"{name}:{no}: {line.strip()[:220]}")
+          (out/"REMOVED_STORAGE_API_CALLS.md").write_text("# Calls to APIs removed by ZIP\n\n" + ("\n".join(hits) if hits else "No direct call sites found in PHP files scanned.") + "\n",encoding="utf-8")
+          (out/"ACCOUNT_LIFECYCLE_COMPATIBILITY_SCAN.md").write_text("# Account lifecycle compatibility scan\n\n" + ("\n".join(lifecycle_hits) if lifecycle_hits else "No references to the removed lifecycle helpers/column found in PHP files scanned.") + "\n",encoding="utf-8")
           print("\n".join(lines))
           PY
       - name: Commit audit evidence to runner branch
