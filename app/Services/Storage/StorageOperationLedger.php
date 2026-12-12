@@ -2,6 +2,8 @@
 
 namespace App\Services\Storage;
 
+use App\Exceptions\StorageOperationBudgetExceededException;
+use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
