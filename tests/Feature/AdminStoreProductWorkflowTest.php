@@ -544,7 +544,7 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'faqs_present' => '1',
                 'audiences_present' => '1',
                 'faqs' => [
-                    ['question' => 'پرسش به‌روز چیست؟', 'answer' => 'پاسخ به‌روز و کامل.'],
+                    ['id' => $oldFaq->id, 'question' => 'پرسش به‌روز چیست؟', 'answer' => 'پاسخ به‌روز و کامل.'],
                 ],
                 'audiences' => [],
             ]))
@@ -553,7 +553,9 @@ class AdminStoreProductWorkflowTest extends TestCase
 
         $this->assertDatabaseHas('store_product_faqs', [
             'id' => $oldFaq->id,
-            'is_active' => false,
+            'question' => 'پرسش به‌روز چیست؟',
+            'answer' => 'پاسخ به‌روز و کامل.',
+            'is_active' => true,
         ]);
         $this->assertDatabaseHas('store_product_audiences', [
             'id' => $oldAudience->id,
