@@ -47,6 +47,23 @@ class FakeAsyncClient:
 
     async def post(self, url, headers=None, json=None, **kwargs):
         self.calls.append({"url": url, "headers": headers or {}, "json": json or {}})
+        if url.endswith("/lease"):
+            capability = (json or {}).get("capability", "text")
+            model = {
+                "text": "@cf/openai/gpt-oss-20b",
+                "vision": "@cf/moondream/moondream3.1-9B-A2B",
+                "audio": "@cf/openai/whisper-large-v3-turbo",
+            }.get(capability, "@cf/openai/gpt-oss-20b")
+            return FakeResponse({
+                "request_id": "00000000-0000-4000-8000-000000000001",
+                "provider": "cloudflare",
+                "account_identifier": "account-test",
+                "api_key": "token-test-only",
+                "model": model,
+                "capability": capability,
+            }, url=url)
+        if url.endswith("/report"):
+            return FakeResponse({"recorded": True}, url=url)
         if type(self).response_factory:
             return type(self).response_factory(url, headers or {}, json or {})
         if url.endswith("/ai/v1/chat/completions"):
@@ -81,6 +98,8 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         FakeAsyncClient.response_factory = None
         self.env = patch.dict(os.environ, {
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
             "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
@@ -235,17 +254,18 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         self.assertEqual(request["json"]["audio"], base64.b64encode(audio).decode("ascii"))
         self.assertNotIn("private-original-name", json.dumps(request["json"]))
 
-    def test_file_analysis_propagates_cloudflare_rate_limit_for_laravel_queue_retry(self):
+    def test_file_analysis_does_not_accept_a_provider_rate_limited_result(self):
         FakeAsyncClient.response_factory = lambda url, headers, payload: FakeResponse(
             {"success": False, "errors": [{"message": "rate limited"}]},
             status_code=429,
             url=url,
         )
-        with self.assertRaises(httpx.HTTPStatusError):
-            asyncio.run(file_pipeline.analyze_extracted_content(
-                "این متن باید پس از بازنشانی سهمیه دوباره بررسی شود.",
-                {"detected_file_type": "text"},
-            ))
+        result = asyncio.run(file_pipeline.analyze_extracted_content(
+            "این متن باید پس از بازنشانی سهمیه دوباره بررسی شود.",
+            {"detected_file_type": "text"},
+        ))
+        self.assertEqual(result["analysis_status"], "failed")
+        self.assertEqual(result["successful_analysis_batches"], 0)
 
     def test_cloudflare_rate_limit_is_not_hidden_as_a_success(self):
         FakeAsyncClient.response_factory = lambda url, headers, payload: FakeResponse(
