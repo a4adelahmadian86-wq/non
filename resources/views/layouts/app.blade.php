@@ -18,7 +18,8 @@ $isDashboard=request()->routeIs(
     'announcements'
 ) || (auth()->check() && in_array(request()->route()?->getName(), collect(config('dashboard.navigation', []))
     ->flatMap(fn ($group) => collect($group['items'] ?? [])->pluck('route'))
-    ->filter()->values()->all(), true)); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
+    ->filter()->values()->all(), true)); $isDashboard = $isDashboard || $isAdmin; // Every /admin route uses the one shared workspace shell, even when its route name is legacy/custom.
+$isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
 $footerSocial=[]; $farastCapabilities=null;
 if($isEditor&&auth()->check()){$farastCapabilities=app(\App\Services\CapabilityService::class)->forUser(auth()->user());}
 if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Facades\Schema::hasTable('site_settings')){$footerRaw=\App\Models\SiteSetting::read('social_links','[]');$decodedSocial=json_decode((string)$footerRaw,true);if(is_array($decodedSocial)){$footerSocial=array_values(array_filter($decodedSocial,static fn($item)=>is_array($item)&&filter_var($item['url']??'',FILTER_VALIDATE_URL)));}}}
