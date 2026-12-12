@@ -223,6 +223,8 @@ async def review_product_file(
     )
 
     offline_mode = _offline_mode_enabled()
+    if not offline_mode and not broker_configured():
+        raise HTTPException(status_code=503, detail="AI provider broker is not configured; file review cannot be completed.")
     data = await file.read(MAX_UPLOAD_BYTES + 1)
     await file.close()
     if len(data) > MAX_UPLOAD_BYTES:
@@ -664,7 +666,7 @@ def _gemini_api_key_is_configured() -> bool:
 
 
 def _file_provider_assisted_mode_enabled() -> bool:
-    return not _offline_mode_enabled() and broker_configured()
+    return not _offline_mode_enabled()
 
 
 def _product_provider_assisted_mode_enabled() -> bool:
