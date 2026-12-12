@@ -34,14 +34,11 @@ class GovernanceService
         // authoritative. Before that migration point, legacy senior role names
         // continue to work; a secondary senior slot can also grant senior status.
         if (Schema::hasTable('user_responsibilities')) {
-            $hasPrimary = DB::table('user_responsibilities')
+            $responsibilities = DB::table('user_responsibilities')
                 ->where('user_id', $user->id)
-                ->where('kind', 'primary')
-                ->exists();
-            $hasSeniorSlot = DB::table('user_responsibilities')
-                ->where('user_id', $user->id)
-                ->where('senior_slot', 1)
-                ->exists();
+                ->get(['kind', 'senior_slot']);
+            $hasPrimary = $responsibilities->contains(fn ($row) => $row->kind === 'primary');
+            $hasSeniorSlot = $responsibilities->contains(fn ($row) => (int) $row->senior_slot === 1);
 
             if ($hasPrimary) {
                 return $hasSeniorSlot;
