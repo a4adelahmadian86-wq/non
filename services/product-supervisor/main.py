@@ -956,7 +956,7 @@ async def review_product(snapshot: ProductSnapshot):
         account_lease = None
         started = time.monotonic()
         try:
-            account_lease = await broker_lease("text", estimated_tokens=10000)
+            account_lease = await broker_lease("text", estimated_tokens=10000, purpose="product_metadata")
             provider = str(account_lease["provider"])
             model = str(account_lease["model"])
             if provider == "gemini":
