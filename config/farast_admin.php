@@ -11,7 +11,7 @@
 return [
 
     // The single canonical root identity; empty means no account is root.
-    'master_admin_mobile' => trim((string) env('FARAST_ADMIN_PHONE', env('ADMIN_MOBILE', ''))),
+    'master_admin_mobile' => trim((string) (env('FARAST_ADMIN_PHONE') ?: env('ADMIN_MOBILE', ''))),
 
     // کلید SiteSetting که در آن دامنهٔ سراسی کنسول ذخیره می‌شود.
     // مقادیر مجاز: global | organization | team | own
