@@ -345,6 +345,8 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         }, ensure_ascii=False)
 
         class FakeProviderClient:
+            calls = []
+
             def __init__(self, *args, **kwargs):
                 pass
 
@@ -355,6 +357,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
                 return False
 
             async def post(self, url, headers=None, json=None):
+                self.calls.append({"url": url, "json": json or {}})
                 return httpx.Response(
                     200,
                     json={"choices": [{"message": {"content": response_text}}], "usage": {"prompt_tokens": 10, "completion_tokens": 20}},
@@ -394,6 +397,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(response.json()["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(response.json()["verdict"], "approved")
+        self.assertNotIn("response_format", FakeProviderClient.calls[0]["json"])
         broker_lease.assert_awaited_once_with("text", estimated_tokens=10000, purpose="product_metadata")
         broker_report.assert_awaited_once()
 
