@@ -38,7 +38,8 @@
             <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> استفاده از چند کلید/حساب و شیوه مسیریابی با شرایط ارائه‌دهنده سازگار است؛ از کلیدها برای دورزدن سهمیه استفاده نمی‌شود.</label>
             <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
             <label><input type="checkbox" name="zdr_confirmed" value="1"> برای حساب Groq، فعال‌بودن Zero Data Retention را در خود حساب بررسی و تأیید کرده‌ام.</label>
-            <label><input type="checkbox" name="raw_media_privacy_confirmed" value="1"> ارسال محتوای خام تصویر/صوت به این ارائه‌دهنده را جداگانه تأیید می‌کنم (فقط در صورت انتخاب قابلیت مربوط).</label>
+            <label><input type="checkbox" name="vision_privacy_confirmed" value="1"> ارسال محتوای خام تصویر به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
+            <label><input type="checkbox" name="audio_privacy_confirmed" value="1"> ارسال بایت‌های صوتی به این ارائه‌دهنده را جداگانه تأیید می‌کنم.</label>
         </fieldset>
         <div class="control-wide"><button type="submit">ذخیره حساب به‌صورت غیرفعال</button></div>
     </form>
@@ -86,7 +87,8 @@
                         <label><input type="checkbox" name="free_tier_confirmed" value="1" checked required> طرح رایگان تأیید شده</label>
                         <label><input type="checkbox" name="provider_terms_confirmed" value="1" checked required> شرایط استفاده تأیید شده</label>
                         <label><input type="checkbox" name="privacy_confirmed" value="1" checked required> حریم خصوصی تأیید شده</label>
-                        <label><input type="checkbox" name="raw_media_privacy_confirmed" value="1" @checked($account->raw_media_privacy_confirmed)> پردازش تصویر/صوت مجاز</label>
+                        <label><input type="checkbox" name="vision_privacy_confirmed" value="1" @checked($account->vision_privacy_confirmed)> ارسال تصویر مجاز</label>
+                        <label><input type="checkbox" name="audio_privacy_confirmed" value="1" @checked($account->audio_privacy_confirmed)> ارسال صوت مجاز</label>
                         <label><input type="checkbox" name="zdr_confirmed" value="1" @checked($account->zdr_confirmed)> ZDR حساب Groq تأیید شده</label>
                         <button type="submit">ذخیره تنظیمات (حساب غیرفعال می‌شود تا دوباره تست شود)</button>
                     </form></details>
