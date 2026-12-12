@@ -126,6 +126,11 @@ class DashboardNavigationService
             return false;
         }
 
+        $adminSection = $definition['admin_section'] ?? null;
+        if (is_string($adminSection) && $adminSection !== '') {
+            return app(AdminConsoleService::class)->sectionAllowed($user, $adminSection);
+        }
+
         $permission = $definition['permission'] ?? null;
         if ($permission !== null && ! $this->allows($user, $permission, $definition['scope'] ?? 'own')) {
             return false;
