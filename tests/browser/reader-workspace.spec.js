@@ -38,7 +38,7 @@ test('reader exposes one workspace navigation and lazy-loads advanced modules on
   await expect(hub.locator('[data-reader-hub-tab="study"]')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-reader-audio-pending]')).toBeVisible();
   await expect(page.locator('[data-reader-audio-pending]')).toContainText('در حال آماده‌سازی');
-  expect(requested).toContain('/js/farast-reader-document-audio.js');
+  await expect.poll(() => requested.includes('/js/farast-reader-document-audio.js')).toBe(true);
   await expect(hub.locator('[data-reader-hub-tab="annotate"]')).toHaveAttribute('aria-selected', 'false');
   expect(requested).not.toContain('/js/farast-reader-annotations.js');
   expect(requested).not.toContain('/js/farast-reader-personal-tools.js');
