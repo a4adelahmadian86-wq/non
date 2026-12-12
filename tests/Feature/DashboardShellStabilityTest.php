@@ -98,6 +98,7 @@ class DashboardShellStabilityTest extends TestCase
             $matches,
             PREG_SET_ORDER
         );
+        $this->assertNotEmpty($matches, 'The role dashboard must render authorized navigation links.');
 
         return array_map(
             static fn (array $match): array => [$match[1], html_entity_decode($match[2], ENT_QUOTES | ENT_HTML5, 'UTF-8')],
