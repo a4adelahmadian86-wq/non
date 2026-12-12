@@ -536,4 +536,60 @@ class StoreProductIntakeWorkflowTest extends TestCase
         $this->assertDatabaseHas('store_product_ingestions', ['id' => $id, 'storage_path' => 'store/products/orphan/source.pdf']);
     }
 
+
+    public function test_intake_confirmation_rejects_an_infected_file_before_managed_storage_adoption(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $sessionId = $this->actingAs($admin)->postJson(route('admin.store.intakes.start'), [
+            'product_type' => 'digital_file',
+        ])->assertCreated()->json('intake_session_id');
+
+        $this->mock(UploadSecurityService::class, function ($mock) {
+            $mock->shouldReceive('inspect')->once()->andReturn([
+                'safe' => true,
+                'mime' => 'text/plain',
+                'size' => 64,
+                'checksum' => hash('sha256', 'infected fixture'),
+                'scan' => 'farast_static_v1',
+                'risk_level' => 'low',
+                'detected_type' => 'text',
+            ]);
+            $mock->shouldReceive('inspect')->once()->andReturn([
+                'safe' => false,
+                'mime' => 'text/plain',
+                'size' => 64,
+                'checksum' => hash('sha256', 'infected fixture'),
+                'scan' => 'farast_static_v1',
+                'risk_level' => 'blocked',
+                'findings' => ['antivirus_malware_detected'],
+                'antivirus_status' => 'infected',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
+            ]);
+        });
+
+        $preflight = $this->actingAs($admin)->post(
+            route('admin.store.intakes.files.preflight', $sessionId),
+            ['file' => UploadedFile::fake()->createWithContent('infected.txt', 'infected fixture')],
+            ['Accept' => 'application/json']
+        )->assertCreated();
+
+        $ingestionId = $preflight->json('ingestion_id');
+        $ingestion = StoreProductIngestion::query()->findOrFail($ingestionId);
+        $stagingPath = $ingestion->staging_path;
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.store.intakes.files.confirm', [$sessionId, $ingestionId]))
+            ->assertUnprocessable();
+
+        $ingestion->refresh();
+        $this->assertSame('rejected', $ingestion->status);
+        $this->assertSame('infected', $ingestion->antivirus_status);
+        $this->assertSame('blocked', $ingestion->supervisor_status);
+        Storage::disk('private')->assertMissing($stagingPath);
+        $this->assertDatabaseCount('storage_managed_files', 0);
+    }
+
+
 }
