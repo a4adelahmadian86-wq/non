@@ -23,6 +23,7 @@ return new class extends Migration
                 $table->boolean('privacy_confirmed')->default(false);
                 $table->boolean('raw_media_privacy_confirmed')->default(false);
                 $table->boolean('provider_terms_confirmed')->default(false);
+                $table->boolean('zdr_confirmed')->default(false);
                 $table->unsignedInteger('requests_per_minute')->nullable();
                 $table->unsignedInteger('requests_per_day')->nullable();
                 $table->unsignedInteger('requests_per_month')->nullable();
