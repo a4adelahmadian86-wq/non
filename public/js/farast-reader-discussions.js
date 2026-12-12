@@ -54,28 +54,29 @@
     document.addEventListener('selectionchange',syncSelection);
     root.addEventListener('mouseup',()=>window.setTimeout(syncSelection,0));
     root.addEventListener('touchend',()=>window.setTimeout(syncSelection,0),{passive:true});
-  }
-  root.addEventListener('farast:reader-page-change',event=>{
-    const page=activePage(),section=Math.max(0,Number(page?.dataset.index)||0);
-    const nextPage=Math.max(1,Number(event.detail?.page)||section+1);
-    const currentPage=Number(pageInput?.value)||0;
-    if(hasComposeForm&&pageInput&&currentPage!==nextPage){
-      pageInput.value=String(nextPage);
-      if(sectionInput)sectionInput.value=String(section);
-      clearAnchor();
-      window.getSelection()?.removeAllRanges();
-    }
+    root.addEventListener('farast:reader-page-change',event=>{
+      const page=activePage(),section=Math.max(0,Number(page?.dataset.index)||0);
+      const nextPage=Math.max(1,Number(event.detail?.page)||section+1);
+      const currentPage=Number(pageInput?.value)||0;
+      if(pageInput&&currentPage!==nextPage){
+        pageInput.value=String(nextPage);
+        if(sectionInput)sectionInput.value=String(section);
+        clearAnchor();
+        window.getSelection()?.removeAllRanges();
+      }
+      updatePdfTextSelection();
+    });
+    root.addEventListener('farast:reader-section-change',event=>{
+      const section=Math.max(0,Number(event.detail?.section)||0);
+      if(sectionInput&&sectionInput.value!==String(section)){
+        sectionInput.value=String(section);
+        clearAnchor();
+        window.getSelection()?.removeAllRanges();
+      }
+      window.setTimeout(updatePdfTextSelection,0);
+    });
     updatePdfTextSelection();
-  });
-  root.addEventListener('farast:reader-section-change',event=>{
-    const section=Math.max(0,Number(event.detail?.section)||0);
-    if(hasComposeForm&&sectionInput&&sectionInput.value!==String(section)){
-      sectionInput.value=String(section);
-      clearAnchor();
-      window.getSelection()?.removeAllRanges();
-    }
-    window.setTimeout(updatePdfTextSelection,0);
-  });
+  }
   const findQuoteRange=(container,quote,expectedStart=null)=>{
     if(!container||!quote)return null;
     const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT),chars=[],positions=[];let node,rawOffset=0;
@@ -144,5 +145,4 @@
       if(!textArea.value.trim()){event.preventDefault();textArea.focus();}
     });
   }
-  updatePdfTextSelection();
 })();
