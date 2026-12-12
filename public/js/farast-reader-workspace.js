@@ -174,6 +174,102 @@
     if (preferencesDetails) preferencesDetails.open = !panelFor.get('preferences').hidden;
   };
 
+  const selectionActions = document.createElement('div');
+  selectionActions.className = 'farast-reader-selection-actions';
+  selectionActions.setAttribute('role', 'toolbar');
+  selectionActions.setAttribute('aria-label', 'عملیات روی متن انتخاب‌شده');
+  selectionActions.hidden = true;
+  const makeSelectionAction = (action, label, icon) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.readerSelectionAction = action;
+    button.title = label;
+    button.setAttribute('aria-label', label);
+    button.innerHTML = '<i class="fa-solid ' + icon + '" aria-hidden="true"></i><span></span>';
+    button.querySelector('span').textContent = label;
+    selectionActions.append(button);
+  };
+  makeSelectionAction('highlight', 'هایلایت', 'fa-highlighter');
+  makeSelectionAction('note', 'یادداشت', 'fa-note-sticky');
+  document.body.append(selectionActions);
+
+  let selectedRange = null;
+  let selectionFrame = 0;
+  const hideSelectionActions = () => {
+    selectionActions.hidden = true;
+    selectedRange = null;
+  };
+  const updateSelectionActions = () => {
+    selectionFrame = 0;
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) {
+      hideSelectionActions();
+      return;
+    }
+    const range = selection.getRangeAt(0);
+    if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+      hideSelectionActions();
+      return;
+    }
+    const elementFor = node => node instanceof Element ? node : node.parentElement;
+    const startElement = elementFor(range.startContainer);
+    const endElement = elementFor(range.endContainer);
+    const startLayer = startElement?.closest('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer]');
+    const endLayer = endElement?.closest('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer]');
+    const startPage = startElement?.closest('.farast-reader-page-item');
+    const endPage = endElement?.closest('.farast-reader-page-item');
+    if (!startLayer || startLayer !== endLayer || !startPage || startPage !== endPage) {
+      hideSelectionActions();
+      return;
+    }
+    const text = range.toString().trim();
+    const rect = range.getBoundingClientRect();
+    if (text.length < 2 || !rect.width || !rect.height) {
+      hideSelectionActions();
+      return;
+    }
+    selectedRange = range.cloneRange();
+    selectionActions.hidden = false;
+    const bar = selectionActions.getBoundingClientRect();
+    const width = document.documentElement.clientWidth || window.innerWidth;
+    const left = Math.max(8, Math.min(width - bar.width - 8, rect.left + rect.width / 2 - bar.width / 2));
+    const above = rect.top - bar.height - 10;
+    const top = above >= 8 ? above : Math.min(window.innerHeight - bar.height - 8, rect.bottom + 10);
+    selectionActions.style.left = Math.round(left) + 'px';
+    selectionActions.style.top = Math.round(Math.max(8, top)) + 'px';
+  };
+  const scheduleSelectionActions = () => {
+    if (selectionFrame) return;
+    selectionFrame = requestAnimationFrame(updateSelectionActions);
+  };
+  selectionActions.addEventListener('mousedown', event => event.preventDefault());
+  selectionActions.addEventListener('click', async event => {
+    const button = event.target.closest('[data-reader-selection-action]');
+    if (!button || !selectedRange) return;
+    const action = button.dataset.readerSelectionAction;
+    const range = selectedRange.cloneRange();
+    const quote = range.toString();
+    hideSelectionActions();
+    try {
+      await ensurePreferences();
+      if (!root.contains(range.startContainer) || !root.contains(range.endContainer)) {
+        throw new Error('متن انتخاب‌شده پس از آماده‌سازی ابزارها دیگر در دسترس نیست.');
+      }
+      const selection = window.getSelection();
+      selection?.removeAllRanges();
+      selection?.addRange(range);
+      const target = root.querySelector(action === 'highlight' ? '[data-reader-highlight]' : '[data-reader-note]');
+      if (!target) throw new Error('ابزار مربوط به متن انتخاب‌شده در دسترس نیست.');
+      target.click();
+    } catch (error) {
+      console.error('[FARAST Reader selection action]', error);
+      setStatus(error?.message || 'اجرای عملیات روی متن انتخاب‌شده ناموفق بود.');
+    }
+  });
+  document.addEventListener('selectionchange', scheduleSelectionActions);
+  window.addEventListener('scroll', scheduleSelectionActions, true);
+  window.addEventListener('resize', scheduleSelectionActions);
+
   let activeTab = 'study';
   const activate = async key => {
     if (!panelFor.has(key)) return;
@@ -334,5 +430,13 @@
     });
   }
 
-  window.addEventListener('pagehide', () => { observer.disconnect(); discussionObserver?.disconnect(); }, { once: true });
+  window.addEventListener('pagehide', () => {
+    observer.disconnect();
+    discussionObserver?.disconnect();
+    if (selectionFrame) cancelAnimationFrame(selectionFrame);
+    selectionActions.remove();
+    document.removeEventListener('selectionchange', scheduleSelectionActions);
+    window.removeEventListener('scroll', scheduleSelectionActions, true);
+    window.removeEventListener('resize', scheduleSelectionActions);
+  }, { once: true });
 })();
