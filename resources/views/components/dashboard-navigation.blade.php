@@ -1,6 +1,11 @@
 @php
-    $navigation = app(\App\Services\DashboardNavigationService::class)->forUser(auth()->user());
-    $isAdminNavigation = auth()->user()?->isAdmin() === true;
+    // A normal request uses the auth guard; controller-level view tests may
+    // provide only the request user resolver. Support both without null access.
+    $navUser = auth()->user() ?? request()->user();
+    $navigation = app(\App\Services\DashboardNavigationService::class)->forUser($navUser);
+    $isAdminNavigation = $navUser?->isAdmin() === true;
+    $navName = $navUser?->name ?: 'کاربر فراست';
+    $navMobile = $navUser?->mobile ?? '';
 @endphp
 
 <aside class="farast-dashboard-nav" aria-label="ناوبری فضای کاری" data-dashboard-nav>
@@ -34,15 +39,15 @@
         @endforeach
     </nav>
     <div class="farast-dashboard-nav__identity" aria-label="حساب کاربری">
-        <span class="farast-dashboard-nav__identity-avatar" aria-hidden="true">{{ mb_substr(auth()->user()->name ?: 'ف', 0, 1) }}</span>
+        <span class="farast-dashboard-nav__identity-avatar" aria-hidden="true">{{ mb_substr($navName, 0, 1) }}</span>
         <div class="farast-dashboard-nav__identity-copy">
-            <strong>{{ auth()->user()->name ?: 'کاربر فراست' }}</strong>
-            <small>{{ auth()->user()->mobile }}</small>
+            <strong>{{ $navName }}</strong>
+            <small>{{ $navMobile }}</small>
         </div>
     </div>
     <div class="farast-dashboard-nav__footer">
         <a href="{{ route('dashboard.workbench') }}"><i class="fa-solid fa-sliders" aria-hidden="true"></i><span>{{ $isAdminNavigation ? 'مدیریت میزکارها' : 'میزکار من' }}</span></a>
-        @if(app(\App\Services\GovernanceService::class)->canAccessPanel(auth()->user()))
+        @if(app(\App\Services\GovernanceService::class)->canAccessPanel($navUser))
         <a href="{{ route('governance.show') }}"><i class="fa-solid fa-sitemap" aria-hidden="true"></i><span>حاکمیت و دسترسی</span></a>
         @endif
         <a href="{{ route('platform.security') }}"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><span>امنیت حساب</span></a>
