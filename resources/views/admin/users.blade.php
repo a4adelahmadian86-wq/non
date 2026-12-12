@@ -1,5 +1,5 @@
-@extends('layouts.app')
-@section('content')
+@extends('layouts.admin')
+@section('admin-content')
 @php
     $actor = auth()->user();
     $isSuperAdmin = $actor->isAdmin();
@@ -12,10 +12,10 @@
         \App\Models\User::ROLE_GUEST => 'مهمان',
     ];
 @endphp
-<div class="farast-admin" dir="rtl">
+ 
     
 
-    <main class="farast-admin-main">
+ 
         
 
         @if(session('status'))
@@ -190,6 +190,4 @@
 
             {{ $users->links() }}
         </section>
-    </main>
-</div>
 @endsection
