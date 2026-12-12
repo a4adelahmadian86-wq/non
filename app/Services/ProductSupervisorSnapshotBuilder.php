@@ -27,10 +27,33 @@ class ProductSupervisorSnapshotBuilder
             ->values()
             ->all();
 
+        $previews = $product->previews()
+            ->orderBy('id')
+            ->get(['id', 'path', 'mime', 'page_number', 'source_page_count', 'included_page_count', 'kind', 'access_level', 'watermarked', 'is_active', 'sort_order']);
+        $assetReviews = (array) data_get($product->metadata, 'ai_supervisor.asset_reviews', []);
+        $previewReviews = $previews
+            ->where('is_active', true)
+            ->mapWithKeys(function ($preview) use ($assetReviews): array {
+                $review = (array) ($assetReviews['preview:'.$preview->id] ?? []);
+                if ($review === []) {
+                    return [];
+                }
+
+                return [(string) $preview->id => [
+                    'review_id' => (string) ($review['review_id'] ?? ''),
+                    'summary' => mb_substr((string) ($review['summary'] ?? ''), 0, 700),
+                    'findings' => array_slice((array) ($review['findings'] ?? []), 0, 4),
+                    'warnings' => array_slice((array) ($review['warnings'] ?? []), 0, 6),
+                    'sha256' => (string) ($review['sha256'] ?? ''),
+                    'reviewed_at' => (string) ($review['reviewed_at'] ?? ''),
+                ]];
+            })
+            ->all();
         $mediaParts = [
             'cover' => $product->cover_path,
             'images' => $product->images()->orderBy('id')->get(['id', 'path', 'alt', 'is_active'])->toArray(),
-            'previews' => $product->previews()->orderBy('id')->get(['id', 'path', 'mime', 'page_number', 'kind', 'watermarked', 'is_active'])->toArray(),
+            'previews' => $previews->toArray(),
+            'preview_reviews' => $previewReviews,
             'files' => $product->files()
                 ->where('purpose', 'product_download')
                 ->orderBy('id')
