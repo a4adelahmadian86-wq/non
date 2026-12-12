@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\AccountLifecycleService;
 use App\Services\GovernanceService;
 use Illuminate\Contracts\View\View;
