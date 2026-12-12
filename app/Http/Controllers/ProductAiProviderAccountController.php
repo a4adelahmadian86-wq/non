@@ -395,24 +395,24 @@ class ProductAiProviderAccountController extends Controller
                 'quota_group' => 'برای Groq و Gemini گروه سهمیه سازمان/پروژه الزامی است؛ همه کلیدهای همان سازمان باید دقیقاً همین گروه را داشته باشند.',
             ]);
         }
-        if ($data['provider'] === 'gemini' && ! (bool) ($data['content_training_confirmed'] ?? false)) {
+        if (! $updating && $data['provider'] === 'gemini' && ! (bool) ($data['content_training_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'content_training_confirmed' => 'برای Gemini Free باید صریحاً پذیرفته شود که داده‌های ارسالی ممکن است برای بهبود محصولات Google استفاده شوند.',
             ]);
         }
-        if ($data['provider'] === 'groq' && ! (bool) ($data['zdr_confirmed'] ?? false)) {
+        if (! $updating && $data['provider'] === 'groq' && ! (bool) ($data['zdr_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'zdr_confirmed' => 'برای استفاده از Groq در بررسی فایل، ابتدا Zero Data Retention را در حساب ارائه‌دهنده فعال و تأیید کن.',
             ]);
         }
 
         $capabilities = array_values(array_unique($data['capabilities']));
-        if (in_array('vision', $capabilities, true) && ! (bool) ($data['vision_privacy_confirmed'] ?? false)) {
+        if (! $updating && in_array('vision', $capabilities, true) && ! (bool) ($data['vision_privacy_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'vision_privacy_confirmed' => 'برای فعال‌کردن تحلیل تصویر، رضایت مستقل ارسال تصویر لازم است.',
             ]);
         }
-        if (in_array('audio', $capabilities, true) && ! (bool) ($data['audio_privacy_confirmed'] ?? false)) {
+        if (! $updating && in_array('audio', $capabilities, true) && ! (bool) ($data['audio_privacy_confirmed'] ?? false)) {
             throw \Illuminate\Validation\ValidationException::withMessages([
                 'audio_privacy_confirmed' => 'برای فعال‌کردن پردازش صوت، رضایت مستقل ارسال صوت لازم است.',
             ]);
