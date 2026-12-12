@@ -16,16 +16,19 @@
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
           <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
+          <p class="course-muted">پیش‌نویس تا وقتی این زبانه باز است، فقط در نشست همین مرورگر نگهداری می‌شود. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <label for="courseLabSource">کد تمرین</label>
-            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
+            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $labVersion->starter_html) }}</textarea>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
               <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
-              <button type="button" class="store-outline-btn" id="courseLabStop">توقف / پاک‌سازی محیط</button>
+              <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
               <button type="submit" class="store-primary-btn">ثبت نسخه تمرین</button>
             </div>
           </form>
+          <p class="course-muted">بازنشانی پیش‌نمایش تضمین توقف کد حلقهٔ بی‌نهایت نیست؛ در صورت قفل‌شدن مرورگر، زبانه را ببندید. این فاز مرورگری سقف سخت CPU یا kill-switch تضمین‌شده ندارد.</p>
           <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
           @if($labSubmissions->isNotEmpty())
             <div class="course-lesson-resources"><h3>سوابق ارسال شما</h3>
@@ -66,14 +69,61 @@
   const frame = document.getElementById('courseLabPreview');
   const run = document.getElementById('courseLabRun');
   const stop = document.getElementById('courseLabStop');
-  if (!source || !frame || !run || !stop) return;
+  const form = document.getElementById('courseLabSubmissionForm');
+  const submit = form?.querySelector('button[type="submit"]');
+  const deviceStatus = document.getElementById('courseLabDeviceStatus');
+  if (!source || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
+
+  const requirement = @json($labVersion->device_requirement);
+  const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
+  const isCompatible = () => minWidth === 0 || window.matchMedia('(min-width: ' + minWidth + 'px)').matches;
+  const updateDeviceGate = () => {
+    const compatible = isCompatible();
+    run.disabled = !compatible;
+    submit.disabled = !compatible;
+    if (!compatible) {
+      deviceStatus.textContent = requirement === 'desktop_required'
+        ? 'این تمرین به فضای نمایشگر رایانه نیاز دارد. در این اندازه صفحه فقط می‌توانید دستورالعمل را بخوانید؛ اجرا و ثبت ارسال غیرفعال است.'
+        : 'این تمرین حداقل به فضای نمایشگر تبلت نیاز دارد. در این اندازه صفحه اجرا و ثبت ارسال غیرفعال است.';
+    } else if (requirement === 'desktop_recommended' && window.matchMedia('(max-width: 767px)').matches) {
+      deviceStatus.textContent = 'این تمرین روی تلفن همراه محدود است؛ استفاده از تبلت یا رایانه پیشنهاد می‌شود.';
+    } else {
+      deviceStatus.textContent = 'اندازه صفحه با پروفایل اعلام‌شده این تمرین سازگار است.';
+    }
+  };
+  updateDeviceGate();
+  window.addEventListener('resize', updateDeviceGate);
+  form.addEventListener('submit', event => {
+    if (!isCompatible()) {
+      event.preventDefault();
+      updateDeviceGate();
+    }
+  });
+
+  const storageKey = 'farast:course-lab:draft:' + source.dataset.userId + ':' + source.dataset.activityId + ':' + source.dataset.activityVersion;
+  if (source.dataset.hasOldInput !== '1') {
+    try {
+      const saved = sessionStorage.getItem(storageKey);
+      if (saved !== null && saved.length <= 50000) source.value = saved;
+    } catch (error) {
+      // Storage restrictions must not block the exercise.
+    }
+  }
+  source.addEventListener('input', () => {
+    try {
+      sessionStorage.setItem(storageKey, source.value.slice(0, 50000));
+    } catch (error) {
+      deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.';
+    }
+  });
+
   const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
   const render = () => {
     frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style></head><body>' + source.value + '</body></html>';
   };
   run.addEventListener('click', render);
   stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
-  render();
+  // Reset is best-effort; a non-yielding infinite loop may freeze the browser renderer.
 })();
 </script>
 <script>
