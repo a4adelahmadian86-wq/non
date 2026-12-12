@@ -46,6 +46,7 @@ class StorageOperationLedgerTest extends TestCase
         $ledger = app(StorageOperationLedger::class);
         $token = $ledger->recordRequest($volume, 'GET', 'knowledge/bundle.gz', [], null, []);
         $ledger->recordFailure($token);
+        $ledger->recordResponse($token, new Response(503, ['Content-Length' => '7'], 'failure'));
         $unknown = $ledger->recordRequest($volume, 'GET', 'knowledge/other.gz', [], null, []);
         $ledger->recordResponse($unknown, new Response(200, [], 'payload'));
 
@@ -56,7 +57,7 @@ class StorageOperationLedgerTest extends TestCase
             'get_requests' => 2,
             'failed_requests' => 1,
             'unknown_downloads' => 1,
-            'download_bytes' => 0,
+            'download_bytes' => 7,
         ]);
     }
 
