@@ -1,0 +1,206 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\AiProviderAccount;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+use RuntimeException;
+
+final class ProductAiAccountBroker
+{
+    private const PROVIDERS = ['cloudflare', 'groq', 'gemini'];
+
+    /**
+     * Reserve capacity atomically across every key in the same provider account group.
+     * Keys sharing one billing account therefore never multiply that account's quota.
+     */
+    public function lease(string $capability, int $estimatedTokens = 0): array
+    {
+        if (! in_array($capability, ['text', 'vision', 'audio'], true)) {
+            throw new RuntimeException('unsupported_ai_capability');
+        }
+
+        $candidates = AiProviderAccount::query()
+            ->whereIn('provider', self::PROVIDERS)
+            ->where('enabled', true)
+            ->orderBy('priority')
+            ->orderBy('last_latency_ms')
+            ->orderBy('id')
+            ->get()
+            ->filter(fn (AiProviderAccount $account) => $account->isEligibleFor($capability));
+
+        foreach ($candidates as $candidate) {
+            $lease = DB::transaction(function () use ($candidate, $capability, $estimatedTokens) {
+                $account = AiProviderAccount::query()->lockForUpdate()->find($candidate->id);
+                if (! $account || ! $account->isEligibleFor($capability)) {
+                    return null;
+                }
+
+                $groupAccounts = AiProviderAccount::query()
+                    ->where('provider', $account->provider)
+                    ->where('quota_group', $account->quota_group)
+                    ->lockForUpdate()
+                    ->get();
+
+                if ($groupAccounts->isEmpty()) {
+                    return null;
+                }
+
+                $groupIds = $groupAccounts->pluck('id')->all();
+                $now = now();
+                $minuteStart = $now->copy()->subMinute();
+                $dayStart = $now->copy()->startOfDay();
+                $monthStart = $now->copy()->startOfMonth();
+
+                $base = DB::table('ai_provider_usage_events')
+                    ->join('ai_provider_accounts', 'ai_provider_accounts.id', '=', 'ai_provider_usage_events.ai_provider_account_id')
+                    ->where('ai_provider_accounts.provider', $account->provider)
+                    ->where('ai_provider_usage_events.quota_group', $account->quota_group);
+
+                $minuteRequests = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $minuteStart)
+                    ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])->count();
+                $dayQuery = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $dayStart)
+                    ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+                $dayRequests = (clone $dayQuery)->count();
+                $monthQuery = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $monthStart)
+                    ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
+                $monthRequests = (clone $monthQuery)->count();
+
+                $dayTokens = (int) (clone $dayQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+                $monthTokens = (int) (clone $monthQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
+                $active = (clone $base)->where('ai_provider_usage_events.status', 'reserved')
+                    ->where('ai_provider_usage_events.lease_expires_at', '>', $now)->count();
+
+                $limits = [
+                    'requests_per_minute' => $groupAccounts->pluck('requests_per_minute')->filter(fn ($v) => $v !== null)->min(),
+                    'requests_per_day' => $groupAccounts->pluck('requests_per_day')->filter(fn ($v) => $v !== null)->min(),
+                    'requests_per_month' => $groupAccounts->pluck('requests_per_month')->filter(fn ($v) => $v !== null)->min(),
+                    'tokens_per_day' => $groupAccounts->pluck('tokens_per_day')->filter(fn ($v) => $v !== null)->min(),
+                    'tokens_per_month' => $groupAccounts->pluck('tokens_per_month')->filter(fn ($v) => $v !== null)->min(),
+                ];
+
+                if (($limits['requests_per_minute'] !== null && $minuteRequests >= $limits['requests_per_minute'])
+                    || ($limits['requests_per_day'] !== null && $dayRequests >= $limits['requests_per_day'])
+                    || ($limits['requests_per_month'] !== null && $monthRequests >= $limits['requests_per_month'])
+                    || ($limits['tokens_per_day'] !== null && $dayTokens + $estimatedTokens > $limits['tokens_per_day'])
+                    || ($limits['tokens_per_month'] !== null && $monthTokens + $estimatedTokens > $limits['tokens_per_month'])
+                    || $active >= max(1, (int) $groupAccounts->min('max_concurrency'))) {
+                    return null;
+                }
+
+                $requestId = (string) Str::uuid();
+                DB::table('ai_provider_usage_events')->insert([
+                    'ai_provider_account_id' => $account->id,
+                    'request_id' => $requestId,
+                    'quota_group' => $account->quota_group,
+                    'capability' => $capability,
+                    'status' => 'reserved',
+                    'reserved_tokens' => max(0, $estimatedTokens),
+                    'lease_expires_at' => $now->copy()->addMinutes(15),
+                    'created_at' => $now,
+                    'updated_at' => $now,
+                ]);
+
+                return [
+                    'request_id' => $requestId,
+                    'account_id' => $account->id,
+                    'provider' => $account->provider,
+                    'api_key' => $account->getApiKey(),
+                    'model' => $account->model,
+                    'capability' => $capability,
+                ];
+            }, 3);
+
+            if ($lease !== null) {
+                return $lease;
+            }
+        }
+
+        throw new RuntimeException('no_eligible_ai_provider_capacity');
+    }
+
+    public function report(string $requestId, array $result): void
+    {
+        DB::transaction(function () use ($requestId, $result) {
+            $event = DB::table('ai_provider_usage_events')->where('request_id', $requestId)->lockForUpdate()->first();
+            if (! $event || $event->status !== 'reserved') {
+                return;
+            }
+
+            $status = (int) ($result['http_status'] ?? 0);
+            $success = ($result['success'] ?? false) === true;
+            $inputTokens = max(0, (int) ($result['input_tokens'] ?? 0));
+            $outputTokens = max(0, (int) ($result['output_tokens'] ?? 0));
+            $latency = max(0, (int) ($result['latency_ms'] ?? 0));
+            $now = now();
+
+            DB::table('ai_provider_usage_events')->where('id', $event->id)->update([
+                'status' => $success ? 'succeeded' : 'failed',
+                'input_tokens' => $inputTokens,
+                'output_tokens' => $outputTokens,
+                'reserved_tokens' => 0,
+                'http_status' => $status ?: null,
+                'latency_ms' => $latency ?: null,
+                'error_code' => preg_replace('/[^a-z0-9_:-]/i', '', (string) ($result['error_code'] ?? '')) ?: null,
+                'completed_at' => $now,
+                'updated_at' => $now,
+            ]);
+
+            $account = AiProviderAccount::query()->lockForUpdate()->find($event->ai_provider_account_id);
+            if (! $account) {
+                return;
+            }
+
+            if ($success) {
+                $account->forceFill([
+                    'consecutive_failures' => 0,
+                    'cooldown_until' => null,
+                    'last_success_at' => $now,
+                    'last_latency_ms' => $latency ?: $account->last_latency_ms,
+                    'last_failure_code' => null,
+                ])->save();
+
+                return;
+            }
+
+            $retryAfter = min(3600, max(30, (int) ($result['retry_after_seconds'] ?? 60)));
+            $cooldown = $status === 429 || $status >= 500 || $status === 0;
+            $account->forceFill([
+                'consecutive_failures' => $account->consecutive_failures + 1,
+                'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
+                'last_failure_at' => $now,
+                'last_failure_code' => preg_replace('/[^a-z0-9_:-]/i', '', (string) ($result['error_code'] ?? ('http_'.$status))) ?: 'provider_error',
+            ])->save();
+
+            // Rate limits apply to the billing account, not to an individual key.
+            // Cool down every key in this group; never rotate keys to evade a 429.
+            if ($status === 429) {
+                AiProviderAccount::query()
+                    ->where('provider', $account->provider)
+                    ->where('quota_group', $account->quota_group)
+                    ->update(['cooldown_until' => $now->copy()->addSeconds($retryAfter), 'updated_at' => $now]);
+            }
+        });
+    }
+
+    public function publicStatus(): array
+    {
+        return AiProviderAccount::query()->orderBy('provider')->orderBy('priority')->get()
+            ->map(fn (AiProviderAccount $account) => [
+                'id' => $account->id,
+                'provider' => $account->provider,
+                'account_label' => $account->account_label,
+                'quota_group' => $account->quota_group,
+                'model' => $account->model,
+                'capabilities' => $account->capabilities ?? [],
+                'enabled' => $account->enabled,
+                'key_fingerprint' => $account->key_fingerprint,
+                'cooldown_until' => $account->cooldown_until?->toIso8601String(),
+                'last_success_at' => $account->last_success_at?->toIso8601String(),
+                'last_failure_at' => $account->last_failure_at?->toIso8601String(),
+                'last_failure_code' => $account->last_failure_code,
+                'priority' => $account->priority,
+            ])->all();
+    }
+}
