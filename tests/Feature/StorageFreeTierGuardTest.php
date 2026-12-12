@@ -651,4 +651,36 @@ class StorageFreeTierGuardTest extends TestCase
     }
 
 
+
+    public function test_scheduled_arvan_health_check_skips_provider_requests_until_initial_inventory_is_verified(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_primary',
+            'name' => 'Arvan pending inventory health-check fixture',
+            'provider' => 'arvan',
+            'driver' => 's3',
+            'region' => 'ir-central1',
+            'endpoint' => 'https://s3.ir-central1.arvanstorage.ir',
+            'bucket' => 'farast-knowledge-ir',
+            'credentials' => ['key' => 'test-key', 'secret' => 'test-secret'],
+            'capacity_bytes' => 4_500_000_000,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'status' => 'unverified',
+            'is_active' => true,
+            'priority' => 1,
+            'metadata' => [],
+        ]);
+
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+        $this->app->instance(StorageConnectionService::class, $connections);
+
+        $this->artisan('storage:check-volumes')->assertExitCode(0);
+
+        $this->assertSame('unverified', $volume->fresh()->status);
+        $this->assertArrayNotHasKey('last_checked_at', (array) $volume->fresh()->metadata);
+    }
+
+
 }
