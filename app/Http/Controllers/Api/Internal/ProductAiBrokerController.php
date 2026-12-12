@@ -71,7 +71,7 @@ class ProductAiBrokerController extends Controller
             'rate_limits.requests_remaining' => ['nullable', 'integer', 'min:0'],
             'rate_limits.tokens_limit' => ['nullable', 'integer', 'min:0'],
             'rate_limits.tokens_remaining' => ['nullable', 'integer', 'min:0'],
-            'rate_limits.reset_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
+            'rate_limits.reset_seconds' => ['nullable', 'integer', 'min:0', 'max:86400'],
         ]);
 
         $broker->report($data['request_id'], $data);
