@@ -64,7 +64,7 @@
       <a href="#product-pricing"><span>۲</span><b>قیمت‌گذاری</b><small>قیمت و انتشار</small></a>
       <a href="#product-content"><span>۳</span><b>محتوا</b><small>معرفی و توضیحات</small></a>
       @if($isEdit)<a href="#product-media"><span>۴</span><b>رسانه</b><small>کاور و تصاویر</small></a>
-      @elseif($intakeMode)<a href="#product-identity"><span>۴</span><b>فایل‌ها</b><small>بررسی‌شده</small></a>
+      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>بررسی‌شده</small></a>
       @else<a href="#product-upload-step" data-product-upload-nav><span>۴</span><b>فایل اصلی</b><small>آپلود امن محصول</small></a>@endif
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
@@ -84,7 +84,9 @@
         <label class="product-field product-field-wide">نام محصول / دوره *<input name="title" data-product-title value="{{ old('title',$product->title) }}" required maxlength="220" placeholder="عنوان دقیق و قابل فهم برای مشتری"></label>
         <label class="product-field">نوع محصول *@if($isEdit || $intakeMode)<input type="hidden" name="type" value="{{ $product->type }}">@endif<select name="type" data-product-type required @disabled($isEdit || $intakeMode)><option value="digital_file" @selected(old('type',$product->type)==='digital_file')>محصول فایل دانلودی</option><option value="course" @selected(old('type',$product->type)==='course')>دوره آموزشی</option></select><small>{{ ($isEdit || $intakeMode) ? 'نوع محصول در گام اول انتخاب شده و برای جلوگیری از اختلاط فایل‌ها و ساختار دوره قابل تغییر نیست.' : 'نوع محصول تعیین می‌کند چه ابزارهایی در مرحله بعد نمایش داده شود.' }}</small></label>
         <label class="product-field">دسته‌بندی *<select name="category_id" required><option value="">انتخاب دسته</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id',$product->category_id)==$category->id)>{{ $category->name }}</option>@endforeach</select></label>
-        <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+              </div>
+      <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+        <div class="product-editor-grid">
         <label class="product-field">قیمت فروش (ریال) *<input type="number" name="price_rials" value="{{ old('price_rials',$product->price_rials ?? 0) }}" min="0" max="999999999999" required inputmode="numeric"><small class="product-price-preview" data-price-preview>معادل ۰ تومان</small></label>
         <label class="product-field">بهای تمام‌شده محصول (ریال)<input type="number" name="cost_price_rials" value="{{ old('cost_price_rials',$product->cost_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای صدور خودکار تخفیف باید بهای تمام‌شده واقعی را ثبت کنید؛ در صورت خالی بودن، موتور تخفیف صادر نمی‌کند.</small></label>
         <label class="product-field">حداقل سود محفوظ پس از تخفیف (ریال)<input type="number" name="marketing_min_margin_rials" value="{{ old('marketing_min_margin_rials',$product->marketing_min_margin_rials ?? 0) }}" min="0" max="999999999999" inputmode="numeric"><small>موتور تخفیف هیچ پیشنهادی نمی‌دهد که قیمت نهایی را از بهای تمام‌شده به‌علاوه این مبلغ پایین‌تر ببرد.</small></label>
@@ -243,7 +245,14 @@
 
 
 
-      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
+      @if($intakeMode)
+        <section class="product-upload-next-step" id="product-upload-step" aria-labelledby="product-upload-step-title">
+          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">تأیید فایل‌های محصول</h2></div><span class="product-editor-step">بررسی تکمیل شده</span></div>
+          <p>فایل‌های محصول در مرحله بازرسی خصوصی بررسی و تأیید شده‌اند. پیش از ادامه، فهرست فایل‌ها و گزارش بررسی را در بخش بالای همین صفحه مرور کنید.</p>
+        </section>
+      @endif
+
+      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit || $intakeMode ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
       <label class="product-field product-field-wide">توضیحات سئو<textarea name="seo_description" data-seo-description rows="2" maxlength="320" placeholder="خلاصه جذاب و دقیق برای نتیجه جستجو">{{ old('seo_description',$product->seo_description) }}</textarea></label>
       <label class="product-field">کلیدواژه کانونی سئو<input name="seo_focus_keyword" value="{{ old('seo_focus_keyword', data_get($product->metadata, 'seo.focus_keyword')) }}" maxlength="120" placeholder="عبارت اصلی جستجو"></label>
@@ -280,7 +289,7 @@
       <section class="product-ai-supervisor" id="product-ai-supervisor" aria-labelledby="product-ai-supervisor-title">
         <div class="product-ai-supervisor-head">
           <div class="product-ai-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div>
-          <div><span>گام {{ $isEdit ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
+          <div><span>گام {{ $isEdit || $intakeMode ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
           <label class="product-ai-switch"><input type="checkbox" name="ai_supervisor[enabled]" value="1" @checked(old('ai_supervisor.enabled', data_get($product->metadata, 'ai_supervisor.enabled', false)))><span></span><b>فعال‌سازی ناظر</b></label>
         </div>
         <div class="product-ai-supervisor-body">
@@ -500,7 +509,7 @@
 @endsection
 @push('scripts')
 <script src="{{ asset('js/product-ingestion.js') }}" defer data-product-editor-asset></script>
-<script src="{{ asset('js/admin-store-product-wizard.js') }}" defer data-product-editor-asset></script>
+<script src="{{ asset('js/admin-store-product-wizard.js').'?v=20261212-sequential6' }}" defer data-product-editor-asset></script>
 @if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer data-product-editor-asset></script>@endif
 @endpush
 @push('styles')
