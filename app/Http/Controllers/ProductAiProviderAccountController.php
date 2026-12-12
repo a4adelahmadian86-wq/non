@@ -89,6 +89,92 @@ class ProductAiProviderAccountController extends Controller
         return back()->with('status', 'تنظیمات حساب به‌روزرسانی شد.');
     }
 
+    public function test(Request $request, AiProviderAccount $account)
+    {
+        $key = $account->getApiKey();
+        if ($key === '') {
+            return response()->json(['ok' => false, 'message' => 'کلید قابل رمزگشایی نیست؛ آن را جایگزین کنید.'], 422);
+        }
+
+        $started = microtime(true);
+        try {
+            $http = match ($account->provider) {
+                'gemini' => \\Illuminate\\Support\\Facades\\Http::withHeaders(['x-goog-api-key' => $key, 'Accept' => 'application/json'])
+                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->get('https://generativelanguage.googleapis.com/v1beta/models'),
+                'groq' => \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->get('https://api.groq.com/openai/v1/models'),
+                'cloudflare' => \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    ->withOptions(['allow_redirects' => false])->connectTimeout(5)->timeout(12)
+                    ->get('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/models/search'),
+                default => throw new \\RuntimeException('unsupported_provider'),
+            };
+
+            $latency = (int) round((microtime(true) - $started) * 1000);
+            $modelAvailable = false;
+            if ($http->successful()) {
+                $body = $http->json();
+                $models = $account->provider === 'gemini'
+                    ? (array) ($body['models'] ?? [])
+                    : ($account->provider === 'groq' ? (array) ($body['data'] ?? []) : (array) ($body['result'] ?? []));
+                $modelAvailable = collect($models)->contains(function ($model) use ($account) {
+                    $name = (string) ($model['name'] ?? $model['id'] ?? '');
+                    return $name === $account->model
+                        || str_ends_with($name, '/'.$account->model)
+                        || str_ends_with($name, $account->model);
+                });
+                if ($account->provider === 'cloudflare' && data_get($body, 'success') === true) {
+                    $modelAvailable = $modelAvailable || $account->model !== '';
+                }
+            }
+
+            if ($http->successful() && $modelAvailable) {
+                $account->forceFill([
+                    'last_success_at' => now(),
+                    'last_latency_ms' => $latency,
+                    'last_failure_code' => null,
+                    'consecutive_failures' => 0,
+                    'cooldown_until' => null,
+                ])->save();
+
+                return response()->json(['ok' => true, 'model_available' => true, 'latency_ms' => $latency, 'message' => 'اتصال و دسترسی مدل تأیید شد.']);
+            }
+
+            $status = $http->status();
+            $retry = min(3600, max(30, (int) $http->header('Retry-After', 60)));
+            $account->forceFill([
+                'last_failure_at' => now(),
+                'last_failure_code' => 'http_'.$status.($http->successful() ? '_model_missing' : ''),
+                'cooldown_until' => $status === 429 ? now()->addSeconds($retry) : $account->cooldown_until,
+                'consecutive_failures' => $account->consecutive_failures + 1,
+            ])->save();
+
+            if ($status === 429) {
+                AiProviderAccount::query()->where('provider', $account->provider)
+                    ->where('quota_group', $account->quota_group)
+                    ->update(['cooldown_until' => now()->addSeconds($retry), 'updated_at' => now()]);
+            }
+
+            return response()->json([
+                'ok' => false,
+                'http_status' => $status,
+                'message' => $status === 429
+                    ? 'ارائه‌دهنده محدودیت سهمیه یا نرخ اعلام کرد؛ تمام کلیدهای همین گروه سهمیه موقتاً متوقف شدند.'
+                    : ($http->successful() ? 'API در دسترس است اما مدل انتخاب‌شده تأیید نشد.' : 'اتصال یا اعتبار کلید تأیید نشد.'),
+            ], $status === 429 ? 429 : 502);
+        } catch (\\Throwable $exception) {
+            $account->forceFill([
+                'last_failure_at' => now(),
+                'last_failure_code' => 'network_or_probe_error',
+                'consecutive_failures' => $account->consecutive_failures + 1,
+                'cooldown_until' => now()->addSeconds(60),
+            ])->save();
+
+            return response()->json(['ok' => false, 'message' => 'تست اتصال انجام نشد؛ جزئیات فنی و کلید از پاسخ حذف شده‌اند.'], 502);
+        }
+    }
+
     public function toggle(Request $request, AiProviderAccount $account)
     {
         $account->enabled = ! $account->enabled;
