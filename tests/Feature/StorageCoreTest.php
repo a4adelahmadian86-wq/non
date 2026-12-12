@@ -1515,7 +1515,7 @@ class StorageCoreTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.storage.index'))
             ->assertOk()
-            ->assertSee('2 اتصال S3 ثبت‌شده')
+            ->assertSee('2 اتصال ذخیره‌سازی ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
             ->assertSee('مصرف همین باکت در ماه جاری: 4 درخواست')
             ->assertSee('مصرف همین باکت در ماه جاری: 2 درخواست')
