@@ -267,6 +267,23 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["successful_analysis_batches"], 0)
 
+    def test_provider_rate_limit_headers_are_reduced_to_safe_numeric_metadata(self):
+        from provider_broker import rate_limit_snapshot
+
+        limits = rate_limit_snapshot({
+            "x-ratelimit-limit-requests": "30",
+            "x-ratelimit-remaining-requests": "0",
+            "x-ratelimit-limit-tokens": "6000",
+            "x-ratelimit-remaining-tokens": "120",
+            "x-ratelimit-reset-requests": "1m30s",
+            "x-private-debug": "must-not-be-persisted",
+        })
+        self.assertEqual(limits["requests_limit"], 30)
+        self.assertEqual(limits["requests_remaining"], 0)
+        self.assertEqual(limits["tokens_remaining"], 120)
+        self.assertEqual(limits["reset_seconds"], 90)
+        self.assertNotIn("x-private-debug", limits)
+
     def test_cloudflare_rate_limit_is_not_hidden_as_a_success(self):
         FakeAsyncClient.response_factory = lambda url, headers, payload: FakeResponse(
             {"success": False, "errors": [{"message": "rate limited"}]},
