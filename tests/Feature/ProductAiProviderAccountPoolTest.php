@@ -111,6 +111,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'requests_per_day' => 10,
             'tokens_per_day' => 1000000,
             'daily_provider_units_limit' => 10000,
+            'max_concurrency' => 10,
         ]);
         $broker = app(ProductAiAccountBroker::class);
 
@@ -132,6 +133,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'requests_per_day' => 100,
             'tokens_per_day' => 1000000,
             'daily_provider_units_limit' => 50000,
+            'max_concurrency' => 10,
         ]);
         $broker = app(ProductAiAccountBroker::class);
 
