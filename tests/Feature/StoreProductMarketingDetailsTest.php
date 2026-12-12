@@ -83,6 +83,8 @@ class StoreProductMarketingDetailsTest extends TestCase
         $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'is_active' => false]);
         $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'is_active' => false]);
         $this->assertNotNull($audience->fresh()->updated_at);
+        $this->assertSame(1, $product->faqs()->count());
+        $this->assertSame(0, $product->audiences()->count());
         $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'answer' => 'پاسخ قبلی.']);
         $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'description' => 'توضیح قبلی.']);
     }
