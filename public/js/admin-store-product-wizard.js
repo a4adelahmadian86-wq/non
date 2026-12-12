@@ -60,7 +60,51 @@
   progress.innerHTML = '<strong data-wizard-current-step></strong><span>هر مرحله را جداگانه تکمیل کنید؛ امکان بازگشت به مراحل قبلی وجود دارد.</span>';
   form.insertBefore(progress,panels[0]);
 
+  const intakeRoot = editorRoot?.querySelector('[data-product-intake][data-embedded="1"]');
+  const startIntakeSession = async () => {
+    if(!intakeRoot || form.dataset.intakeSessionId) return;
+    const typeField = form.querySelector('[name="type"]');
+    const productType = typeField?.value;
+    if(!['digital_file','course'].includes(productType)) throw new Error('ابتدا نوع محصول را در گام اول انتخاب کنید.');
+    const csrf = form.querySelector('input[name="_token"]')?.value || '';
+    const body = new FormData();
+    body.append('product_type', productType);
+    const response = await fetch(intakeRoot.dataset.startUrl, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest', 'X-CSRF-TOKEN': csrf },
+      body,
+    });
+    let payload = {};
+    try { payload = await response.json(); } catch (_) {}
+    if(!response.ok || !payload.intake_session_id) {
+      throw new Error(payload.message || 'ایجاد نشست امن بارگذاری فایل ممکن نشد؛ اطلاعات این مرحله حفظ شده‌اند.');
+    }
+    const sessionId = String(payload.intake_session_id);
+    form.dataset.intakeSessionId = sessionId;
+    form.action = intakeRoot.dataset.submitUrlTemplate.replace('__SESSION__', encodeURIComponent(sessionId));
+    intakeRoot.dispatchEvent(new CustomEvent('product-intake:session-ready', {
+      detail: { sessionId, productType },
+    }));
+    if(typeField) {
+      typeField.dataset.intakeLockedValue = productType;
+      typeField.addEventListener('change', () => {
+        if(typeField.value !== typeField.dataset.intakeLockedValue) {
+          typeField.value = typeField.dataset.intakeLockedValue;
+          const message = intakeRoot.querySelector('[data-intake-message]');
+          if(message) message.textContent = 'نوع محصول پس از ایجاد نشست فایل قابل تغییر نیست؛ برای تغییر نوع، فرایند تازه‌ای آغاز کنید.';
+        }
+      });
+    }
+  };
+
   const validatePanel = panel => {
+    if(panel.querySelector('[data-product-intake]') && form.dataset.intakeFilesReviewed !== '1') {
+      const message = panel.querySelector('[data-intake-message]');
+      if(message) message.textContent = 'برای ادامه، فایل‌ها را انتخاب کنید و تا تکمیل بازرسی و ذخیره امن همه آن‌ها منتظر بمانید.';
+      panel.querySelector('[data-intake-process]')?.focus();
+      return false;
+    }
     const fields = Array.from(panel.querySelectorAll('input,select,textarea'))
       .filter(field => !field.disabled && field.type !== 'hidden');
     const invalid = fields.find(field => !field.checkValidity());
@@ -111,10 +155,24 @@
       next.type = 'button'; next.className = 'product-wizard-next';
       next.dataset.wizardNext = '';
       next.textContent = 'مرحله بعد';
-      next.addEventListener('click',() => {
+      next.addEventListener('click',async () => {
         if(!validatePanel(panel)) return;
-        show(current+1);
-        panels[current].scrollIntoView({behavior:'smooth',block:'start'});
+        next.disabled = true;
+        const originalLabel = next.textContent;
+        try {
+          if(index === 0 && intakeRoot && !form.dataset.intakeSessionId) {
+            next.textContent = 'در حال ایجاد نشست امن…';
+            await startIntakeSession();
+          }
+          show(current+1);
+          panels[current].scrollIntoView({behavior:'smooth',block:'start'});
+        } catch(error) {
+          const message = intakeRoot?.querySelector('[data-intake-message]');
+          if(message) message.textContent = error.message || 'شروع مرحله بعد ممکن نشد.';
+        } finally {
+          next.disabled = false;
+          next.textContent = originalLabel;
+        }
       });
       actions.append(next);
     }
@@ -130,6 +188,14 @@
   form.noValidate = true;
   form.dataset.wizardReady = '1';
   form.addEventListener('submit',event => {
+    if(intakeRoot && (!form.dataset.intakeSessionId || form.dataset.intakeFilesReviewed !== '1')) {
+      event.preventDefault();
+      const uploadStep = panels.findIndex(panel => panel.querySelector('[data-product-intake]'));
+      if(uploadStep >= 0) show(uploadStep);
+      const message = intakeRoot.querySelector('[data-intake-message]');
+      if(message) message.textContent = 'پیش از ثبت محصول باید فایل‌های مرحله چهارم به‌طور کامل بازرسی و ذخیره شوند.';
+      return;
+    }
     if(current !== panels.length-1) {
       event.preventDefault();
       return;
