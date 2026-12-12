@@ -60,6 +60,55 @@ class StoreProductMarketingDetailsTest extends TestCase
         $this->assertSame(2, $product->audiences()->count());
     }
 
+    public function test_active_detail_relations_are_ordered_and_hide_inactive_history(): void
+    {
+        $product = $this->product('محصول مرتب‌سازی', 'marketing-product-ordering', 'MARKETING-013');
+
+        $lateFaq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش دوم چیست؟',
+            'answer' => 'پاسخ دوم.',
+            'sort_order' => 20,
+            'is_active' => true,
+        ]);
+        $earlyFaq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش اول چیست؟',
+            'answer' => 'پاسخ اول.',
+            'sort_order' => 10,
+            'is_active' => true,
+        ]);
+        StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش غیرفعال چیست؟',
+            'answer' => 'پاسخ پنهان.',
+            'sort_order' => 0,
+            'is_active' => false,
+        ]);
+
+        $lateAudience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب دوم',
+            'sort_order' => 20,
+            'is_active' => true,
+        ]);
+        $earlyAudience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب اول',
+            'sort_order' => 10,
+            'is_active' => true,
+        ]);
+        StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب غیرفعال',
+            'sort_order' => 0,
+            'is_active' => false,
+        ]);
+
+        $this->assertSame([$earlyFaq->id, $lateFaq->id], $product->faqs()->pluck('id')->all());
+        $this->assertSame([$earlyAudience->id, $lateAudience->id], $product->audiences()->pluck('id')->all());
+    }
+
     public function test_omitted_details_are_deactivated_but_never_deleted(): void
     {
         $product = $this->product('محصول دوم', 'marketing-product-two', 'MARKETING-002');
