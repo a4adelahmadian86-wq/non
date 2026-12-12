@@ -318,7 +318,7 @@ class DashboardWorkbenchTest extends TestCase
             'label' => 'مدیریت بازاریابی و کمپین‌ها',
             'group' => 'marketing',
         ]);
-        app(\\App\\Services\\AuthorizationService::class)->grantDirectPermission(
+        app(\App\Services\AuthorizationService::class)->grantDirectPermission(
             $admin,
             $manager,
             'marketing.manage',
