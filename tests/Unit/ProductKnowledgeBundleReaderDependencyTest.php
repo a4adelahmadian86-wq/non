@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Models\\StoreCategory;
-use App\\Models\\StoreProduct;
-use App\\Models\\StoreProductPreview;
-use App\\Services\\ProductKnowledgeBundleReader;
-use App\\Services\\Storage\\KnowledgeBundleCipher;
-use App\\Services\\Storage\\KnowledgeBundleLocalCache;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\Storage;
-use Tests\\TestCase;
+use App\Models\StoreCategory;
+use App\Models\StoreProduct;
+use App\Models\StoreProductPreview;
+use App\Services\ProductKnowledgeBundleReader;
+use App\Services\Storage\KnowledgeBundleCipher;
+use App\Services\Storage\KnowledgeBundleLocalCache;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Storage;
+use Tests\TestCase;
 
 class ProductKnowledgeBundleReaderDependencyTest extends TestCase
 {
@@ -19,10 +19,10 @@ class ProductKnowledgeBundleReaderDependencyTest extends TestCase
     private function preventOptionalKnowledgeBundleResolution(): void
     {
         $this->app->bind(KnowledgeBundleCipher::class, function (): never {
-            throw new \\RuntimeException('Optional cipher must not be resolved eagerly.');
+            throw new \RuntimeException('Optional cipher must not be resolved eagerly.');
         });
         $this->app->bind(KnowledgeBundleLocalCache::class, function (): never {
-            throw new \\RuntimeException('Optional cache must not be resolved eagerly.');
+            throw new \RuntimeException('Optional cache must not be resolved eagerly.');
         });
     }
 
