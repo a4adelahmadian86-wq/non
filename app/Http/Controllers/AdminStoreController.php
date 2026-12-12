@@ -1764,7 +1764,7 @@ class AdminStoreController extends Controller
                     'product_file_id' => $record->id,
                     'source_sha256' => $inspection['checksum'],
                     'processing_status' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? 'pending' : 'awaiting_security_scan',
-                    'failure_code' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? null : 'antivirus_scan_required',
+                    'failure_code' => (($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') === 'warning') ? 'security_review_required' : ((($inspection['antivirus_status'] ?? null) === 'clean' && ($inspection['risk_level'] ?? 'low') !== 'warning') ? null : 'antivirus_scan_required'),
                     'detected_type' => $inspection['detected_type'] ?? null,
                     'page_count' => $inspection['page_count'] ?? null,
                     'character_count' => 0,

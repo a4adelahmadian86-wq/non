@@ -40,7 +40,7 @@
         <p>این فایل‌ها در مرحله ثبت اولیه دوره و بدون ساخت جلسه بارگذاری شده‌اند. برای استفاده آموزشی، هر فایل را به جلسه مناسب متصل کنید؛ فایل دوباره بارگذاری یا کپی نمی‌شود.</p>
         @foreach($courseLevelResources as $resource)
           <div class="course-resource-row">
-            <span><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB · {{ $resource->scan_status === 'clean' ? 'آنتی‌ویروس تأیید کرده' : 'بررسی ساختاری تکمیل شده' }}</small></span>
+            <span><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB · {{ $resource->scan_status === 'clean' ? 'آنتی‌ویروس تأیید کرده' : ($resource->scan_status === 'warning' ? 'نیازمند بازبینی امنیتی' : 'بررسی ساختاری تکمیل شده') }}</small></span>
             @if($course->sections->sum(fn($section) => $section->lessons->count()) > 0)
               <form method="post" action="#" data-intake-resource-attach data-action-template="{{ route('admin.store.course.resources.attach-intake', [$product, '__LESSON__', $resource]) }}" class="course-resource-upload">
                 @csrf

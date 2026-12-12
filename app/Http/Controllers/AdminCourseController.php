@@ -200,10 +200,11 @@ class AdminCourseController extends Controller
             $resourceRecord = null;
             $antivirusClean = ($inspection['antivirus_status'] ?? null) === 'clean';
             $scanStatus = $antivirusClean && ($inspection['risk_level'] ?? 'low') !== 'warning' ? 'clean' : (($inspection['risk_level'] ?? 'low') === 'warning' ? 'warning' : 'structural');
+            $securityFailureCode = $antivirusClean ? 'security_review_required' : 'antivirus_scan_required';
             $processingStatus = $scanStatus !== 'clean'
                 ? 'awaiting_security_scan'
                 : (((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider');
-            DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus, $scanStatus) {
+            DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus, $scanStatus, $securityFailureCode) {
                 $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
                 $resource = StoreProductFile::create([
                     'product_id' => $lockedProduct->id,
@@ -228,7 +229,7 @@ class AdminCourseController extends Controller
                     'product_file_id' => $resource->id,
                     'source_sha256' => $resource->sha256,
                     'processing_status' => $processingStatus,
-                    'failure_code' => $processingStatus === 'awaiting_security_scan' ? 'antivirus_scan_required' : ($processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null),
+                    'failure_code' => $processingStatus === 'awaiting_security_scan' ? $securityFailureCode : ($processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null),
                     'detected_type' => null,
                     'page_count' => null,
                     'character_count' => 0,
@@ -281,7 +282,7 @@ class AdminCourseController extends Controller
             : ($processingStatus === 'queued'
                 ? 'منبع آموزشی پس از تأیید آنتی‌ویروس ذخیره شد و پردازش دانش آن در صف قرار گرفت.'
                 : ($processingStatus === 'awaiting_security_scan'
-                    ? 'منبع آموزشی ذخیره شد، اما تا تأیید واقعی آنتی‌ویروس برای فراگیر قابل تحویل یا پردازش نیست.'
+                    ? 'منبع آموزشی ذخیره شد، اما تا تکمیل بررسی امنیتی برای فراگیر قابل تحویل یا پردازش نیست.'
                     : 'منبع آموزشی ذخیره شد؛ به دلیل عبور از سقف پردازش فعلی، تحلیل کامل تا فراهم‌شدن مسیر مناسب فعال نیست.')));
     }
 

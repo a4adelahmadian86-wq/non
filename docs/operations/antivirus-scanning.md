@@ -6,7 +6,8 @@
 
 ```bash
 sudo apt-get update
-sudo apt-get install -y clamav
+sudo apt-get install -y clamav clamav-freshclam
+sudo systemctl enable --now clamav-freshclam
 sudo freshclam
 ```
 
