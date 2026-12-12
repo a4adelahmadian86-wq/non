@@ -107,6 +107,26 @@ class StoreCourseCertificateTest extends TestCase
             ->assertSee($user->name);
     }
 
+    public function test_drip_released_lessons_still_count_toward_certificate_completion(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->fixture('certificate-drip');
+        $this->completeLesson($enrollment, $lesson);
+        $course->update(['drip_enabled' => true]);
+        StoreCourseLesson::create([
+            'section_id' => $lesson->section_id, 'title' => 'Later lesson', 'slug' => 'certificate-drip-later',
+            'lesson_type' => 'article', 'is_published' => true, 'drip_after_days' => 30, 'sort_order' => 2,
+        ]);
+
+        try {
+            app(StoreCourseCertificateService::class)->request($enrollment);
+            $this->fail('A future drip lesson must count toward certificate completion.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('certificate', $exception->errors());
+        }
+
+        $this->assertSame(0, StoreCourseCertificate::query()->count());
+    }
+
     public function test_required_assessment_must_be_passed_before_certificate_issue(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->fixture('certificate-assessment');
