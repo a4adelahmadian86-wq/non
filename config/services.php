@@ -26,6 +26,8 @@ return [
         'fallback_token' => env('FARAST_PRODUCT_SUPERVISOR_FALLBACK_TOKEN', ''),
         'timeout' => max(10, min(180, (int) env('FARAST_PRODUCT_SUPERVISOR_TIMEOUT', 180))),
         'file_timeout' => max(300, min(540, (int) env('FARAST_PRODUCT_SUPERVISOR_FILE_TIMEOUT', 540))),
+        // Product AI privacy is independent from the voice assistant's local-only setting.
+        'local_only' => filter_var(env('FARAST_PRODUCT_SUPERVISOR_LOCAL_ONLY', false), FILTER_VALIDATE_BOOLEAN),
     ],
 
     'gemini' => [
