@@ -37,6 +37,7 @@
             <label><input type="checkbox" name="free_tier_confirmed" value="1" required> طرح و محدودیت‌های رایگان همین حساب را بررسی کرده‌ام.</label>
             <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> استفاده از چند کلید/حساب و شیوه مسیریابی با شرایط ارائه‌دهنده سازگار است؛ از کلیدها برای دورزدن سهمیه استفاده نمی‌شود.</label>
             <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
+            <label><input type="checkbox" name="zdr_confirmed" value="1"> برای حساب Groq، فعال‌بودن Zero Data Retention را در خود حساب بررسی و تأیید کرده‌ام.</label>
             <label><input type="checkbox" name="raw_media_privacy_confirmed" value="1"> ارسال محتوای خام تصویر/صوت به این ارائه‌دهنده را جداگانه تأیید می‌کنم (فقط در صورت انتخاب قابلیت مربوط).</label>
         </fieldset>
         <div class="control-wide"><button type="submit">ذخیره حساب به‌صورت غیرفعال</button></div>
