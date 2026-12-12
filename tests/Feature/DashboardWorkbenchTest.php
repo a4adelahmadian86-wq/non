@@ -338,7 +338,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_team_supervisor_can_open_only_their_team_member_directory(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $organization = \\App\\Models\\Organization::query()->create([
+        $organization = \App\Models\\Organization::query()->create([
             'name' => 'Team Scope Test',
             'slug' => 'team-scope-test',
             'status' => 'active',
@@ -355,13 +355,13 @@ class DashboardWorkbenchTest extends TestCase
             'role' => User::ROLE_EMPLOYEE,
             'organization_id' => $organization->id,
         ]);
-        $team = \\App\\Models\\Team::query()->create([
+        $team = \App\Models\\Team::query()->create([
             'organization_id' => $organization->id,
             'name' => 'Scoped Team',
             'slug' => 'scoped-team',
             'supervisor_id' => $supervisor->id,
         ]);
-        $otherTeam = \\App\\Models\\Team::query()->create([
+        $otherTeam = \App\Models\\Team::query()->create([
             'organization_id' => $organization->id,
             'name' => 'Other Team',
             'slug' => 'other-team',
@@ -369,8 +369,8 @@ class DashboardWorkbenchTest extends TestCase
         $team->members()->attach($member->id, ['team_role' => 'member']);
         $otherTeam->members()->attach($outsideMember->id, ['team_role' => 'member']);
 
-        app(\\App\\Services\\AuthorizationService::class)->syncDefaults();
-        app(\\App\\Services\\StaffLifecycleService::class)->setPrimaryResponsibility(
+        app(\App\Services\\AuthorizationService::class)->syncDefaults();
+        app(\App\Services\\StaffLifecycleService::class)->setPrimaryResponsibility(
             $admin,
             $supervisor,
             'team_supervisor',
