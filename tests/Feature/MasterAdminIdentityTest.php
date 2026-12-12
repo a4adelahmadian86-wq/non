@@ -44,6 +44,8 @@ class MasterAdminIdentityTest extends TestCase
             'role' => User::ROLE_ADMIN,
             'mobile' => '09120000003',
         ]);
+        // Clear the test factory's temporary root identity to verify fail-closed behavior.
+        config(['farast_admin.master_admin_mobile' => '']);
 
         $this->assertFalse($legacyAdmin->isAdmin());
         $this->assertFalse(app(AuthorizationService::class)->allows($legacyAdmin, 'access.manage'));
