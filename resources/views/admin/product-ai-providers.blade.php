@@ -43,7 +43,7 @@
 
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
-    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. کلیدهای Cloudflare با شناسه حساب خودکار گروه‌بندی می‌شوند؛ کلیدهای Groq و Gemini متعلق به یک سازمان/پروژه باید گروه سهمیه یکسان داشته باشند. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
+    <p>برای هر کلید یک رکورد مستقل بساز. چند کلید از یک سازمان فقط برای مدیریت امن کلیدها و دسترس‌پذیری‌اند و سهمیه را افزایش نمی‌دهند. Cloudflare به‌صورت خودکار بر اساس شناسه حساب گروه‌بندی می‌شود؛ برای Groq و Gemini گروه سهمیه سازمان/پروژه اجباری است و همه کلیدهای همان سازمان باید دقیقاً یک گروه داشته باشند. ساخت حساب‌های جداگانه برای دورزدن سقف رایگان یا افزایش مصنوعی سهمیه مجاز نیست و در مسیریابی خودکار انجام نمی‌شود. سقف‌های دستی فقط می‌توانند محدودیت را کمتر کنند.</p>
     <div class="provider-summary-grid">
         @foreach(['cloudflare'=>'Cloudflare Workers AI','groq'=>'Groq','gemini'=>'Gemini'] as $provider=>$label)
             <div class="provider-summary-card">
@@ -79,7 +79,7 @@
         <fieldset class="control-wide"><legend>تأییدهای الزامی</legend>
             <label><input type="checkbox" name="free_tier_confirmed" value="1" required> این حساب روی پلن رایگان است؛ ارتقای پولی، پرداخت به‌ازای مصرف یا مسیر صورتحساب پولی فعال نیست.</label>
             <small>Cloudflare Workers Free روزانه ۱۰٬۰۰۰ Neurons دارد و پس از آن درخواست‌ها متوقف می‌شوند؛ Workers Paid می‌تواند هزینه ایجاد کند. Groq Developer نیز پولی است و به روش پرداخت نیاز دارد. فقط حساب Free را ثبت کن.</small>
-            <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> استفاده از چند کلید/حساب و شیوه مسیریابی با شرایط ارائه‌دهنده سازگار است؛ از کلیدها برای دورزدن سهمیه استفاده نمی‌شود.</label>
+            <label><input type="checkbox" name="provider_terms_confirmed" value="1" required> این کلید متعلق به سازمان/پروژهٔ واقعی است؛ کلیدهای همان سازمان در یک گروه سهمیه مشترک ثبت می‌شوند و از حساب‌های جداگانه برای دورزدن سقف رایگان استفاده نمی‌کنم.</label>
             <label><input type="checkbox" name="privacy_confirmed" value="1" required> شرایط پردازش داده و حریم خصوصی این ارائه‌دهنده را بررسی کرده‌ام.</label>
             <label><input type="checkbox" name="content_training_confirmed" value="1"> برای Gemini Free، استفاده از داده‌های ارسالی برای بهبود محصولات Google را جداگانه می‌پذیرم.</label>
             <label><input type="checkbox" name="zdr_confirmed" value="1"> برای حساب Groq، فعال‌بودن Zero Data Retention را در خود حساب بررسی و تأیید کرده‌ام.</label>
