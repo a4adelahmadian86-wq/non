@@ -181,7 +181,7 @@ class DashboardWorkbenchService
     public function roleKeysFor(User $user): array
     {
         if (Schema::hasTable('role_assignments') && Schema::hasTable('roles')) {
-            $assigned = DB::table('role_assignments as assignments')
+            $assignments = DB::table('role_assignments as assignments')
                 ->join('roles', 'roles.id', '=', 'assignments.role_id')
                 ->where('assignments.user_id', $user->id)
                 ->whereNull('assignments.ended_at')
@@ -190,7 +190,16 @@ class DashboardWorkbenchService
                 ->where(fn ($query) => $query->whereNull('assignments.starts_at')->orWhere('assignments.starts_at', '<=', now()))
                 ->where(fn ($query) => $query->whereNull('assignments.expires_at')->orWhere('assignments.expires_at', '>', now()))
                 ->orderBy('roles.key')
-                ->pluck('roles.key')
+                ->get(['roles.key', 'assignments.is_primary']);
+
+            if ($user->role === User::ROLE_USER) {
+                $primary = $assignments->first(fn ($assignment) => (bool) $assignment->is_primary);
+                if (! $primary || $primary->key === User::ROLE_USER) {
+                    return [User::ROLE_USER];
+                }
+            }
+
+            $assigned = $assignments->pluck('key')
                 ->filter(fn ($role) => is_string($role) && $role !== '')
                 ->unique()
                 ->values()
