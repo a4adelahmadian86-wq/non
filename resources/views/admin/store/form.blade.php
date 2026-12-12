@@ -41,6 +41,10 @@
         @if(!empty($publicationWorkflow['publication_blockers']))
           <div class="store-alert error"><strong>موانع فنی:</strong> {{ implode(' · ', $publicationWorkflow['publication_blockers']) }}</div>
         @endif
+        @php($primaryProductFile = $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary))
+        @if($primaryProductFile?->scan_status === 'structural')
+          <div class="store-alert warning">فایل اصلی فقط بررسی ساختاری شده و وضعیت پاک آنتی‌ویروس برای آن ثبت نشده است. تأیید دستی با ثبت دلیل، یک مجوز انسانیِ جداگانه است و وضعیت فایل را به «پاک آنتی‌ویروس» تبدیل نمی‌کند.</div>
+        @endif
         @if($canPublishProducts ?? false)
           <form method="post" action="{{ route('admin.store.publication.manual-approve', $product) }}" class="product-file-upload" onsubmit="return confirm('تأیید انسانی شما ثبت و محصول منتشر می‌شود. آیا بررسی کامل انجام شده است؟')">
             @csrf
