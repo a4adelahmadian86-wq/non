@@ -139,8 +139,6 @@ return [
             ],
         ],
         [
-            'key' => 'settings', 'label' => 'تنظیمات', 'icon' => 'fa-gear',
-        [
             'key' => 'store_operations', 'label' => 'عملیات فروشگاه', 'icon' => 'fa-store',
             'items' => [
                 ['key' => 'store.products', 'label' => 'محصولات و دوره‌ها', 'icon' => 'fa-boxes-stacked', 'route' => 'admin.store.index', 'admin_section' => 'store'],
@@ -150,6 +148,8 @@ return [
                 ['key' => 'store.create', 'label' => 'افزودن محصول جدید', 'icon' => 'fa-circle-plus', 'route' => 'admin.store.create', 'admin_section' => 'store'],
             ],
         ],
+        [
+            'key' => 'settings', 'label' => 'تنظیمات', 'icon' => 'fa-gear',
             'items' => [
                 ['key' => 'settings.account', 'label' => 'تنظیمات حساب', 'icon' => 'fa-user-gear', 'planned' => true],
                 ['key' => 'settings.preferences', 'label' => 'ترجیحات', 'icon' => 'fa-sliders', 'planned' => true],
