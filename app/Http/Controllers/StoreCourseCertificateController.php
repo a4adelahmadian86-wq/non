@@ -33,10 +33,13 @@ class StoreCourseCertificateController extends Controller
             if ($enrollment && (int) $enrollment->user_id === (int) $request->user()->id
                 && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())) {
                 $certificate = $certificates->request($enrollment);
+                $event = match ($certificate->status) {
+                    StoreCourseCertificate::STATUS_ISSUED => 'store.course.certificate_issued',
+                    StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'store.course.certificate_requested',
+                    default => 'store.course.certificate_request_blocked_by_revocation',
+                };
                 app(\App\Services\AuditEventService::class)->record(
-                    $certificate->status === StoreCourseCertificate::STATUS_ISSUED
-                        ? 'store.course.certificate_issued'
-                        : 'store.course.certificate_requested',
+                    $event,
                     $request->user()->id,
                     null,
                     'store_course_certificate',
@@ -47,9 +50,11 @@ class StoreCourseCertificateController extends Controller
 
                 return redirect()->route('store.course.learn', $product)->with(
                     'status',
-                    $certificate->status === StoreCourseCertificate::STATUS_PENDING_APPROVAL
-                        ? 'شرایط آموزشی احراز شد؛ گواهی پس از تأیید مدرس صادر می‌شود.'
-                        : 'گواهی پایان دوره صادر شد و صفحه استعلام آن در دسترس است.'
+                    match ($certificate->status) {
+                        StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'شرایط آموزشی احراز شد؛ گواهی پس از تأیید مدرس صادر می‌شود.',
+                        StoreCourseCertificate::STATUS_REVOKED => 'گواهی قبلی این ثبت‌نام باطل شده است؛ برای صدور مجدد با پشتیبانی آموزشی تماس بگیرید.',
+                        default => 'گواهی پایان دوره صادر شد و صفحه استعلام آن در دسترس است.',
+                    }
                 );
             }
         }
