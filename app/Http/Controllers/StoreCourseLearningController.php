@@ -48,7 +48,7 @@ class StoreCourseLearningController extends Controller
     public function show(Request $request, StoreProduct $product, StoreCourseProgressService $courseProgress)
     {
         $enrollment = $this->enrollment($request, $product);
-        $enrollment->load(['course.sections.lessons.resources', 'course.liveSessions.lesson', 'progress']);
+        $enrollment->load(['course.sections.lessons.resources', 'course.liveSessions.lesson', 'progress', 'certificate']);
         $sections = $enrollment->course->sections->map(function ($section) use ($enrollment, $courseProgress) {
             $section->setRelation('lessons', $section->lessons->filter(fn ($lesson) => $lesson->is_published && $courseProgress->lessonAvailable($enrollment, $lesson))->values());
             return $section;

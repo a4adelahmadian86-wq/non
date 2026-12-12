@@ -11,3 +11,4 @@ require __DIR__.'/messenger.php';
 require __DIR__.'/product_operations.php';
 require __DIR__.'/store_price_proposals.php';
 require __DIR__.'/learning_live_session_routes.php';
+require __DIR__.'/learning_certificate_routes.php';

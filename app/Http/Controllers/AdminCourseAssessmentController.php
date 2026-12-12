@@ -25,7 +25,7 @@ class AdminCourseAssessmentController extends Controller
     {
         $course = $this->course($product);
         $course->load('sections.lessons');
-        $assessments = $course->assessments()->withCount('questions')->orderBy('sort_order')->orderBy('id')->get();
+        $assessments = $course->assessments()->withCount(['questions', 'attempts'])->orderBy('sort_order')->orderBy('id')->get();
 
         return view('admin.store.course-assessments', compact('product', 'course', 'assessments'));
     }
@@ -41,6 +41,7 @@ class AdminCourseAssessmentController extends Controller
             'max_attempts' => 'nullable|integer|min:1|max:100',
             'time_limit_minutes' => 'nullable|integer|min:1|max:600',
             'sort_order' => 'nullable|integer|min:0|max:999999',
+            'is_required_for_certificate' => 'nullable|boolean',
         ]);
         if (! empty($data['lesson_id'])) {
             abort_unless(
@@ -51,6 +52,9 @@ class AdminCourseAssessmentController extends Controller
             );
         }
         $data['is_published'] = false;
+        if ($request->has('is_required_for_certificate')) {
+            $data['is_required_for_certificate'] = $request->boolean('is_required_for_certificate');
+        }
         $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
 
         app(\App\Services\AuditEventService::class)->record(
@@ -170,6 +174,32 @@ class AdminCourseAssessmentController extends Controller
 
         return redirect()->route('admin.store.course.assessments.review', $product)
             ->with('status', 'ارزیابی دستی ثبت شد و نتیجه نهایی برای فراگیر قابل مشاهده است.');
+    }
+
+    public function updateCertificatePolicy(Request $request, StoreProduct $product, StoreCourseAssessment $assessment)
+    {
+        $course = $this->course($product);
+        abort_unless((int) $assessment->course_id === (int) $course->id, 404);
+        $data = $request->validate(['is_required_for_certificate' => 'required|boolean']);
+
+        DB::transaction(function () use ($assessment, $course, $data): void {
+            $locked = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $locked->course_id === (int) $course->id, 404);
+            abort_if($locked->attempts()->exists(), 409, 'پس از شروع آزمون توسط فراگیران، سیاست گواهی آن قابل تغییر نیست.');
+            $locked->update(['is_required_for_certificate' => (bool) $data['is_required_for_certificate']]);
+        }, 3);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.assessment_certificate_policy_updated',
+            auth()->id(),
+            null,
+            'store_product',
+            $product->id,
+            ['assessment_id' => $assessment->id, 'is_required_for_certificate' => (bool) $data['is_required_for_certificate']],
+            'admin_console'
+        );
+
+        return back()->with('status', 'الزام آزمون برای گواهی به‌روزرسانی شد.');
     }
 
     public function publish(StoreProduct $product, StoreCourseAssessment $assessment)
