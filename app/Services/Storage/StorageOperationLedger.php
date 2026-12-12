@@ -41,6 +41,9 @@ class StorageOperationLedger
             'connection_fingerprint' => $fingerprint,
         ];
         $isArvan = $this->isArvanKnowledgeVolume($volume);
+        if ($isArvan && ! Schema::hasColumn(self::TABLE, 'reserved_download_bytes')) {
+            throw new StorageOperationBudgetExceededException('مهاجرت سقف انتقال آروان نصب نشده است؛ درخواست S3 ارسال نشد.');
+        }
         $expectedDownloadBytes = $isArvan && $method === 'GET'
             ? $this->expectedArvanDownloadBytes($volume, $key, $query, $headers)
             : 0;
@@ -56,7 +59,7 @@ class StorageOperationLedger
             $volume, $method, $key, $query, $month, $fingerprint, $endpointHost,
             $identity, $isArvan, $expectedDownloadBytes, $uploadBytes
         ): array {
-            DB::table(self::TABLE)->insertOrIgnore(array_merge($identity, [
+            $initialRow = [
                 'volume_name' => mb_substr((string) $volume->name, 0, 191),
                 'drive_key' => mb_substr((string) $volume->drive_key, 0, 64),
                 'provider' => mb_substr(strtolower((string) $volume->provider), 0, 64),
@@ -67,15 +70,15 @@ class StorageOperationLedger
                 'list_requests' => 0, 'put_requests' => 0, 'post_requests' => 0,
                 'delete_requests' => 0, 'other_requests' => 0, 'multipart_requests' => 0,
                 'failed_requests' => 0, 'upload_bytes' => 0, 'download_bytes' => 0,
-                'reserved_download_bytes' => 0, 'unknown_downloads' => 0,
+                'unknown_downloads' => 0,
                 'created_at' => now(), 'updated_at' => now(), 'last_request_at' => now(),
-            ]));
+            ];
+            if (Schema::hasColumn(self::TABLE, 'reserved_download_bytes')) {
+                $initialRow['reserved_download_bytes'] = 0;
+            }
+            DB::table(self::TABLE)->insertOrIgnore(array_merge($identity, $initialRow));
 
             if ($isArvan) {
-                if (! Schema::hasColumn(self::TABLE, 'reserved_download_bytes')) {
-                    throw new StorageOperationBudgetExceededException('مهاجرت سقف انتقال آروان نصب نشده است؛ درخواست S3 ارسال نشد.');
-                }
-
                 $rows = DB::table(self::TABLE)
                     ->where('drive_key', 'iran_primary')
                     ->where('provider', 'arvan')
