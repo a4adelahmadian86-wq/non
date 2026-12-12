@@ -369,7 +369,10 @@ final class ProductAiAccountBroker
 
     public function readinessSummary(): array
     {
-        $accounts = AiProviderAccount::query()->select([
+        $accounts = AiProviderAccount::query()
+            ->whereNotNull('credentials')
+            ->where('credentials', '!=', '')
+            ->select([
             'id', 'provider', 'quota_group', 'models', 'capabilities', 'enabled',
             'free_tier_confirmed', 'privacy_confirmed', 'content_training_confirmed',
             'provider_terms_confirmed', 'vision_privacy_confirmed', 'audio_privacy_confirmed',
