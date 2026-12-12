@@ -1841,8 +1841,10 @@ test('personal reading light, font preferences, highlights and annotations stay 
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  page.once('dialog', dialog => dialog.accept('یادداشت محلی'));
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت محلی');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   await expect(page.locator('.farast-reader-note:not(.farast-reader-highlight-entry)')).toContainText('یادداشت محلی');
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:personal-tools-fixture')));
   expect(saved.light).toBe(true);
@@ -2139,8 +2141,10 @@ test('PDF reader notes preserve their internal page and jump to the selected pas
     selection.removeAllRanges();
     selection.addRange(range);
   });
-  page.once('dialog', dialog => dialog.accept('یادداشت صفحه دوم'));
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت صفحه دوم');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:pdf-notes-fixture')));
   expect(saved.notes[0].page).toBe(2);
   expect(saved.notes[0].section).toBe(0);
@@ -2170,7 +2174,6 @@ test('saved reader notes navigate back to their exact anchored text', async ({ p
   `);
   await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-personal-tools.js') });
   await page.locator('.farast-reader-preferences-panel > summary').click();
-  await page.evaluate(() => { window.prompt = () => 'یادداشت برای عبارت دوم'; });
   await page.evaluate(() => {
     const text = document.querySelector('.farast-reader-document p').firstChild;
     const start = text.nodeValue.lastIndexOf('عبارت دوم');
@@ -2182,6 +2185,9 @@ test('saved reader notes navigate back to their exact anchored text', async ({ p
     selection.addRange(range);
   });
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت برای عبارت دوم');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   await expect(page.locator('.farast-reader-local-notes')).toBeVisible();
   await page.locator('.farast-reader-note:not(.farast-reader-highlight-entry) [aria-label^="رفتن به محل یادداشت"]').click({ force: true });
   await expect.poll(() => page.evaluate(() => window.getSelection().toString())).toBe('عبارت دوم');
@@ -2199,7 +2205,6 @@ test('reader notes preserve the exact selected occurrence offset', async ({ page
   `);
   await page.addScriptTag({ path: require.resolve('../../public/js/farast-reader-personal-tools.js') });
   await page.locator('.farast-reader-preferences-panel > summary').click();
-  await page.evaluate(() => { window.prompt = () => 'یادداشت آزمایشی'; });
   const phrase = 'عبارت';
   await page.evaluate(phrase => {
     const text = document.querySelector('.farast-reader-document p').firstChild;
@@ -2212,6 +2217,9 @@ test('reader notes preserve the exact selected occurrence offset', async ({ page
     selection.addRange(range);
   }, phrase);
   await page.locator('[data-reader-note]').click();
+  await expect(page.locator('.farast-reader-text-dialog')).toBeVisible();
+  await page.locator('.farast-reader-text-dialog textarea').fill('یادداشت آزمایشی');
+  await page.locator('.farast-reader-text-dialog button[type="submit"]').click();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('farast.reader.personal-tools.v1:anchored-note-fixture')));
   const expected = await page.locator('.farast-reader-document p').evaluate(node => node.textContent.lastIndexOf('عبارت'));
   expect(stored.notes).toHaveLength(1);
