@@ -5,6 +5,7 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class StoreCourseLesson extends Model
 {
@@ -24,6 +25,8 @@ class StoreCourseLesson extends Model
 
     public function section(): BelongsTo { return $this->belongsTo(StoreCourseSection::class, 'section_id'); }
     public function prerequisite(): BelongsTo { return $this->belongsTo(self::class, 'prerequisite_lesson_id'); }
+
+    public function lab(): HasOne { return $this->hasOne(StoreCourseLab::class, 'lesson_id'); }
 
     public function resources(): HasMany
     {

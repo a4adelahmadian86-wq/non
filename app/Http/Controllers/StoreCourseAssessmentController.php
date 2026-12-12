@@ -8,6 +8,7 @@ use App\Models\StoreCourseEnrollment;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseAssessmentService;
 use App\Services\StoreCourseProgressService;
+use App\Services\StoreCourseEnrollmentService;
 use Illuminate\Http\Request;
 use RuntimeException;
 

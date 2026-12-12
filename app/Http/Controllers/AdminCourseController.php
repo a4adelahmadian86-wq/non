@@ -310,7 +310,7 @@ class AdminCourseController extends Controller
     {
         return [
             'title' => 'required|string|max:180',
-            'lesson_type' => ['required', Rule::in(['video', 'audio', 'article', 'file', 'live'])],
+            'lesson_type' => ['required', Rule::in(['video', 'audio', 'article', 'file', 'live', 'lab'])],
             'summary' => 'nullable|string|max:2000',
             'content' => 'nullable|string|max:50000',
             'video_url' => 'nullable|url|max:2048',
@@ -345,6 +345,7 @@ class AdminCourseController extends Controller
             || DB::table('store_course_assessments')->whereIn('lesson_id', $lessonIds)->exists()
             || DB::table('store_course_lessons')->whereIn('prerequisite_lesson_id', $lessonIds)->exists()
             || DB::table('store_course_live_sessions')->whereIn('lesson_id', $lessonIds)->exists()
+            || DB::table('store_course_lab_attempts')->whereIn('lab_id', DB::table('store_course_labs')->whereIn('lesson_id', $lessonIds)->select('id'))->exists()
             || DB::table('store_product_files')
                 ->where('product_id', $product->id)
                 ->where('purpose', 'lesson_resource')

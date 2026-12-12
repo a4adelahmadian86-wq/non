@@ -10,7 +10,7 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
-    <p><a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a></p>
+    <p style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a><a class="store-outline-btn" href="{{ route('admin.store.course.labs.index',$product) }}">مدیریت آزمایشگاه مرورگری</a></p>
 
     <form method="post" action="{{ route('admin.store.course.update',$product) }}" class="store-panel course-settings">
       @csrf @method('PUT')
@@ -61,12 +61,12 @@
         <div class="course-lessons">
           @foreach($section->lessons as $lesson)
             <details class="course-lesson" @if($errors->any()) open @endif>
-              <summary><span class="course-lesson-icon"><i class="fa-solid fa-{{ $lesson->lesson_type==='video'?'play':($lesson->lesson_type==='article'?'file-lines':'paperclip') }}"></i></span><span class="course-lesson-title">{{ $lesson->title }}</span><span class="course-lesson-meta">{{ $lesson->lesson_type }} · {{ $lesson->is_published?'منتشر':'پیش‌نویس' }} @if($lesson->is_preview) · نمونه رایگان @endif</span><i class="fa-solid fa-chevron-down"></i></summary>
+              <summary><span class="course-lesson-icon"><i class="fa-solid fa-{{ match($lesson->lesson_type){'video'=>'play','audio'=>'headphones','article'=>'file-lines','live'=>'video','lab'=>'flask',default=>'paperclip'} }}"></i></span><span class="course-lesson-title">{{ $lesson->title }}</span><span class="course-lesson-meta">{{ $lesson->lesson_type }} · {{ $lesson->is_published?'منتشر':'پیش‌نویس' }} @if($lesson->is_preview) · نمونه رایگان @endif</span><i class="fa-solid fa-chevron-down"></i></summary>
               <div class="course-lesson-body">
                 <form method="post" action="{{ route('admin.store.course.lessons.update',[$product,$lesson]) }}" class="course-lesson-form">
                   @csrf @method('PUT')
                   <label>عنوان جلسه<input name="title" required maxlength="180" value="{{ $lesson->title }}"></label>
-                  <label>نوع محتوا<select name="lesson_type">@foreach(['video'=>'ویدئو','audio'=>'صوت','article'=>'متن آموزشی','file'=>'فایل','live'=>'جلسه زنده'] as $v=>$l)<option value="{{ $v }}" @selected($lesson->lesson_type===$v)>{{ $l }}</option>@endforeach</select></label>
+                  <label>نوع محتوا<select name="lesson_type">@foreach(['video'=>'ویدئو','audio'=>'صوت','article'=>'متن آموزشی','file'=>'فایل','live'=>'جلسه زنده','lab'=>'آزمایشگاه مرورگری'] as $v=>$l)<option value="{{ $v }}" @selected($lesson->lesson_type===$v)>{{ $l }}</option>@endforeach</select></label>
                   <label>لینک ویدئو / صوت<input type="url" name="video_url" maxlength="2048" value="{{ $lesson->video_url }}" placeholder="https://..."></label>
                   <label>مدت (ثانیه)<input type="number" name="duration_seconds" min="0" value="{{ $lesson->duration_seconds }}"></label>
                   <label>انتشار پس از (روز)<input type="number" name="drip_after_days" min="0" value="{{ $lesson->drip_after_days }}" placeholder="اختیاری"></label>
@@ -100,7 +100,7 @@
 
         <form method="post" action="{{ route('admin.store.course.lessons.store',[$product,$section]) }}" class="course-add-lesson">
           @csrf<strong>افزودن جلسه به این فصل</strong>
-          <div class="course-inline-fields"><input name="title" required maxlength="180" placeholder="عنوان جلسه"><select name="lesson_type"><option value="video">ویدئو</option><option value="audio">صوت</option><option value="article">متن آموزشی</option><option value="file">فایل</option><option value="live">جلسه زنده</option></select><input type="url" name="video_url" placeholder="لینک ویدئو (اختیاری)"><input type="number" min="0" name="duration_seconds" placeholder="مدت (ثانیه)" value="0"></div>
+          <div class="course-inline-fields"><input name="title" required maxlength="180" placeholder="عنوان جلسه"><select name="lesson_type"><option value="video">ویدئو</option><option value="audio">صوت</option><option value="article">متن آموزشی</option><option value="file">فایل</option><option value="live">جلسه زنده</option><option value="lab">آزمایشگاه مرورگری</option></select><input type="url" name="video_url" placeholder="لینک ویدئو (اختیاری)"><input type="number" min="0" name="duration_seconds" placeholder="مدت (ثانیه)" value="0"></div>
           <div class="course-lesson-form">
             <label>خلاصه جلسه<input name="summary" maxlength="2000" placeholder="توضیح کوتاه برای دانشجو"></label>
             <label>انتشار پس از (روز)<input type="number" name="drip_after_days" min="0" placeholder="خالی = بلافاصله"></label>
