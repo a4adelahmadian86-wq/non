@@ -68,6 +68,7 @@ class StaffLifecycleService
                 $userUpdates['role'] = $roleKey;
             }
             $subject->forceFill($userUpdates)->save();
+            app(AuthorizationService::class)->invalidateUserDecisions((int) $subject->id);
             $this->audit($actor, $subject, 'responsibility.primary.assigned', ['assignment_id' => $id, 'role_key' => $roleKey, 'title' => $title]);
 
             return DB::table('role_assignments')->where('id', $id)->first();
@@ -111,6 +112,7 @@ class StaffLifecycleService
             ]);
             // A deliberate secondary assignment also commits the account to managed access.
             $subject->forceFill(['access_control_managed' => true])->save();
+            app(AuthorizationService::class)->invalidateUserDecisions((int) $subject->id);
             $this->audit($actor, $subject, 'responsibility.secondary.assigned', ['assignment_id' => $id, 'role_key' => $roleKey, 'title' => $title]);
 
             return DB::table('role_assignments')->where('id', $id)->first();
@@ -136,6 +138,7 @@ class StaffLifecycleService
             DB::table('role_assignments')->where('id', $assignmentId)->update([
                 'ended_at' => now(), 'expires_at' => now(), 'updated_at' => now(), 'is_primary' => false, 'active_primary_user_id' => null,
             ]);
+            app(AuthorizationService::class)->invalidateUserDecisions((int) $subject->id);
             $this->audit($actor, $subject, 'responsibility.ended', ['assignment_id' => $assignmentId]);
         }, 3);
     }
