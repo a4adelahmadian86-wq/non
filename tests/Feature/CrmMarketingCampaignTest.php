@@ -27,7 +27,7 @@ class CrmMarketingCampaignTest extends TestCase
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
-        $this->organizationId = \\App\\Models\\Organization::create([
+        $this->organizationId = \App\Models\Organization::create([
             'name' => 'Marketing Default Organization',
             'slug' => 'marketing-default-organization',
             'status' => 'active',
