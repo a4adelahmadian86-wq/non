@@ -84,7 +84,9 @@
         <label class="product-field product-field-wide">نام محصول / دوره *<input name="title" data-product-title value="{{ old('title',$product->title) }}" required maxlength="220" placeholder="عنوان دقیق و قابل فهم برای مشتری"></label>
         <label class="product-field">نوع محصول *@if($isEdit || $intakeMode)<input type="hidden" name="type" value="{{ $product->type }}">@endif<select name="type" data-product-type required @disabled($isEdit || $intakeMode)><option value="digital_file" @selected(old('type',$product->type)==='digital_file')>محصول فایل دانلودی</option><option value="course" @selected(old('type',$product->type)==='course')>دوره آموزشی</option></select><small>{{ ($isEdit || $intakeMode) ? 'نوع محصول در گام اول انتخاب شده و برای جلوگیری از اختلاط فایل‌ها و ساختار دوره قابل تغییر نیست.' : 'نوع محصول تعیین می‌کند چه ابزارهایی در مرحله بعد نمایش داده شود.' }}</small></label>
         <label class="product-field">دسته‌بندی *<select name="category_id" required><option value="">انتخاب دسته</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id',$product->category_id)==$category->id)>{{ $category->name }}</option>@endforeach</select></label>
-        <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+              </div>
+      <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+        <div class="product-editor-grid">
         <label class="product-field">قیمت فروش (ریال) *<input type="number" name="price_rials" value="{{ old('price_rials',$product->price_rials ?? 0) }}" min="0" max="999999999999" required inputmode="numeric"><small class="product-price-preview" data-price-preview>معادل ۰ تومان</small></label>
         <label class="product-field">بهای تمام‌شده محصول (ریال)<input type="number" name="cost_price_rials" value="{{ old('cost_price_rials',$product->cost_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای صدور خودکار تخفیف باید بهای تمام‌شده واقعی را ثبت کنید؛ در صورت خالی بودن، موتور تخفیف صادر نمی‌کند.</small></label>
         <label class="product-field">حداقل سود محفوظ پس از تخفیف (ریال)<input type="number" name="marketing_min_margin_rials" value="{{ old('marketing_min_margin_rials',$product->marketing_min_margin_rials ?? 0) }}" min="0" max="999999999999" inputmode="numeric"><small>موتور تخفیف هیچ پیشنهادی نمی‌دهد که قیمت نهایی را از بهای تمام‌شده به‌علاوه این مبلغ پایین‌تر ببرد.</small></label>
@@ -660,6 +662,13 @@
 
 .product-wizard-panel{display:grid;gap:18px;padding:18px;border:1px solid var(--st-line);border-radius:16px;background:#fff}
 .product-wizard-panel[hidden]{display:none!important}
+.product-wizard-panel{min-width:0;scroll-margin-top:24px}
+.product-workflow a[aria-disabled=true]{opacity:.48;pointer-events:none;cursor:not-allowed}
+.product-workflow a.is-complete>span{background:#e8f6ee;color:#18764a}
+.product-wizard-count{font-size:.72rem;color:var(--st-muted);text-align:center}
+.product-wizard-actions button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:600px){.product-wizard-actions{position:sticky;bottom:8px;z-index:4;background:#fff;padding:10px;border-radius:12px;box-shadow:0 4px 18px rgba(15,35,70,.12)}
+}
 .product-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--st-line)}
 .product-wizard-actions button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
 .product-wizard-next{background:var(--st-blue);color:#fff}.product-wizard-back{background:#eef2f7;color:#43566f}
@@ -783,6 +792,108 @@
       finally { if (button) { button.disabled = false; button.textContent = button.dataset.originalText || 'ثبت'; } }
     });
   });
+
+  // Progressive product wizard: only one validated section is visible at a time.
+  const workflow = document.querySelector('.product-workflow');
+  const markerIds = ['product-identity','product-pricing','product-content','product-upload-step','product-discovery','product-media','product-ai-supervisor'];
+  const markers = markerIds.map(id => document.getElementById(id)).filter(node => node && form.contains(node));
+  const orderedMarkers = markers.slice().sort((a,b) => a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1);
+  const panels = [];
+  orderedMarkers.forEach((marker,index) => {
+    const panel = document.createElement('section');
+    panel.className = 'product-wizard-panel';
+    panel.dataset.wizardPanel = String(index);
+    panel.setAttribute('aria-label', marker.textContent.trim().replace(/\\s+/g,' '));
+    marker.parentNode.insertBefore(panel,marker);
+    let node = marker;
+    while (node) {
+      const next = node.nextElementSibling;
+      if (next && orderedMarkers.includes(next)) break;
+      panel.appendChild(node);
+      node = next;
+    }
+    panels.push(panel);
+  });
+  if (panels.length > 1) {
+    const panelById = new Map(orderedMarkers.map((marker,index) => [marker.id,panels[index]]));
+    const intendedOrder = ['product-identity','product-pricing','product-content',
+      ...(panelById.has('product-upload-step') ? ['product-upload-step','product-discovery'] :
+        panelById.has('product-media') ? ['product-media','product-discovery'] : ['product-discovery']),
+      ...(panelById.has('product-upload-step') && panelById.has('product-media') ? ['product-media'] : []),
+      'product-ai-supervisor'];
+    const sequence = intendedOrder.map(id => panelById.get(id)).filter(Boolean);
+    sequence.forEach(panel => form.appendChild(panel));
+    const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
+    const sequenceIds = intendedOrder.filter(id => panelById.has(id));
+    navItems.forEach(link => {
+      const target = (link.getAttribute('href') || '').slice(1);
+      const stepIndex = sequenceIds.indexOf(target);
+      if (stepIndex < 0) { link.hidden = true; return; }
+      link.dataset.wizardStep = String(stepIndex);
+      link.removeAttribute('href');
+      link.setAttribute('role','tab');
+      link.setAttribute('aria-controls',sequence[stepIndex].id || (sequence[stepIndex].id = 'product-wizard-panel-'+stepIndex));
+      link.setAttribute('aria-selected','false');
+      link.setAttribute('tabindex','-1');
+    });
+    let current = 0;
+    const actions = document.createElement('div');
+    actions.className = 'product-wizard-actions';
+    actions.innerHTML = '<button type="button" class="product-wizard-back" data-wizard-back>مرحله قبل</button><span class="product-wizard-count" aria-live="polite"></span><button type="button" class="product-wizard-next" data-wizard-next>مرحله بعد</button>';
+    sequence[sequence.length-1].appendChild(actions);
+    const back = actions.querySelector('[data-wizard-back]');
+    const next = actions.querySelector('[data-wizard-next]');
+    const count = actions.querySelector('.product-wizard-count');
+    const render = () => {
+      sequence.forEach((panel,index) => {
+        panel.hidden = index !== current;
+        panel.setAttribute('aria-hidden',index === current ? 'false' : 'true');
+      });
+      navItems.forEach(link => {
+        const index = Number(link.dataset.wizardStep);
+        if (!Number.isInteger(index)) return;
+        const active = index === current, complete = index < current;
+        link.setAttribute('aria-current',active ? 'step' : 'false');
+        link.setAttribute('aria-selected',active ? 'true' : 'false');
+        link.setAttribute('aria-disabled',index > current ? 'true' : 'false');
+        link.tabIndex = index <= current ? 0 : -1;
+        link.classList.toggle('is-complete',complete);
+        const badge = link.querySelector('span');
+        if (badge) badge.textContent = complete ? '✓' : String(index+1);
+      });
+      back.disabled = current === 0;
+      next.textContent = current === sequence.length-1 ? 'ذخیره محصول' : 'مرحله بعد';
+      count.textContent = 'مرحله '+(current+1)+' از '+sequence.length;
+    };
+    const validateCurrent = () => {
+      for (const field of sequence[current].querySelectorAll('input,select,textarea')) {
+        if (field.disabled || !field.willValidate) continue;
+        if (!field.checkValidity()) { field.reportValidity(); field.focus(); return false; }
+      }
+      return true;
+    };
+    back.addEventListener('click',() => {
+      if (current > 0) { current--; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); }
+    });
+    next.addEventListener('click',() => {
+      if (!validateCurrent()) return;
+      if (current < sequence.length-1) {
+        current++; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'});
+        sequence[current].querySelector('input:not([type=hidden]),select,textarea,button')?.focus({preventScroll:true});
+        return;
+      }
+      form.dataset.wizardReady = '1';
+      sequence.forEach(panel => panel.hidden = false);
+      form.requestSubmit();
+    });
+    navItems.forEach(link => link.addEventListener('click',event => {
+      event.preventDefault();
+      const target = Number(link.dataset.wizardStep);
+      if (Number.isInteger(target) && target <= current) { current = target; render(); sequence[current].scrollIntoView({behavior:'smooth',block:'start'}); }
+    }));
+    render();
+  }
+
   form.addEventListener('submit', event => {
     const button = document.getElementById('productSaveButton');
     if (button?.dataset.submitting === '1') {
