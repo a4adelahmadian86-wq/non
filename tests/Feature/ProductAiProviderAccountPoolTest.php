@@ -304,6 +304,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->get(route('admin.product-ai-providers.index'))
             ->assertOk()
             ->assertSee('مدیریت موتورهای هوش مصنوعی فراست')
+            ->assertSee(route('admin.product-ai-providers.index'))
             ->assertDontSee('test-secret-key-Cloudflare test');
     }
 
