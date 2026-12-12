@@ -75,7 +75,7 @@ class ArvanStorageOperationBudgetTest extends TestCase
             ->where('connection_fingerprint', $token['connection_fingerprint'])
             ->first();
         $this->assertSame(0, (int) $row->reserved_download_bytes);
-        $this->assertSame(2048, (int) $row->download_bytes);
+        $this->assertSame(1024, (int) $row->download_bytes);
         $this->assertSame(16_000_000_000, (int) DB::table('storage_volume_usage_monthly')
             ->where('drive_key', 'iran_primary')->where('bucket', 'farast-knowledge-ir')
             ->where('usage_month', now()->utc()->format('Y-m'))->sum('download_bytes'));
@@ -90,10 +90,12 @@ class ArvanStorageOperationBudgetTest extends TestCase
         $token = $ledger->recordRequest($volume, 'GET', $file->file_key, [], null, []);
         $ledger->recordFailure($token);
 
-        $this->assertSame(0, (int) DB::table('storage_volume_usage_monthly')
+        $row = DB::table('storage_volume_usage_monthly')
             ->where('storage_volume_id', $volume->id)
             ->where('connection_fingerprint', $token['connection_fingerprint'])
-            ->value('reserved_download_bytes'));
+            ->first();
+        $this->assertSame(0, (int) $row->reserved_download_bytes);
+        $this->assertSame(2048, (int) $row->download_bytes);
     }
 
     public function test_unknown_arvan_download_length_fails_closed_for_the_rest_of_the_month(): void
