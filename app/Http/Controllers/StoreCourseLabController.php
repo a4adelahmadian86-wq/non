@@ -134,7 +134,7 @@ class StoreCourseLabController extends Controller
                 ->firstOrFail();
 
             abort_unless($lockedAttempt->status === 'in_progress', 409, 'این دفعة قبلاً ثبت شده یا دیگر فعال نیست.');
-            if ($lockedAttempt->expires_at && $lockedAttempt->expires_at->isPast()) {
+            if ($lockedAttempt->expires_at && $lockedAttempt->expires_at->lessThanOrEqualTo(now())) {
                 $lockedAttempt->forceFill(['status' => 'expired', 'submitted_at' => now()])->save();
 
                 return 'expired';

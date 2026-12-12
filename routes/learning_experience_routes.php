@@ -12,6 +12,7 @@ Route::middleware(['auth'])->group(function (): void {
         ->name('store.course.lab.start');
     Route::post('/my-courses/{product}/lessons/{lesson}/lab/attempts/{attempt}/submit', [StoreCourseLabController::class, 'submit'])
         ->middleware('throttle:20,10')
+        ->whereNumber('attempt')
         ->name('store.course.lab.submit');
     Route::post('/my-courses/{product}/lessons/{lesson}/annotation', [StoreCourseLessonAnnotationController::class, 'update'])
         ->middleware('throttle:30,10')
@@ -29,6 +30,7 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.labs.update');
         Route::post('/store/{product}/course/lessons/{lesson}/lab/attempts/{attempt}/grade', [AdminCourseLabController::class, 'grade'])
             ->middleware('throttle:30,10')
+            ->whereNumber('attempt')
             ->name('store.course.labs.grade');
         Route::get('/store/{product}/course/prerequisites', [AdminCoursePrerequisiteController::class, 'index'])
             ->name('store.course.prerequisites.index');

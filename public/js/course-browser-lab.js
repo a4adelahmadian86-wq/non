@@ -129,7 +129,7 @@
         const nonce = Math.random().toString(36).slice(2) + Date.now().toString(36);
         currentNonce = nonce;
         const csp = '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; font-src data:; connect-src \'none\'; form-action \'none\'; base-uri \'none\'; object-src \'none\'">';
-        const bridge = '<script>(()=>{const n=' + JSON.stringify(nonce) + ';const send=(kind,args)=>parent.postMessage({__farastCourseLab:true,nonce:n,kind,args},"*");["log","info","warn","error"].forEach(k=>{const old=console[k];console[k]=(...args)=>{send(k,args.map(v=>{try{return typeof v==="string"?v:JSON.stringify(v)}catch(_){return String(v)}}).join(" ").slice(0,2000));if(old)old.apply(console,args)}})})()<\\/script>';
+        const bridge = '<script>(()=>{const n=' + JSON.stringify(nonce) + ';const send=(kind,args)=>parent.postMessage({__farastCourseLab:true,nonce:n,kind,args},"*");["log","info","warn","error"].forEach(k=>{const old=console[k];console[k]=(...args)=>{send(k,args.map(v=>{try{return typeof v==="string"?v:JSON.stringify(v)}catch(_){return String(v)}}).join(" ").slice(0,2000));if(old)old.apply(console,args)}})})()</script>';
         preview.setAttribute('sandbox', 'allow-scripts');
         preview.srcdoc = '<!doctype html><html><head><meta charset="utf-8">' + csp + bridge + '</head><body>' + editor.value + '</body></html>';
         setOutput('پیش‌نمایش در محیط ایزوله اجرا شد. خروجی console در صورت وجود در این بخش نمایش داده می‌شود.');
@@ -192,7 +192,7 @@
             return runWorker('sql', '/js/course-lab-sql-worker.js', { code: editor.value, setupSql: config.config?.setup_sql || '' });
         }
         if (runtime === 'simulation') {
-            renderSimulation();
+            if (!simulation.children.length) renderSimulation();
             const answers = collectSimulationAnswers();
             setOutput(JSON.stringify(answers, null, 2));
             setStatus('پاسخ‌های شبیه‌سازی آماده ثبت هستند.');

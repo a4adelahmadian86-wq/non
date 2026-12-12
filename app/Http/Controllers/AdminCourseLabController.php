@@ -123,13 +123,15 @@ class AdminCourseLabController extends Controller
             'feedback' => ['nullable', 'string', 'max:20000'],
         ]);
 
-        DB::transaction(function () use ($request, $lesson, $attempt, $data, $progress): void {
+        DB::transaction(function () use ($request, $course, $lesson, $attempt, $data, $progress): void {
             $lab = StoreCourseLab::query()->where('lesson_id', $lesson->id)->lockForUpdate()->firstOrFail();
             $lockedAttempt = StoreCourseLabAttempt::query()
                 ->whereKey($attempt->id)
                 ->where('lab_id', $lab->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $enrollment = StoreCourseEnrollment::query()->whereKey($lockedAttempt->enrollment_id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $enrollment->course_id === (int) $course->id, 404);
             abort_unless(in_array($lockedAttempt->status, ['submitted', 'pending_review'], true), 409);
 
             $snapshot = $lockedAttempt->lab_config_snapshot ?? [];
@@ -149,7 +151,6 @@ class AdminCourseLabController extends Controller
                     ['enrollment_id' => $lockedAttempt->enrollment_id, 'lesson_id' => $lesson->id],
                     ['completed_at' => now()]
                 );
-                $enrollment = StoreCourseEnrollment::query()->whereKey($lockedAttempt->enrollment_id)->firstOrFail();
                 $progress->syncCompletion($enrollment);
             }
         }, 3);
