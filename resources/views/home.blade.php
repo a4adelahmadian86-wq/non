@@ -80,11 +80,11 @@
         </div>
         <figure class="home-hero-visual">
             <picture class="home-hero-picture">
-                <source srcset="{{ asset('images/farast-home-workflow.webp') }}" type="image/webp">
+                <source srcset="{{ asset('images/farast-home-workspace.svg') }}" type="image/svg+xml">
                 <img
                     class="home-hero-art"
                     src="{{ asset('images/farast-home-hero.svg') }}"
-                    alt="گردش کار فراست: ورود فایل، ویرایش سند و دریافت خروجی آماده"
+                    alt="فضای کاری روشن با نمایشگر سند، دفتر یادداشت و ابزارهای کار با فایل"
                     width="960"
                     height="720"
                     fetchpriority="high"
