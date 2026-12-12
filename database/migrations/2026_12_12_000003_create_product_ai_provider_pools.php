@@ -13,6 +13,7 @@ return new class extends Migration
                 $table->id();
                 $table->string('provider', 40);
                 $table->string('account_label', 120);
+                $table->string('account_identifier', 180)->nullable();
                 $table->string('quota_group', 120);
                 $table->longText('credentials');
                 $table->string('model', 180);
