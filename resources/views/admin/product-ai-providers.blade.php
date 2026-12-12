@@ -58,6 +58,34 @@
                 <td>{{ $account->enabled ? 'فعال' : 'غیرفعال' }}<br><small>{{ $account->cooldown_until?->isFuture() ? 'در انتظار پایان محدودیت' : ($account->last_success_at ? 'آخرین موفقیت: '.$account->last_success_at->format('Y-m-d H:i') : 'هنوز تست موفق ندارد') }}</small></td>
                 <td>{{ (int) ($usage[$account->id]->requests ?? 0) }} درخواست<br>{{ number_format((int) ($usage[$account->id]->tokens ?? 0)) }} توکن</td>
                 <td>
+                    <details><summary>تنظیمات حساب</summary>
+                    <form method="post" action="{{ route('admin.product-ai-providers.update', $account) }}">@csrf @method('PUT')
+                        <input type="hidden" name="provider" value="{{ $account->provider }}">
+                        <label>نام حساب<input name="account_label" value="{{ $account->account_label }}" required></label>
+                        <label>شناسه حساب<input name="account_identifier" value="{{ $account->account_identifier }}"></label>
+                        <label>گروه سهمیه<input name="quota_group" value="{{ $account->quota_group }}" required></label>
+                        <label>کلید جدید (خالی = بدون تغییر)<input type="password" name="api_key" autocomplete="new-password"></label>
+                        <label>مدل<input name="model" value="{{ $account->model }}" required></label>
+                        <fieldset><legend>قابلیت‌ها</legend>
+                            @foreach(['text'=>'متن','vision'=>'تصویر','audio'=>'صوت'] as $cap=>$label)
+                                <label><input type="checkbox" name="capabilities[]" value="{{ $cap }}" @checked(in_array($cap, $account->capabilities ?? [], true))>{{ $label }}</label>
+                            @endforeach
+                        </fieldset>
+                        <label>درخواست/دقیقه<input type="number" name="requests_per_minute" value="{{ $account->requests_per_minute }}"></label>
+                        <label>درخواست/روز<input type="number" name="requests_per_day" value="{{ $account->requests_per_day }}"></label>
+                        <label>درخواست/ماه<input type="number" name="requests_per_month" value="{{ $account->requests_per_month }}"></label>
+                        <label>توکن/روز<input type="number" name="tokens_per_day" value="{{ $account->tokens_per_day }}"></label>
+                        <label>توکن/ماه<input type="number" name="tokens_per_month" value="{{ $account->tokens_per_month }}"></label>
+                        <label>هم‌زمان<input type="number" name="max_concurrency" min="1" value="{{ $account->max_concurrency }}" required></label>
+                        <label>اولویت<input type="number" name="priority" min="1" value="{{ $account->priority }}" required></label>
+                        <label><input type="checkbox" name="free_tier_confirmed" value="1" checked required> طرح رایگان تأیید شده</label>
+                        <label><input type="checkbox" name="provider_terms_confirmed" value="1" checked required> شرایط استفاده تأیید شده</label>
+                        <label><input type="checkbox" name="privacy_confirmed" value="1" checked required> حریم خصوصی تأیید شده</label>
+                        <label><input type="checkbox" name="raw_media_privacy_confirmed" value="1" @checked($account->raw_media_privacy_confirmed)> پردازش تصویر/صوت مجاز</label>
+                        <label><input type="checkbox" name="zdr_confirmed" value="1" @checked($account->zdr_confirmed)> ZDR حساب Groq تأیید شده</label>
+                        <button type="submit">ذخیره تنظیمات (حساب غیرفعال می‌شود تا دوباره تست شود)</button>
+                    </form></details>
+                    <button type="button" onclick="fetch('{{ route('admin.product-ai-providers.test', $account) }}',{headers:{'Accept':'application/json'},credentials:'same-origin'}).then(r=>r.json()).then(j=>alert(j.message||'تست انجام شد')).catch(()=>alert('خطای شبکه'))">تست کلید و مدل</button>
                     <form method="post" action="{{ route('admin.product-ai-providers.toggle', $account) }}">@csrf @method('PATCH')
                         <button type="submit">{{ $account->enabled ? 'غیرفعال‌سازی' : 'فعال‌سازی' }}</button>
                     </form>
