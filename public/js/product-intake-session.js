@@ -23,7 +23,7 @@
   const modalReport = modal.querySelector('[data-intake-file-report]');
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
-  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [] };
+  const state = { sessionId: null, type: null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null };
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -288,7 +288,7 @@
     detailsButton.disabled = true;
     editorStatus.textContent = 'در حال آماده‌سازی فرم مشخصات در همین فضای کاری…';
     try {
-      const target = targetOverride || url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
+      const target = targetOverride || state.editorUrl || url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
       const response = await fetch(target, {
         credentials: 'same-origin',
         cache: 'no-store',
@@ -309,17 +309,18 @@
         throw new Error('ساختار فرم محصول از پاسخ سرور دریافت نشد؛ اطلاعات این مرحله تغییر نکرده است.');
       }
 
-      parsed.head.querySelectorAll('style').forEach((style, index) => {
+      const nonceSource = document.querySelector('script[nonce]');
+      parsed.querySelectorAll('style').forEach((style, index) => {
         const key = 'product-intake-editor-style-' + index;
         if (document.getElementById(key)) return;
         const copy = document.createElement('style');
         copy.id = key;
+        if (style.nonce || nonceSource?.nonce) copy.nonce = style.nonce || nonceSource.nonce;
         copy.textContent = style.textContent || '';
         document.head.appendChild(copy);
       });
 
       editorHost.replaceChildren(document.importNode(editor, true));
-      const nonceSource = document.querySelector('script[nonce]');
       for (const sourceScript of parsed.querySelectorAll('script[data-product-editor-asset][src]')) {
         const runtimeAsset = document.createElement('script');
         runtimeAsset.src = sourceScript.src;
@@ -340,16 +341,19 @@
       });
 
       editorLoaded = true;
+      if (targetOverride) state.editorUrl = targetOverride;
+      if (detailsButton) detailsButton.hidden = true;
       editorStatus.textContent = 'فرم مشخصات در همین صفحه بارگذاری شد. فایل‌ها و گزارش بررسی در بالای همین فضای کاری باقی می‌مانند.';
       editorHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
     } catch (error) {
+      if (targetOverride) editorLoaded = false;
       editorStatus.textContent = error.message || 'بارگذاری فرم مشخصات ممکن نشد؛ می‌توانید دوباره تلاش کنید.';
     } finally {
       editorLoading = false;
       detailsButton.disabled = false;
     }
   };
-  detailsButton?.addEventListener('click', loadProductEditor);
+  detailsButton?.addEventListener('click', () => loadProductEditor(state.editorUrl));
 
   editorHost?.addEventListener('submit', async (event) => {
     const form = event.target.closest('#productEditorForm');
@@ -382,6 +386,7 @@
       }
       if (!payload.edit_url) throw new Error('سرور نشانی ادامه ویرایش محصول را برنگرداند.');
       if (payload.created) {
+        state.editorUrl = payload.edit_url;
         editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی در همین فضا…';
         await loadProductEditor(payload.edit_url);
         editorStatus.textContent = payload.product_type === 'course'
