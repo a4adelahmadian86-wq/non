@@ -33,6 +33,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'provider_terms_confirmed' => true,
             'zdr_confirmed' => false,
             'requests_per_day' => 10,
+            'daily_provider_units_limit' => 10000,
             'max_concurrency' => 2,
             'priority' => 10,
             'last_success_at' => now(),
