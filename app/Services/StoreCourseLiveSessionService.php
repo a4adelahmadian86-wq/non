@@ -31,6 +31,10 @@ class StoreCourseLiveSessionService
             $lockedSession = StoreCourseLiveSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
             $lockedEnrollment = StoreCourseEnrollment::query()->whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
 
+            if ($lockedSession->status === StoreCourseLiveSession::STATUS_CANCELLED) {
+                throw ValidationException::withMessages(['session' => 'برای جلسه لغوشده امکان ثبت حضور وجود ندارد.']);
+            }
+
             if ((int) $lockedSession->course_id !== (int) $lockedEnrollment->course_id) {
                 throw ValidationException::withMessages(['enrollment' => 'ثبت‌نام انتخاب‌شده متعلق به این دوره نیست.']);
             }
