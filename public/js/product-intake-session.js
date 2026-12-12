@@ -419,7 +419,8 @@
 
   editorHost?.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-course-workspace-url]');
-    if (!link || !editorHost.contains(link)) return;
+    if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
+      || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
     loadCourseWorkspace(link.dataset.courseWorkspaceUrl || link.href);
   });
