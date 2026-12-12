@@ -338,9 +338,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 'account_identifier' => 'fedcba9876543210fedcba9876543210',
                 'api_key' => 'second-cloudflare-test-key',
                 'capabilities' => ['text'],
-                'free_tier_confirmed' => '1',
-                'provider_terms_confirmed' => '1',
-                'privacy_confirmed' => '1',
+                'free_tier_confirmed' => true,
+                'provider_terms_confirmed' => true,
+                'privacy_confirmed' => true,
                 'max_concurrency' => 1,
                 'priority' => 100,
             ])
