@@ -469,18 +469,18 @@ class StorageTransferService
                 }
 
                 $objectKey = StoragePath::normalizeObjectKey($file->file_key);
-                if ($target->driver === 's3') {
+                if (in_array($target->driver, ['s3', 'files_ir'], true)) {
                     $writeAttempted = true;
-                    $this->s3->putFile($target, $objectKey, $temp);
+                    $this->storage->uploadBackup($target, $objectKey, $temp);
                     $uploaded = true;
-                    // Confirm the remote object with one metadata-only HEAD request.
-                    // Re-downloading the whole object here needlessly consumes provider egress.
-                    $this->s3->verifyUploadedObject(
+                    $this->storage->verifyBackupUpload(
                         $target,
                         $objectKey,
                         (string) $file->checksum,
                         (int) $file->size_bytes
                     );
+                    // S3 uses a provider metadata checksum; Files.ir is verified
+                    // by downloading the stored object and hashing its exact bytes.
                     $destinationHash = (string) $file->checksum;
                 } elseif ($target->driver === 'local') {
                     $destination = StoragePath::localVolumePath($target, $objectKey);
@@ -561,8 +561,8 @@ class StorageTransferService
                     // Never activate the stale object or rewrite the document's newer pointer.
                     $cleanupSucceeded = false;
                     try {
-                        if ($target->driver === 's3') {
-                            $this->s3->delete($target, $objectKey);
+                        if (in_array($target->driver, ['s3', 'files_ir'], true)) {
+                            $this->storage->delete($this->storage->volumeDisk($target), $objectKey);
                         } elseif ($target->driver === 'local') {
                             $destination = StoragePath::localVolumePath($target, $objectKey);
                             if (is_file($destination) && ! @unlink($destination)) {
@@ -694,8 +694,8 @@ class StorageTransferService
                 if (is_file($path) && ! @unlink($path)) {
                     throw new RuntimeException('حذف نسخه قدیمی فایل بازیابی‌شده از فضای محلی ناموفق بود.');
                 }
-            } elseif ($volume->driver === 's3') {
-                $this->s3->delete($volume, $key);
+            } elseif (in_array($volume->driver, ['s3', 'files_ir'], true)) {
+                $this->storage->delete($this->storage->volumeDisk($volume), $key);
             } else {
                 throw new RuntimeException('درایور فضای مبدأ برای پاک‌سازی نسخه قدیمی پشتیبانی نمی‌شود.');
             }
