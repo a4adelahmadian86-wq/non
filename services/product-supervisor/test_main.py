@@ -25,10 +25,9 @@ def test_health_does_not_expose_secrets(monkeypatch):
     body = response.json()
     assert body["status"] == "ok"
     assert body["service"] == "product-supervisor"
-    assert body["providers"]["gemini"]["configured"] is True
-    assert body["providers"]["gemini"]["role"] == "product_snapshot_and_database_report_review"
-    assert body["providers"]["groq"]["configured"] is bool(os.getenv("GROQ_API_KEY", "").strip())
-    assert "privacy_gate_confirmed" in body["providers"]["groq"]
+    assert "product_ai_broker" in body["providers"]
+    assert body["providers"]["product_ai_broker"]["configured"] is False
+    assert body["provider_policy"]["legacy_direct_env_routing"] is False
     assert "AIza-test-only-not-a-real-key" not in response.text
 
 
