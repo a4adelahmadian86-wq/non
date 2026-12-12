@@ -14,11 +14,13 @@ class ProductAiProviderAccountController extends Controller
 {
     public function index(ProductAiAccountBroker $broker)
     {
-        $accounts = AiProviderAccount::query()->orderBy('provider')->orderBy('priority')->get();
+        $accounts = AiProviderAccount::query()->orderBy('provider')->orderBy('priority')->paginate(50);
+        $accountIds = $accounts->getCollection()->pluck('id');
         $usage = DB::table('ai_provider_usage_events')
             ->select('ai_provider_account_id')
             ->selectRaw('COUNT(*) as requests')
             ->selectRaw('SUM(input_tokens + output_tokens) as tokens')
+            ->whereIn('ai_provider_account_id', $accountIds)
             ->where('created_at', '>=', now()->startOfDay())
             ->groupBy('ai_provider_account_id')
             ->get()->keyBy('ai_provider_account_id');
