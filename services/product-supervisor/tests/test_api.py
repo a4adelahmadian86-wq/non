@@ -145,7 +145,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         self.assertEqual(body["provider_status"]["gladia"], "disabled")
         self.assertEqual(body["provider_status"]["gemini"], "not_requested")
         self.assertEqual(body["provider_status"]["groq_text"], "not_requested")
-        self.assertTrue(any("محتوای متنی قابل تحلیل استخراج نشد" in warning for warning in body["warnings"]))
+        self.assertTrue(any("حالت آفلاین فعال است" in warning for warning in body["warnings"]))
         self.assertEqual(body["analysis_batch_count"], 0)
         self.assertEqual(body["failed_analysis_batches"], 0)
         self.assertEqual(body["processing_mode"], "offline_structural_only")
