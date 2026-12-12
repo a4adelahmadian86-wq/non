@@ -5,7 +5,7 @@
   <div class="store-container product-editor">
     <div class="store-section-head">
       <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : 'ایجاد محصول جدید' }}</h1><p>اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a>@endif @endif</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a><a class="store-outline-btn" href="{{ route('admin.store.course.prerequisites.index',$product) }}">پیش‌نیاز جلسات</a>@endif @endif</div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
