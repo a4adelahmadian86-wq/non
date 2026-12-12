@@ -719,14 +719,14 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
     raw_sources = knowledge.get("sources", [])
     raw_sources = raw_sources if isinstance(raw_sources, list) else []
     safe_sources: list[dict[str, Any]] = []
-    context_truncated = len(raw_sources) > 6
+    context_truncated = len(raw_sources) > 4
 
-    for source_index, source in enumerate(raw_sources[:6]):
+    for source_index, source in enumerate(raw_sources[:4]):
         if not isinstance(source, dict):
             context_truncated = True
             continue
 
-        summary = redact(str(source.get("summary") or ""))[0][:150]
+        summary = redact(str(source.get("summary") or ""))[0][:100]
         raw_findings = source.get("findings", [])
         raw_findings = raw_findings if isinstance(raw_findings, list) else []
         raw_facts = source.get("facts", [])
@@ -741,14 +741,14 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
                 findings.append({
                     "area": str(finding.get("area") or "general")[:24],
                     "severity": str(finding.get("severity") or "warning")[:16],
-                    "title": redact(str(finding.get("title") or ""))[0][:80],
-                    "detail": redact(str(finding.get("detail") or ""))[0][:160],
-                    "recommendation": redact(str(finding.get("recommendation") or ""))[0][:100],
+                    "title": redact(str(finding.get("title") or ""))[0][:60],
+                    "detail": redact(str(finding.get("detail") or ""))[0][:120],
+                    "recommendation": redact(str(finding.get("recommendation") or ""))[0][:80],
                 })
 
         facts = []
         if include_evidence:
-            for fact in raw_facts[:2]:
+            for fact in raw_facts[:1]:
                 if not isinstance(fact, dict) or fact.get("verification_status") != "evidence_backed":
                     continue
                 locator = fact.get("locator") if isinstance(fact.get("locator"), dict) else {}
@@ -760,10 +760,10 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
                     elif isinstance(value, (int, float)) and not isinstance(value, bool):
                         safe_locator[key] = value
                 facts.append({
-                    "type": str(fact.get("type") or "other")[:24],
-                    "key": redact(str(fact.get("key") or ""))[0][:80],
-                    "value": redact(str(fact.get("value") or ""))[0][:140],
-                    "evidence": redact(str(fact.get("evidence") or ""))[0][:100],
+                    "type": str(fact.get("type") or "other")[:20],
+                    "key": redact(str(fact.get("key") or ""))[0][:60],
+                    "value": redact(str(fact.get("value") or ""))[0][:100],
+                    "evidence": redact(str(fact.get("evidence") or ""))[0][:70],
                     "locator": safe_locator,
                     "verification_status": "evidence_backed",
                 })
@@ -789,8 +789,13 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
         "source_count": len(raw_sources),
         "access_scope": str(knowledge.get("access_scope") or "full_document")[:32],
         "context_truncated": context_truncated,
+        "source_overview": [
+            redact(str(source.get("summary") or ""))[0][:80]
+            for source in raw_sources[:20]
+            if isinstance(source, dict)
+        ],
         "sources": safe_sources,
-        "grounding_instruction": "Only assess the persisted analysis reports and evidence-backed facts below. Raw source chunks, original file contents, filenames, and private storage paths are deliberately excluded.",
+        "grounding_instruction": "Only assess the persisted analysis reports and evidence-backed facts below. source_overview contains brief summaries across documents; detailed facts are sampled. Raw source chunks, original file contents, filenames, and private storage paths are deliberately excluded.",
     }
 
 @app.post("/v1/reviews/products", response_model=ReviewResponse, dependencies=[Depends(authenticate)])
@@ -824,9 +829,9 @@ async def review_product(snapshot: ProductSnapshot):
     safe_snapshot = snapshot.model_dump(exclude={"product_id", "sku"})
     review_context_truncated = False
     field_limits = {
-        "short_description": 400,
-        "description": 1500,
-        "instructions": 350,
+        "short_description": 300,
+        "description": 1000,
+        "instructions": 250,
         "seo_title": 220,
         "seo_description": 320,
         "category_name": 160,
@@ -840,10 +845,10 @@ async def review_product(snapshot: ProductSnapshot):
             safe_snapshot[key] = redacted[:limit]
     safe_snapshot["title"] = redact_sensitive_content(str(safe_snapshot.get("title") or ""))[0][:220]
     safe_snapshot["tags"] = [
-        redact_sensitive_content(str(tag))[0][:50]
-        for tag in safe_snapshot.get("tags", [])[:6]
+        redact_sensitive_content(str(tag))[0][:40]
+        for tag in safe_snapshot.get("tags", [])[:4]
     ]
-    if len(snapshot.tags) > 6:
+    if len(snapshot.tags) > 4:
         review_context_truncated = True
     safe_snapshot["review_context_truncated"] = review_context_truncated
     knowledge = safe_snapshot.get("document_knowledge")
