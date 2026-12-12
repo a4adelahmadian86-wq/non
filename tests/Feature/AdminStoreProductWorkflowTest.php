@@ -114,7 +114,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         return $session->fresh();
     }
 
-    public function test_new_product_entry_is_type_first_and_direct_creation_is_blocked(): void
+    public function test_new_product_entry_is_type_first_and_legacy_direct_creation_remains_compatible(): void
     {
         $admin = $this->admin();
         $category = $this->category();
@@ -134,14 +134,17 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->post(route('admin.store.store'), [
                 'category_id' => $category->id,
-                'title' => 'محصول بدون فرایند ورودی',
+                'title' => 'محصول از مسیر سازگار قدیمی',
                 'type' => 'digital_file',
                 'price_rials' => 100000,
-                'status' => 'draft',
+                'status' => 'published',
             ])
-            ->assertStatus(409);
+            ->assertRedirect(route('admin.store.edit', StoreProduct::query()->where('title', 'محصول از مسیر سازگار قدیمی')->value('id')).'#product-files');
 
-        $this->assertDatabaseMissing('store_products', ['title' => 'محصول بدون فرایند ورودی']);
+        $legacyCreated = StoreProduct::query()->where('title', 'محصول از مسیر سازگار قدیمی')->firstOrFail();
+        $this->assertSame('draft', $legacyCreated->status);
+        $this->assertNull($legacyCreated->published_at);
+        $this->assertSame(0, $legacyCreated->files()->count());
 
         $legacyProduct = StoreProduct::create([
             'category_id' => $category->id,
@@ -419,7 +422,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertDontSee('private-customer-file-v2.pdf');
     }
 
-    public function test_direct_product_creation_cannot_bypass_intake_even_with_a_forged_cover_path(): void
+    public function test_legacy_direct_creation_stays_draft_and_ignores_forged_cover_path(): void
     {
         $admin = $this->admin();
         $category = $this->category();
@@ -430,9 +433,13 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'status' => 'published',
                 'cover_path' => 'https://attacker.invalid/fake-cover.jpg',
             ])
-        )->assertStatus(409);
+        )->assertRedirect(route('admin.store.edit', StoreProduct::query()->where('sku', 'TEST-PRODUCT-001')->value('id')).'#product-files');
 
-        $this->assertDatabaseMissing('store_products', ['sku' => 'TEST-PRODUCT-001']);
+        $product = StoreProduct::query()->where('sku', 'TEST-PRODUCT-001')->firstOrFail();
+        $this->assertSame('draft', $product->status);
+        $this->assertNull($product->published_at);
+        $this->assertNull($product->cover_path);
+        $this->assertSame(0, $product->files()->count());
     }
     public function test_course_intake_starts_without_creating_a_product_or_course_shell(): void
     {
