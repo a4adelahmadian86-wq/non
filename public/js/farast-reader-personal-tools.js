@@ -268,7 +268,7 @@
     actions.append(cancel, submit);
     form.append(title, textarea, actions);
     dialog.append(form);
-    document.body.append(dialog);
+    root.append(dialog);
     let settled = false;
     const finish = value => {
       if (settled) return;
