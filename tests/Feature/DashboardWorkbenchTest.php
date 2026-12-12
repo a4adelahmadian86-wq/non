@@ -307,6 +307,10 @@ class DashboardWorkbenchTest extends TestCase
         // global access, storage, AI-provider, or other global console grants.
         $this->assertContains('reports.overview', $keys);
         $this->assertContains('support.manage', $keys);
+        $this->assertContains('collaboration.teams', $keys);
+        $this->assertContains('collaboration.members', $keys);
+        $this->assertNotContains('support.report', $keys);
+        $this->assertNotContains('support.sms', $keys);
         $this->assertNotContains('access.crm_marketing', $keys);
         $this->assertNotContains('access.store_coupons', $keys);
         $this->assertNotContains('access.roles', $keys);
@@ -327,6 +331,65 @@ class DashboardWorkbenchTest extends TestCase
         $delegatedKeys = $this->navKeys($manager->fresh());
         $this->assertContains('access.crm_marketing', $delegatedKeys);
         $this->assertContains('access.store_coupons', $delegatedKeys);
+    }
+
+
+
+    public function test_team_supervisor_can_open_only_their_team_member_directory(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $organization = \\App\\Models\\Organization::query()->create([
+            'name' => 'Team Scope Test',
+            'slug' => 'team-scope-test',
+            'status' => 'active',
+        ]);
+        $supervisor = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
+        $member = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
+        $outsideMember = User::factory()->create([
+            'role' => User::ROLE_EMPLOYEE,
+            'organization_id' => $organization->id,
+        ]);
+        $team = \\App\\Models\\Team::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Scoped Team',
+            'slug' => 'scoped-team',
+            'supervisor_id' => $supervisor->id,
+        ]);
+        $otherTeam = \\App\\Models\\Team::query()->create([
+            'organization_id' => $organization->id,
+            'name' => 'Other Team',
+            'slug' => 'other-team',
+        ]);
+        $team->members()->attach($member->id, ['team_role' => 'member']);
+        $otherTeam->members()->attach($outsideMember->id, ['team_role' => 'member']);
+
+        app(\\App\\Services\\AuthorizationService::class)->syncDefaults();
+        app(\\App\\Services\\StaffLifecycleService::class)->setPrimaryResponsibility(
+            $admin,
+            $supervisor,
+            'team_supervisor',
+            'سرپرست تیم',
+            'team',
+            (int) $organization->id,
+            (int) $team->id
+        );
+
+        $keys = $this->navKeys($supervisor->fresh());
+        $this->assertContains('collaboration.members', $keys);
+        $this->assertNotContains('collaboration.teams', $keys);
+        $this->assertNotContains('access.users', $keys);
+        $this->assertNotContains('support.report', $keys);
+        $this->assertNotContains('support.sms', $keys);
+
+        $response = $this->actingAs($supervisor->fresh())->get(route('admin.users'));
+        $response->assertOk()->assertSee($member->name)->assertDontSee($outsideMember->name);
+        $response->assertDontSee('مدیریت مسئولیت و عضویت دپارتمان');
     }
 
 
