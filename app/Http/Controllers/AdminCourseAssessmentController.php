@@ -41,6 +41,7 @@ class AdminCourseAssessmentController extends Controller
             'max_attempts' => 'nullable|integer|min:1|max:100',
             'time_limit_minutes' => 'nullable|integer|min:1|max:600',
             'sort_order' => 'nullable|integer|min:0|max:999999',
+            'is_required_for_certificate' => 'nullable|boolean',
         ]);
         if (! empty($data['lesson_id'])) {
             abort_unless(
@@ -51,6 +52,7 @@ class AdminCourseAssessmentController extends Controller
             );
         }
         $data['is_published'] = false;
+        $data['is_required_for_certificate'] = $request->boolean('is_required_for_certificate');
         $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
 
         app(\App\Services\AuditEventService::class)->record(
