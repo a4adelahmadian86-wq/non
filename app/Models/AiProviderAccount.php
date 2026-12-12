@@ -10,7 +10,7 @@ class AiProviderAccount extends Model
     protected $table = 'ai_provider_accounts';
 
     protected $fillable = [
-        'provider', 'account_label', 'quota_group', 'credentials', 'model', 'capabilities',
+        'provider', 'account_label', 'account_identifier', 'quota_group', 'credentials', 'model', 'capabilities',
         'enabled', 'free_tier_confirmed', 'privacy_confirmed', 'raw_media_privacy_confirmed',
         'provider_terms_confirmed', 'requests_per_minute', 'requests_per_day',
         'requests_per_month', 'tokens_per_day', 'tokens_per_month', 'max_concurrency',
