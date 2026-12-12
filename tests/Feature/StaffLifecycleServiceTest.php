@@ -325,7 +325,7 @@ class StaffLifecycleServiceTest extends TestCase
         $subject = User::factory()->create(['role' => 'user']);
         $authorization = app(\App\Services\AuthorizationService::class);
 
-        $first = $authorization->assignRole($actor, $subject, 'employee', 'own');
+        $first = app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس', 'own');
         $second = $authorization->assignRole($actor, $subject, 'observer', 'own');
 
         $this->assertTrue((bool) $first->is_primary);
