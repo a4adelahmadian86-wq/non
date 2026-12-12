@@ -26,7 +26,7 @@
     @elseif($latestAttempt && $latestAttempt->review_status === 'pending_review')
       <div class="store-panel" style="display:grid;gap:10px">
         <h2>پاسخ‌ها ثبت شده‌اند</h2>
-        <p>پاسخ تشریحی شما در انتظار بررسی مدرس یا مدیر آموزشی است. پس از تکمیل ارزیابی، نمره و وضعیت قبولی در همین صفحه نمایش داده می‌شود.</p>
+        <p>پاسخ تشریحی شما در انتظار بررسی تیم آموزشی است. پس از تکمیل ارزیابی، نمره و وضعیت قبولی در همین صفحه نمایش داده می‌شود.</p>
       </div>
     @elseif($latestAttempt && $latestAttempt->submitted_at)
       <div class="store-panel" style="display:grid;gap:10px">
