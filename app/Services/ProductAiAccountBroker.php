@@ -133,6 +133,7 @@ final class ProductAiAccountBroker
                 $minuteStart = $now->copy()->subMinute();
                 $dayStart = $now->copy()->startOfDay();
                 $monthStart = $now->copy()->startOfMonth();
+                $quotaDay = $now->copy()->setTimezone('UTC')->toDateString();
 
                 $base = DB::table('ai_provider_usage_events')
                     ->join('ai_provider_accounts', 'ai_provider_accounts.id', '=', 'ai_provider_usage_events.ai_provider_account_id')
@@ -150,9 +151,8 @@ final class ProductAiAccountBroker
 
                 $dayTokens = (int) (clone $dayQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
                 $monthTokens = (int) (clone $monthQuery)->sum(DB::raw('input_tokens + output_tokens + reserved_tokens'));
-                $unitsDayStart = $now->copy()->setTimezone('UTC')->startOfDay();
                 $dayProviderUnits = (int) (clone $base)
-                    ->where('ai_provider_usage_events.created_at', '>=', $unitsDayStart)
+                    ->where('ai_provider_usage_events.quota_day', $quotaDay)
                     ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])
                     ->sum(DB::raw('provider_units + reserved_provider_units'));
                 $active = (clone $base)->where('ai_provider_usage_events.status', 'reserved')
@@ -194,6 +194,7 @@ final class ProductAiAccountBroker
                     'quota_group' => $account->quota_group,
                     'capability' => $capability,
                     'purpose' => $purpose,
+                    'quota_day' => $quotaDay,
                     'status' => 'reserved',
                     'reserved_tokens' => max(0, $estimatedTokens),
                     'reserved_provider_units' => max(0, $estimatedUnits),
@@ -373,8 +374,8 @@ final class ProductAiAccountBroker
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
         $month = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $now->copy()->startOfMonth())
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed']);
-        $unitsDayStart = $now->copy()->setTimezone('UTC')->startOfDay();
-        $dayProviderUnits = (clone $base)->where('ai_provider_usage_events.created_at', '>=', $unitsDayStart)
+        $quotaDay = $now->copy()->setTimezone('UTC')->toDateString();
+        $dayProviderUnits = (clone $base)->where('ai_provider_usage_events.quota_day', $quotaDay)
             ->whereIn('ai_provider_usage_events.status', ['reserved', 'succeeded', 'failed'])
             ->sum(DB::raw('provider_units + reserved_provider_units'));
 
