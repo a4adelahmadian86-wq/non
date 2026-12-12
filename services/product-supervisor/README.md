@@ -9,7 +9,7 @@ All Product Supervisor provider credentials are managed in Laravel, not in this 
 The worker obtains a short-lived account lease from Laravel for each model request. The broker:
 - chooses only a recently verified, enabled account whose provider terms, free-tier and privacy confirmations are present;
 - enforces separate raw-image/audio approval and requires account-level ZDR for Groq;
-- groups keys that share one provider billing account so their quota is counted once;
+- groups keys that share one provider billing account so their quota is counted once; soft-deleted accounts and their usage history continue to reserve that provider group, and a group cannot be changed after its first recorded usage;
 - reserves requests/tokens atomically before sending data, distributes work across keys in the same billing group, and tracks actual token usage where the provider reports it;
 - reads supported rate-limit response headers, cools down a depleted billing group, and tries another eligible provider/group rather than rotating keys to evade a quota;
 - disables credentials after authentication failures and preserves non-secret usage history when a key is retired.
