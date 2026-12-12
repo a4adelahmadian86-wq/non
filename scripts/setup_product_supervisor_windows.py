@@ -19,6 +19,7 @@ MIGRATIONS = [
     "database/migrations/2026_09_29_000004_seed_rbac_defaults.php",
     "database/migrations/2026_12_12_000001_create_storage_volume_usage_monthly_table.php",
     "database/migrations/2026_12_12_000002_add_reserved_download_bytes_to_storage_volume_usage_monthly.php",
+    "database/migrations/2026_12_12_000001_set_conservative_arvan_knowledge_capacity.php",
     "database/migrations/2026_12_12_000003_create_product_ai_provider_pools.php",
     "database/migrations/2026_12_12_000004_add_tokens_per_minute_to_ai_provider_accounts.php",
 ]
