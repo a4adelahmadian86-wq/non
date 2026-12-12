@@ -9,6 +9,9 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabActivityVersion;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
@@ -858,5 +861,98 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+
+
+    public function test_browser_lab_submission_is_versioned_immutable_and_scoped_to_active_enrollment(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, $section, $lesson] = $this->makeCourse('browser-lab-course');
+        $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین اول',
+            'instructions' => 'یک صفحه ساده بسازید.',
+            'starter_html' => '<h1>شروع</h1>',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ من</h1>'])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $submission = StoreCourseLabSubmission::query()->where('activity_id', $activity->id)->firstOrFail();
+        $this->assertSame(1, $submission->revision);
+        $this->assertSame(1, $submission->activity_version);
+        $this->assertSame($user->id, (int) $submission->user_id);
+        $this->assertSame('submitted', $submission->status);
+
+        try {
+            $submission->update(['source_html' => '<script>alert(1)</script>']);
+            $this->fail('Learner submissions must be immutable.');
+        } catch (LogicException $exception) {
+            $this->assertSame('course_lab_submission_is_immutable', $exception->getMessage());
+        }
+
+        $activity->update(['current_version' => 2]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'title' => 'تمرین اول - نسخه دوم',
+            'instructions' => 'نسخه به‌روزشده',
+            'starter_html' => '<h1>شروع دوم</h1>',
+            'created_by' => $user->id,
+        ]);
+
+        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<h1>پاسخ دوم</h1>'])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_course_lab_submissions', [
+            'activity_id' => $activity->id,
+            'enrollment_id' => StoreCourseEnrollment::query()->where('user_id', $user->id)->where('product_id', $product->id)->value('id'),
+            'revision' => 2,
+            'activity_version' => 2,
+            'source_html' => '<h1>پاسخ دوم</h1>',
+        ]);
+    }
+
+    public function test_browser_lab_submission_requires_active_enrollment_and_active_activity(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, $section, $lesson] = $this->makeCourse('browser-lab-no-access');
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین',
+            'starter_html' => '<p>شروع</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>بدون دسترسی</p>'])
+            ->assertNotFound();
+
+        $this->grantCourse($user, $product);
+        $activity->update(['is_active' => false]);
+
+        $this->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>تمرین غیرفعال</p>'])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('store_course_lab_submissions', 0);
+    }
 
 }
