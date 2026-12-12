@@ -231,7 +231,7 @@ class StoreCourseLearningTest extends TestCase
         $engine = Mockery::mock(WorkflowEngine::class);
         $engine->shouldReceive('enqueuePaidOrder')
             ->once()
-            ->andThrow(new RuntimeException('workflow outbox unavailable'));
+            ->andThrow(new \\RuntimeException('workflow outbox unavailable'));
         $this->app->instance(WorkflowEngine::class, $engine);
 
         $this->post(route('checkout.wallet', $order), ['accept_terms' => '1'])
