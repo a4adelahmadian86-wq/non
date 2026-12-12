@@ -81,6 +81,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         FakeAsyncClient.response_factory = None
         self.env = patch.dict(os.environ, {
             "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "SUPERVISOR_OFFLINE_MODE": "false",
             "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
             "GROQ_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "account-test",
@@ -109,6 +110,21 @@ class CloudflareWorkersAiTests(unittest.TestCase):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
         with patch.dict(os.environ, {"CLOUDFLARE_FREE_PLAN_CONFIRMED": "false"}, clear=False):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+
+    def test_offline_kill_switch_blocks_all_external_providers(self):
+        with patch.dict(os.environ, {"SUPERVISOR_OFFLINE_MODE": "true"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+            self.assertFalse(file_pipeline.groq_provider_ready())
+
+    def test_groq_requires_both_free_plan_and_zdr_confirmations(self):
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "false",
+        }, clear=False):
+            self.assertFalse(file_pipeline.groq_provider_ready())
+        with patch.dict(os.environ, {"GROQ_FREE_PLAN_CONFIRMED": "true"}, clear=False):
+            self.assertTrue(file_pipeline.groq_provider_ready())
 
     def test_gpt_oss_20b_uses_account_scoped_openai_compatible_endpoint(self):
         answer = asyncio.run(cloudflare_provider.cloudflare_chat_completion(
