@@ -1,5 +1,33 @@
 @extends('layouts.admin')
 @section('admin-content')
+<style>
+.farast-control-page{max-width:1500px;margin:0 auto;padding:24px;color:var(--text-primary,#172033)}
+.farast-control-page header{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:24px}
+.farast-control-page h1{margin:6px 0 8px;font-size:1.55rem}
+.farast-control-page h2{font-size:1.15rem;margin:0 0 12px}
+.farast-control-page p,.farast-control-page small{color:var(--text-secondary,#64748b);line-height:1.8}
+.farast-control-page .eyebrow{font-size:.72rem;letter-spacing:.08em;color:#64748b}
+.farast-control-page .control-card{background:var(--surface,#fff);border:1px solid var(--border,#dbe2ea);border-radius:14px;padding:20px;margin:18px 0}
+.farast-control-page .control-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}
+.farast-control-page label{display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.farast-control-page input,.farast-control-page select{width:100%;min-width:0;border:1px solid var(--border,#cbd5e1);border-radius:8px;padding:10px;background:var(--surface,#fff);color:inherit}
+.farast-control-page fieldset{border:1px solid var(--border,#cbd5e1);border-radius:10px;padding:12px;display:flex;flex-wrap:wrap;gap:14px}
+.farast-control-page fieldset label,.farast-control-page .inline-check{display:flex;flex-direction:row;align-items:center;gap:7px}
+.farast-control-page fieldset input,.farast-control-page .inline-check input{width:auto}
+.farast-control-page button{border:0;border-radius:8px;padding:9px 14px;background:#1d4ed8;color:#fff;cursor:pointer}
+.farast-control-page button.danger{background:#b91c1c}
+.farast-control-page .control-success,.farast-control-page .control-error{padding:12px 16px;border-radius:9px;margin:12px 0}
+.farast-control-page .control-success{background:#ecfdf5;color:#065f46}
+.farast-control-page .control-error{background:#fef2f2;color:#991b1b}
+.farast-control-page .table-wrap{overflow:auto}
+.farast-control-page table{width:100%;border-collapse:collapse;min-width:950px}
+.farast-control-page th,.farast-control-page td{padding:12px;border-bottom:1px solid var(--border,#e2e8f0);text-align:right;vertical-align:top}
+.farast-control-page td form{display:inline-block;margin:3px}
+.farast-control-page details{min-width:180px}
+.farast-control-page details form{display:grid;grid-template-columns:repeat(2,minmax(130px,1fr));gap:10px;padding:12px 0}
+.farast-control-page .wide{grid-column:1/-1}
+@media(max-width:700px){.farast-control-page header{display:block}.farast-control-page{padding:12px}}
+</style>
 <div class="farast-control-page" dir="rtl">
 <header>
     <div><span class="eyebrow">PRODUCT AI / PROVIDER POOLS</span><h1>مدیریت موتورهای هوش مصنوعی فراست</h1>
@@ -11,7 +39,7 @@
 
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
-    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. اگر چند کلید متعلق به یک حساب یا پروژه صورتحساب هستند، برای همه نام حساب یا «گروه سهمیه» یکسان وارد کن. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
+    <p>برای هر کلید یک رکورد مستقل بساز. تعداد رکوردها محدودیت مصنوعی ندارد. کلیدهای Cloudflare با شناسه حساب خودکار گروه‌بندی می‌شوند؛ کلیدهای Groq و Gemini متعلق به یک سازمان/پروژه باید گروه سهمیه یکسان داشته باشند. مدل‌های پیش‌فرض برای هر قابلیت خودکار انتخاب می‌شوند؛ در صورت نیاز می‌توانی آن‌ها را تغییر بدهی. سهمیه‌ها نیز از پاسخ‌های API و مصرف واقعی جمع‌آوری می‌شوند؛ سقف‌های دستی اختیاری‌اند.</p>
     <form method="post" action="{{ route('admin.product-ai-providers.store') }}" class="control-grid">@csrf
         <label>ارائه‌دهنده
             <select name="provider" required><option value="cloudflare">Cloudflare Workers AI</option><option value="groq">Groq</option><option value="gemini">Google Gemini</option></select>
