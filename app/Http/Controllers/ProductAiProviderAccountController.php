@@ -257,7 +257,7 @@ class ProductAiProviderAccountController extends Controller
                 'audio' => 'whisper-large-v3-turbo',
             ],
             'gemini' => [
-                'text' => 'gemini-2.5-flash',
+                'text' => 'gemini-3.8-flash',
             ],
         ];
         $patterns = [
