@@ -87,7 +87,9 @@ class ProductAiProviderAccountController extends Controller
         }
 
         $accountFields = $this->accountFields($data);
-        $otherQuotaGroupExists = AiProviderAccount::query()
+        // Include soft-deleted accounts: deleting every key must not reset a provider's
+        // historical billing group and create a fresh local quota bucket.
+        $otherQuotaGroupExists = AiProviderAccount::withTrashed()
             ->where('provider', $data['provider'])
             ->where('quota_group', '!=', $accountFields['quota_group'])
             ->exists();
@@ -119,7 +121,7 @@ class ProductAiProviderAccountController extends Controller
             return back()->withErrors(['provider' => 'ارائه‌دهندهٔ یک حساب پس از ثبت قابل تغییر نیست؛ برای ارائه‌دهنده جدید حساب جداگانه بسازید.']);
         }
         $accountFields = $this->accountFields($data);
-        $otherQuotaGroupExists = AiProviderAccount::query()
+        $otherQuotaGroupExists = AiProviderAccount::withTrashed()
             ->where('provider', $account->provider)
             ->where('id', '!=', $account->id)
             ->where('quota_group', '!=', $accountFields['quota_group'])
@@ -128,6 +130,19 @@ class ProductAiProviderAccountController extends Controller
             return back()->withErrors([
                 'quota_group' => 'گروه سهمیهٔ یک ارائه‌دهنده قابل تفکیک به چند حساب رایگان نیست؛ همه کلیدها باید در همان گروه مشترک بمانند.',
             ]);
+        }
+
+        if ($accountFields['quota_group'] !== $account->quota_group) {
+            $groupHasUsageHistory = DB::table('ai_provider_usage_events as usage_events')
+                ->join('ai_provider_accounts as usage_accounts', 'usage_accounts.id', '=', 'usage_events.ai_provider_account_id')
+                ->where('usage_accounts.provider', $account->provider)
+                ->where('usage_events.quota_group', $account->quota_group)
+                ->exists();
+            if ($groupHasUsageHistory) {
+                return back()->withErrors([
+                    'quota_group' => 'پس از ثبت مصرف، شناسه گروه سهمیه قابل تغییر نیست؛ برای حفظ شمارش سهمیه و سوابق، همان گروه حساب/سازمان را نگه دار.',
+                ]);
+            }
         }
         $account->fill($accountFields);
         $account->last_success_at = null;

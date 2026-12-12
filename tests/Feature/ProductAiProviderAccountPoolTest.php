@@ -400,6 +400,61 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->assertSame(1, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
     }
 
+    public function test_soft_deleted_provider_account_cannot_be_replaced_with_a_different_quota_group(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $old = $this->account([
+            'account_label' => 'Retired Cloudflare account',
+            'quota_group' => 'cloudflare-0123456789abcdef0123456789abcdef',
+        ]);
+        $old->delete();
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.store'), [
+                'provider' => 'cloudflare',
+                'account_label' => 'Replacement Cloudflare account',
+                'account_identifier' => 'fedcba9876543210fedcba9876543210',
+                'api_key' => 'replacement-cloudflare-test-key',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'max_concurrency' => 1,
+                'priority' => 100,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('quota_group');
+
+        $this->assertSame(0, AiProviderAccount::query()->where('provider', 'cloudflare')->count());
+        $this->assertSame(1, AiProviderAccount::withTrashed()->where('provider', 'cloudflare')->count());
+    }
+
+    public function test_admin_cannot_change_a_quota_group_after_usage_has_been_recorded(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account();
+        app(ProductAiAccountBroker::class)->lease('text', 100);
+
+        $this->actingAs($admin)
+            ->put(route('admin.product-ai-providers.update', $account), [
+                'provider' => 'cloudflare',
+                'account_label' => $account->account_label,
+                'account_identifier' => 'fedcba9876543210fedcba9876543210',
+                'capabilities' => ['text'],
+                'free_tier_confirmed' => '1',
+                'provider_terms_confirmed' => '1',
+                'privacy_confirmed' => '1',
+                'max_concurrency' => 2,
+                'priority' => 10,
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('quota_group');
+
+        $this->assertSame('0123456789abcdef0123456789abcdef', $account->fresh()->account_identifier);
+        $this->assertSame('cloudflare-0123456789abcdef0123456789abcdef', $account->fresh()->quota_group);
+        $this->assertSame(1, DB::table('ai_provider_usage_events')->count());
+    }
+
     public function test_unknown_duration_audio_lease_skips_cloudflare_and_uses_zdr_groq(): void
     {
         $cloudflare = $this->account([
