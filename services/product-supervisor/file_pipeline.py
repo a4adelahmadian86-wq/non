@@ -1520,7 +1520,7 @@ async def analyze_extracted_content(text: str, metadata: dict[str, Any]) -> dict
             if segment.strip()
         )
 
-    # A 9K-character batch with a 2.8K output cap fits below Groq Free's
+    # A 9K-character batch with a 2.5K output cap fits below Groq Free's
     # shared 8K TPM ceiling. The 120K extraction cap needs at most 14 leases,
     # keeping the conservative daily reservation below Groq's 180K TPD ceiling.
     batch_size = 9_000
