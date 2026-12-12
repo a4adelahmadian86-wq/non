@@ -56,6 +56,8 @@ class StoreProductMarketingDetailsTest extends TestCase
             'is_active' => true,
         ]);
         $this->assertSame(2, StoreProductAudience::query()->where('product_id', $product->id)->count());
+        $this->assertSame(1, $product->faqs()->count());
+        $this->assertSame(2, $product->audiences()->count());
     }
 
     public function test_omitted_details_are_deactivated_but_never_deleted(): void
