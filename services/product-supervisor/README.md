@@ -125,7 +125,7 @@ For the current local FARAST development environment, run `setup-product-supervi
 
 - ensures Python 3.12 is available (uses the installed launcher, attempts a user-scope install through Windows Package Manager when available, and otherwise opens the official Python downloads page), then creates an isolated Python 3.12 service virtual environment using the pinned requirements;
 - checks the Laravel APP_KEY and local APP_URL, verifies the authenticated internal Product AI status route is reachable, then configures the private local endpoint at 127.0.0.1:8091;
-- generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config cache and runs the AI permission-sync, storage-usage-ledger, Product AI provider-pool, and provider tokens-per-minute migrations;
+- generates/reuses two independent random server-to-server secrets, writes them only to the local Laravel .env and the Windows user profile (outside Git), clears Laravel's config and route caches and runs the AI permission-sync, storage-usage-ledger, Product AI provider-pool, and provider tokens-per-minute migrations;
 - creates the independent 32-byte knowledge-encryption key in `.env` if it is missing, without displaying it or replacing an existing valid key;
 - performs a real, tiny encrypted write/read/decrypt/checksum/delete test against the exact private Arvan bucket `farast-knowledge-ir` on `iran_primary`; setup stops if the expected bucket is not healthy or the round-trip fails;
 - starts the supervisor bound to 127.0.0.1 only. Keep its console window open while using the local site.
