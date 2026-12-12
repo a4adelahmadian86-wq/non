@@ -71,6 +71,7 @@ class ResolveAdminScope
         $scope = self::scopeWithConfiguredOverride($user, $scope);
 
         $request->attributes->set('farast.scope', $scope);
+        $request->attributes->set('farast.scope_user_id', (int) $user->id);
         view()->share('farastScope', $scope);
         view()->share('farastScopeUser', $user);
 
