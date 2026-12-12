@@ -748,7 +748,7 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
 
         facts = []
         if include_evidence:
-            for fact in raw_facts[:1]:
+            for fact in raw_facts:
                 if not isinstance(fact, dict) or fact.get("verification_status") != "evidence_backed":
                     continue
                 locator = fact.get("locator") if isinstance(fact.get("locator"), dict) else {}
@@ -767,6 +767,8 @@ def minimize_document_knowledge_for_gemini(knowledge: Any, redact) -> dict[str, 
                     "locator": safe_locator,
                     "verification_status": "evidence_backed",
                 })
+                if len(facts) >= 1:
+                    break
 
         if len(raw_findings) > len(findings) or len(raw_facts) > len(facts):
             context_truncated = True
