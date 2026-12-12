@@ -348,15 +348,13 @@ class AdminStoreController extends Controller
                 return $product;
             }, 3);
         } catch (Throwable $exception) {
-            foreach ($ingestions as $ingestion) {
-                if ($ingestion->managed_file_id && $ingestion->storage_disk && $ingestion->storage_path) {
-                    try {
-                        $storage->delete((string) $ingestion->storage_disk, (string) $ingestion->storage_path);
-                    } catch (Throwable $cleanupException) {
-                        report($cleanupException);
-                    }
-                }
-            }
+            // The database transaction rolls back product/file references, but the
+            // intake session and its managed objects must remain retryable.
+            Log::warning('Product intake submission failed; staged managed files were preserved', [
+                'intake_session_id' => $session->id,
+                'user_id' => $request->user()->id,
+                'exception' => class_basename($exception),
+            ]);
             throw $exception;
         }
 
@@ -881,22 +879,27 @@ class AdminStoreController extends Controller
 
         $maxBytes = $session->product_type === 'course' ? 256 * 1024 * 1024 : 50 * 1024 * 1024;
         $disk = Storage::disk($ingestion->staging_disk ?: 'private');
-        abort_unless($disk->exists($ingestion->staging_path), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
+        $stagingPath = (string) $ingestion->staging_path;
+        abort_unless($stagingPath !== '' && $disk->exists($stagingPath), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
 
-        $inspection = $security->inspect($ingestion->staging_path, $ingestion->mime, $maxBytes);
-        abort_unless(hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']), 409, 'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.');
+        $inspection = $security->inspect($stagingPath, $ingestion->mime, $maxBytes);
+        abort_unless(
+            hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']),
+            409,
+            'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.'
+        );
 
-        $extension = str_ends_with(strtolower($ingestion->original_name), '.tar.gz')
-            ? 'tar.gz'
-            : (str_ends_with(strtolower($ingestion->original_name), '.tar.bz2') ? 'tar.bz2' : strtolower(pathinfo($ingestion->original_name, PATHINFO_EXTENSION)));
-        $finalPath = 'store/intake/'.$session->id.'/'.Str::uuid().'.'.$extension;
-        if (! $disk->move($ingestion->staging_path, $finalPath)) {
-            throw new \RuntimeException('product_file_storage_move_failed');
-        }
+        $managed = null;
+        $reviewStatus = (int) $inspection['size'] > 25 * 1024 * 1024
+            ? 'manual_review_required'
+            : 'queued';
 
         try {
+            // Adopt from the existing quarantine path without moving it first.
+            // If storage or the DB transaction fails, the user's original staged
+            // bytes remain available for a safe retry.
             $managed = $storage->adoptExistingPrivate(
-                $finalPath,
+                $stagingPath,
                 $ingestion->original_name,
                 (string) $inspection['mime'],
                 (int) $inspection['size'],
@@ -907,18 +910,27 @@ class AdminStoreController extends Controller
                 StorageManager::CRITICAL
             );
 
-            $reviewStatus = (int) $inspection['size'] > 25 * 1024 * 1024
-                ? 'manual_review_required'
-                : 'queued';
-            DB::transaction(function () use ($session, $ingestion, $inspection, $managed, $reviewStatus) {
-                $lockedSession = StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
-                $lockedIngestion = StoreProductIngestion::query()->whereKey($ingestion->id)->lockForUpdate()->firstOrFail();
+            DB::transaction(function () use ($session, $ingestion, $inspection, $managed, $reviewStatus, $stagingPath) {
+                $lockedSession = StoreProductIntakeSession::query()
+                    ->whereKey($session->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                $lockedIngestion = StoreProductIngestion::query()
+                    ->whereKey($ingestion->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+
                 abort_unless(
-                    $lockedIngestion->status === 'inspected'
+                    $lockedSession->isUsable()
+                        && $lockedIngestion->status === 'inspected'
+                        && $lockedIngestion->product_id === null
                         && $lockedIngestion->intake_session_id === $lockedSession->id
-                        && $lockedIngestion->expires_at?->isFuture(),
+                        && $lockedIngestion->user_id === $ingestion->user_id
+                        && $lockedIngestion->staging_path === $stagingPath
+                        && $lockedIngestion->expires_at?->isFuture()
+                        && hash_equals((string) $lockedIngestion->sha256, (string) $inspection['checksum']),
                     409,
-                    'این مرحله قبلاً تأیید یا منقضی شده است.'
+                    'این مرحله قبلاً تأیید، تغییر یا منقضی شده است.'
                 );
 
                 $reviewJson = $reviewStatus === 'manual_review_required'
@@ -935,31 +947,71 @@ class AdminStoreController extends Controller
                     'storage_disk' => $managed['disk'],
                     'storage_path' => $managed['path'],
                     'managed_file_id' => $managed['managed_file_id'],
-                    'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+                    // Keep the quarantine path until it has actually been deleted.
                     'confirmed_at' => now(),
                     'supervisor_status' => $reviewStatus,
                     'supervisor_review_json' => $reviewJson,
                 ]);
-                $lockedSession->update(['status' => $reviewStatus === 'queued' ? 'review_pending' : 'review_attention']);
-            });
-
-            $disk->delete($finalPath);
-            if ($reviewStatus === 'queued') {
-                ReviewProductIntakeFile::dispatch((string) $ingestion->id)->afterCommit();
-            }
+                $lockedSession->update([
+                    'status' => $reviewStatus === 'queued' ? 'review_pending' : 'review_attention',
+                ]);
+            }, 3);
         } catch (Throwable $exception) {
-            if (isset($managed['managed_file_id'])) {
+            if (is_array($managed) && filled($managed['disk'] ?? null) && filled($managed['path'] ?? null)) {
                 try {
-                    $storage->delete($managed['disk'], $managed['path']);
+                    $storage->delete((string) $managed['disk'], (string) $managed['path']);
                 } catch (Throwable $cleanupException) {
                     report($cleanupException);
                 }
             }
-            $disk->delete($finalPath);
+
+            // Do not delete the quarantine object here: the DB transaction may
+            // have rolled back and the user must be able to retry confirmation.
             throw $exception;
         }
 
+        if ($disk->delete($stagingPath)) {
+            $ingestion->fresh()?->update([
+                'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+            ]);
+        } else {
+            Log::warning('Product intake quarantine cleanup is pending', [
+                'intake_session_id' => $session->id,
+                'ingestion_id' => $ingestion->id,
+            ]);
+        }
+
+        if ($reviewStatus === 'queued') {
+            try {
+                \App\Jobs\ReviewProductIntakeFile::dispatch((string) $ingestion->id)->afterCommit();
+            } catch (Throwable $exception) {
+                DB::transaction(function () use ($session, $ingestion, $exception) {
+                    $lockedIngestion = StoreProductIngestion::query()->whereKey($ingestion->id)->lockForUpdate()->first();
+                    $lockedSession = StoreProductIntakeSession::query()->whereKey($session->id)->lockForUpdate()->first();
+                    if ($lockedIngestion && $lockedIngestion->product_id === null) {
+                        $lockedIngestion->update([
+                            'supervisor_status' => 'manual_review_required',
+                            'supervisor_review_json' => [
+                                'status' => 'manual_review_required',
+                                'reason' => 'supervisor_dispatch_failed',
+                                'automated_publication' => false,
+                            ],
+                        ]);
+                    }
+                    if ($lockedSession && $lockedSession->product_id === null) {
+                        $lockedSession->update(['status' => 'review_attention']);
+                    }
+                }, 3);
+                Log::warning('Product intake file review could not be dispatched', [
+                    'intake_session_id' => $session->id,
+                    'ingestion_id' => $ingestion->id,
+                    'exception' => class_basename($exception),
+                ]);
+            }
+        }
+
         $session->refresh();
+
         return response()->json([
             'success' => true,
             'message' => 'فایل در فضای مدیریت‌شده ذخیره شد و بازبینی ناظر در صف قرار گرفت.',
