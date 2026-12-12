@@ -49,7 +49,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_user_can_add_back_an_authorized_item_hidden_by_role_default(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
 
         $this->actingAs($admin)->post(route('dashboard.workbench.roles.update', ['role' => User::ROLE_EMPLOYEE]), [
@@ -88,7 +88,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_admin_user_directory_uses_the_shared_shell_and_keeps_staff_lifecycle_controls(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
 
         $response = $this->actingAs($admin)->get(route('admin.users'))->assertOk();
@@ -104,7 +104,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_regular_customer_cannot_personalize_but_follows_role_default(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $customer = User::factory()->create(['role' => 'user']);
 
         $this->actingAs($customer)->post(route('dashboard.workbench.update'), ['selected' => ['workspace.overview']])->assertForbidden();
@@ -120,7 +120,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_hidden_widget_is_not_rendered_on_dashboard_and_page_is_reachable(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $customer = User::factory()->create(['role' => 'user']);
 
         $this->actingAs($customer)->get(route('dashboard'))->assertOk()->assertSee('پروژه‌های اخیر');
@@ -184,7 +184,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_scoped_administrator_does_not_see_global_access_menu_from_own_scope_grant(): void
     {
         $admin = User::factory()->create([
-            'role' => User::ROLE_ADMIN,
+            'role' => User::ROLE_EMPLOYEE,
             'access_control_managed' => true,
         ]);
         $permission = Permission::firstOrCreate(
@@ -228,7 +228,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_legacy_admin_pages_use_one_shared_workspace_navigation(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         foreach ([
             route('admin.index'),
@@ -251,7 +251,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_admin_console_navigation_uses_section_scopes_and_restores_legacy_destinations(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $customer = User::factory()->create(['role' => User::ROLE_USER]);
 
         $this->assertTrue(\Illuminate\Support\Facades\Route::has('admin.store.index'));
@@ -308,7 +308,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_admin_section_scope_is_resolved_for_the_target_user_not_a_stale_request_actor(): void
     {
         $manager = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER]);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
 
         request()->attributes->set('farast.scope', 'own');
         request()->attributes->set('farast.scope_user_id', (int) $manager->id);
@@ -318,7 +318,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_scoped_organization_manager_sees_only_console_sections_allowed_by_scope(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $organization = Organization::query()->create([
             'name' => 'Dashboard Scope Test',
             'slug' => 'dashboard-scope-test',
@@ -384,7 +384,7 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_team_supervisor_can_open_only_their_team_member_directory(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $organization = Organization::query()->create([
             'name' => 'Team Scope Test',
             'slug' => 'team-scope-test',
@@ -450,17 +450,15 @@ class DashboardWorkbenchTest extends TestCase
 
     public function test_blocked_administrator_receives_no_dashboard_navigation(): void
     {
-        $admin = User::factory()->create([
-            'role' => User::ROLE_ADMIN,
-            'is_blocked' => true,
-        ]);
+        $admin = $this->mainAdmin();
+        $admin->forceFill(['is_blocked' => true])->save();
 
         $this->assertSame([], app(DashboardNavigationService::class)->forUser($admin));
     }
 
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
     {
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $admin = $this->mainAdmin();
         $before = $this->navKeys($admin);
 
         $this->actingAs($admin)->post(route('dashboard.workbench.roles.update', ['role' => 'user']), ['enabled' => []]);
