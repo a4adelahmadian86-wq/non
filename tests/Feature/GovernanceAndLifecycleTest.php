@@ -97,8 +97,8 @@ class GovernanceAndLifecycleTest extends TestCase
 
         $g->setPrimary($admin, $person, 'کارشناس', null, false);
         $g->setPrimary($admin, $person, 'کارشناس ارشد', null, false);
-        $this->assertSame(1, DB::table('user_responsibilities')->where('user_id', $person->id)->where('kind', 'primary')->count());
-        $this->assertSame('کارشناس ارشد', DB::table('user_responsibilities')->where('user_id', $person->id)->where('kind', 'primary')->value('title'));
+        $this->assertSame(1, DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNull('ended_at')->count());
+        $this->assertSame('کارشناس ارشد', DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNull('ended_at')->value('title'));
 
         $g->addSecondary($admin, $person, 'پشتیبانی', null, true);
         $this->expectException(ValidationException::class);
@@ -126,6 +126,8 @@ class GovernanceAndLifecycleTest extends TestCase
         $g->dismiss($admin, $person, 'پایان همکاری');
 
         $this->assertSame('user', DB::table('users')->where('id', $person->id)->value('role'));
+        $this->assertTrue(DB::table('role_assignments')->where('user_id', $person->id)->where('is_primary', true)->whereNotNull('ended_at')->exists());
+        $this->assertSame('user', DB::table('role_assignments as a')->join('roles as r', 'r.id', '=', 'a.role_id')->where('a.user_id', $person->id)->where('a.is_primary', true)->whereNull('a.ended_at')->value('r.key'));
         $this->assertSame(0, DB::table('user_responsibilities')->where('user_id', $person->id)->count());
         $this->assertDatabaseHas('users', ['id' => $person->id]);
     }

@@ -27,7 +27,7 @@ class StaffLifecycleController extends Controller
     public function secondary(Request $request, User $user)
     {
         $data = $request->validate([
-            'role_key' => ['required', 'string', 'max:100'],
+            'role_key' => ['required', 'string', 'max:100', 'exists:roles,key', 'not_in:admin,user,unassigned'],
             'title' => ['required', 'string', 'max:160'],
             'scope' => ['required', 'in:global,organization,team,own'],
             'organization_id' => ['nullable', 'integer', 'exists:organizations,id'],

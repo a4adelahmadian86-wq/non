@@ -142,8 +142,8 @@ return new class extends Migration {
 
     public function down(): void
     {
-        // Legacy responsibility rows and the canonical assignments are retained.
-        // Reversing this data migration automatically could duplicate or reactivate
-        // responsibilities that were subsequently edited or ended.
+        throw new RuntimeException(
+            'This responsibility migration is intentionally irreversible; use a reviewed backup/restore procedure.'
+        );
     }
 };

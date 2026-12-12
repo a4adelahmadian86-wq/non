@@ -593,6 +593,30 @@ class StaffLifecycleServiceTest extends TestCase
         $this->assertSame('global', $authorization->effectiveScope($admin->fresh()));
     }
 
+    public function test_non_authorizing_responsibility_role_cannot_be_primary(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'employee']);
+        try {
+            app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'responsibility', 'مسئولیت نمایشی');
+            $this->fail('A non-authorizing secondary responsibility role cannot be used as a primary role.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
+        }
+    }
+
+    public function test_customer_cannot_receive_secondary_responsibility_without_a_staff_primary(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'user']);
+        try {
+            app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'مسئولیت فرعی');
+            $this->fail('A customer must first be provisioned as staff with a primary responsibility.');
+        } catch (\\Illuminate\\Validation\\ValidationException) {
+            $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
+        }
+    }
+
     public function test_a_user_cannot_hold_two_active_senior_manager_posts(): void
     {
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
