@@ -175,10 +175,12 @@ class AuthorizationService
 
         $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
 
+        // Any active senior post is governance-restricted, including a secondary
+        // responsibility. This matches the duplicate-senior-post guard and prevents
+        // a secondary senior assignment from bypassing proposal-only controls.
         return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
-            (bool) $assignment->is_primary
-            && (in_array((string) $assignment->role_key, $seniorRoles, true)
-                || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد')))
+            in_array((string) $assignment->role_key, $seniorRoles, true)
+            || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد'))
         );
     }
 
