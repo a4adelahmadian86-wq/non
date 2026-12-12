@@ -19,7 +19,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
         $departmentId = DB::table('departments')->insertGetId([
-            'name' => 'عملیات', 'key' => 'operations-primary', 'is_active' => true,
+            'name' => 'عملیات', 'key' => 'operations-primary', 'status' => 'approved', 'is_active' => true,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $service = app(StaffLifecycleService::class);
@@ -42,7 +42,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $departmentId = DB::table('departments')->insertGetId([
-            'name' => 'عملیات', 'key' => 'operations', 'is_active' => true,
+            'name' => 'عملیات', 'key' => 'operations', 'status' => 'approved', 'is_active' => true,
             'created_at' => now(), 'updated_at' => now(),
         ]);
         $service = app(StaffLifecycleService::class);
@@ -77,6 +77,7 @@ class StaffLifecycleServiceTest extends TestCase
             'name' => 'دپارتمان سازمانی',
             'key' => 'org-protected-department',
             'organization_id' => $organizationId,
+            'status' => 'approved',
             'is_active' => true,
         ]);
 
