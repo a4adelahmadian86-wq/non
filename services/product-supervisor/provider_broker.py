@@ -144,6 +144,17 @@ async def status() -> dict[str, Any]:
         return {"configured": True, "reachable": False, "ready_for_text": False, "ready_for_vision": False, "ready_for_audio": False}
 
 
+def is_cloudflare_daily_quota_error(account_lease: dict[str, Any] | None, response: httpx.Response) -> bool:
+    if not account_lease or account_lease.get("provider") != "cloudflare" or response.status_code not in {400, 429}:
+        return False
+    try:
+        body = response.json()
+        safe_text = str(body).lower()
+    except (ValueError, TypeError):
+        safe_text = ""
+    return any(marker in safe_text for marker in ("neuron", "daily quota", "daily limit", "quota exceeded", "limit exceeded"))
+
+
 def rate_limit_snapshot(headers: Any) -> dict[str, int]:
     """Capture only numeric rate-limit metadata; never persist arbitrary response headers."""
     source = {str(key).lower(): str(value).strip() for key, value in dict(headers or {}).items()}
