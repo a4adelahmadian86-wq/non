@@ -71,6 +71,27 @@ class ProductAiProviderAccountPoolTest extends TestCase
         }
     }
 
+    public function test_broker_fails_over_to_another_key_in_the_same_quota_group_when_one_credential_is_corrupt(): void
+    {
+        $first = $this->account([
+            'account_label' => 'Corrupt key',
+            'quota_group' => 'shared-provider-organization',
+            'priority' => 1,
+        ]);
+        $second = $this->account([
+            'account_label' => 'Healthy key',
+            'quota_group' => 'shared-provider-organization',
+            'priority' => 2,
+        ]);
+        $first->forceFill(['credentials' => 'not-encrypted'])->save();
+
+        $lease = app(ProductAiAccountBroker::class)->lease('text', 100);
+
+        $this->assertSame($second->id, $lease['account_id']);
+        $this->assertSame('test-secret-key-Healthy key', $lease['api_key']);
+        $this->assertFalse($first->fresh()->enabled);
+    }
+
     public function test_keys_in_one_group_are_load_balanced_without_multiplying_quota(): void
     {
         $first = $this->account(['account_label' => 'Round robin one', 'quota_group' => 'same-billing-group', 'requests_per_day' => 10]);
