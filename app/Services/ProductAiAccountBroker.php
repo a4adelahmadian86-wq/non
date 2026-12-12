@@ -173,6 +173,7 @@ final class ProductAiAccountBroker
             $retryAfter = min(3600, max(30, (int) ($result['retry_after_seconds'] ?? 60)));
             $cooldown = $status === 429 || $status >= 500 || $status === 0;
             $account->forceFill([
+                'enabled' => in_array($status, [401, 403], true) ? false : $account->enabled,
                 'consecutive_failures' => $account->consecutive_failures + 1,
                 'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
                 'last_failure_at' => $now,
