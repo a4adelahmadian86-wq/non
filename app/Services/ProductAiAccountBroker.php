@@ -242,7 +242,10 @@ final class ProductAiAccountBroker
             ]);
             $rateLimitExhausted = (isset($rateLimits['requests_remaining']) && (int) $rateLimits['requests_remaining'] <= 0)
                 || (isset($rateLimits['tokens_remaining']) && (int) $rateLimits['tokens_remaining'] <= 0);
-            $retryAfter = min(86400, max(30, (int) ($rateLimits['reset_seconds'] ?? ($result['retry_after_seconds'] ?? 60))));
+            $quotaExhausted = ($result['error_code'] ?? '') === 'provider_quota_exhausted';
+            $retryAfter = $quotaExhausted
+                ? 86400
+                : min(86400, max(30, (int) ($rateLimits['reset_seconds'] ?? ($result['retry_after_seconds'] ?? 60))));
 
             if ($success) {
                 $account->forceFill([
@@ -264,10 +267,11 @@ final class ProductAiAccountBroker
                 return;
             }
 
-            $cooldown = $status === 429 || $status >= 500 || $status === 0;
+            $cooldown = $quotaExhausted || $status === 429 || $status >= 500 || $status === 0;
+            $disableAccount = ! $quotaExhausted && in_array($status, [400, 401, 402, 403, 404], true);
             $account->forceFill([
-                'enabled' => in_array($status, [400, 401, 402, 403, 404], true) ? false : $account->enabled,
-                'last_success_at' => in_array($status, [400, 401, 402, 403, 404], true) ? null : $account->last_success_at,
+                'enabled' => $disableAccount ? false : $account->enabled,
+                'last_success_at' => $disableAccount ? null : $account->last_success_at,
                 'consecutive_failures' => $account->consecutive_failures + 1,
                 'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
                 'last_failure_at' => $now,
@@ -277,7 +281,7 @@ final class ProductAiAccountBroker
 
             // Rate limits apply to the billing account, not to an individual key.
             // Cool down every key in this group; never rotate keys to evade a 429.
-            if ($status === 429) {
+            if ($status === 429 || $quotaExhausted) {
                 AiProviderAccount::query()
                     ->where('provider', $account->provider)
                     ->where('quota_group', $account->quota_group)
