@@ -1079,4 +1079,34 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+
+    public function test_browser_lab_submission_rechecks_revoked_library_entitlement(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-revoked-entitlement');
+        $libraryItem = $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین پس از لغو دسترسی',
+            'starter_html' => '<p>شروع</p>',
+            'created_by' => $user->id,
+        ]);
+
+        $libraryItem->forceFill(['revoked_at' => now()])->save();
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), ['source_html' => '<p>نباید ثبت شود</p>'])
+            ->assertNotFound();
+
+        $this->assertDatabaseCount('store_course_lab_submissions', 0);
+    }
+
 }
