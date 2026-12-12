@@ -825,10 +825,12 @@
     sequence.forEach(panel => form.appendChild(panel));
     const navItems = workflow ? Array.from(workflow.querySelectorAll('a')) : [];
     const sequenceIds = intendedOrder.filter(id => panelById.has(id));
+    const seenNavTargets = new Set();
     navItems.forEach(link => {
       const target = (link.getAttribute('href') || '').slice(1);
       const stepIndex = sequenceIds.indexOf(target);
-      if (stepIndex < 0) { link.hidden = true; return; }
+      if (stepIndex < 0 || seenNavTargets.has(target)) { link.hidden = true; return; }
+      seenNavTargets.add(target);
       link.dataset.wizardStep = String(stepIndex);
       link.removeAttribute('href');
       link.setAttribute('role','tab');
