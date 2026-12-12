@@ -109,7 +109,7 @@ class ProductSupervisorFailoverTest extends TestCase
         ]);
 
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessage('product_supervisor_not_configured');
+        $this->expectExceptionMessage('product_supervisor_unsafe_ip');
 
         app(ProductSupervisorClient::class)->review(['product_id' => '42']);
     }
