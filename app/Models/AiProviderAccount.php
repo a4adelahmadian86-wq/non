@@ -3,10 +3,12 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Facades\Crypt;
 
 class AiProviderAccount extends Model
 {
+    use SoftDeletes;
     protected $table = 'ai_provider_accounts';
 
     protected $fillable = [
