@@ -451,13 +451,19 @@ class S3CompatibleAdapter
                 // A redirect would forward a signed request to a different host.
                 'allow_redirects' => false,
             ]);
+            // Persist the attempt before network I/O. If the ledger cannot record it,
+            // no metered S3 request is sent without accounting.
+            $usageToken = app(StorageOperationLedger::class)->recordRequest($volume, $method, $key, $query, $body, $extraHeaders);
             $response = $client->request($method, $url, array_merge($options, ['headers' => $headers, 'body' => $body]));
         } catch (GuzzleException $exception) {
+            if (isset($usageToken)) app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new RuntimeException('ارتباط با فضای ذخیره‌سازی برقرار نشد: '.$exception->getMessage(), 0, $exception);
         }
-
         $status = $response->getStatusCode();
+        // Count response bytes for successful and failed GET attempts alike.
+        app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
         if ($status < 200 || $status >= 300) {
+            app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new RuntimeException('پاسخ نامعتبر از فضای ذخیره‌سازی: HTTP '.$status);
         }
         return $response;
