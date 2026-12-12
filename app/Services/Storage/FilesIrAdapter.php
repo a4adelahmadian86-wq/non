@@ -246,6 +246,7 @@ class FilesIrAdapter
         $credentials = $this->credentials($volume);
         $response = $this->request($volume, 'GET', '/drive/file-entries', [
             'query' => [
+                'workspaceId' => $credentials['workspace_id'],
                 'perPage' => 1000,
             ],
         ]);
@@ -318,6 +319,7 @@ class FilesIrAdapter
         $credentials = $this->credentials($volume);
         $response = $this->request($volume, 'GET', '/drive/file-entries', [
             'query' => [
+                'workspaceId' => $credentials['workspace_id'],
                 'perPage' => 1000,
                 'query' => basename($key),
                 'deletedOnly' => $includeDeleted,
