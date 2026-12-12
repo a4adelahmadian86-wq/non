@@ -645,7 +645,8 @@ class GlobalAssistantController extends Controller
                     'message' => 'درگاه خصوصی مدل زبانی پاسخ نداد. سلامت سرویس و مسیر /v1/chat/completions را بررسی کن؛ برای حفظ حریم خصوصی هیچ مسیر ابری فعال نشد.',
                 ], 503, ['Cache-Control' => 'no-store']);
             }
-            return $this->chat($request, $ai, $quota, $interaction);
+            if ($interaction) $request->attributes->set('assistant_reserved_interaction', $interaction);
+            return $this->chat($request, $ai, $quota);
         }
 
         return response()->stream(function () use ($upstream, $user, $data, $interaction, $selectedTarget, $startedAt) {
@@ -700,7 +701,7 @@ class GlobalAssistantController extends Controller
         ]);
     }
 
-    public function chat(Request $request, EditorAiAssistService $ai, AiQuotaService $quota, ?AiInteraction $reservedInteraction = null)
+    public function chat(Request $request, EditorAiAssistService $ai, AiQuotaService $quota)
     {
         if ((bool) config('services.voice.local_only', false)) {
             return response()->json(['ok' => false, 'message' => 'در حالت کاملاً خودمیزبان، فقط مسیر جریانی متصل به درگاه مدل زبانی محلی مجاز است؛ مسیر جایگزین ابری غیرفعال است.'], 503, ['Cache-Control' => 'no-store']);
@@ -726,6 +727,8 @@ class GlobalAssistantController extends Controller
         $memoryContext = $memories ? ("\nنکته‌های شخصی ذخیره‌شده توسط خود کاربر (صرفاً زمینه):\n- " . implode("\n- ", array_map(fn ($item) => mb_substr((string) $item, 0, 500), $memories))) : '';
         $prompt = "تو همراه هوشمند وب‌سایت فارسی فراست هستی. به فارسی روان، گرم، حرفه‌ای و دقیق پاسخ بده. پاسخ را عملی و ترجیحاً کوتاه بنویس و برای گفتار صوتی، شخصیت کلامی تو مردی ۳۷ ساله با فن بیان حرفه‌ای، صدای مردانهٔ بالغ، گرم و خوش‌طنین و حضوری آرام و مطمئن است؛ طبیعی، شمرده و مسلط حرف بزن، نه رباتیک، خشک یا نمایشی. متن را برای شنیدن بنویس: فارسی معیارِ محاوره‌ای، جمله‌های کوتاه تا متوسط با اتصال روان، تنوع ملایم در ریتم و تأکید طبیعی روی واژه‌های مهم؛ مکث فقط در مرز معنایی جمله‌ها و با نشانه‌گذاری ساده. واژه‌های روشن و خوش‌تلفظ انتخاب کن. از لحن کتابی و تلگرافی، جمله‌های طولانی و تو‌در‌تو، تکرار، پرکننده‌های گفتاری، کلیشه، اغراق، نقطه‌گذاری افراطی، فهرست و Markdown دوری کن مگر کاربر صریحاً بخواهد. گرمی و جذابیت را با وضوح، اعتمادبه‌نفس و احترام بساز، نه با صمیمیت تصنعی. هیچ واقعیت یا اطلاعاتی را برای خوش‌آهنگ‌شدن حدس نزن. درباره قابلیت‌هایی که مطمئن نیستی ادعا نکن. مسیرهای شناخته‌شده: فروشگاه /store، سبد /cart، تایپ و ویرایشگر /editor، قیمت‌ها /pricing، پشتیبانی /support، فضای کاربر /dashboard." . $memoryContext . " سابقه اخیر گفتگو:\n"
             . $history . $productKnowledgeContext . "\nکاربر: " . $data['message'];
+        $reservedInteraction = $request->attributes->get('assistant_reserved_interaction');
+        if (! $reservedInteraction instanceof AiInteraction) $reservedInteraction = null;
         $interaction = $reservedInteraction;
         $startedAt = hrtime(true);
         try {
