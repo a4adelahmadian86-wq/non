@@ -18,14 +18,24 @@ return new class extends Migration {
             });
         }
 
-        DB::table('roles')->insertOrIgnore([[
-            'key' => 'responsibility',
-            'name' => 'مسئولیت فرعی بدون مجوز مستقل',
-            'is_system' => true,
-            'is_active' => true,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]]);
+        DB::table('roles')->insertOrIgnore([
+            [
+                'key' => 'responsibility',
+                'name' => 'مسئولیت فرعی بدون مجوز مستقل',
+                'is_system' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+            [
+                'key' => 'senior_manager',
+                'name' => 'مدیر ارشد',
+                'is_system' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ],
+        ]);
 
         $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
         if ($responsibilityRoleId <= 0) {

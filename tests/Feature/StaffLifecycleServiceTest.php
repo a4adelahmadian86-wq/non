@@ -818,7 +818,8 @@ class StaffLifecycleServiceTest extends TestCase
             'role_id' => DB::table('roles')->where('key', 'senior_manager')->value('id'),
         ]);
 
-        $proposalId = $governance->propose($employee, 'assign_role', $root->id, [
+        $target = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $proposalId = $governance->propose($employee, 'assign_role', $target->id, [
             'role_key' => User::ROLE_EMPLOYEE,
             'scope' => 'own',
         ]);
