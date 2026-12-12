@@ -31,6 +31,7 @@ return new class extends Migration
                 $table->unsignedInteger('requests_per_month')->nullable();
                 $table->unsignedBigInteger('tokens_per_day')->nullable();
                 $table->unsignedBigInteger('tokens_per_month')->nullable();
+                $table->unsignedBigInteger('daily_provider_units_limit')->nullable();
                 $table->unsignedSmallInteger('max_concurrency')->default(1);
                 $table->unsignedInteger('priority')->default(100);
                 $table->unsignedInteger('consecutive_failures')->default(0);
@@ -57,6 +58,8 @@ return new class extends Migration
                 $table->string('capability', 40);
                 $table->string('status', 20)->default('reserved');
                 $table->unsignedBigInteger('reserved_tokens')->default(0);
+                $table->unsignedBigInteger('reserved_provider_units')->default(0);
+                $table->unsignedBigInteger('provider_units')->default(0);
                 $table->unsignedBigInteger('input_tokens')->default(0);
                 $table->unsignedBigInteger('output_tokens')->default(0);
                 $table->unsignedSmallInteger('http_status')->nullable();
