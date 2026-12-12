@@ -240,10 +240,11 @@ class CloudflareWorkersAiTests(unittest.TestCase):
 
     def test_whisper_transcription_sends_audio_as_base64_without_filename(self):
         audio = b"fake-audio-bytes"
-        text, truncated = asyncio.run(file_pipeline.transcribe_audio_with_cloudflare(
-            audio,
-            "private-original-name.wav",
-        ))
+        with patch("file_pipeline._estimate_cloudflare_audio_neurons", return_value=100):
+            text, truncated = asyncio.run(file_pipeline.transcribe_audio_with_cloudflare(
+                audio,
+                "private-original-name.wav",
+            ))
 
         self.assertEqual(text, "متن صوت فارسی")
         self.assertFalse(truncated)
