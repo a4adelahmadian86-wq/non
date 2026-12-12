@@ -47,6 +47,23 @@ class FakeAsyncClient:
 
     async def post(self, url, headers=None, json=None, **kwargs):
         self.calls.append({"url": url, "headers": headers or {}, "json": json or {}})
+        if url.endswith("/lease"):
+            capability = (json or {}).get("capability", "text")
+            model = {
+                "text": "@cf/openai/gpt-oss-20b",
+                "vision": "@cf/moondream/moondream3.1-9B-A2B",
+                "audio": "@cf/openai/whisper-large-v3-turbo",
+            }.get(capability, "@cf/openai/gpt-oss-20b")
+            return FakeResponse({
+                "request_id": "00000000-0000-4000-8000-000000000001",
+                "provider": "cloudflare",
+                "account_identifier": "account-test",
+                "api_key": "token-test-only",
+                "model": model,
+                "capability": capability,
+            }, url=url)
+        if url.endswith("/report"):
+            return FakeResponse({"recorded": True}, url=url)
         if type(self).response_factory:
             return type(self).response_factory(url, headers or {}, json or {})
         if url.endswith("/ai/v1/chat/completions"):
@@ -80,6 +97,15 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         FakeAsyncClient.calls = []
         FakeAsyncClient.response_factory = None
         self.env = patch.dict(os.environ, {
+            "SUPERVISOR_EXTERNAL_AI_ENABLED": "true",
+            "PRODUCT_AI_BROKER_URL": "https://farast.example/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_TOKEN": "broker-test-token",
+            "SUPERVISOR_OFFLINE_MODE": "false",
+            "CLOUDFLARE_FREE_PLAN_CONFIRMED": "true",
+            "CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "true",
+            "CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
             "CLOUDFLARE_ACCOUNT_ID": "account-test",
             "CLOUDFLARE_API_TOKEN": "token-test-only",
             "CLOUDFLARE_TEXT_MODEL": "@cf/openai/gpt-oss-20b",
@@ -100,6 +126,59 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         self.assertTrue(cloudflare_provider.cloudflare_provider_ready("text"))
         with patch.dict(os.environ, {"CLOUDFLARE_API_TOKEN": ""}, clear=False):
             self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+
+    def test_cloudflare_fails_closed_without_explicit_external_and_free_plan_opt_in(self):
+        with patch.dict(os.environ, {"SUPERVISOR_EXTERNAL_AI_ENABLED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+        with patch.dict(os.environ, {"CLOUDFLARE_FREE_PLAN_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+
+    def test_offline_kill_switch_blocks_all_external_providers(self):
+        with patch.dict(os.environ, {
+            "SUPERVISOR_OFFLINE_MODE": "true",
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "true",
+        }, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("text"))
+            self.assertFalse(file_pipeline.groq_provider_ready())
+
+    def test_groq_requires_both_free_plan_and_zdr_confirmations(self):
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "false",
+        }, clear=False):
+            self.assertFalse(file_pipeline.groq_provider_ready())
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+        }, clear=False):
+            self.assertTrue(file_pipeline.groq_provider_ready())
+
+    def test_raw_media_providers_require_separate_privacy_confirmation(self):
+        with patch.dict(os.environ, {"CLOUDFLARE_VISION_PRIVACY_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("vision"))
+        with patch.dict(os.environ, {"CLOUDFLARE_AUDIO_PRIVACY_CONFIRMED": "false"}, clear=False):
+            self.assertFalse(cloudflare_provider.cloudflare_provider_ready("audio"))
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "false",
+        }, clear=False):
+            self.assertFalse(file_pipeline.groq_provider_ready("audio"))
+            self.assertFalse(file_pipeline.groq_provider_ready("vision"))
+        with patch.dict(os.environ, {
+            "GROQ_API_KEY": "test-groq-key",
+            "GROQ_ZDR_CONFIRMED": "true",
+            "GROQ_FREE_PLAN_CONFIRMED": "true",
+            "GROQ_AUDIO_PRIVACY_CONFIRMED": "true",
+        }, clear=False):
+            self.assertTrue(file_pipeline.groq_provider_ready("audio"))
+            self.assertFalse(file_pipeline.groq_provider_ready("vision"))
 
     def test_gpt_oss_20b_uses_account_scoped_openai_compatible_endpoint(self):
         answer = asyncio.run(cloudflare_provider.cloudflare_chat_completion(
@@ -137,7 +216,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
 
         self.assertEqual(result["analysis_status"], "completed")
         self.assertEqual(result["analysis_provider"], "cloudflare")
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if call["url"].endswith("/ai/v1/chat/completions")][-1]
         self.assertEqual(request["json"]["model"], "@cf/openai/gpt-oss-20b")
         self.assertEqual(request["headers"]["Authorization"], "Bearer token-test-only")
 
@@ -152,7 +231,7 @@ class CloudflareWorkersAiTests(unittest.TestCase):
         ))
 
         self.assertIn("تصویر شامل", result)
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if "/ai/run/@cf/moondream/" in call["url"]][-1]
         self.assertIn("/ai/run/@cf/moondream/moondream3.1-9B-A2B", request["url"])
         self.assertEqual(request["headers"]["cf-aig-gateway-id"], "default")
         self.assertEqual(request["headers"]["cf-aig-collect-log-payload"], "false")
@@ -161,31 +240,86 @@ class CloudflareWorkersAiTests(unittest.TestCase):
 
     def test_whisper_transcription_sends_audio_as_base64_without_filename(self):
         audio = b"fake-audio-bytes"
-        text, truncated = asyncio.run(file_pipeline.transcribe_audio_with_cloudflare(
-            audio,
-            "private-original-name.wav",
-        ))
+        with patch("file_pipeline._estimate_cloudflare_audio_neurons", return_value=100):
+            text, truncated = asyncio.run(file_pipeline.transcribe_audio_with_cloudflare(
+                audio,
+                "private-original-name.wav",
+            ))
 
         self.assertEqual(text, "متن صوت فارسی")
         self.assertFalse(truncated)
-        request = FakeAsyncClient.calls[-1]
+        request = [call for call in FakeAsyncClient.calls if "/ai/run/@cf/openai/whisper-large-v3-turbo" in call["url"]][-1]
         self.assertIn("/ai/run/@cf/openai/whisper-large-v3-turbo", request["url"])
         self.assertEqual(request["headers"]["cf-aig-gateway-id"], "default")
         self.assertEqual(request["headers"]["cf-aig-collect-log-payload"], "false")
         self.assertEqual(request["json"]["audio"], base64.b64encode(audio).decode("ascii"))
         self.assertNotIn("private-original-name", json.dumps(request["json"]))
 
-    def test_file_analysis_propagates_cloudflare_rate_limit_for_laravel_queue_retry(self):
+    def test_file_analysis_does_not_accept_a_provider_rate_limited_result(self):
         FakeAsyncClient.response_factory = lambda url, headers, payload: FakeResponse(
             {"success": False, "errors": [{"message": "rate limited"}]},
             status_code=429,
             url=url,
         )
-        with self.assertRaises(httpx.HTTPStatusError):
-            asyncio.run(file_pipeline.analyze_extracted_content(
-                "این متن باید پس از بازنشانی سهمیه دوباره بررسی شود.",
-                {"detected_file_type": "text"},
-            ))
+        result = asyncio.run(file_pipeline.analyze_extracted_content(
+            "این متن باید پس از بازنشانی سهمیه دوباره بررسی شود.",
+            {"detected_file_type": "text"},
+        ))
+        self.assertEqual(result["analysis_status"], "failed")
+        self.assertEqual(result["successful_analysis_batches"], 0)
+
+    def test_provider_broker_requires_https_for_public_hosts_and_blocks_metadata_ip(self):
+        from provider_broker import broker_configured
+
+        token = {"PRODUCT_AI_BROKER_TOKEN": "broker-secret"}
+        invalid_urls = [
+            "http://public.example/api/internal/product-ai",
+            "http://169.254.169.254/api/internal/product-ai",
+            "https://169.254.169.254/api/internal/product-ai",
+            "https://localhost/api/internal/product-ai",
+            "https://127.0.0.1/api/internal/product-ai",
+            "https://metadata.google.internal/api/internal/product-ai",
+        ]
+        for url in invalid_urls:
+            with patch.dict(os.environ, {**token, "PRODUCT_AI_BROKER_URL": url}, clear=False):
+                self.assertFalse(broker_configured(), url)
+
+        valid_urls = [
+            "http://127.0.0.1:8001/api/internal/product-ai",
+            "https://farast.example/api/internal/product-ai",
+        ]
+        for url in valid_urls:
+            with patch.dict(os.environ, {**token, "PRODUCT_AI_BROKER_URL": url}, clear=False):
+                self.assertTrue(broker_configured(), url)
+
+    def test_cloudflare_daily_neuron_quota_error_is_detected_without_logging_body(self):
+        import httpx
+        from provider_broker import is_cloudflare_daily_quota_error
+
+        response = httpx.Response(
+            400,
+            json={"errors": [{"message": "Daily Neuron quota exceeded"}]},
+            request=httpx.Request("POST", "https://provider.test"),
+        )
+        self.assertTrue(is_cloudflare_daily_quota_error({"provider": "cloudflare"}, response))
+        self.assertFalse(is_cloudflare_daily_quota_error({"provider": "groq"}, response))
+
+    def test_provider_rate_limit_headers_are_reduced_to_safe_numeric_metadata(self):
+        from provider_broker import rate_limit_snapshot
+
+        limits = rate_limit_snapshot({
+            "x-ratelimit-limit-requests": "30",
+            "x-ratelimit-remaining-requests": "0",
+            "x-ratelimit-limit-tokens": "6000",
+            "x-ratelimit-remaining-tokens": "120",
+            "x-ratelimit-reset-requests": "1m30s",
+            "x-private-debug": "must-not-be-persisted",
+        })
+        self.assertEqual(limits["requests_limit"], 30)
+        self.assertEqual(limits["requests_remaining"], 0)
+        self.assertEqual(limits["tokens_remaining"], 120)
+        self.assertEqual(limits["reset_seconds"], 90)
+        self.assertNotIn("x-private-debug", limits)
 
     def test_cloudflare_rate_limit_is_not_hidden_as_a_success(self):
         FakeAsyncClient.response_factory = lambda url, headers, payload: FakeResponse(

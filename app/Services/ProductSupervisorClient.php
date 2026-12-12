@@ -28,6 +28,7 @@ class ProductSupervisorClient
             }
 
             $response = Http::acceptJson()
+                ->withOptions(['allow_redirects' => false])
                 ->withToken($endpoint['token'])
                 // Render's free instance may need roughly a minute to wake from sleep.
                 ->connectTimeout(8)
@@ -43,8 +44,7 @@ class ProductSupervisorClient
                 return false;
             }
 
-            return data_get($payload, 'providers.cloudflare_workers_ai.ready_for_file_text') === true
-                || data_get($payload, 'providers.groq.ready_for_file_review') === true;
+            return data_get($payload, 'providers.product_ai_broker.ready_for_text') === true;
         } catch (Throwable) {
             return false;
         }
@@ -61,6 +61,7 @@ class ProductSupervisorClient
             try {
                 $response = Http::acceptJson()
                     ->asJson()
+                    ->withOptions(['allow_redirects' => false])
                     ->withToken($endpoint['token'])
                     ->connectTimeout(8)
                     ->timeout((int) config('services.product_supervisor.timeout', 40))
@@ -120,6 +121,7 @@ class ProductSupervisorClient
 
             try {
                 $request = Http::acceptJson()
+                    ->withOptions(['allow_redirects' => false])
                     ->withToken($endpoint['token'])
                     // Fail over quickly when international routing is unavailable;
                     // the overall response timeout still allows long document analysis.
@@ -177,16 +179,40 @@ class ProductSupervisorClient
         if (! in_array($scheme, ['http', 'https'], true) || $host === '') return false;
 
         if (filter_var($host, FILTER_VALIDATE_IP)) {
-            return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+            $packed = @inet_pton($host);
+            if ($packed === false) {
+                return false;
+            }
+
+            // Only RFC1918 IPv4, loopback, IPv6 ULA and IPv6 loopback are private
+            // service destinations. Link-local/reserved ranges (including cloud
+            // metadata addresses such as 169.254.169.254) are deliberately rejected.
+            if (strlen($packed) === 4) {
+                $first = ord($packed[0]);
+                $second = ord($packed[1]);
+
+                return $first === 10
+                    || ($first === 172 && $second >= 16 && $second <= 31)
+                    || ($first === 192 && $second === 168)
+                    || $first === 127;
+            }
+
+            return strtolower($host) === '::1'
+                || (ord($packed[0]) & 0xfe) === 0xfc;
         }
 
-        if ($host === 'localhost' || ! str_contains($host, '.')) return true;
+        if ($host === 'localhost') return true;
+        if (in_array($host, ['metadata', 'metadata.google.internal', 'metadata.azure.internal', 'instance-data'], true)) {
+            return false;
+        }
+        if (! str_contains($host, '.')) return false;
 
         return preg_match('/\\.(?:internal|local|localhost|test|svc|cluster\\.local)$/D', $host) === 1;
     }
 
     /**
-     * Return only explicitly configured HTTPS endpoints with their own bearer tokens.
+     * Return explicitly configured endpoints with independent bearer tokens.
+     * Public endpoints require HTTPS; private endpoints may use HTTP on a trusted network.
      * The fallback is optional; no endpoint or secret is guessed.
      */
     private function endpoints(): array
@@ -204,7 +230,7 @@ class ProductSupervisorClient
 
         $endpoints = [];
         $seen = [];
-        $localOnly = (bool) config('services.voice.local_only', false);
+        $localOnly = (bool) config('services.product_supervisor.local_only', false);
         foreach ($configured as $endpoint) {
             $url = rtrim(trim((string) ($endpoint['url'] ?? '')), '/');
             $token = trim((string) ($endpoint['token'] ?? ''));
@@ -212,10 +238,21 @@ class ProductSupervisorClient
             if ($url === '' || $token === '' || isset($seen[$url])) {
                 continue;
             }
-            if ($localOnly && ! $this->isPrivateServiceUrl($url)) {
+            $privateEndpoint = $this->isPrivateServiceUrl($url);
+            $parts = parse_url($url);
+            $host = strtolower(trim((string) ($parts['host'] ?? ''), '[]'));
+            if (filter_var($host, FILTER_VALIDATE_IP)
+                && ! $privateEndpoint
+                && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                throw new RuntimeException('product_supervisor_unsafe_ip');
+            }
+            if ($localOnly && ! $privateEndpoint) {
                 continue;
             }
-            if (! str_starts_with($url, 'https://')) {
+            // HTTPS is mandatory for public endpoints. Plain HTTP is permitted only
+            // for explicitly private/local service addresses on a trusted network.
+            if (! str_starts_with($url, 'https://')
+                && ! ($privateEndpoint && str_starts_with($url, 'http://'))) {
                 throw new RuntimeException('product_supervisor_requires_https');
             }
 
