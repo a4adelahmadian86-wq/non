@@ -568,6 +568,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $category = $this->category();
         $product = StoreProduct::create($this->payload($category, [
             'title' => 'دوره با منبع ساختاری',
+            'slug' => 'course-structural-resource',
             'sku' => 'COURSE-STRUCTURAL-RESOURCE-001',
             'type' => 'course',
         ]));
