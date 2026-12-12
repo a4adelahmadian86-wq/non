@@ -11,6 +11,14 @@
     <form method="post" action="{{ route('admin.store.course.labs.update', [$product, $lesson]) }}" class="store-panel" style="display:grid;gap:14px">
       @csrf @method('PUT')
       <label>عنوان تمرین<input name="title" required maxlength="180" value="{{ old('title', $version?->title ?? 'تمرین عملی') }}"></label>
+      <label>سازگاری دستگاه
+        <select name="device_requirement">
+          <option value="any" @selected(old('device_requirement', $version?->device_requirement ?? 'any') === 'any')>هر دستگاه دارای مرورگر سازگار</option>
+          <option value="tablet_or_larger" @selected(old('device_requirement', $version?->device_requirement) === 'tablet_or_larger')>تبلت یا رایانه</option>
+          <option value="desktop_recommended" @selected(old('device_requirement', $version?->device_requirement) === 'desktop_recommended')>رایانه پیشنهاد می‌شود</option>
+          <option value="desktop_required" @selected(old('device_requirement', $version?->device_requirement) === 'desktop_required')>رایانه لازم است</option>
+        </select>
+      </label>
       <label>راهنمای فراگیر<textarea name="instructions" rows="4" maxlength="10000">{{ old('instructions', $version?->instructions) }}</textarea></label>
       <label>کد آغازین HTML/CSS/JavaScript<textarea name="starter_html" rows="18" required maxlength="50000" dir="ltr" style="font-family:monospace;text-align:left">{{ old('starter_html', $version?->starter_html ?? '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلام!</h1><p>تمرین خود را از اینجا شروع کنید.</p></html>') }}</textarea></label>
       <label><input type="checkbox" name="is_active" value="1" @checked(old('is_active', $activity?->is_active ?? true))> تمرین برای فراگیران فعال باشد</label>
