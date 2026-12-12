@@ -56,6 +56,7 @@ test.describe('Real admin product workflow', () => {
           <a href="#product-upload-step"><span>۴</span>فایل اصلی</a>
           <a href="#product-discovery"><span>۵</span>نمایش</a>
           <a href="#product-ai-supervisor"><span>۶</span>ناظر</a>
+          <a href="#product-media"><span>رسانه</span></a>
         </nav>
         <form id="productEditorForm">
           <div class="product-editor-heading" id="product-identity"><h2>مشخصات</h2></div>
@@ -74,6 +75,7 @@ test.describe('Real admin product workflow', () => {
             <button type="submit" id="productSaveButton">ثبت محصول</button>
           </section>
         </form>
+        <section id="product-media"><h2>رسانه محصول</h2></section>
       </main>`);
     await page.evaluate(() => {
       document.querySelector('#productEditorForm').addEventListener('submit', event => {
@@ -87,8 +89,11 @@ test.describe('Real admin product workflow', () => {
     await expect(visiblePanels).toHaveCount(1);
     await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
     await expect(page.locator('[data-wizard-panel="1"]')).toBeHidden();
+    await page.locator('.product-workflow a[href="#product-media"]').click();
+    await expect(page).toHaveURL(/#product-media$/);
     await page.locator('.product-workflow a[href="#product-ai-supervisor"]').click();
     await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page).toHaveURL(/#product-media$/);
 
     const blockedSubmit = await page.evaluate(() => {
       const form = document.querySelector('#productEditorForm');
