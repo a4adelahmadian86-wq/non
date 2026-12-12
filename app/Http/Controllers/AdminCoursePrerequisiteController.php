@@ -30,7 +30,7 @@ class AdminCoursePrerequisiteController extends Controller
         abort_unless((int) $lesson->section()->value('course_id') === (int) $course->id, 404);
 
         $data = $request->validate([
-            'prerequisite_lesson_id' => 'nullable|integer',
+            'prerequisite_lesson_id' => 'nullable|integer|exists:store_course_lessons,id',
         ]);
         $prerequisiteId = $data['prerequisite_lesson_id'] ?? null;
 
