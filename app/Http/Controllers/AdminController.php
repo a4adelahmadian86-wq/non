@@ -38,6 +38,7 @@ class AdminController extends Controller
         $scope = $request->attributes->get('farast.scope') ?? AdminConsoleService::scopeOf($actor);
         $globalScope = $scope === AdminConsoleService::SCOPE_GLOBAL;
         $visibleIds = $console->visibleUserIds($actor);
+        $canEditCapabilities = app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($actor, 'users.edit');
 
         // دسترسی‌های کنسول بر پایهٔ RBAC + Scope — همین‌جا منبع واحد ناوبری است.
         $allowedSections = $console->allowedSections($actor);
@@ -324,6 +325,7 @@ class AdminController extends Controller
             'userTotalForFilter' => $filteredUserTotal,
             'announcements' => $canManageAnnouncements ? Announcement::latest()->limit(20)->get() : collect(),
             'console' => $console,
+            'canEditCapabilities' => $canEditCapabilities,
             'scope' => $scope,
             'scopeSummary' => $console->scopeSummary($actor),
             'allowedSections' => $allowedSections,
@@ -771,6 +773,7 @@ class AdminController extends Controller
 
     public function toggleUser(User $user, AdminConsoleService $console, AuditLogService $audit)
     {
+        abort_unless(auth()->user()?->isAdmin(), 403, 'مسدودسازی و رفع مسدودی فقط توسط مدیر اصلی مجاز است.');
         abort_if($user->isAdmin(), 403);
         // دامنه: مدیر سازمان/تیم فقط روی کاربران داخل دامنه خودش می‌تواند اقدام کند.
         $console->authorizeAction(auth()->user(), 'users', $user->id);
@@ -1003,6 +1006,7 @@ class AdminController extends Controller
     public function updateUserCapabilities(Request $r, User $user, AdminConsoleService $console)
     {
         abort_if($user->isAdmin(), 403);
+        abort_unless(app(\App\Services\AuthorizationService::class)->allowsWithinEffectiveScope($r->user(), 'users.edit'), 403, 'ویرایش قابلیت‌های کاربر به مجوز users.edit در دامنهٔ مجاز نیاز دارد.');
         $console->authorizeAction($r->user(), 'users', $user->id);
 
         $data = $r->validate([
