@@ -573,7 +573,7 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'type' => 'course',
                 'sku' => 'COURSE-WORKSPACE-JSON-001',
             ])
-        )->assertOk()
+        )->assertCreated()
             ->assertJsonPath('created', true)
             ->assertJsonPath('product_type', 'course');
 
