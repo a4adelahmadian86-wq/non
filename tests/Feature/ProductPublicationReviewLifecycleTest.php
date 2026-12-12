@@ -177,7 +177,7 @@ class ProductPublicationReviewLifecycleTest extends TestCase
         $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
         $settings['enabled'] = true;
         $settings['mode'] = 'review_gate';
-        $settings['checks'] = ['content' => true, 'pricing' => true];
+        $settings['checks'] = array_replace(['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true], (array) ($settings['checks'] ?? []));
 
         $snapshotBuilder = app(ProductSupervisorSnapshotBuilder::class);
         $snapshotHash = $snapshotBuilder->fingerprint(
@@ -203,9 +203,11 @@ class ProductPublicationReviewLifecycleTest extends TestCase
             ->post(route('admin.store.publication.manual-approve', $product), [
                 'reason' => 'بررسی دستی پس از تغییر قیمت',
             ])
-            ->assertStatus(409);
+            ->assertRedirect(route('admin.store.edit', $product))
+            ->assertSessionHasErrors('status');
 
         $this->assertSame('draft', $product->fresh()->status);
+        $this->assertSame('stale', data_get($product->fresh()->metadata, 'publication_workflow.status'));
         $this->assertSame('awaiting_admin_approval', data_get($product->fresh()->metadata, 'publication_workflow.status'));
     }
 

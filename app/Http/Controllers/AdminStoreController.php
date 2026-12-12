@@ -487,16 +487,6 @@ class AdminStoreController extends Controller
             $review = data_get($metadata, 'ai_supervisor.last_review');
             abort_unless(is_array($review) && filled($review['review_id'] ?? null), 409, 'گزارش ناظر برای تأیید دستی موجود نیست.');
             $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
-            $currentSnapshot = $snapshotBuilder->buildReviewSnapshot($lockedProduct, $supervisorSettings);
-            $currentSnapshotHash = $snapshotBuilder->fingerprint($currentSnapshot);
-            abort_unless(
-                filled($review['snapshot_hash'] ?? null)
-                    && hash_equals((string) $review['snapshot_hash'], $currentSnapshotHash),
-                409,
-                'اطلاعات محصول پس از آخرین بازبینی تغییر کرده است؛ پیش از تأیید مدیر، بازبینی ناظر را دوباره اجرا کنید.'
-            );
-
-            $supervisorSettings = (array) data_get($metadata, 'ai_supervisor', []);
             $supervisorSettings['enabled'] = true;
             $supervisorSettings['mode'] = 'review_gate';
             $supervisorSettings['checks'] = array_replace([
