@@ -71,6 +71,12 @@ class ProductAiBrokerController extends Controller
             'latency_ms' => ['nullable', 'integer', 'min:0'],
             'retry_after_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
             'error_code' => ['nullable', 'string', 'max:80'],
+            'rate_limits' => ['nullable', 'array'],
+            'rate_limits.requests_limit' => ['nullable', 'integer', 'min:0'],
+            'rate_limits.requests_remaining' => ['nullable', 'integer', 'min:0'],
+            'rate_limits.tokens_limit' => ['nullable', 'integer', 'min:0'],
+            'rate_limits.tokens_remaining' => ['nullable', 'integer', 'min:0'],
+            'rate_limits.reset_seconds' => ['nullable', 'integer', 'min:0', 'max:3600'],
         ]);
 
         $broker->report($data['request_id'], $data);
