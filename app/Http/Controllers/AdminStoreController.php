@@ -1149,7 +1149,7 @@ class AdminStoreController extends Controller
         }
 
         try {
-            $inspection = $security->inspect($path, $upload->getMimeType(), $maxBytes);
+            $inspection = $security->inspect($path, $upload->getMimeType(), $maxBytes, null, false);
             abort_unless($inspection['safe'] ?? false, 422, 'فایل از بررسی ساختاری و امنیتی عبور نکرده است.');
             // Keep the browser-relative path for inspection and duplicate-name
             // disambiguation; never persist the absolute local device path.
@@ -1225,6 +1225,24 @@ class AdminStoreController extends Controller
         abort_unless($stagingPath !== '' && $disk->exists($stagingPath), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
 
         $inspection = $security->inspect($stagingPath, $ingestion->mime, $maxBytes);
+        if (! ($inspection['safe'] ?? false)) {
+            $ingestion->update([
+                'status' => 'rejected',
+                'antivirus_status' => $inspection['antivirus_status'] ?? 'error',
+                'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
+                'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? now(),
+                'supervisor_status' => 'blocked',
+                'supervisor_review_json' => [
+                    'status' => 'blocked',
+                    'reason' => 'final_security_scan_rejected',
+                    'reviewed_at' => now()->toISOString(),
+                    'automated_publication' => false,
+                ],
+            ]);
+            $session->update(['status' => 'review_attention']);
+            $disk->delete($stagingPath);
+            abort(422, 'فایل در بررسی امنیتی نهایی رد شد؛ نسخهٔ آلوده وارد محصول نمی‌شود.');
+        }
         abort_unless(
             hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']),
             409,
@@ -1572,7 +1590,7 @@ class AdminStoreController extends Controller
         }
 
         try {
-            $inspection = $security->inspect($path, $upload->getMimeType(), 50 * 1024 * 1024);
+            $inspection = $security->inspect($path, $upload->getMimeType(), 50 * 1024 * 1024, null, false);
             abort_unless($inspection['safe'] ?? false, 422, 'فایل از بررسی ایستای داخلی عبور نکرده است.');
             $ingestion = StoreProductIngestion::create([
                 'id' => (string) Str::uuid(),
@@ -1629,6 +1647,16 @@ class AdminStoreController extends Controller
         abort_unless($disk->exists($ingestion->staging_path), 410, 'مهلت نگهداری فایل موقت تمام شده است؛ فایل را دوباره انتخاب کنید.');
 
         $inspection = $security->inspect($ingestion->staging_path, $ingestion->mime, 50 * 1024 * 1024);
+        if (! ($inspection['safe'] ?? false)) {
+            $ingestion->update([
+                'status' => 'rejected',
+                'antivirus_status' => $inspection['antivirus_status'] ?? 'error',
+                'antivirus_engine' => $inspection['antivirus_engine'] ?? null,
+                'antivirus_scanned_at' => $inspection['antivirus_scanned_at'] ?? now(),
+            ]);
+            $disk->delete($ingestion->staging_path);
+            abort(422, 'فایل در بررسی امنیتی نهایی رد شد و وارد محصول نمی‌شود.');
+        }
         abort_unless(hash_equals((string) $ingestion->sha256, (string) $inspection['checksum']), 409, 'فایل پس از بررسی اولیه تغییر کرده است؛ دوباره آن را بارگذاری کنید.');
 
         $originalNameLower = strtolower($ingestion->original_name);
