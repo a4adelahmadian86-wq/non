@@ -861,7 +861,7 @@ class StorageManager
             // before any write can reserve capacity. A successful HEAD health
             // probe alone cannot establish that pre-existing objects fit the
             // conservative free-tier ceiling.
-            if ($volume->drive_key === 'iran_primary') {
+            if ($volume->drive_key === 'iran_primary' && $volume->driver === 's3') {
                 $metadata = (array) $volume->metadata;
                 $inventoryVerified = $volume->driver === 's3'
                     && strtolower((string) $volume->provider) === 'arvan'
