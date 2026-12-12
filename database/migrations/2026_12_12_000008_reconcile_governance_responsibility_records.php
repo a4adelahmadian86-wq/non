@@ -49,10 +49,38 @@ return new class extends Migration {
                     continue;
                 }
 
+                $now = now();
+                $inactivePrimaries = DB::table('role_assignments')
+                    ->where('user_id', $row->user_id)
+                    ->where('is_primary', true)
+                    ->whereNull('ended_at')
+                    ->where(function ($query) use ($now): void {
+                        $query->where(function ($expired) use ($now): void {
+                            $expired->whereNotNull('expires_at')->where('expires_at', '<=', $now);
+                        })->orWhere(function ($future) use ($now): void {
+                            $future->whereNotNull('starts_at')->where('starts_at', '>', $now);
+                        });
+                    })
+                    ->get(['id', 'starts_at', 'expires_at']);
+
+                foreach ($inactivePrimaries as $inactive) {
+                    $updates = [
+                        'is_primary' => false,
+                        'active_primary_user_id' => null,
+                        'updated_at' => $now,
+                    ];
+                    if ($inactive->expires_at !== null && \Illuminate\Support\Carbon::parse($inactive->expires_at)->lte($now)) {
+                        $updates['ended_at'] = $inactive->expires_at;
+                    }
+                    DB::table('role_assignments')->where('id', $inactive->id)->update($updates);
+                }
+
                 $primary = DB::table('role_assignments')
                     ->where('user_id', $row->user_id)
                     ->where('is_primary', true)
                     ->whereNull('ended_at')
+                    ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', $now))
+                    ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $now))
                     ->first();
 
                 $departmentId = $row->department_id !== null && DB::table('departments')->where('id', $row->department_id)->exists() ? (int) $row->department_id : null;

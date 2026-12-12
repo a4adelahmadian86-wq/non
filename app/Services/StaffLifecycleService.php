@@ -60,11 +60,14 @@ class StaffLifecycleService
                 'assigned_by' => $actor->id, 'is_primary' => true, 'active_primary_user_id' => $subject->id, 'title' => $title,
                 'starts_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
-            // Keep legacy dashboard routing aligned with the new primary responsibility.
-            // The master-admin key is deliberately excluded from this promotion path.
-            if (in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {
-                $subject->forceFill(['role' => $roleKey, 'access_control_managed' => true])->save();
+            // Every explicit primary assignment becomes the managed source of truth.
+            // Only known legacy dashboard roles are mirrored into users.role.
+            $legacyRoleKeys = ['employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'];
+            $userUpdates = ['access_control_managed' => true];
+            if (in_array($roleKey, $legacyRoleKeys, true)) {
+                $userUpdates['role'] = $roleKey;
             }
+            $subject->forceFill($userUpdates)->save();
             $this->audit($actor, $subject, 'responsibility.primary.assigned', ['assignment_id' => $id, 'role_key' => $roleKey, 'title' => $title]);
 
             return DB::table('role_assignments')->where('id', $id)->first();
@@ -78,6 +81,9 @@ class StaffLifecycleService
             $subject = User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             if ($subject->isAdmin()) {
                 throw ValidationException::withMessages(['user' => 'مدیر اصلی هویت سیستمی محافظت‌شده است و مسئولیت دیگری نمی‌پذیرد.']);
+            }
+            if ($subject->role === User::ROLE_USER) {
+                throw ValidationException::withMessages(['user' => 'مشتری عادی نمی‌تواند مسئولیت فرعی دریافت کند.']);
             }
             $this->ensurePrimaryBeforeSecondary($actor, $subject);
             if ($roleKey === 'admin') {
@@ -103,6 +109,8 @@ class StaffLifecycleService
                 'assigned_by' => $actor->id, 'is_primary' => false, 'active_primary_user_id' => null, 'title' => $title,
                 'starts_at' => now(), 'created_at' => now(), 'updated_at' => now(),
             ]);
+            // A deliberate secondary assignment also commits the account to managed access.
+            $subject->forceFill(['access_control_managed' => true])->save();
             $this->audit($actor, $subject, 'responsibility.secondary.assigned', ['assignment_id' => $id, 'role_key' => $roleKey, 'title' => $title]);
 
             return DB::table('role_assignments')->where('id', $id)->first();
@@ -456,7 +464,12 @@ class StaffLifecycleService
     private function assertNoDuplicateSeniorPost(User $subject, string $roleKey, string $title, bool $ignoreCurrentPrimary): void
     {
         $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
-        $isSeniorTitle = $roleKey === 'senior_manager' || str_starts_with($normalize($title), $normalize('مدیر ارشد'));
+        $seniorRoles = array_values(array_unique(array_merge(
+            (array) config('governance.senior_roles', []),
+            ['senior_manager']
+        )));
+        $isSeniorTitle = in_array($roleKey, $seniorRoles, true)
+            || str_starts_with($normalize($title), $normalize('مدیر ارشد'));
         if (! $isSeniorTitle) {
             return;
         }
@@ -465,14 +478,16 @@ class StaffLifecycleService
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $subject->id)
             ->whereNull('role_assignments.ended_at')
+            ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
             ->get(['roles.key as role_key', 'role_assignments.title', 'role_assignments.is_primary']);
 
-        $duplicate = $existing->contains(function (object $assignment) use ($normalize, $ignoreCurrentPrimary): bool {
+        $duplicate = $existing->contains(function (object $assignment) use ($normalize, $ignoreCurrentPrimary, $seniorRoles): bool {
             if ($ignoreCurrentPrimary && (bool) $assignment->is_primary) {
                 return false;
             }
 
-            return $assignment->role_key === 'senior_manager'
+            return in_array((string) $assignment->role_key, $seniorRoles, true)
                 || str_starts_with($normalize((string) $assignment->title), $normalize('مدیر ارشد'));
         });
 

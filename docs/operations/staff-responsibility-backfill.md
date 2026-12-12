@@ -5,13 +5,13 @@ The responsibility-history migration intentionally does not rewrite existing use
 ## Safe procedure
 
 1. Deploy the schema migration to a staging environment first.
-2. Take a database snapshot before any write operation.
+2. Take a database snapshot and perform a real restore test in an isolated staging environment before any write operation.
 3. Run the dry-run command. It does not write data:
 
    php artisan farast:backfill-primary-responsibilities
 
 4. Review the eligible and skipped counts and investigate skipped accounts before applying.
-5. Run the write operation only after the dry-run has been reviewed and approved:
+5. Run the write operation only after the dry-run has been reviewed and approved, and the backup/restore test has been recorded:
 
    php artisan farast:backfill-primary-responsibilities --apply
 
@@ -21,8 +21,8 @@ The responsibility-history migration intentionally does not rewrite existing use
 ## Backfill rules
 
 - Existing active primary responsibilities are left unchanged.
-- If active secondary assignments exist but no primary assignment exists, the oldest active assignment is promoted to primary. Its role and scope are not changed.
-- If no active assignment exists, an account with access_control_managed = false receives a primary assignment matching its existing active legacy role. The legacy users.role value is not rewritten.
+- If active secondary assignments exist but no primary assignment exists, the oldest active authorizing assignment is promoted to primary. Reserved non-authorizing roles `responsibility` and `unassigned` are never promoted; if no eligible assignment exists, the command derives a primary from the active legacy role or a no-permission placeholder.
+- If no eligible active assignment exists, an account with access_control_managed = false receives a primary assignment matching its existing active legacy role. The legacy `users.role` value is not rewritten by the backfill command. The ordinary `user` role may receive a primary role-ledger entry, but it does not become a staff account and cannot receive secondary staff responsibilities.
 - Team supervisors receive one primary team assignment and secondary assignments for their other recognized supervisor/manager/owner teams.
 - The protected master administrator is not backfilled into role_assignments; its legacy admin identity remains the source of its global authorization.
 - Team supervisors without at least one organization-backed team are skipped. Resolve their team/org relationship before backfilling.
@@ -31,7 +31,7 @@ The responsibility-history migration intentionally does not rewrite existing use
 
 ## Important
 
-The command is deliberately conservative. A skipped account is not proof that its lifecycle is complete. Do not run the write option against production until the dry-run has been reviewed on staging, a backup is available, and the resulting authorization behavior has been verified.
+The command is deliberately conservative. A skipped account is not proof that its lifecycle is complete. Do not run the write option against production until the dry-run has been reviewed on staging, a backup has been restored successfully in isolation, and the resulting authorization behavior has been verified. A snapshot without a restore test is not sufficient.
 
 ## Rollback policy
 

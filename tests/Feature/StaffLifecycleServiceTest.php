@@ -4,8 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\StaffLifecycleService;
+use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
 class StaffLifecycleServiceTest extends TestCase
@@ -104,7 +106,7 @@ class StaffLifecycleServiceTest extends TestCase
             'updated_at' => now(),
         ]);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility(
             $actor, $subject, 'employee', 'کارشناس', 'own', $organizationId
         );
@@ -238,7 +240,7 @@ class StaffLifecycleServiceTest extends TestCase
             'is_active' => true,
         ]);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->setDepartmentMembership($actor, $subject, $department->id, true);
     }
 
@@ -309,7 +311,7 @@ class StaffLifecycleServiceTest extends TestCase
         $subject = User::factory()->create(['role' => 'user']);
         $assignment = app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس');
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->endResponsibility($actor, $assignment->id);
     }
 
@@ -376,7 +378,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'کارشناس');
     }
 
@@ -385,7 +387,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس اجرایی');
     }
 
@@ -394,7 +396,7 @@ class StaffLifecycleServiceTest extends TestCase
         $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $subject = User::factory()->create(['role' => 'user']);
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'admin', 'مدیر اصلی');
     }
 
@@ -406,7 +408,7 @@ class StaffLifecycleServiceTest extends TestCase
         $service->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس');
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد فروش');
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $service->addSecondaryResponsibility($actor, $subject, 'employee', 'مدیر ارشد آموزش');
     }
 
@@ -600,7 +602,7 @@ class StaffLifecycleServiceTest extends TestCase
         try {
             app(StaffLifecycleService::class)->setPrimaryResponsibility($actor, $subject, 'responsibility', 'مسئولیت نمایشی');
             $this->fail('A non-authorizing secondary responsibility role cannot be used as a primary role.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (ValidationException) {
             $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
         }
     }
@@ -612,7 +614,7 @@ class StaffLifecycleServiceTest extends TestCase
         try {
             app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $subject, 'employee', 'مسئولیت فرعی');
             $this->fail('A customer must first be provisioned as staff with a primary responsibility.');
-        } catch (\\Illuminate\\Validation\\ValidationException) {
+        } catch (ValidationException) {
             $this->assertDatabaseMissing('role_assignments', ['user_id' => $subject->id]);
         }
     }
@@ -625,7 +627,100 @@ class StaffLifecycleServiceTest extends TestCase
         $service->setPrimaryResponsibility($actor, $subject, 'employee', 'کارشناس');
         $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد');
 
-        $this->expectException(\Illuminate\Validation\ValidationException::class);
+        $this->expectException(ValidationException::class);
         $service->setPrimaryResponsibility($actor, $subject, 'organization_manager', 'مدیر ارشد');
     }
+
+    public function test_customer_cannot_receive_secondary_responsibility_even_after_customer_role_backfill(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $customer = User::factory()->create(['role' => User::ROLE_USER]);
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+        $this->assertDatabaseHas('role_assignments', [
+            'user_id' => $customer->id,
+            'is_primary' => true,
+        ]);
+
+        $this->expectException(ValidationException::class);
+        app(StaffLifecycleService::class)->addSecondaryResponsibility($actor, $customer, 'employee', 'مسئولیت فرعی');
+    }
+
+    public function test_backfill_does_not_promote_non_authorizing_responsibility_role_to_primary(): void
+    {
+        $subject = User::factory()->create(['role' => 'employee']);
+        $responsibilityRoleId = (int) DB::table('roles')->where('key', 'responsibility')->value('id');
+        $employeeRoleId = (int) DB::table('roles')->where('key', 'employee')->value('id');
+
+        $secondaryId = DB::table('role_assignments')->insertGetId([
+            'user_id' => $subject->id,
+            'role_id' => $responsibilityRoleId,
+            'scope' => 'own',
+            'assigned_by' => null,
+            'is_primary' => false,
+            'active_primary_user_id' => null,
+            'title' => 'مسئولیت نمایشی قدیمی',
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'ended_at' => null,
+            'created_at' => now()->subMinute(),
+            'updated_at' => now(),
+        ]);
+
+        $this->artisan('farast:backfill-primary-responsibilities', ['--apply' => true])->assertExitCode(0);
+
+        $primary = DB::table('role_assignments')->where('user_id', $subject->id)->where('is_primary', true)->first();
+        $this->assertNotNull($primary);
+        $this->assertSame($employeeRoleId, (int) $primary->role_id);
+        $this->assertDatabaseHas('role_assignments', ['id' => $secondaryId, 'is_primary' => false, 'ended_at' => null]);
+    }
+
+    public function test_custom_primary_role_uses_managed_access_and_cannot_fall_back_to_legacy_permissions(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'employee']);
+        app(AuthorizationService::class)->syncDefaults();
+
+        $employeeRoleId = (int) DB::table('roles')->where('key', 'employee')->value('id');
+        $documentsViewPermissionId = (int) DB::table('permissions')->where('key', 'documents.view')->value('id');
+        $this->assertDatabaseHas('role_permissions', [
+            'role_id' => $employeeRoleId,
+            'permission_id' => $documentsViewPermissionId,
+        ]);
+
+        DB::table('roles')->insertGetId([
+            'key' => 'custom_limited_primary',
+            'name' => 'نقش سفارشی محدود',
+            'is_system' => false,
+            'is_active' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $assignment = app(StaffLifecycleService::class)->setPrimaryResponsibility(
+            $actor,
+            $subject,
+            'custom_limited_primary',
+            'نقش سفارشی محدود'
+        );
+
+        $this->assertTrue((bool) $subject->fresh()->access_control_managed);
+        $this->assertSame('employee', $subject->fresh()->role);
+
+        DB::table('role_assignments')->where('id', $assignment->id)->update(['expires_at' => now()->subMinute()]);
+        $authorization = app(AuthorizationService::class);
+        $this->assertFalse($authorization->allows($subject->fresh(), 'documents.view'));
+    }
+
+    public function test_configured_senior_role_cannot_be_assigned_twice_without_a_title_prefix(): void
+    {
+        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $subject = User::factory()->create(['role' => 'employee']);
+        $service = app(StaffLifecycleService::class);
+        $service->setPrimaryResponsibility($actor, $subject, 'organization_manager', 'مدیر سازمان');
+
+        $this->expectException(ValidationException::class);
+        $service->addSecondaryResponsibility($actor, $subject, 'organization_manager', 'مسئول سازمان');
+    }
+
 }
