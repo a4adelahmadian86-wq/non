@@ -195,7 +195,8 @@ final class ProductAiAccountBroker
 
             $cooldown = $status === 429 || $status >= 500 || $status === 0;
             $account->forceFill([
-                'enabled' => in_array($status, [401, 403], true) ? false : $account->enabled,
+                'enabled' => in_array($status, [400, 401, 403, 404], true) ? false : $account->enabled,
+                'last_success_at' => in_array($status, [400, 401, 403, 404], true) ? null : $account->last_success_at,
                 'consecutive_failures' => $account->consecutive_failures + 1,
                 'cooldown_until' => $cooldown ? $now->copy()->addSeconds($retryAfter) : $account->cooldown_until,
                 'last_failure_at' => $now,
