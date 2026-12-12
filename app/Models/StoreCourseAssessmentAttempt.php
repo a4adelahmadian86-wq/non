@@ -14,8 +14,19 @@ class StoreCourseAssessmentAttempt extends Model
             if ($attempt->isDirty(['assessment_id', 'enrollment_id', 'user_id', 'attempt_number', 'started_at'])) {
                 throw new LogicException('course_assessment_attempt_identity_is_immutable');
             }
-            if ($attempt->getOriginal('submitted_at') !== null && $attempt->isDirty()) {
-                throw new LogicException('submitted_course_assessment_attempt_is_immutable');
+
+            if ($attempt->getOriginal('submitted_at') !== null) {
+                if ($attempt->getOriginal('review_status') !== 'pending_review') {
+                    throw new LogicException('submitted_course_assessment_attempt_is_immutable');
+                }
+
+                $allowed = [
+                    'answers', 'earned_points', 'total_points', 'score_percentage', 'passed',
+                    'review_status', 'reviewed_by', 'reviewed_at', 'review_feedback',
+                ];
+                if (array_diff(array_keys($attempt->getDirty()), $allowed) || $attempt->review_status !== 'graded') {
+                    throw new LogicException('course_assessment_review_transition_invalid');
+                }
             }
         });
 
@@ -27,6 +38,7 @@ class StoreCourseAssessmentAttempt extends Model
     protected $fillable = [
         'assessment_id', 'enrollment_id', 'user_id', 'attempt_number', 'answers',
         'earned_points', 'total_points', 'score_percentage', 'passed', 'started_at', 'submitted_at',
+        'review_status', 'reviewed_by', 'reviewed_at', 'review_feedback',
     ];
 
     protected $casts = [
@@ -37,6 +49,8 @@ class StoreCourseAssessmentAttempt extends Model
         'passed' => 'boolean',
         'started_at' => 'datetime',
         'submitted_at' => 'datetime',
+        'reviewed_at' => 'datetime',
+        'reviewed_by' => 'integer',
     ];
 
     public function assessment(): BelongsTo
@@ -52,5 +66,10 @@ class StoreCourseAssessmentAttempt extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class, 'user_id');
+    }
+
+    public function reviewer(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'reviewed_by');
     }
 }
