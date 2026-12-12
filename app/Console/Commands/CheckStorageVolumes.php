@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Exceptions\StorageOperationBudgetExceededException;
 use App\Models\StorageVolume;
 use App\Services\StorageConnectionService;
 use Illuminate\Console\Command;
@@ -23,7 +24,24 @@ class CheckStorageVolumes extends Command
             ->get()
             ->each(function (StorageVolume $volume) use ($connections, &$checked, &$failed, &$skipped): void {
                 $isArvanKnowledgeVolume = $volume->drive_key === 'iran_primary'
-                    && strtolower((string) $volume->provider) === 'arvan';
+                    && strtolower((string) $volume->provider) === 'arvan'
+                    && $volume->driver === 's3'
+                    && $volume->bucket === 'farast-knowledge-ir';
+                if ($isArvanKnowledgeVolume) {
+                    $metadata = (array) $volume->metadata;
+                    $inventoryVerified = in_array(data_get($metadata, 'inventory_source'), ['arvan_bucket_metrics', 's3_list_objects_v2'], true)
+                        && is_string(data_get($metadata, 'inventory_checked_at'))
+                        && data_get($metadata, 'inventory_checked_at') !== ''
+                        && is_numeric(data_get($metadata, 'inventory_snapshot_used_bytes'))
+                        && is_numeric(data_get($metadata, 'inventory_snapshot_object_count'))
+                        && empty(data_get($metadata, 'inventory_error'));
+                    if (! $inventoryVerified) {
+                        // Do not send even routine HEAD requests until an administrator
+                        // explicitly verifies the connection and obtains the first inventory.
+                        $skipped++;
+                        return;
+                    }
+                }
                 $defaultInterval = $isArvanKnowledgeVolume ? 1440 : 5;
                 $interval = filter_var(data_get($volume->metadata, 'health_check_interval_minutes', $defaultInterval), FILTER_VALIDATE_INT);
                 $interval = $interval === false ? $defaultInterval : max(5, min(1440, $interval));
@@ -69,6 +87,12 @@ class CheckStorageVolumes extends Command
                     unset($metadata['health_check_failures'], $metadata['health_check_next_at'], $metadata['last_error']);
                     $volume->update(['metadata' => $metadata]);
                     $checked++;
+                } catch (StorageOperationBudgetExceededException $exception) {
+                    $metadata = (array) $volume->fresh()->metadata;
+                    $metadata['operation_budget_blocked_at'] = now()->toIso8601String();
+                    $metadata['operation_budget_blocked_reason'] = mb_substr($exception->getMessage(), 0, 300);
+                    $volume->update(['metadata' => $metadata]);
+                    $skipped++;
                 } catch (\Throwable $exception) {
                     $failureCount = max(0, (int) data_get($volume->metadata, 'health_check_failures', 0)) + 1;
                     $baseDelay = $interval;

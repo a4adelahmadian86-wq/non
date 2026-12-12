@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StorageBackupRun;
+use App\Exceptions\StorageOperationBudgetExceededException;
 use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
 use App\Jobs\RunStorageBackupJob;
@@ -492,6 +493,8 @@ class AdminStorageController extends Controller
             }
 
             return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت به‌روزرسانی شد.');
+        } catch (StorageOperationBudgetExceededException $e) {
+            return back()->with('warning', $e->getMessage());
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return back()->with('warning', 'آزمون اتصال ناموفق بود: '.$e->getMessage());

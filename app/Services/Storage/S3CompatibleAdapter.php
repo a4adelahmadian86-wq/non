@@ -110,7 +110,14 @@ class S3CompatibleAdapter
 
     public function getContents(StorageVolume $volume, string $key): string
     {
-        return (string) $this->request($volume, 'GET', $key)->getBody();
+        $endpointHost = strtolower((string) parse_url((string) $volume->endpoint, PHP_URL_HOST));
+        $options = $volume->drive_key === 'iran_primary'
+            && strtolower((string) $volume->provider) === 'arvan'
+            && str_ends_with($endpointHost, '.arvanstorage.ir')
+            ? ['stream' => true]
+            : [];
+
+        return (string) $this->request($volume, 'GET', $key, [], null, 'UNSIGNED-PAYLOAD', [], $options)->getBody();
     }
 
     public function downloadTo(StorageVolume $volume, string $key, string $target): void
@@ -320,7 +327,8 @@ class S3CompatibleAdapter
         for ($page = 0; $page < 10000; $page++) {
             $query = ['list-type' => '2', 'max-keys' => '1000'];
             if ($token !== null) $query['continuation-token'] = $token;
-            $xml = (string) $this->request($volume, 'GET', '', $query)->getBody();
+            $options = str_ends_with($endpointHost, '.arvanstorage.ir') ? ['stream' => true] : [];
+            $xml = (string) $this->request($volume, 'GET', '', $query, null, 'UNSIGNED-PAYLOAD', [], $options)->getBody();
             $document = simplexml_load_string($xml, \SimpleXMLElement::class, LIBXML_NONET | LIBXML_NOCDATA);
             if ($document === false) throw new RuntimeException('پاسخ فهرست اشیای S3 قابل پردازش نیست.');
 
@@ -462,6 +470,10 @@ class S3CompatibleAdapter
         $status = $response->getStatusCode();
         // Count response bytes for successful and failed GET attempts alike.
         app(StorageOperationLedger::class)->recordResponse($usageToken, $response);
+        // A response has settled the reservation. If ledger reconciliation itself
+        // failed, the reserved bytes remain in the database and keep future reads
+        // blocked; do not attempt to release them a second time on HTTP errors.
+        $usageToken['expected_download_bytes'] = 0;
         if ($status < 200 || $status >= 300) {
             app(StorageOperationLedger::class)->recordFailure($usageToken);
             throw new StorageHttpException($status, $response->getHeaderLine('Retry-After') ?: null);
