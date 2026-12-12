@@ -96,9 +96,6 @@ test('guest readers still wait for the requested PDF page before resolving its d
         root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', {
           detail: { page: Number(pageInput.value) }
         }));
-        root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', {
-          detail: { page: Number(pageInput.value) }
-        }));
       }, 0);
     });
     root.querySelectorAll('.farast-reader-thumb[data-goto]').forEach(thumb => {
@@ -191,6 +188,9 @@ test('guest readers wait for PDF rendering before requesting an anchored destina
       }
       window.setTimeout(() => {
         root.dispatchEvent(new CustomEvent('farast:reader-page-change', {
+          detail: { page: Number(pageInput.value) }
+        }));
+        root.dispatchEvent(new CustomEvent('farast:reader-page-loaded', {
           detail: { page: Number(pageInput.value) }
         }));
       }, 10);
