@@ -23,6 +23,7 @@ return new class extends Migration
             $table->foreignId('activity_id')->constrained('store_course_lab_activities')->restrictOnDelete();
             $table->unsignedInteger('version');
             $table->string('title', 180);
+            $table->string('device_requirement', 24)->default('any');
             $table->text('instructions')->nullable();
             $table->longText('starter_html');
             $table->foreignId('created_by')->nullable()->constrained('users')->nullOnDelete();
