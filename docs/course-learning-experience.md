@@ -14,3 +14,11 @@ The learner experience reuses the existing course enrollment and lesson records.
 ## Data
 
 `store_course_lesson_annotations` stores the enrollment, lesson, note, bookmark flag, and timestamps. It does not duplicate course progress or create a separate learner identity.
+
+## Prerequisite-based release
+
+- A lesson may require completion of another lesson in the same course.
+- The prerequisite must be published and completed in the learner's enrollment before the dependent lesson becomes available.
+- Prerequisites are enforced by the shared server-side lesson availability service, so direct lesson, assessment, and annotation routes cannot bypass them.
+- Admins configure prerequisites in the course product editor's prerequisite manager.
+- Self-dependencies and dependency cycles are rejected.
