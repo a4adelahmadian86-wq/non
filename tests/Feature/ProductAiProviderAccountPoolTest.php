@@ -16,6 +16,13 @@ class ProductAiProviderAccountPoolTest extends TestCase
 {
     use RefreshDatabase;
 
+    protected function setUp(): void
+    {
+        parent::setUp();
+        // Existing Gemini unit/feature coverage opts in explicitly; runtime defaults remain off.
+        config(['services.product_ai.gemini_free_local_testing' => true]);
+    }
+
     private function account(array $overrides = []): AiProviderAccount
     {
         $account = new AiProviderAccount();
@@ -272,6 +279,21 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $gemini->save();
         $this->assertFalse($gemini->isEligibleFor('text', 'file_analysis'));
         $this->assertTrue($gemini->isEligibleFor('text', 'product_metadata'));
+    }
+
+    public function test_gemini_free_requires_explicit_local_testing_opt_in(): void
+    {
+        config(['services.product_ai.gemini_free_local_testing' => false]);
+        $gemini = $this->account([
+            'provider' => 'gemini',
+            'account_identifier' => null,
+            'quota_group' => 'gemini-project',
+            'models' => ['text' => 'gemini-3.8-flash'],
+            'capabilities' => ['text'],
+            'content_training_confirmed' => true,
+        ]);
+
+        $this->assertFalse($gemini->isEligibleFor('text', 'product_metadata'));
     }
 
     public function test_gemini_free_is_not_eligible_outside_local_or_testing_environments(): void

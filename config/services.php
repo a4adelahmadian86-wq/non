@@ -19,6 +19,10 @@ return [
 
     // Isolated product-quality supervisor. This never uses the existing voice/AI gateway.
     // Internal authenticated channel used by the Product Supervisor to lease provider keys.
+    'product_ai' => [
+        // Explicit opt-in for private local testing only; never enabled by the Windows setup helper.
+        'gemini_free_local_testing' => env('PRODUCT_AI_GEMINI_FREE_LOCAL_TESTING', false),
+    ],
     'product_ai_broker_token' => env('PRODUCT_AI_BROKER_TOKEN', ''),
     'product_ai_broker_url' => env('PRODUCT_AI_BROKER_URL', ''),
     'product_supervisor' => [

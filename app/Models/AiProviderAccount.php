@@ -68,7 +68,8 @@ class AiProviderAccount extends Model
         // Gemini API terms require Paid Services for API clients available to users
         // in the EEA, Switzerland or the UK. This free-only broker permits Gemini
         // Free solely for private local development and automated tests.
-        return in_array((string) config('app.env'), ['local', 'testing'], true);
+        return (bool) config('services.product_ai.gemini_free_local_testing', false)
+            && in_array((string) config('app.env'), ['local', 'testing'], true);
     }
 
     public function isEligibleFor(string $capability, string $purpose = 'file_analysis'): bool
