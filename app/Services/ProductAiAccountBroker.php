@@ -215,34 +215,17 @@ final class ProductAiAccountBroker
         });
     }
 
-    public function publicStatus(): array
+    public function readinessSummary(): array
     {
-        return AiProviderAccount::query()->orderBy('provider')->orderBy('priority')->get()
-            ->map(fn (AiProviderAccount $account) => [
-                'id' => $account->id,
-                'provider' => $account->provider,
-                'account_label' => $account->account_label,
-                'quota_group' => $account->quota_group,
-                'model' => $account->model,
-                'capabilities' => $account->capabilities ?? [],
-                'enabled' => $account->enabled,
-                'ready_for_text' => $account->isEligibleFor('text'),
-                'ready_for_vision' => $account->isEligibleFor('vision'),
-                'ready_for_audio' => $account->isEligibleFor('audio'),
-                'key_fingerprint' => $account->key_fingerprint,
-                'cooldown_until' => $account->cooldown_until?->toIso8601String(),
-                'last_success_at' => $account->last_success_at?->toIso8601String(),
-                'last_failure_at' => $account->last_failure_at?->toIso8601String(),
-                'last_failure_code' => $account->last_failure_code,
-                'last_used_at' => $account->last_used_at?->toIso8601String(),
-                'last_latency_ms' => $account->last_latency_ms,
-                'requests_per_minute' => $account->requests_per_minute,
-                'requests_per_day' => $account->requests_per_day,
-                'requests_per_month' => $account->requests_per_month,
-                'tokens_per_day' => $account->tokens_per_day,
-                'tokens_per_month' => $account->tokens_per_month,
-                'last_rate_limits' => data_get($account->metadata, 'last_rate_limits', []),
-                'priority' => $account->priority,
-            ])->all();
+        $accounts = AiProviderAccount::query()->get();
+
+        return [
+            'configured' => true,
+            'account_count' => $accounts->count(),
+            'enabled_account_count' => $accounts->where('enabled', true)->count(),
+            'ready_for_text' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('text')),
+            'ready_for_vision' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('vision')),
+            'ready_for_audio' => $accounts->contains(fn (AiProviderAccount $account) => $account->isEligibleFor('audio')),
+        ];
     }
 }
