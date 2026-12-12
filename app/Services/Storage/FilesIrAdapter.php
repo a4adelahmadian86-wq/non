@@ -337,6 +337,7 @@ class FilesIrAdapter
             if (! is_array($entry)
                 || (int) ($entry['id'] ?? 0) < 1
                 || ($entry['name'] ?? null) !== basename($key)
+                || ($entry['type'] ?? null) === 'folder'
                 || (int) ($entry['workspace_id'] ?? 0) !== $credentials['workspace_id']
                 || (! $includeDeleted && ! empty($entry['deleted_at']))
                 || ($includeDeleted && empty($entry['deleted_at']))) {
