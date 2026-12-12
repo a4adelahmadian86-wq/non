@@ -856,6 +856,29 @@ class StorageManager
                 || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
             }
+
+            // The Iran knowledge bucket must have a verified starting inventory
+            // before any write can reserve capacity. A successful HEAD health
+            // probe alone cannot establish that pre-existing objects fit the
+            // conservative free-tier ceiling.
+            if ($volume->drive_key === 'iran_primary') {
+                $metadata = (array) $volume->metadata;
+                $inventoryVerified = $volume->driver === 's3'
+                    && strtolower((string) $volume->provider) === 'arvan'
+                    && strtolower(rtrim(trim((string) $volume->endpoint), '/')) === 'https://s3.ir-central1.arvanstorage.ir'
+                    && strtolower((string) $volume->region) === 'ir-central1'
+                    && $volume->bucket === 'farast-knowledge-ir'
+                    && filled(data_get($metadata, 'inventory_checked_at'))
+                    && is_numeric(data_get($metadata, 'inventory_snapshot_used_bytes'))
+                    && is_numeric(data_get($metadata, 'inventory_snapshot_object_count'))
+                    && in_array(data_get($metadata, 'inventory_source'), ['arvan_bucket_metrics', 's3_list_objects_v2'], true)
+                    && ! filled(data_get($metadata, 'inventory_error'));
+
+                if (! $inventoryVerified) {
+                    return null;
+                }
+            }
+
             if ($volume->max_file_bytes !== null && $bytes > (int) $volume->max_file_bytes) {
                 return null;
             }
