@@ -18,7 +18,11 @@ class DashboardNavigationService
     {
         $authorized = $this->authorizedFor($user);
 
-        return $user ? app(DashboardWorkbenchService::class)->filterNavigation($user, $authorized) : $authorized;
+        // The main administrator needs the complete operational catalogue on every page;
+        // personal widget preferences must not hide management destinations.
+        return $user && ! $user->isAdmin()
+            ? app(DashboardWorkbenchService::class)->filterNavigation($user, $authorized)
+            : $authorized;
     }
 
     /** همه موارد مجاز کاربر، بدون اعمال میزکار (مبنای صفحه شخصی‌سازی). */
@@ -57,10 +61,22 @@ class DashboardNavigationService
             return null;
         }
 
-        // Incomplete placeholders are intentionally omitted from the live menu.
+        // Keep authorized catalogue entries visible. Items without a live route are
+        // explicitly marked as in development instead of silently disappearing.
         $routeName = $item['route'] ?? null;
         if (($item['planned'] ?? false) || ! is_string($routeName) || ! Route::has($routeName)) {
-            return null;
+            return [
+                'key' => $item['key'] ?? null,
+                'label' => $item['label'],
+                'icon' => $item['icon'],
+                'href' => null,
+                'active' => false,
+                'disabled' => true,
+                'planned' => true,
+                'permission' => $item['permission'] ?? null,
+                'scope' => $item['scope'] ?? null,
+                'badge' => null,
+            ];
         }
 
         $query = is_array($item['query'] ?? null) ? $item['query'] : [];
