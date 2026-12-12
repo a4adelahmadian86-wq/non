@@ -132,7 +132,7 @@ def run_supervisor(
         worker_command = [
             php, "artisan", "queue:work",
             "--queue=documents,documents-audio,default",
-            "--sleep=3", "--timeout=600", "--tries=3",
+            "--sleep=3", "--timeout=900", "--tries=3",
             "--max-time=900", "--memory=256",
         ]
         worker = subprocess.Popen(
