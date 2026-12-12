@@ -269,6 +269,9 @@ async def review_product_file(
         "cloudflare_text": "not_requested",
         "cloudflare_vision": "not_requested",
         "cloudflare_transcription": "not_requested",
+        "provider_broker_text": "not_requested",
+        "provider_broker_vision": "not_requested",
+        "provider_broker_transcription": "not_requested",
         "groq": "not_requested",
         "groq_text": "not_requested",
         "groq_vision": "not_requested",
@@ -332,11 +335,14 @@ async def review_product_file(
                 and inspection.visual_inventory_complete
             ):
                 provider_status[status_key] = "completed"
+                provider_status["provider_broker_vision"] = "completed"
             elif successful_images > 0:
                 provider_status[status_key] = "partial"
+                provider_status["provider_broker_vision"] = "partial"
                 warnings.append("فقط بخشی از تصاویر فایل بررسی شد؛ تحلیل تصویری کامل نیست.")
             else:
                 provider_status[status_key] = "unavailable"
+                provider_status["provider_broker_vision"] = "unavailable"
                 warnings.append("تصاویر فایل به‌طور کامل بررسی نشدند.")
         else:
             if offline_mode:
@@ -365,6 +371,7 @@ async def review_product_file(
                 if transcription_truncated:
                     warnings.append("رونویسی صوت از سقف استخراج عبور کرده و ناقص است؛ تولید محتوا غیرفعال می‌ماند.")
                 provider_status[f"{audio_provider}_transcription"] = "partial" if transcription_truncated else "completed"
+                provider_status["provider_broker_transcription"] = "partial" if transcription_truncated else "completed"
             except httpx.HTTPStatusError as exc:
                 if exc.response.status_code in {401, 403}:
                     raise HTTPException(status_code=503, detail="AI provider access is restricted or unavailable; retry through fallback") from None
@@ -373,6 +380,7 @@ async def review_product_file(
                 if audio_provider == "cloudflare" and exc.response.status_code >= 500:
                     raise HTTPException(status_code=503, detail="Workers AI is temporarily unavailable; retry later") from None
                 provider_status[f"{audio_provider}_transcription"] = "unavailable"
+                provider_status["provider_broker_transcription"] = "unavailable"
                 warnings.append("تبدیل صوت به متن انجام نشد؛ محتوای صوتی بررسی‌نشده باقی ماند.")
             except (httpx.HTTPError, KeyError, IndexError, ValueError, TypeError, RuntimeError):
                 provider_status[f"{audio_provider}_transcription"] = "unavailable"
@@ -407,13 +415,13 @@ async def review_product_file(
             )
             analysis_status = model_review.get("analysis_status")
             analysis_provider = model_review.get("analysis_provider")
+            if analysis_status != "completed":
+                # Never acknowledge a partial model review as a completed file inspection.
+                raise HTTPException(status_code=503, detail="File semantic review is incomplete; retry through the provider pool.")
             used_providers = model_review.get("analysis_providers") or ([analysis_provider] if analysis_provider else [])
             for used_provider in used_providers:
-                provider_status[f"{used_provider}_text"] = (
-                    "completed" if analysis_status == "completed"
-                    else "partial" if analysis_status == "partial"
-                    else "unavailable"
-                )
+                provider_status[f"{used_provider}_text"] = "completed"
+            provider_status["provider_broker_text"] = "completed"
             if analysis_status == "partial":
                 warnings.append("تحلیل متنی فایل ناقص است.")
             elif analysis_status not in {"completed", "partial"}:
