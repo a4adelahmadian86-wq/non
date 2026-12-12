@@ -201,6 +201,19 @@ class AdminStorageController extends Controller
             $limits[$field] = $value;
         }
 
+        // The Arvan Base allowance is 5 GB. Keep a 10% internal headroom
+        // and never let an unreviewed admin payload raise the Iran-primary cap.
+        if ($data['drive_key'] === 'iran_primary') {
+            $safeArvanCapacityBytes = 4_500_000_000;
+            if ($limits['capacity_bytes'] === null) {
+                $limits['capacity_bytes'] = $safeArvanCapacityBytes;
+            } elseif ($limits['capacity_bytes'] > $safeArvanCapacityBytes) {
+                return back()->withErrors([
+                    'connection_json' => 'سقف داخلی درایو دانش آروان نمی‌تواند از ۴٫۵ گیگابایت بیشتر باشد؛ این سقف برای حفظ حاشیه امن از سهمیه پایه است.',
+                ])->withInput($request->except('connection_json'));
+            }
+        }
+
         $defaultHealthCheckInterval = $data['drive_key'] === 'iran_primary' ? 1440 : 5;
         $healthCheckInterval = filter_var($connection['health_check_interval_minutes'] ?? $defaultHealthCheckInterval, FILTER_VALIDATE_INT);
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {

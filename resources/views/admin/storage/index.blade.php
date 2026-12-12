@@ -37,6 +37,14 @@
                                 <span><strong>{{ $volume->name }}</strong><br><small>{{ $volume->provider ?: $volume->driver }} · باکت: {{ $volume->bucket ?: 'نامشخص' }} · {{ filled(data_get($volume->metadata, 'inventory_checked_at')) && ! filled(data_get($volume->metadata, 'inventory_error')) ? number_format($volume->object_count) . ' شیء واقعی · ' . (data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics' ? 'آمار خود آروان' : 'فهرست اشیای فعلی') . ' · دریافت ' . \Illuminate\Support\Carbon::parse(data_get($volume->metadata, 'inventory_checked_at'))->format('Y-m-d H:i') : 'موجودی دریافت نشده' }}</small></span>
                                 <span class="storage-status {{ $volume->status === 'healthy' ? 'healthy' : '' }}">{{ $volume->status === 'healthy' ? 'سالم' : ($volume->status === 'error' ? 'خطا' : 'بررسی‌نشده') }}</span>
                             </a>
+                            @if($volume->driver === 's3' && (
+                                ! filled(data_get($volume->metadata, 'inventory_checked_at'))
+                                || ! is_numeric(data_get($volume->metadata, 'inventory_snapshot_used_bytes'))
+                                || ! is_numeric(data_get($volume->metadata, 'inventory_snapshot_object_count'))
+                                || filled(data_get($volume->metadata, 'inventory_error'))
+                            ))
+                                <div class="storage-alert">موجودی اولیه این باکت هنوز تأیید نشده است؛ تا دریافت موجودی معتبر، نوشتن فایل جدید روی این فضای ذخیره‌سازی متوقف می‌ماند.</div>
+                            @endif
                             @if($volume->provider === 'arvan' && $volume->drive_key === 'iran_primary')
                                 @php($usageReports = (array) data_get($volume->metadata, 'arvan_usage_reports', []))
                                 @if(!empty($usageReports['checked_at']))

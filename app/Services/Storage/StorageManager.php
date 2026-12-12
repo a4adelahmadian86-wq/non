@@ -856,6 +856,23 @@ class StorageManager
                 || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
             }
+
+            // A successful connectivity probe does not prove the bucket is empty.
+            // Fail closed until an explicit inventory/metrics snapshot establishes
+            // the starting usage; otherwise the reservation ledger could undercount
+            // pre-existing objects and incorrectly treat unknown capacity as free.
+            if ($volume->driver === 's3') {
+                $metadata = (array) $volume->metadata;
+                $inventoryVerified = filled(data_get($metadata, 'inventory_checked_at'))
+                    && is_numeric(data_get($metadata, 'inventory_snapshot_used_bytes'))
+                    && is_numeric(data_get($metadata, 'inventory_snapshot_object_count'))
+                    && ! filled(data_get($metadata, 'inventory_error'));
+
+                if (! $inventoryVerified) {
+                    return null;
+                }
+            }
+
             if ($volume->max_file_bytes !== null && $bytes > (int) $volume->max_file_bytes) {
                 return null;
             }

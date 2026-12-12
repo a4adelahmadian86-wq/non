@@ -18,6 +18,55 @@ class StorageVolumeCapacityReservationTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_s3_writes_are_blocked_until_a_successful_initial_inventory_snapshot_exists(): void
+    {
+        $volume = $this->volume('iran_primary', capacity: 4_500_000_000, fileLimit: 10, driver: 's3');
+        $file = $this->managedFile('staging/unverified-bucket.bin', 20, 'iran_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $volume->update(['metadata' => []]);
+        $this->assertNull($storage->reserveManagedFileTransfer($volume->fresh(), $file));
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+
+        $volume->update(['metadata' => [
+            'inventory_checked_at' => now()->toIso8601String(),
+            'inventory_snapshot_used_bytes' => 0,
+            'inventory_snapshot_object_count' => 0,
+            'inventory_error' => 'AccessDenied',
+        ]]);
+        $this->assertNull($storage->reserveManagedFileTransfer($volume->fresh(), $file));
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+
+        $volume->update(['metadata' => [
+            'inventory_checked_at' => now()->toIso8601String(),
+            'inventory_source' => 'arvan_bucket_metrics',
+            'inventory_snapshot_used_bytes' => 0,
+            'inventory_snapshot_object_count' => 0,
+        ]]);
+        $reservation = $storage->reserveManagedFileTransfer($volume->fresh(), $file);
+
+        $this->assertIsString($reservation);
+        $this->assertDatabaseHas('storage_volume_reservations', [
+            'reservation_key' => $reservation,
+            'storage_volume_id' => $volume->id,
+            'status' => 'active',
+        ]);
+    }
+
+    public function test_arvan_capacity_migration_sets_a_conservative_cap_and_preserves_lower_caps(): void
+    {
+        $uncapped = $this->volume('iran_primary', capacity: null, fileLimit: 10, driver: 's3');
+        $lower = $this->volume('iran_primary', capacity: 1_000_000_000, fileLimit: 10, driver: 's3');
+        $higher = $this->volume('iran_primary', capacity: 8_000_000_000, fileLimit: 10, driver: 's3');
+
+        $migration = require database_path('migrations/2026_12_12_000001_set_conservative_arvan_knowledge_capacity.php');
+        $migration->up();
+
+        $this->assertSame(4_500_000_000, (int) $uncapped->fresh()->capacity_bytes);
+        $this->assertSame(1_000_000_000, (int) $lower->fresh()->capacity_bytes);
+        $this->assertSame(4_500_000_000, (int) $higher->fresh()->capacity_bytes);
+    }
+
     public function test_direct_managed_upload_consumes_its_reservation_atomically(): void
     {
         $volume = $this->volume('foreign_primary', capacity: 1024, fileLimit: 10);
@@ -193,7 +242,7 @@ class StorageVolumeCapacityReservationTest extends TestCase
 
     private function volume(
         string $drive,
-        int $capacity,
+        ?int $capacity,
         int $fileLimit,
         string $driver = 'local'
     ): StorageVolume {
@@ -215,6 +264,12 @@ class StorageVolumeCapacityReservationTest extends TestCase
             'is_active' => true,
             'status' => 'healthy',
             'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+            'metadata' => $driver === 's3' ? [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_source' => 'arvan_bucket_metrics',
+                'inventory_snapshot_used_bytes' => 0,
+                'inventory_snapshot_object_count' => 0,
+            ] : [],
         ]);
     }
 
