@@ -252,6 +252,18 @@ class ProductAiProviderAccountController extends Controller
             'priority' => ['required', 'integer', 'min:1', 'max:100000'],
         ]);
 
+        $capabilities = array_values(array_unique($data['capabilities']));
+        if (in_array('vision', $capabilities, true) && ! ($data['vision_privacy_confirmed'] ?? false)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'vision_privacy_confirmed' => 'برای فعال‌کردن تحلیل تصویر، رضایت مستقل ارسال تصویر لازم است.',
+            ]);
+        }
+        if (in_array('audio', $capabilities, true) && ! ($data['audio_privacy_confirmed'] ?? false)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'audio_privacy_confirmed' => 'برای فعال‌کردن پردازش صوت، رضایت مستقل ارسال صوت لازم است.',
+            ]);
+        }
+
         return $data;
     }
 
