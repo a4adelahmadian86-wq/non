@@ -895,6 +895,10 @@
   }
 
   form.addEventListener('submit', event => {
+    if (form.querySelector('.product-wizard-panel') && form.dataset.wizardReady !== '1') {
+      event.preventDefault();
+      return;
+    }
     const button = document.getElementById('productSaveButton');
     if (button?.dataset.submitting === '1') {
       event.preventDefault();
