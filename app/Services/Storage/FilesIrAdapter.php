@@ -394,18 +394,16 @@ class FilesIrAdapter
     public function probe(StorageVolume $volume): array
     {
         $workspaceId = $this->workspaceId($volume);
-        $workspaces = $this->request($volume, 'GET', 'me/workspaces');
-        $workspacePayload = json_decode((string) $workspaces->getBody(), true);
-        $items = is_array($workspacePayload) ? ($workspacePayload['workspaces'] ?? $workspacePayload) : [];
         if ($workspaceId > 0) {
-            $found = false;
-            foreach ((array) $items as $workspace) {
-                if ((int) ($workspace['id'] ?? 0) === $workspaceId) {
-                    $found = true;
-                    break;
-                }
+            $workspaceResponse = $this->request($volume, 'GET', 'workspace/'.$workspaceId);
+            $workspacePayload = json_decode((string) $workspaceResponse->getBody(), true);
+            $workspace = is_array($workspacePayload) ? ($workspacePayload['workspace'] ?? null) : null;
+            if (! is_array($workspace) || (int) ($workspace['id'] ?? 0) !== $workspaceId) {
+                throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
             }
-            if (! $found) throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
+        } else {
+            // Personal drive uses workspaceId=0; this endpoint confirms token access.
+            $this->request($volume, 'GET', 'me/workspaces');
         }
 
         return ['account_access' => true, 'workspace_access' => true, 'read' => true];
