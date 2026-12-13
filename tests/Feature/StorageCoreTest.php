@@ -236,7 +236,7 @@ class StorageCoreTest extends TestCase
 
         foreach ($cases as [$sourceModule, $sourceType]) {
             $stored = app(StorageManager::class)->storeUploadedFile(
-                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-foreign'),
+                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-on-iran-product-drive'),
                 StorageManager::CRITICAL,
                 $sourceModule,
                 $sourceType,
@@ -247,7 +247,7 @@ class StorageCoreTest extends TestCase
             $this->assertSame($foreign->id, $stored['volume_id']);
             $this->assertDatabaseHas('storage_managed_files', [
                 'id' => $stored['managed_file_id'],
-                'drive_key' => 'foreign_primary',
+                'drive_key' => 'iran_product_primary',
                 'product_id' => 42,
                 'classification' => 'non_critical',
             ]);
@@ -256,7 +256,7 @@ class StorageCoreTest extends TestCase
         $this->assertSame(0, $iran->fresh()->object_count);
     }
 
-    public function test_public_product_assets_are_served_from_foreign_managed_storage(): void
+    public function test_public_product_assets_are_served_from_iran_product_managed_storage(): void
     {
         StorageVolume::create([
             'drive_key' => 'iran_product_primary', 'name' => 'Iran public product assets', 'driver' => 'local',
