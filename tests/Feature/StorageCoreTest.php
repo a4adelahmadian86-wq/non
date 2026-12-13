@@ -56,6 +56,11 @@ class StorageCoreTest extends TestCase
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
+        $iranProduct = StorageVolume::create([
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product assets', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
 
         $category = StoreCategory::create([
             'name' => 'دسته دانش آزمون',
@@ -158,8 +163,8 @@ class StorageCoreTest extends TestCase
             (int) $product->id,
             'private'
         );
-        $this->assertSame($foreign->id, $spoofed['volume_id']);
-        $this->assertSame('foreign_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
+        $this->assertSame($iranProduct->id, $spoofed['volume_id']);
+        $this->assertSame('iran_product_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
         app(StorageManager::class)->delete($spoofed['disk'], $spoofed['path']);
 
         $legacyProductAsset = StorageManagedFile::create([
@@ -208,10 +213,10 @@ class StorageCoreTest extends TestCase
         $this->assertSame($bundle, app(KnowledgeBundleCipher::class)->decrypt(app(StorageManager::class)->get($stored['disk'], $stored['path'])));
     }
 
-    public function test_product_assets_are_routed_to_foreign_even_when_critical_is_requested(): void
+    public function test_product_assets_are_routed_to_iran_product_storage_even_when_critical_is_requested(): void
     {
         $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -254,7 +259,7 @@ class StorageCoreTest extends TestCase
     public function test_public_product_assets_are_served_from_foreign_managed_storage(): void
     {
         StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign public product assets', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran public product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -277,7 +282,7 @@ class StorageCoreTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($bytes, $response->getContent());
-        $this->assertSame('foreign_primary', $file->drive_key);
+        $this->assertSame('iran_product_primary', $file->drive_key);
     }
 
     public function test_active_legacy_product_image_in_local_private_storage_remains_publicly_available(): void
@@ -631,10 +636,10 @@ class StorageCoreTest extends TestCase
         $this->assertTrue(app(StorageManager::class)->exists($managed->metadata['disk'], $managed->file_key));
     }
 
-    public function test_legacy_staged_product_asset_targeted_to_iran_is_redirected_to_foreign_volume(): void
+    public function test_legacy_staged_product_asset_targeted_to_knowledge_drive_is_redirected_to_iran_product_volume(): void
     {
         $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign product asset target', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product asset target', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -668,9 +673,9 @@ class StorageCoreTest extends TestCase
         $managed->refresh();
         $foreign->refresh();
 
-        $this->assertSame('foreign_primary', $managed->drive_key);
+        $this->assertSame('iran_product_primary', $managed->drive_key);
         $this->assertSame('non_critical', $managed->classification);
-        $this->assertSame('foreign_primary', data_get($managed->metadata, 'target_drive'));
+        $this->assertSame('iran_product_primary', data_get($managed->metadata, 'target_drive'));
         $this->assertSame($foreign->id, $managed->storage_volume_id);
         $this->assertSame('active', $managed->status);
         $this->assertSame($contents, app(StorageManager::class)->get($managed->metadata['disk'], $managed->file_key));
