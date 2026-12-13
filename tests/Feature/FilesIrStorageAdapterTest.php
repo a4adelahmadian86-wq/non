@@ -111,4 +111,30 @@ class FilesIrStorageAdapterTest extends TestCase
         $this->expectExceptionMessage('Workspace انتخاب‌شده');
         $adapter->probe($volume);
     }
+    public function test_initial_filesir_connection_persists_account_quota_even_when_s3_inventory_is_skipped(): void
+    {
+        $volume = $this->volume();
+        $filesIr = \Mockery::mock(FilesIrAdapter::class);
+        $filesIr->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'account_access' => true, 'workspace_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $filesIr->shouldReceive('inventory')->once()->with($volume)->andReturn([
+            'used_bytes' => 500,
+            'provider_total_bytes' => 2000,
+            'provider_remaining_bytes' => 1500,
+            'object_count' => 0,
+            'source' => 'filesir_account_usage_managed_index',
+        ]);
+
+        $service = new StorageConnectionService(\Mockery::mock(S3CompatibleAdapter::class), $filesIr);
+        $service->verify($volume, false, true, true);
+
+        $fresh = $volume->fresh();
+        $this->assertSame('healthy', $fresh->status);
+        $this->assertSame(500, (int) $fresh->used_bytes);
+        $this->assertSame(2000, (int) data_get($fresh->metadata, 'provider_total_bytes'));
+        $this->assertSame(1500, (int) data_get($fresh->metadata, 'provider_remaining_bytes'));
+        $this->assertSame('filesir_account_usage_managed_index', data_get($fresh->metadata, 'inventory_source'));
+    }
+
 }
