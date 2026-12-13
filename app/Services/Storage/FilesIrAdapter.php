@@ -330,7 +330,8 @@ class FilesIrAdapter
         $path = 'file-entries/'.rawurlencode((string) $row->remote_entry_id);
 
         try {
-            $this->request($volume, 'HEAD', $path);
+            $headResponse = $this->request($volume, 'HEAD', $path);
+            $headResponse->getBody()->close();
             return true;
         } catch (RuntimeException $exception) {
             if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
@@ -458,7 +459,8 @@ class FilesIrAdapter
             }
         } else {
             // Personal drive uses workspaceId=0; this endpoint confirms token access.
-            $this->request($volume, 'GET', 'me/workspaces');
+            $personalWorkspaces = $this->request($volume, 'GET', 'me/workspaces');
+            $personalWorkspaces->getBody()->close();
         }
 
         return ['account_access' => true, 'workspace_access' => true, 'read' => true];
