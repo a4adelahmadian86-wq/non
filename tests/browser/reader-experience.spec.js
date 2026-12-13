@@ -2668,9 +2668,15 @@ test('pauses and aborts document-audio polling while hidden, then resumes immedi
   );
   await page.evaluate(() => {
     window.__audioPollCalls = 0;
-    Math.random = () => 0.5;
+    window.__audioPollUrls = [];
     window.__audioPollSignals = [];
     window.__audioPollTimers = [];
+    window.__readerVisibilityState = 'visible';
+    Object.defineProperty(document, 'visibilityState', {
+      configurable: true,
+      get: () => window.__readerVisibilityState
+    });
+    Math.random = () => 0.5;
     let timerId = 0;
     window.setTimeout = (callback, delay) => {
       const timer = { id: ++timerId, callback, delay, cleared: false };
@@ -2681,8 +2687,12 @@ test('pauses and aborts document-audio polling while hidden, then resumes immedi
       const timer = window.__audioPollTimers.find(item => item.id === id);
       if (timer) timer.cleared = true;
     };
-    window.fetch = (_url, options) => {
+    window.fetch = (url, options) => {
+      if (url !== '/audio/readiness') {
+        return Promise.resolve(new Response(null, { status: 204 }));
+      }
       window.__audioPollCalls += 1;
+      window.__audioPollUrls.push(url);
       window.__audioPollSignals.push(options.signal);
       if (window.__audioPollCalls === 1) {
         return new Promise((resolve, reject) => {
@@ -2695,12 +2705,12 @@ test('pauses and aborts document-audio polling while hidden, then resumes immedi
   await page.addScriptTag({ url: '/js/farast-reader-document-audio.js' });
   await expect.poll(() => page.evaluate(() => window.__audioPollCalls)).toBe(1);
   await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+    window.__readerVisibilityState = 'hidden';
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect.poll(() => page.evaluate(() => window.__audioPollSignals[0].aborted)).toBe(true);
   await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+    window.__readerVisibilityState = 'visible';
     document.dispatchEvent(new Event('visibilitychange'));
   });
   await expect.poll(() => page.evaluate(() => window.__audioPollTimers.some(timer => !timer.cleared && timer.delay === 0))).toBe(true);
@@ -2710,6 +2720,7 @@ test('pauses and aborts document-audio polling while hidden, then resumes immedi
     timer.callback();
   });
   await expect.poll(() => page.evaluate(() => window.__audioPollCalls)).toBe(2);
+  expect(await page.evaluate(() => window.__audioPollUrls)).toEqual(['/audio/readiness', '/audio/readiness']);
   expect(await page.evaluate(() => window.__audioPollTimers.filter(timer => !timer.cleared).map(timer => timer.delay))).toEqual([5000]);
 });
 
