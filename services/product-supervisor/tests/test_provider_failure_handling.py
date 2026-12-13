@@ -58,7 +58,7 @@ class ProviderFailureHandlingTests(unittest.TestCase):
             result = asyncio.run(analyze_image_with_cloudflare(image_bytes, "image/png", {"title": "test"}))
 
         self.assertIn("مربع قرمز", result)
-        file_pipeline.broker_lease.assert_awaited_once_with("vision", estimated_tokens=5000)
+        file_pipeline.broker_lease.assert_awaited_once_with("vision", estimated_tokens=6000)
         payload = provider_request.await_args.kwargs["json"]
         self.assertEqual(payload["model"], "qwen/qwen3.8-27b")
         self.assertTrue(payload["messages"][0]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,"))

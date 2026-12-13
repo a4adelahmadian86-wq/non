@@ -1223,6 +1223,7 @@ async def _analyze_image_with_single_lease(
     if not broker_configured():
         return ""
     safe_context, _ = redact_sensitive_content(json.dumps(context or {}, ensure_ascii=False))
+    safe_context = safe_context[:4000]
     question = (
         "این تصویر محصول را به فارسی توصیف کن. فقط ویژگی‌های قابل مشاهده، "
         "نوشته‌های خوانا، کیفیت تصویر و تناسب احتمالی با فراداده را گزارش کن. "
@@ -1235,7 +1236,7 @@ async def _analyze_image_with_single_lease(
     try:
         # Qwen vision consumes image tokens; reserve conservatively before the
         # broker chooses either Cloudflare Neurons or explicitly consented Groq.
-        account_lease = await broker_lease("vision", estimated_tokens=5000)
+        account_lease = await broker_lease("vision", estimated_tokens=6000)
         provider = str(account_lease.get("provider") or "")
         model = str(account_lease.get("model") or "")
         async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8), follow_redirects=False, trust_env=False) as client:
