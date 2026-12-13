@@ -275,6 +275,13 @@ class FilesIrAdapter
         $bodyDetached = false;
         try {
             if ($range !== null && $response->getStatusCode() === 206) {
+                [$expectedStart, $expectedEnd] = $this->parseRange($range);
+                $contentRange = $response->getHeaderLine('Content-Range');
+                if (! preg_match('/^bytes (\d+)-(\d+)\/(\d+|\*)$/', $contentRange, $rangeParts)
+                    || (int) $rangeParts[1] !== $expectedStart
+                    || (int) $rangeParts[2] !== $expectedEnd) {
+                    throw new RuntimeException('پاسخ Range فایلز با محدوده درخواستی مطابقت ندارد.');
+                }
                 ftruncate($output, 0);
                 rewind($output);
             } elseif ($range !== null && $response->getStatusCode() === 200) {
