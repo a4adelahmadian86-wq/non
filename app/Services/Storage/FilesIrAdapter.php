@@ -302,15 +302,6 @@ class FilesIrAdapter
             $input = fopen($temporary, 'rb');
             if (! is_resource($input)) throw new RuntimeException('جریان فایل موقت محدوده Files.ir باز نشد.');
             try {
-                if ($result['status'] === 200) {
-                    $skip = $start;
-                    while ($skip > 0 && ! feof($input)) {
-                        $chunk = fread($input, min(65536, $skip));
-                        if (! is_string($chunk) || $chunk === '') break;
-                        $skip -= strlen($chunk);
-                    }
-                    if ($skip !== 0) throw new RuntimeException('پرش به محدوده فایل Files.ir ناموفق بود.');
-                }
                 $remaining = $end - $start + 1;
                 while ($remaining > 0 && ! feof($input)) {
                     $chunk = fread($input, min(65536, $remaining));
