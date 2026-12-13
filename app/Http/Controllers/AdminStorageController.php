@@ -248,19 +248,33 @@ class AdminStorageController extends Controller
 
     public function store(Request $request, StorageConnectionService $connections)
     {
+        $isFilesIrForm = $request->input('driver') === 'filesir';
         $data = $request->validate([
             'drive_key' => ['required', Rule::in(array_keys(self::DRIVES))],
-            'connection_json' => ['required', 'string', 'max:16000'],
+            'connection_json' => [$isFilesIrForm ? 'nullable' : 'required', 'string', 'max:16000'],
+            'driver' => ['nullable', Rule::in(['filesir'])],
+            'workspace_id' => [$isFilesIrForm ? 'required' : 'nullable', 'integer', 'min:0'],
+            'password' => [$isFilesIrForm ? 'required' : 'nullable', 'string', 'max:4000'],
         ]);
 
-        $connection = json_decode($data['connection_json'], true);
-        if (! is_array($connection) || json_last_error() !== JSON_ERROR_NONE) {
-            return back()->withErrors(['connection_json' => 'اطلاعات اتصال باید JSON معتبر باشد.'])->withInput($request->except('connection_json'));
+        if ($isFilesIrForm) {
+            $connection = [
+                'driver' => 'filesir',
+                'provider' => 'files.ir',
+                'endpoint' => 'https://my.files.ir/api/v1',
+                'workspace_id' => (int) $data['workspace_id'],
+                'credentials' => ['api_key' => trim((string) $data['password'])],
+            ];
+        } else {
+            $connection = json_decode($data['connection_json'], true);
+            if (! is_array($connection) || json_last_error() !== JSON_ERROR_NONE) {
+                return back()->withErrors(['connection_json' => 'اطلاعات اتصال باید JSON معتبر باشد.'])->withInput($request->except(['connection_json', 'password']));
+            }
         }
 
         $driver = (string) ($connection['driver'] ?? 's3');
         if (! in_array($driver, ['s3', 'filesir'], true)) {
-            return back()->withErrors(['connection_json' => 'درایور پشتیبانی‌شده فقط S3 یا Files.ir است؛ فضای محلی صرفاً staging داخلی FARAST است.'])->withInput($request->except('connection_json'));
+            return back()->withErrors(['connection_json' => 'درایور پشتیبانی‌شده فقط S3 یا Files.ir است؛ فضای محلی صرفاً staging داخلی FARAST است.'])->withInput($request->except(['connection_json', 'password']));
         }
 
         $limits = [];
