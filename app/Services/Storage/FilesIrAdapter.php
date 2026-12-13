@@ -392,6 +392,8 @@ class FilesIrAdapter
 
         return [
             'used_bytes' => max(0, (int) $payload['used']),
+            'provider_total_bytes' => is_numeric($payload['available'] ?? null) ? max(0, (int) $payload['available']) : null,
+            'provider_remaining_bytes' => is_numeric($payload['remaining'] ?? null) ? max(0, (int) $payload['remaining']) : null,
             // The public API's space-usage endpoint does not expose a provider-wide object count.
             // Report only FARAST's mapped entries; the UI labels this source accordingly.
             'object_count' => (int) DB::table('storage_volume_objects')->where('storage_volume_id', $volume->id)->count(),
