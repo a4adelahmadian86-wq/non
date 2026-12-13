@@ -18,9 +18,9 @@ class ProductDocumentProcessingState
         int $readerPageCount,
     ): array {
         $detectedType = (string) ($inspection['detected_type'] ?? '');
-        $textProviderStatus = $this->combinedProviderStatus($providers, ['cloudflare_text', 'groq_text']);
-        $visionProviderStatus = $this->combinedProviderStatus($providers, ['cloudflare_vision', 'groq_vision']);
-        $audioProviderStatus = $this->combinedProviderStatus($providers, ['cloudflare_transcription', 'groq_transcription']);
+        $textProviderStatus = $this->combinedProviderStatus($providers, ['provider_broker_text', 'cloudflare_text', 'groq_text']);
+        $visionProviderStatus = $this->combinedProviderStatus($providers, ['provider_broker_vision', 'cloudflare_vision', 'groq_vision']);
+        $audioProviderStatus = $this->combinedProviderStatus($providers, ['provider_broker_transcription', 'cloudflare_transcription', 'groq_transcription']);
 
         $audioReviewRequired = $detectedType === 'audio'
             || $audioProviderStatus !== 'not_requested';
@@ -92,6 +92,12 @@ class ProductDocumentProcessingState
 
     private function combinedProviderStatus(array $providers, array $keys): string
     {
+        $authoritativeKey = array_shift($keys);
+        $authoritativeStatus = $providers[$authoritativeKey] ?? null;
+        if (is_string($authoritativeStatus) && $authoritativeStatus !== 'not_requested') {
+            return $authoritativeStatus;
+        }
+
         $statuses = [];
         foreach ($keys as $key) {
             $status = $providers[$key] ?? null;
@@ -100,10 +106,18 @@ class ProductDocumentProcessingState
             }
         }
 
-        foreach (['completed', 'partial', 'unavailable', 'privacy_not_confirmed', 'not_configured'] as $candidate) {
+        // Legacy provider-specific payloads are treated conservatively:
+        // any incomplete provider result must not be hidden by another success.
+        foreach (['privacy_not_confirmed', 'unavailable', 'partial', 'disabled_offline'] as $candidate) {
             if (in_array($candidate, $statuses, true)) {
                 return $candidate;
             }
+        }
+        if (in_array('completed', $statuses, true)) {
+            return 'completed';
+        }
+        if (in_array('not_configured', $statuses, true)) {
+            return 'not_configured';
         }
 
         return 'not_requested';

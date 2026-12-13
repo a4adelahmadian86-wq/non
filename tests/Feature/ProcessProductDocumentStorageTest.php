@@ -13,6 +13,7 @@ use App\Models\StoreProductDocument;
 use App\Models\StoreProductDocumentArtifact;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
+use App\Services\ProductDocumentProcessingState;
 use App\Services\ProductSupervisorClient;
 use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -32,6 +33,108 @@ class ProcessProductDocumentStorageTest extends TestCase
             File::deleteDirectory(storage_path('app/storage-volumes/'.$id));
         }
         parent::tearDown();
+    }
+
+    public function test_provider_broker_statuses_control_text_vision_and_audio_completeness(): void
+    {
+        $state = new ProductDocumentProcessingState();
+
+        $imageComplete = $state->derive(
+            [
+                'detected_type' => 'image',
+                'embedded_image_count' => 1,
+                'visual_inventory_complete' => true,
+                'visual_review_truncated' => false,
+                'extracted_characters' => 0,
+            ],
+            ['provider_broker_vision' => 'completed'],
+            0,
+            0,
+            false,
+            0,
+        );
+        $this->assertSame('completed', $imageComplete['status']);
+        $this->assertTrue($imageComplete['completeness']['visual_review_complete']);
+
+        $imagePartial = $state->derive(
+            [
+                'detected_type' => 'image',
+                'embedded_image_count' => 1,
+                'visual_inventory_complete' => true,
+                'visual_review_truncated' => false,
+                'extracted_characters' => 0,
+            ],
+            [
+                'provider_broker_vision' => 'partial',
+                'cloudflare_vision' => 'completed',
+            ],
+            0,
+            0,
+            false,
+            0,
+        );
+        $this->assertSame('partial', $imagePartial['status']);
+        $this->assertFalse($imagePartial['completeness']['visual_review_complete']);
+
+        $textComplete = $state->derive(
+            ['detected_type' => 'docx', 'visual_inventory_complete' => true],
+            ['provider_broker_text' => 'completed'],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('completed', $textComplete['status']);
+
+        $textPartial = $state->derive(
+            ['detected_type' => 'docx', 'visual_inventory_complete' => true],
+            [
+                'provider_broker_text' => 'partial',
+                'groq_text' => 'completed',
+            ],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('extracted', $textPartial['status']);
+        $this->assertFalse($textPartial['completeness']['semantic_review_complete']);
+
+        $audioComplete = $state->derive(
+            [
+                'detected_type' => 'audio',
+                'transcription_truncated' => false,
+                'visual_inventory_complete' => true,
+            ],
+            [
+                'provider_broker_transcription' => 'completed',
+                'provider_broker_text' => 'completed',
+            ],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('completed', $audioComplete['status']);
+        $this->assertTrue($audioComplete['completeness']['transcription_complete']);
+
+        $audioPartial = $state->derive(
+            [
+                'detected_type' => 'audio',
+                'transcription_truncated' => true,
+                'visual_inventory_complete' => true,
+            ],
+            [
+                'provider_broker_transcription' => 'partial',
+                'provider_broker_text' => 'completed',
+            ],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('partial', $audioPartial['status']);
+        $this->assertFalse($audioPartial['completeness']['transcription_complete']);
     }
 
     public function test_docx_source_and_generated_reader_and_sample_pdfs_use_managed_storage(): void
