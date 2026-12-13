@@ -52,7 +52,9 @@ class StorageConnectionService
             $result = $verifyWriteAccess
                 ? $this->filesIr()->probeWriteAccess($volume)
                 : $this->filesIr()->probe($volume);
-            if ($shouldRefreshInventory || $verifyWriteAccess) {
+            // Files.ir quota lookup is a lightweight account endpoint, not a bucket listing;
+            // refresh it on every health check so reservations never rely on stale quota.
+            if (true) {
                 try {
                     $inventory = $this->filesIr()->inventory($volume);
                 } catch (\Throwable $exception) {
@@ -81,7 +83,7 @@ class StorageConnectionService
             throw new RuntimeException('درایور این سرویس هنوز پشتیبانی نمی‌شود.');
         }
 
-        $persistInventory = $shouldRefreshInventory || ($volume->driver === 'filesir' && $verifyWriteAccess);
+        $persistInventory = $shouldRefreshInventory || $volume->driver === 'filesir';
         $capabilities = array_merge((array) $volume->capabilities, $result);
         $metadata = (array) $volume->metadata;
         if ($persistInventory) {
@@ -107,7 +109,7 @@ class StorageConnectionService
                 $capabilities['provider_usage'] = false;
                 $capabilities['managed_index'] = false;
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
-                unset($metadata['inventory_source'], $metadata['provider_total_bytes'], $metadata['provider_remaining_bytes']);
+                unset($metadata['inventory_source']);
             }
         }
 
