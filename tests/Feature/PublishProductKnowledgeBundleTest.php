@@ -243,15 +243,15 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
 
         // A missing optional helper must fall back to the existing SQL-backed relations.
-        $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleLocalCache::class, function (): never {
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleLocalCache::class, function (): never {
             throw new \RuntimeException('Optional knowledge cache is unavailable.');
         });
         $fallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
         $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
         $this->app->instance(
-            \\App\\Services\\Storage\\KnowledgeBundleLocalCache::class,
-            new \\App\\Services\\Storage\\KnowledgeBundleLocalCache()
+            \App\Services\Storage\KnowledgeBundleLocalCache::class,
+            new \App\Services\Storage\KnowledgeBundleLocalCache()
         );
 
         $this->app->bind(KnowledgeBundleCipher::class, function (): never {
