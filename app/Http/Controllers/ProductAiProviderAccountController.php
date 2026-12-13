@@ -6,6 +6,7 @@ use App\Models\AiProviderAccount;
 use App\Models\VoiceProviderAccount;
 use App\Models\SiteSetting;
 use App\Services\AdminConsoleService;
+use App\Services\ProviderRegistry;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -14,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 class ProductAiProviderAccountController extends Controller
 {
-    public function index(AdminConsoleService $console)
+    public function index(AdminConsoleService $console, ProviderRegistry $providerRegistry)
     {
         $selectedProvider = request()->query('provider');
         if (! in_array($selectedProvider, ['cloudflare', 'groq', 'gemini'], true)) {
@@ -67,6 +68,7 @@ class ProductAiProviderAccountController extends Controller
         $usage = $usageQuery->groupBy('usage_accounts.provider', 'usage_events.quota_group')
             ->get()->keyBy(fn ($item) => $item->provider.'|'.$item->quota_group);
 
+        $providerCatalog = $providerRegistry->catalog();
         $legacyCredentialStatus = [
             'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists(),
             'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists(),
@@ -92,6 +94,7 @@ class ProductAiProviderAccountController extends Controller
             'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
             'canManageVoice' => $console->sectionAllowed(request()->user(), 'voice'),
             'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
+            'providers' => $providerCatalog,
         ]);
     }
 
