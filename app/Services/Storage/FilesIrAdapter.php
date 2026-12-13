@@ -142,22 +142,32 @@ class FilesIrAdapter
             throw new RuntimeException('پاسخ آپلود Files.ir فاقد شناسه معتبر یا اندازه منطبق فایل است.');
         }
 
-        DB::table('storage_volume_objects')->insert([
-            'storage_volume_id' => $volume->id,
-            'object_key' => $key,
-            'object_key_hash' => $hash,
-            'remote_entry_id' => (string) $entryId,
-            'size_bytes' => $expectedSize,
-            'checksum' => hash_file('sha256', $localPath),
-            'metadata' => json_encode([
-                'workspace_id' => $this->workspaceId($volume),
-                'remote_name' => (string) ($entry['name'] ?? basename($key)),
-                'remote_mime' => (string) ($entry['mime'] ?? 'application/octet-stream'),
-                'created_at' => $entry['created_at'] ?? null,
-            ], JSON_UNESCAPED_SLASHES),
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        try {
+            DB::table('storage_volume_objects')->insert([
+                'storage_volume_id' => $volume->id,
+                'object_key' => $key,
+                'object_key_hash' => $hash,
+                'remote_entry_id' => (string) $entryId,
+                'size_bytes' => $expectedSize,
+                'checksum' => hash_file('sha256', $localPath),
+                'metadata' => json_encode([
+                    'workspace_id' => $this->workspaceId($volume),
+                    'remote_name' => (string) ($entry['name'] ?? basename($key)),
+                    'remote_mime' => (string) ($entry['mime'] ?? 'application/octet-stream'),
+                    'created_at' => $entry['created_at'] ?? null,
+                ], JSON_UNESCAPED_SLASHES),
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (Throwable $exception) {
+            try {
+                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => false]]);
+                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => true]]);
+            } catch (Throwable $cleanupException) {
+                report($cleanupException);
+            }
+            throw $exception;
+        }
     }
 
     public function verifyUploadedObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
