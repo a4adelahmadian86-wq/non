@@ -982,6 +982,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
     }
 
 
+
     public function test_parallel_mysql_leases_cannot_oversubscribe_a_shared_provider_quota(): void
     {
         if (DB::connection()->getDriverName() !== 'mysql') {
@@ -998,6 +999,8 @@ class ProductAiProviderAccountPoolTest extends TestCase
         ]);
         DB::purge($concurrentConnection);
         $quotaGroup = 'parallel-test-'.bin2hex(random_bytes(8));
+        $triggerName = 'farast_ai_quota_delay_'.bin2hex(random_bytes(6));
+        $connection = DB::connection($concurrentConnection);
 
         $account = new AiProviderAccount();
         $account->setConnection($concurrentConnection);
@@ -1025,10 +1028,15 @@ class ProductAiProviderAccountPoolTest extends TestCase
         ]);
         $account->api_key = 'parallel-test-secret';
         $account->save();
-        DB::purge($concurrentConnection);
 
-        // Do not let forked workers inherit a live PDO session. Commit the empty
-        // test transaction and reopen it in the parent only after the fork.
+        // Widen the race window after each transaction has checked the quota
+        // but before its reservation is inserted. With the row lock, only one
+        // transaction can reach this trigger before the daily quota is consumed.
+        $connection->unprepared(
+            "CREATE TRIGGER `{$triggerName}` BEFORE INSERT ON `ai_provider_usage_events` FOR EACH ROW SET @farast_ai_quota_delay = SLEEP(1)"
+        );
+
+        DB::purge($concurrentConnection);
         $default = DB::connection($defaultConnection);
         if ($default->transactionLevel() > 0) {
             $default->commit();
@@ -1036,7 +1044,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $default->disconnect();
 
         $children = [];
-        $gate = null;
+        $goSent = false;
         try {
             for ($index = 0; $index < 2; $index++) {
                 $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
@@ -1053,19 +1061,20 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
                 if ($pid === 0) {
                     fclose($pair[0]);
-                    fwrite($pair[1], "READY\n");
+                    fwrite($pair[1], "READY\\n");
                     fgets($pair[1]);
                     DB::purge($concurrentConnection);
                     DB::purge($defaultConnection);
+                    fwrite($pair[1], "STARTED\\n");
 
                     try {
                         $lease = app(ProductAiAccountBroker::class)->lease('text', 100);
                         $result = ['success' => true, 'request_id' => $lease['request_id']];
-                    } catch (\Throwable $exception) {
+                    } catch (\\Throwable $exception) {
                         $result = ['success' => false, 'error' => $exception->getMessage()];
                     }
 
-                    fwrite($pair[1], json_encode($result, JSON_UNESCAPED_SLASHES)."\n");
+                    fwrite($pair[1], json_encode($result, JSON_UNESCAPED_SLASHES)."\\n");
                     fclose($pair[1]);
                     exit(0);
                 }
@@ -1078,22 +1087,16 @@ class ProductAiProviderAccountPoolTest extends TestCase
             foreach ($children as $child) {
                 $this->assertSame("READY", trim((string) fgets($child['socket'])));
             }
-            // Acquire the gate only after fork, so workers never inherit its PDO.
-            $gate = DB::connection($concurrentConnection);
-            $gate->beginTransaction();
-            $gate->table('ai_provider_accounts')
-                ->where('id', $account->id)
-                ->lockForUpdate()
-                ->first();
-            $default->beginTransaction();
-
             foreach ($children as $child) {
-                fwrite($child['socket'], "GO\n");
+                fwrite($child['socket'], "GO\\n");
             }
+            $goSent = true;
 
-            // Releasing this lock lets the two real broker transactions race.
-            // The first committed reservation must be visible to the second.
-            $gate->commit();
+            // Both workers have cleared inherited PDO state and are about to
+            // execute independent broker leases at the same time.
+            foreach ($children as $child) {
+                $this->assertSame("STARTED", trim((string) fgets($child['socket'])));
+            }
 
             $results = [];
             foreach ($children as $child) {
@@ -1109,10 +1112,18 @@ class ProductAiProviderAccountPoolTest extends TestCase
             $rejected = array_values(array_filter($results, fn (array $result) => ($result['error'] ?? null) === 'no_eligible_ai_provider_capacity'));
             $this->assertCount(1, $successful, json_encode($results));
             $this->assertCount(1, $rejected, json_encode($results));
-            $this->assertSame(1, $gate->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->count());
+
+            $usage = DB::connection($concurrentConnection)->table('ai_provider_usage_events')
+                ->where('quota_group', $quotaGroup)
+                ->count();
+            $this->assertSame(1, $usage);
         } finally {
-            if ($gate !== null && $gate->transactionLevel() > 0) {
-                $gate->rollBack();
+            if (! $goSent) {
+                foreach ($children as $child) {
+                    if (is_resource($child['socket'])) {
+                        fwrite($child['socket'], "GO\\n");
+                    }
+                }
             }
             foreach ($children as $child) {
                 if (is_resource($child['socket'])) {
@@ -1120,7 +1131,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 }
                 pcntl_waitpid($child['pid'], $status, WNOHANG);
             }
-            $cleanup = $gate ?? DB::connection($concurrentConnection);
+
+            $cleanup = DB::connection($concurrentConnection);
+            $cleanup->unprepared("DROP TRIGGER IF EXISTS `{$triggerName}`");
             $cleanup->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->delete();
             $cleanup->table('ai_provider_accounts')->where('id', $account->id)->delete();
             DB::purge($concurrentConnection);
