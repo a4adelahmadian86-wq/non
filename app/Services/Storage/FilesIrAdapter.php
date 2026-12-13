@@ -362,7 +362,12 @@ class FilesIrAdapter
 
     public function delete(StorageVolume $volume, string $key): void
     {
-        $row = $this->objectRow($volume, $key);
+        try {
+            $row = $this->objectRow($volume, $key);
+        } catch (RuntimeException $exception) {
+            if (str_contains($exception->getMessage(), 'در دفتر ثبت ذخیره‌سازی پیدا نشد')) return;
+            throw $exception;
+        }
         $entryId = (string) $row->remote_entry_id;
 
         // API contract says permanent deletion only works after an item is in trash.
