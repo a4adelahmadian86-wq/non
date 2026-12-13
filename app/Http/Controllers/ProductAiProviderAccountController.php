@@ -287,41 +287,24 @@ class ProductAiProviderAccountController extends Controller
             $capabilities = (array) $account->capabilities;
 
             if ($probeSucceeded && in_array('vision', $capabilities, true)) {
-                // Use a synthetic image only. Groq is eligible only after its ZDR
-                // and separate image-consent checks have already passed above.
-                if ($account->provider === 'cloudflare') {
-                    $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
-                        ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.(string) data_get($account->models, 'vision'), [
-                            'task' => 'query',
-                            'image' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGNgIAP8JxqNahjVMNAaSAIAy7HDPardu7cAAAAASUVORK5CYII=',
-                            'question' => 'Describe this simple test image in a few words.',
-                            'reasoning' => false,
-                            'temperature' => 0,
-                            'max_tokens' => 16,
-                            'stream' => false,
-                        ]);
-                    $visionAnswer = $visionProbe->json('result.answer');
-                } elseif ($account->provider === 'groq') {
-                    $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
-                        ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
-                        ->post('https://api.groq.com/openai/v1/chat/completions', [
-                            'model' => (string) data_get($account->models, 'vision'),
-                            'messages' => [[
-                                'role' => 'user',
-                                'content' => [
-                                    ['type' => 'text', 'text' => 'Describe this simple test image in a few words.'],
-                                    ['type' => 'image_url', 'image_url' => ['url' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGNgIAP8JxqNahjVMNAaSAIAy7HDPardu7cAAAAASUVORK5CYII=']],
-                                ],
-                            ]],
-                            'max_completion_tokens' => 16,
-                            'temperature' => 0,
-                        ]);
-                    $visionAnswer = $visionProbe->json('choices.0.message.content');
-                } else {
+                if ($account->provider !== 'cloudflare') {
                     throw new \RuntimeException('vision_provider_not_supported');
                 }
 
+                // A tiny synthetic image verifies the selected vision model without
+                // sending any product, user, or private content during account setup.
+                $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
+                    ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
+                    ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.(string) data_get($account->models, 'vision'), [
+                        'task' => 'query',
+                        'image' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGNgIAP8JxqNahjVMNAaSAIAy7HDPardu7cAAAAASUVORK5CYII=',
+                        'question' => 'Describe this simple test image in a few words.',
+                        'reasoning' => false,
+                        'temperature' => 0,
+                        'max_tokens' => 16,
+                        'stream' => false,
+                    ]);
+                $visionAnswer = $visionProbe->json('result.answer');
                 $probeSucceeded = $visionProbe->successful()
                     && is_string($visionAnswer)
                     && trim($visionAnswer) !== '';
@@ -551,7 +534,7 @@ class ProductAiProviderAccountController extends Controller
     {
         $providerCapabilities = [
             'cloudflare' => ['text', 'vision', 'audio'],
-            'groq' => ['text', 'vision', 'audio'],
+            'groq' => ['text', 'audio'],
             'gemini' => ['text'],
         ];
         foreach ($capabilities as $capability) {
@@ -570,7 +553,6 @@ class ProductAiProviderAccountController extends Controller
             ],
             'groq' => [
                 'text' => 'openai/gpt-oss-20b',
-                'vision' => 'qwen/qwen3.8-27b',
                 'audio' => 'whisper-large-v3-turbo',
             ],
             'gemini' => [
@@ -602,7 +584,6 @@ class ProductAiProviderAccountController extends Controller
                 ],
                 'groq' => [
                     'text' => ['openai/gpt-oss-20b'],
-                    'vision' => ['qwen/qwen3.8-27b'],
                     'audio' => ['whisper-large-v3-turbo'],
                 ],
                 'gemini' => [

@@ -102,7 +102,7 @@ class AiProviderAccount extends Model
             || ! filled(data_get($this->models, $capability))) {
             return false;
         }
-        if ($capability === 'vision' && ! in_array($this->provider, ['cloudflare', 'groq'], true)) {
+        if ($capability === 'vision' && $this->provider !== 'cloudflare') {
             return false;
         }
         if ($capability === 'audio' && ! in_array($this->provider, ['cloudflare', 'groq'], true)) {
