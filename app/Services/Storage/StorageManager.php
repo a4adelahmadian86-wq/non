@@ -899,7 +899,7 @@ class StorageManager
         return DB::transaction(function () use ($candidate, $key, $bytes, $purpose, $expectedDrive): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
             if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
-                || ! in_array($volume->driver, ['s3', 'local'], true)
+                || ! in_array($volume->driver, ['s3', 'filesir', 'local'], true)
                 || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
             }
