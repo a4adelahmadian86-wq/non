@@ -249,7 +249,7 @@ class StorageCoreTest extends TestCase
                 'id' => $stored['managed_file_id'],
                 'drive_key' => 'iran_product_primary',
                 'product_id' => 42,
-                'classification' => 'non_critical',
+                'classification' => 'critical',
             ]);
         }
 
@@ -674,7 +674,7 @@ class StorageCoreTest extends TestCase
         $foreign->refresh();
 
         $this->assertSame('iran_product_primary', $managed->drive_key);
-        $this->assertSame('non_critical', $managed->classification);
+        $this->assertSame('critical', $managed->classification);
         $this->assertSame('iran_product_primary', data_get($managed->metadata, 'target_drive'));
         $this->assertSame($foreign->id, $managed->storage_volume_id);
         $this->assertSame('active', $managed->status);
