@@ -139,4 +139,35 @@ class FilesIrStorageAdapterTest extends TestCase
         $this->assertSame('filesir_account_usage_managed_index', data_get($fresh->metadata, 'inventory_source'));
     }
 
+    public function test_filesir_upload_reconciles_a_lost_success_response_by_unique_workspace_filename(): void
+    {
+        $volume = $this->volume();
+        $contents = 'reconcile-upload-after-timeout';
+        $source = tempnam(sys_get_temp_dir(), 'farast-filesir-reconcile');
+        file_put_contents($source, $contents);
+        $key = 'products/77/'.bin2hex(random_bytes(8)).'.pdf';
+
+        try {
+            $adapter = $this->adapter([
+                new Response(500, [], json_encode(['message' => 'upstream timeout after accepting upload'])),
+                new Response(200, [], json_encode([[
+                    'id' => 91,
+                    'name' => basename($key),
+                    'file_size' => strlen($contents),
+                ]])),
+            ]);
+
+            $adapter->putFile($volume, $key, $source);
+
+            $this->assertDatabaseHas('storage_volume_objects', [
+                'storage_volume_id' => $volume->id,
+                'object_key' => $key,
+                'remote_entry_id' => '91',
+                'size_bytes' => strlen($contents),
+            ]);
+        } finally {
+            @unlink($source);
+        }
+    }
+
 }
