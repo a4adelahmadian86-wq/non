@@ -10,7 +10,6 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
-use GuzzleHttp\Psr7\Utils;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -25,16 +24,15 @@ class FilesIrAdapterTest extends TestCase
         ], $overrides));
     }
 
-    private function adapter(array $responses, array &$history = []): FilesIrAdapter
+    private function adapter(array $responses, array &$history = [], array &$capturedBodies = []): FilesIrAdapter
     {
         $stack = HandlerStack::create(new MockHandler($responses));
-        // Capture multipart bytes while the adapter still owns an open upload
-        // stream; the adapter correctly closes that stream after the request.
-        $stack->push(Middleware::mapRequest(function ($request) {
-            $body = (string) $request->getBody();
-            return $request
-                ->withBody(Utils::streamFor($body))
-                ->withHeader('X-Test-Captured-Body', base64_encode($body));
+        // Capture bytes and rewind the original seekable upload stream. Do not
+        // replace it: FilesIrAdapter owns and closes that resource after send.
+        $stack->push(Middleware::mapRequest(function ($request) use (&$capturedBodies) {
+            $capturedBodies[] = (string) $request->getBody();
+            $request->getBody()->rewind();
+            return $request;
         }));
         $stack->push(Middleware::history($history));
         return new FilesIrAdapter(new Client(['handler' => $stack, 'http_errors' => false]));
@@ -98,6 +96,7 @@ class FilesIrAdapterTest extends TestCase
     public function test_upload_uses_multipart_and_rejects_mismatched_provider_size(): void
     {
         $history = [];
+        $capturedBodies = [];
         $temporary = tempnam(sys_get_temp_dir(), 'files-ir-test-');
         file_put_contents($temporary, 'sample');
         try {
@@ -108,12 +107,12 @@ class FilesIrAdapterTest extends TestCase
                     'status' => 'success',
                     'fileEntry' => ['id' => 55, 'file_size' => 6],
                 ], JSON_THROW_ON_ERROR)),
-            ], $history);
+            ], $history, $capturedBodies);
 
             $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
             $request = $history[2]['request'];
             $this->assertStringContainsString('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
-            $body = base64_decode($request->getHeaderLine('X-Test-Captured-Body'), true) ?: '';
+            $body = (string) ($capturedBodies[2] ?? '');
             $this->assertStringContainsString('name="relativePath"', $body);
             $this->assertStringContainsString('/product/unique-file.txt', $body);
         } finally {
