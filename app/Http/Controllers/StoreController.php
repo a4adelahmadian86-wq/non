@@ -531,13 +531,13 @@ class StoreController extends Controller
                     || $sourceExtension === 'pdf'
                     || strtolower((string) $primaryFile->mime) === 'application/pdf';
                 $readerPages = $document->pages;
-                $readerPdfArtifact = (! $isOriginalPdf && $readerPages->isEmpty())
-                    ? $this->currentReaderPdfArtifact($document, $storage)
-                    : null;
-                $canStreamPdf = $isOriginalPdf || $readerPdfArtifact !== null;
                 $readerReady = $sourceMatches
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
                     && (bool) data_get($structure, 'reader.ready', false);
+                $readerPdfArtifact = ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty())
+                    ? $this->currentReaderPdfArtifact($document, $storage)
+                    : null;
+                $canStreamPdf = $isOriginalPdf || $readerPdfArtifact !== null;
 
                 if ($readerReady && ! $canStreamPdf && $readerPages->isEmpty()) {
                     // Full page data is unavailable from both the private bundle and SQL.
