@@ -37,7 +37,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldNotReceive('verify');
 
-        foreach (['foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
+        foreach (['iran_product_primary', 'foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
             $request = Request::create('/admin/storage', 'POST', [
                 'drive_key' => $drive,
                 'connection_json' => json_encode([
