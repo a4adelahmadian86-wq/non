@@ -71,3 +71,13 @@ def test_review_payload_limits_long_product_text(monkeypatch):
         headers={"Authorization": "Bearer dedicated-secret"},
     )
     assert response.status_code == 422
+
+
+def test_file_review_contract_allows_intake_before_product_title_exists():
+    schema = main.app.openapi()
+    request_schema = schema["paths"]["/v1/reviews/files"]["post"]["requestBody"]["content"]["multipart/form-data"]["schema"]
+    schema_name = request_schema["$ref"].rsplit("/", 1)[-1]
+    form_schema = schema["components"]["schemas"][schema_name]
+    assert "product_title" not in form_schema.get("required", [])
+    assert "product_id" in form_schema.get("required", [])
+    assert "product_type" in form_schema.get("required", [])
