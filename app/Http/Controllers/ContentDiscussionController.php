@@ -6,6 +6,7 @@ use App\Models\DiscussionSubscription;
 use App\Services\NotificationService;
 use App\Services\StoreCourseEnrollmentService;
 use App\Models\StoreProduct;
+use App\Models\StoreCourseLesson;
 use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
@@ -54,8 +55,9 @@ class ContentDiscussionController extends Controller {
  }
  public function store(Request $request) {
   $request->merge(['body'=>is_string($request->input('body'))?trim($request->input('body')):$request->input('body'),'title'=>is_string($request->input('title'))?trim($request->input('title')):$request->input('title')]);
-  $data=$request->validate(['target_type'=>['required','in:product,article,reader'],'target_key'=>['required','string','max:240'],'kind'=>['required','in:review,question,comment'],'title'=>['nullable','string','max:180'],'body'=>['required','string','min:10','max:5000'],'rating'=>['nullable','integer','min:1','max:5'],'anchor_page'=>['required_if:target_type,reader','nullable','integer','min:1','max:100000'],'anchor_section'=>['nullable','integer','min:0','max:100000'],'anchor_quote'=>['required_if:target_type,reader','nullable','string','min:1','max:500'],'anchor_start'=>['nullable','integer','min:0','max:10000000'],'anchor_end'=>['nullable','integer','min:0','max:10000000'],'anchor_context'=>['nullable','string','max:500']]);
+  $data=$request->validate(['target_type'=>['required','in:product,article,reader'],'target_key'=>['required','string','max:240'],'course_lesson_id'=>['nullable','integer','min:1'],'kind'=>['required','in:review,question,comment'],'title'=>['nullable','string','max:180'],'body'=>['required','string','min:10','max:5000'],'rating'=>['nullable','integer','min:1','max:5'],'anchor_page'=>['required_if:target_type,reader','nullable','integer','min:1','max:100000'],'anchor_section'=>['nullable','integer','min:0','max:100000'],'anchor_quote'=>['required_if:target_type,reader','nullable','string','min:1','max:500'],'anchor_start'=>['nullable','integer','min:0','max:10000000'],'anchor_end'=>['nullable','integer','min:0','max:10000000'],'anchor_context'=>['nullable','string','max:500']]);
   $product=null;
+  $courseLessonId=null;
   if($data['target_type']==='reader') {
    $product=StoreProduct::published()->findOrFail((int)$data['target_key']);
    if($data['kind']==='review') throw ValidationException::withMessages(['kind'=>'برای بخش مشخصی از فایل فقط دیدگاه یا پرسش ثبت می‌شود.']);
@@ -68,6 +70,18 @@ class ContentDiscussionController extends Controller {
    if(!in_array($data['kind'],['review','question'],true)) throw ValidationException::withMessages(['kind'=>'برای محصول فقط دیدگاه یا پرسش مجاز است.']);
    if($data['kind']==='review' && !($data['rating'] ?? null)) throw ValidationException::withMessages(['rating'=>'برای ثبت دیدگاه، امتیاز یک تا پنج را انتخاب کنید.']);
    if($data['kind']!=='review') $data['rating']=null;
+   if(isset($data['course_lesson_id'])) {
+    if($data['kind']!=='question' || $product->type!=='course') {
+     throw ValidationException::withMessages(['course_lesson_id'=>'انتخاب درس فقط برای پرسش درباره یک دوره مجاز است.']);
+    }
+    $courseId=$product->course()->value('id');
+    abort_unless($courseId,404);
+    $courseLesson=StoreCourseLesson::query()
+     ->where('is_published',true)
+     ->whereHas('section',fn($q)=>$q->where('course_id',$courseId))
+     ->findOrFail((int)$data['course_lesson_id']);
+    $courseLessonId=(int)$courseLesson->id;
+   }
    $key=(string)$product->id;$redirect=route('store.product',$product->slug).'#store-discussions';
   } else {
    if(!BlogController::articleExists($data['target_key'])) abort(404);
@@ -75,9 +89,19 @@ class ContentDiscussionController extends Controller {
    $data['rating']=null;$key=$data['target_key'];$redirect=route('blog.show',$key).'#store-discussions';
   }
   $this->rejectDiscussionSpam($request,$data['target_type'],$key,trim($data['body']));
-  $discussion=DB::transaction(function() use($request,$data,$key,$product) {
+  $discussion=DB::transaction(function() use($request,$data,$key,$product,$courseLessonId) {
    if($data['target_type']==='product') {
     $lockedProduct=StoreProduct::published()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+    if ($courseLessonId !== null) {
+     $courseId=$lockedProduct->course()->value('id');
+     abort_unless($courseId,404);
+     StoreCourseLesson::query()
+      ->whereKey($courseLessonId)
+      ->where('is_published',true)
+      ->whereHas('section',fn($q)=>$q->where('course_id',$courseId))
+      ->lockForUpdate()
+      ->firstOrFail();
+    }
     if (
      $data['kind']==='review'
      && $lockedProduct->type==='course'
@@ -89,7 +113,7 @@ class ContentDiscussionController extends Controller {
      throw ValidationException::withMessages(['body'=>'برای این محصول قبلاً دیدگاه ثبت کرده‌اید.']);
     }
    }
-   $item=ContentDiscussion::create(['target_type'=>$data['target_type'],'target_key'=>$key,'kind'=>$data['kind'],'user_id'=>$request->user()->id,'title'=>($data['title'] ?? null) ?: null,'body'=>trim($data['body']),'rating'=>$data['rating']??null,'anchor_page'=>$data['target_type']==='reader'?(int)$data['anchor_page']:null,'anchor_section'=>$data['target_type']==='reader'?(isset($data['anchor_section'])?(int)$data['anchor_section']:null):null,'anchor_quote'=>$data['target_type']==='reader'?trim((string)$data['anchor_quote']):null,'anchor_start'=>$data['target_type']==='reader'?($data['anchor_start']??null):null,'anchor_end'=>$data['target_type']==='reader'?($data['anchor_end']??null):null,'anchor_context'=>$data['target_type']==='reader'?trim((string)($data['anchor_context']??''))?:null:null,'status'=>'pending']);
+   $item=ContentDiscussion::create(['target_type'=>$data['target_type'],'target_key'=>$key,'course_lesson_id'=>$courseLessonId,'kind'=>$data['kind'],'user_id'=>$request->user()->id,'title'=>($data['title'] ?? null) ?: null,'body'=>trim($data['body']),'rating'=>$data['rating']??null,'anchor_page'=>$data['target_type']==='reader'?(int)$data['anchor_page']:null,'anchor_section'=>$data['target_type']==='reader'?(isset($data['anchor_section'])?(int)$data['anchor_section']:null):null,'anchor_quote'=>$data['target_type']==='reader'?trim((string)$data['anchor_quote']):null,'anchor_start'=>$data['target_type']==='reader'?($data['anchor_start']??null):null,'anchor_end'=>$data['target_type']==='reader'?($data['anchor_end']??null):null,'anchor_context'=>$data['target_type']==='reader'?trim((string)($data['anchor_context']??''))?:null:null,'status'=>'pending']);
    DiscussionSubscription::firstOrCreate(['discussion_id'=>$item->id,'user_id'=>$request->user()->id]);
    return $item;
   });
