@@ -28,6 +28,17 @@ class FilesIrAdapterTest extends TestCase
     {
         $stack = HandlerStack::create(new MockHandler($responses));
         $stack->push(Middleware::history($history));
+        // Capture multipart bytes while the adapter still owns an open upload
+        // stream; the adapter correctly closes that stream after the request.
+        $stack->push(Middleware::mapRequest(function ($request) use (&$history) {
+            $body = (string) $request->getBody();
+            $request->getBody()->rewind();
+            $last = array_key_last($history);
+            if ($last !== null) {
+                $history[$last]['captured_body'] = $body;
+            }
+            return $request;
+        }));
         return new FilesIrAdapter(new Client(['handler' => $stack, 'http_errors' => false]));
     }
 
@@ -104,7 +115,7 @@ class FilesIrAdapterTest extends TestCase
             $adapter->putFile($this->volume(), 'product/unique-file.txt', $temporary);
             $request = $history[2]['request'];
             $this->assertStringContainsString('multipart/form-data; boundary=', $request->getHeaderLine('Content-Type'));
-            $body = (string) $request->getBody();
+            $body = (string) ($history[2]['captured_body'] ?? '');
             $this->assertStringContainsString('name="relativePath"', $body);
             $this->assertStringContainsString('/product/unique-file.txt', $body);
         } finally {
