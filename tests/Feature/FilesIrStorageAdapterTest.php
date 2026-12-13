@@ -179,4 +179,25 @@ class FilesIrStorageAdapterTest extends TestCase
         }
     }
 
+    public function test_filesir_quota_refresh_failure_preserves_last_snapshot_and_records_error(): void
+    {
+        $volume = $this->volume();
+        $volume->forceFill(['metadata' => ['provider_total_bytes' => 2000]])->save();
+
+        $filesIr = \Mockery::mock(FilesIrAdapter::class);
+        $filesIr->shouldReceive('probe')->once()->with($volume)->andReturn([
+            'account_access' => true, 'workspace_access' => true, 'read' => true,
+        ]);
+        $filesIr->shouldReceive('inventory')->once()->with($volume)
+            ->andThrow(new \RuntimeException('Files.ir quota endpoint unavailable'));
+
+        $service = new StorageConnectionService(\Mockery::mock(S3CompatibleAdapter::class), $filesIr);
+        $service->verify($volume, false, true, false);
+
+        $fresh = $volume->fresh();
+        $this->assertSame('healthy', $fresh->status);
+        $this->assertSame(2000, (int) data_get($fresh->metadata, 'provider_total_bytes'));
+        $this->assertSame('Files.ir quota endpoint unavailable', data_get($fresh->metadata, 'inventory_error'));
+    }
+
 }
