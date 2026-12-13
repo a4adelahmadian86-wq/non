@@ -443,6 +443,15 @@ class ContentDiscussionTest extends TestCase {
   $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'review','title'=>'تجربه فراگیر','body'=>'ساختار آموزشی و تمرین‌های دوره برای من بسیار مفید بودند.','rating'=>5])->assertRedirect();
   $this->assertDatabaseHas('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'user_id'=>$user->id,'kind'=>'review','status'=>'pending','rating'=>5]);
  }
+ public function test_pending_course_review_cannot_be_edited_after_enrollment_is_revoked(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456915');
+  $libraryItem=$this->grantCourseEnrollment($user,$course);
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'review','title'=>'تجربه اولیه','body'=>'محتوای این دوره برای من مفید بوده است.','rating'=>4])->assertRedirect();
+  $review=ContentDiscussion::query()->where('user_id',$user->id)->where('kind','review')->firstOrFail();
+  $libraryItem->forceFill(['revoked_at'=>now()])->save();
+  $this->actingAs($user)->put(route('community.mine.update',$review),['title'=>'تجربه ویرایش‌شده','body'=>'پس از لغو دسترسی نباید امکان ویرایش نقد وجود داشته باشد.','rating'=>5])->assertSessionHasErrors('rating');
+  $this->assertDatabaseHas('content_discussions',['id'=>$review->id,'title'=>'تجربه اولیه','rating'=>4]);
+ }
  public function test_revoked_and_expired_course_enrollments_cannot_submit_reviews(): void {
   $revokedCourse=$this->courseProduct();$revokedUser=$this->user('09123456913');
   $revokedItem=$this->grantCourseEnrollment($revokedUser,$revokedCourse);
