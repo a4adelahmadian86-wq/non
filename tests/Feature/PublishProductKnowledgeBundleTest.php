@@ -285,22 +285,22 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         // If an optional bundle helper is unavailable, the AI reader fails closed.
         // SQL staging has already been pruned, so it must not become a fallback source.
-        $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleLocalCache::class, function (): never {
-            throw new \\RuntimeException('Optional knowledge cache is unavailable.');
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleLocalCache::class, function (): never {
+            throw new \RuntimeException('Optional knowledge cache is unavailable.');
         });
         $fallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
         $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
         $this->assertSame(0, $fallbackDocument->chunks()->count());
-        $this->assertSame([], app(\\App\\Services\\ProductKnowledgeService::class)->contextForProduct($product->fresh())['sources']);
+        $this->assertSame([], app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh())['sources']);
         $this->app->instance(
-            \\App\\Services\\Storage\\KnowledgeBundleLocalCache::class,
-            new \\App\\Services\\Storage\\KnowledgeBundleLocalCache()
+            \App\Services\Storage\KnowledgeBundleLocalCache::class,
+            new \App\Services\Storage\KnowledgeBundleLocalCache()
         );
 
-        $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleCipher::class, function (): never {
-            throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException(
-                'Target class [App\\Services\\Storage\\KnowledgeBundleCipher] does not exist.'
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleCipher::class, function (): never {
+            throw new \Illuminate\Contracts\Container\BindingResolutionException(
+                'Target class [App\Services\Storage\KnowledgeBundleCipher] does not exist.'
             );
         });
         $cipherFallbackDocument = $document->fresh(['file', 'product']);
@@ -308,8 +308,8 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertFalse($cipherFallbackDocument->relationLoaded('chunks'));
         $this->assertSame(0, $cipherFallbackDocument->chunks()->count());
         $this->app->instance(
-            \\App\\Services\\Storage\\KnowledgeBundleCipher::class,
-            new \\App\\Services\\Storage\\KnowledgeBundleCipher()
+            \App\Services\Storage\KnowledgeBundleCipher::class,
+            new \App\Services\Storage\KnowledgeBundleCipher()
         );
 
         $this->assertSame('verified', $hydratedDocument->facts->first()->fact_value);
