@@ -90,6 +90,7 @@ class UploadSecurityServiceTest extends TestCase
             putenv('FARAST_CLAMSCAN_BINARY=');
             $_SERVER['FARAST_CLAMSCAN_BINARY'] = '';
             $_ENV['FARAST_CLAMSCAN_BINARY'] = '';
+            config(['farast.security.clamscan_binary' => '']);
 
             $result = app(UploadSecurityService::class)->inspect($path, 'image/png', 1024);
 
@@ -100,6 +101,8 @@ class UploadSecurityServiceTest extends TestCase
             $this->assertSame(2, $result['dimensions']['height']);
             $this->assertTrue($result['sandbox_required']);
             $this->assertSame('بررسی ایستای داخلی فراست', $result['scan_label']);
+            $this->assertSame('not_configured', $result['antivirus_status']);
+            $this->assertNull($result['antivirus_engine']);
             $this->assertStringContainsString('تضمین', $result['security_notice']);
         } finally {
             if ($previousEnv === false) {
@@ -113,4 +116,66 @@ class UploadSecurityServiceTest extends TestCase
             else $_ENV['FARAST_CLAMSCAN_BINARY'] = $previousSuperglobal;
         }
     }
+
+    public function test_configured_clamav_scanner_marks_a_file_clean_only_after_clean_exit(): void
+    {
+        Storage::disk('private')->put('security-tests/clean.txt', 'ordinary course notes');
+        $binary = tempnam(sys_get_temp_dir(), 'farast-clam-clean-');
+        file_put_contents($binary, "#!/bin/sh\nprintf '%s: OK\\n' \"\$2\"\nexit 0\n");
+        chmod($binary, 0700);
+        config(['farast.security.clamscan_binary' => $binary]);
+
+        try {
+            $result = app(UploadSecurityService::class)->inspect('security-tests/clean.txt', 'text/plain', 1024);
+
+            $this->assertTrue($result['safe']);
+            $this->assertSame('clean', $result['antivirus_status']);
+            $this->assertSame('clamav', $result['antivirus_engine']);
+            $this->assertNotNull($result['antivirus_scanned_at']);
+            $this->assertStringContainsString('ClamAV', $result['scan_label']);
+        } finally {
+            @unlink($binary);
+        }
+    }
+
+    public function test_configured_clamav_scanner_blocks_a_detected_malware_signature(): void
+    {
+        Storage::disk('private')->put('security-tests/infected.txt', 'harmless test payload for scanner fixture');
+        $binary = tempnam(sys_get_temp_dir(), 'farast-clam-infected-');
+        file_put_contents($binary, "#!/bin/sh\nprintf '%s: Eicar-Test-Signature FOUND\\n' \"\$2\"\nexit 1\n");
+        chmod($binary, 0700);
+        config(['farast.security.clamscan_binary' => $binary]);
+
+        try {
+            $result = app(UploadSecurityService::class)->inspect('security-tests/infected.txt', 'text/plain', 1024);
+
+            $this->assertFalse($result['safe']);
+            $this->assertSame('infected', $result['antivirus_status']);
+            $this->assertSame('blocked', $result['risk_level']);
+            $this->assertContains('antivirus_malware_detected', $result['findings']);
+        } finally {
+            @unlink($binary);
+        }
+    }
+
+    public function test_clamav_execution_failure_never_marks_a_file_clean(): void
+    {
+        Storage::disk('private')->put('security-tests/unknown.txt', 'ordinary course notes');
+        $binary = tempnam(sys_get_temp_dir(), 'farast-clam-error-');
+        file_put_contents($binary, "#!/bin/sh\nexit 2\n");
+        chmod($binary, 0700);
+        config(['farast.security.clamscan_binary' => $binary]);
+
+        try {
+            $result = app(UploadSecurityService::class)->inspect('security-tests/unknown.txt', 'text/plain', 1024);
+
+            $this->assertTrue($result['safe']);
+            $this->assertSame('error', $result['antivirus_status']);
+            $this->assertNotSame('clean', $result['antivirus_status']);
+        } finally {
+            @unlink($binary);
+        }
+    }
+
+
 }
