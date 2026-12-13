@@ -282,6 +282,36 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $bundleReader = app(ProductKnowledgeBundleReader::class);
         $this->assertTrue($bundleReader->hydrateDocument($hydratedDocument));
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
+
+        // If an optional bundle helper is unavailable, the AI reader fails closed.
+        // SQL staging has already been pruned, so it must not become a fallback source.
+        $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleLocalCache::class, function (): never {
+            throw new \\RuntimeException('Optional knowledge cache is unavailable.');
+        });
+        $fallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
+        $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
+        $this->assertSame(0, $fallbackDocument->chunks()->count());
+        $this->assertSame([], app(\\App\\Services\\ProductKnowledgeService::class)->contextForProduct($product->fresh())['sources']);
+        $this->app->instance(
+            \\App\\Services\\Storage\\KnowledgeBundleLocalCache::class,
+            new \\App\\Services\\Storage\\KnowledgeBundleLocalCache()
+        );
+
+        $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleCipher::class, function (): never {
+            throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException(
+                'Target class [App\\Services\\Storage\\KnowledgeBundleCipher] does not exist.'
+            );
+        });
+        $cipherFallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
+        $this->assertFalse($cipherFallbackDocument->relationLoaded('chunks'));
+        $this->assertSame(0, $cipherFallbackDocument->chunks()->count());
+        $this->app->instance(
+            \\App\\Services\\Storage\\KnowledgeBundleCipher::class,
+            new \\App\\Services\\Storage\\KnowledgeBundleCipher()
+        );
+
         $this->assertSame('verified', $hydratedDocument->facts->first()->fact_value);
         $this->assertSame('Page evidence.', $hydratedDocument->pages->first()->content_text);
         $this->assertSame('A verified visual report.', data_get($hydratedDocument->structure_json, 'ai_review.media_reports.visual'));
