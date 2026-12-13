@@ -290,7 +290,7 @@ class ProductAiProviderAccountController extends Controller
                 // Use a synthetic image only. Groq is eligible only after its ZDR
                 // and separate image-consent checks have already passed above.
                 if ($account->provider === 'cloudflare') {
-                    $visionProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                         ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                         ->post('https://api.cloudflare.com/client/v4/accounts/'.rawurlencode((string) $account->account_identifier).'/ai/run/'.(string) data_get($account->models, 'vision'), [
                             'task' => 'query',
@@ -303,7 +303,7 @@ class ProductAiProviderAccountController extends Controller
                         ]);
                     $visionAnswer = $visionProbe->json('result.answer');
                 } elseif ($account->provider === 'groq') {
-                    $visionProbe = \\Illuminate\\Support\\Facades\\Http::withToken($key)->acceptJson()
+                    $visionProbe = \Illuminate\Support\Facades\Http::withToken($key)->acceptJson()
                         ->withOptions(['allow_redirects' => false, 'proxy' => ''])->connectTimeout(5)->timeout(20)
                         ->post('https://api.groq.com/openai/v1/chat/completions', [
                             'model' => (string) data_get($account->models, 'vision'),
@@ -319,7 +319,7 @@ class ProductAiProviderAccountController extends Controller
                         ]);
                     $visionAnswer = $visionProbe->json('choices.0.message.content');
                 } else {
-                    throw new \\RuntimeException('vision_provider_not_supported');
+                    throw new \RuntimeException('vision_provider_not_supported');
                 }
 
                 $probeSucceeded = $visionProbe->successful()
