@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\StorageVolume;
 use App\Services\Storage\FilesIrAdapter;
+use App\Services\StorageConnectionService;
+use App\Services\Storage\S3CompatibleAdapter;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -18,7 +20,7 @@ class FilesIrStorageAdapterTest extends TestCase
     private function volume(): StorageVolume
     {
         return StorageVolume::create([
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_product_primary',
             'name' => 'Files.ir test workspace',
             'provider' => 'files.ir',
             'driver' => 'filesir',
