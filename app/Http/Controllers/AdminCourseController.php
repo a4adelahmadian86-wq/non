@@ -13,6 +13,7 @@ use App\Services\UploadSecurityService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -218,7 +219,6 @@ class AdminCourseController extends Controller
                     'size_bytes' => $inspection['size'],
                     'sha256' => $inspection['checksum'],
                     'is_primary' => false,
-                    'is_active' => true,
                     'scan_status' => $scanStatus,
                     'scan_engine' => $scanStatus === 'clean' ? ($inspection['antivirus_engine'] ?? 'clamav') : ($inspection['scan'] ?? 'farast_static_v1'),
                     'scanned_at' => now(),
@@ -377,7 +377,10 @@ class AdminCourseController extends Controller
             || DB::table('store_course_assessments')->whereIn('lesson_id', $lessonIds)->exists()
             || DB::table('store_course_lessons')->whereIn('prerequisite_lesson_id', $lessonIds)->exists()
             || DB::table('store_course_live_sessions')->whereIn('lesson_id', $lessonIds)->exists()
-            || DB::table('store_course_lab_activities')->whereIn('lesson_id', $lessonIds)->exists()
+            || (Schema::hasTable('store_course_lab_activities') && DB::table('store_course_lab_activities')->whereIn('lesson_id', $lessonIds)->exists())
+            || (Schema::hasTable('content_discussions')
+                && Schema::hasColumn('content_discussions', 'course_lesson_id')
+                && DB::table('content_discussions')->whereIn('course_lesson_id', $lessonIds)->exists())
             || DB::table('store_product_files')
                 ->where('product_id', $product->id)
                 ->where('purpose', 'lesson_resource')
