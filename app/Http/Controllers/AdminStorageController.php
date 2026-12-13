@@ -497,7 +497,11 @@ class AdminStorageController extends Controller
         }
 
         try {
-            $connections->verify($volume, false, true, true);
+            $verification = $connections->verify($volume, false, true, true);
+            if ($driver === 'filesir' && empty($verification['inventory_refreshed'])) {
+                return redirect()->route('admin.storage.index')->with('warning', 'اتصال و دسترسی Workspace تأیید شد، اما سهمیه حساب دریافت نشد؛ برای جلوگیری از عبور از سقف حساب، آپلودهای جدید به Files.ir تا تأیید مجدد سهمیه متوقف می‌مانند.');
+            }
+
             return redirect()->route('admin.storage.index')->with('status', $driver === 'filesir'
                 ? 'اتصال Files.ir و Workspace تأیید شد؛ فایل آزمایشی حذف و سهمیه حساب دریافت شد.'
                 : 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
