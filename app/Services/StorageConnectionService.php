@@ -95,6 +95,10 @@ class StorageConnectionService
                 $metadata['inventory_source'] = $source;
                 $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
                 $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
+                if (array_key_exists('provider_total_bytes', $inventory)) {
+                    $metadata['provider_total_bytes'] = $inventory['provider_total_bytes'] === null ? null : max(0, (int) $inventory['provider_total_bytes']);
+                    $metadata['provider_remaining_bytes'] = $inventory['provider_remaining_bytes'] === null ? null : max(0, (int) $inventory['provider_remaining_bytes']);
+                }
                 unset($metadata['inventory_error']);
             } else {
                 $capabilities['list'] = false;
