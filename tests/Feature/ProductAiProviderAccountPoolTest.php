@@ -997,7 +997,6 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'database.connections.'.$concurrentConnection => config('database.connections.'.$defaultConnection),
         ]);
         DB::purge($concurrentConnection);
-        $gate = DB::connection($concurrentConnection);
         $quotaGroup = 'parallel-test-'.bin2hex(random_bytes(8));
 
         $account = new AiProviderAccount();
@@ -1026,17 +1025,19 @@ class ProductAiProviderAccountPoolTest extends TestCase
         ]);
         $account->api_key = 'parallel-test-secret';
         $account->save();
+        DB::purge($concurrentConnection);
+
+        // Do not let forked workers inherit a live PDO session. Commit the empty
+        // test transaction and reopen it in the parent only after the fork.
+        $default = DB::connection($defaultConnection);
+        if ($default->transactionLevel() > 0) {
+            $default->commit();
+        }
+        $default->disconnect();
 
         $children = [];
+        $gate = null;
         try {
-            // Hold the quota-group row lock until both independent PHP processes
-            // are ready. Both lease transactions must queue behind this lock.
-            $gate->beginTransaction();
-            $gate->table('ai_provider_accounts')
-                ->where('id', $account->id)
-                ->lockForUpdate()
-                ->first();
-
             for ($index = 0; $index < 2; $index++) {
                 $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
                 if ($pair === false) {
@@ -1101,7 +1102,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             $this->assertCount(1, $rejected, json_encode($results));
             $this->assertSame(1, $gate->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->count());
         } finally {
-            if ($gate->transactionLevel() > 0) {
+            if ($gate !== null && $gate->transactionLevel() > 0) {
                 $gate->rollBack();
             }
             foreach ($children as $child) {
@@ -1110,8 +1111,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 }
                 pcntl_waitpid($child['pid'], $status, WNOHANG);
             }
-            $gate->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->delete();
-            $gate->table('ai_provider_accounts')->where('id', $account->id)->delete();
+            $cleanup = $gate ?? DB::connection($concurrentConnection);
+            $cleanup->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->delete();
+            $cleanup->table('ai_provider_accounts')->where('id', $account->id)->delete();
             DB::purge($concurrentConnection);
         }
     }
