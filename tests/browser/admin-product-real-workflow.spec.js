@@ -91,7 +91,13 @@ test.describe('Real admin product workflow', () => {
     await expect(page.locator('[data-wizard-panel="1"]')).toBeHidden();
     await page.locator('.product-workflow a[href="#product-media"]').click();
     await expect(page).toHaveURL(/#product-media$/);
-    await page.locator('.product-workflow a[href="#product-ai-supervisor"]').click();
+    const futureNavigationBlocked = await page.evaluate(() => {
+      const link = document.querySelector('.product-workflow a[href="#product-ai-supervisor"]');
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(futureNavigationBlocked).toBe(true);
     await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
     await expect(page).toHaveURL(/#product-media$/);
 
@@ -551,10 +557,12 @@ test.describe('Real admin product workflow', () => {
     }));
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
 
-    const fileType = page.locator('[data-intake-type][value="digital_file"]');
-    await fileType.focus();
-    await expect(fileType).toBeFocused();
+    const title = page.locator('#productEditorForm input[name="title"]');
+    const productType = page.locator('#productEditorForm select[name="type"]');
+    await title.focus();
+    await expect(title).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('[data-intake-start]')).toBeFocused();
+    await expect(productType).toBeFocused();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
   });
 });
