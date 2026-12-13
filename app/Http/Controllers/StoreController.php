@@ -526,11 +526,18 @@ class StoreController extends Controller
                     && (int) $document->product_file_id === (int) $primaryFile->id
                     && filled($primaryFile->sha256)
                     && hash_equals((string) $primaryFile->sha256, (string) $document->source_sha256);
+                $sourceExtension = strtolower(pathinfo((string) $primaryFile->original_name, PATHINFO_EXTENSION));
+                $isOriginalPdf = $document->detected_type === 'pdf'
+                    || $sourceExtension === 'pdf'
+                    || strtolower((string) $primaryFile->mime) === 'application/pdf';
+                $readerPages = $document->pages;
                 $readerReady = $sourceMatches
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
                     && (bool) data_get($structure, 'reader.ready', false);
 
-                if ($readerReady && $document->pages->isNotEmpty()) {
+                // A PDF's original, access-controlled source remains readable even when
+                // its optional encrypted extraction bundle cannot be hydrated.
+                if ($readerReady && ($readerPages->isNotEmpty() || $isOriginalPdf)) {
                     $readerDocument = $document;
                     $readerMode = 'document';
                     // Artifact locations may be managed remote volumes; never probe them via a Laravel disk directly.
@@ -588,11 +595,6 @@ class StoreController extends Controller
                         $readerAudioPollUrl = route('store.reader.audio', [$product, $document]).'?version=3';
                     }
 
-                    $sourceExtension = strtolower(pathinfo((string) $primaryFile->original_name, PATHINFO_EXTENSION));
-                    $isOriginalPdf = $document->detected_type === 'pdf'
-                        || $sourceExtension === 'pdf'
-                        || strtolower((string) $primaryFile->mime) === 'application/pdf';
-
                     if ($isOriginalPdf) {
                         // The original PDF is the visual source. Extracted page text remains
                         // available for search/accessibility, never as a replacement for the PDF page.
@@ -606,7 +608,7 @@ class StoreController extends Controller
                             'reader_pdf_url' => route('store.reader.pdf', $product),
                         ]]);
                     } else {
-                        $previews = $document->pages->map(function ($page) use ($product) {
+                        $previews = $readerPages->map(function ($page) use ($product) {
                             $label = match ($page->page_kind) {
                                 'pdf_page' => 'صفحه '.$page->page_number,
                                 'slide' => 'اسلاید '.$page->page_number,
@@ -625,6 +627,16 @@ class StoreController extends Controller
                                 'reader_page_url' => route('store.reader.page', [$product, $page->page_number]),
                             ];
                         })->values();
+                    } elseif ($readerReady && ! $isOriginalPdf) {
+                        // Non-PDF formats need their validated page bundle. The publisher
+                        // deliberately removes SQL staging after publication, so never
+                        // silently replace purchased full content with the sample preview.
+                        return response()
+                            ->view('store.reader-unavailable', [
+                                'product' => $product,
+                                'unavailableReason' => 'document_bundle_unavailable',
+                            ], 503)
+                            ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
                     }
                 }
             }
