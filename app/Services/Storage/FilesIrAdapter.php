@@ -364,6 +364,7 @@ class FilesIrAdapter
 
     public function delete(StorageVolume $volume, string $key): void
     {
+        $key = StoragePath::normalizeObjectKey($key);
         try {
             $row = $this->objectRow($volume, $key);
         } catch (RuntimeException $exception) {
