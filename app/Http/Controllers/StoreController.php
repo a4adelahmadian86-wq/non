@@ -13,6 +13,7 @@ use App\Models\StoreLibraryItem;
 use App\Models\StoreWishlist;
 use App\Models\StoreCouponAssignment;
 use App\Services\MarketingSignalService;
+use App\Services\StoreCourseEnrollmentService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -184,6 +185,10 @@ class StoreController extends Controller
             ->values();
         $hasPreview = $showPreviews->isNotEmpty();
         $title = $product->seo_title ?: $product->title;
+        // Course ratings require the same active enrollment used by the learner area.
+        // Asking a question remains available to every authenticated site member.
+        $canReview = $product->type !== 'course'
+            || ($request->user() && app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(), $product) !== null);
         $discussionSort = in_array(request()->query('discussion_sort'), ['helpful','newest','oldest','highest_rated','most_replied'], true) ? request()->query('discussion_sort') : 'newest';
         if (Schema::hasTable('content_discussions')) {
             $discussions = ContentDiscussion::query()->where('target_type', 'product')->where('target_key', (string) $product->id)->whereNull('parent_id')->where('status', 'approved')->withExists(['user as is_verified_purchase' => fn ($q) => $q->whereHas('orders', fn ($orders) => $orders->where('status', 'paid')->whereNotNull('paid_at')->whereHas('storeItems', fn ($items) => $items->where('product_id', $product->id)))])->withExists(['subscriptions as is_following' => fn ($q) => $q->where('user_id', auth()->id() ?? 0)])->withCount(['subscriptions as followers_count', 'replies as replies_count' => fn ($q) => $q->where('status', 'approved'), 'reactions as likes_count' => fn ($q) => $q->where('type', 'like'), 'reactions as dislikes_count' => fn ($q) => $q->where('type', 'dislike')])->with(['user', 'reactions' => fn ($q) => $q->where('user_id', auth()->id()), 'replies' => fn ($q) => $q->where('status', 'approved')->withCount(['reactions as likes_count' => fn ($r) => $r->where('type', 'like'), 'reactions as dislikes_count' => fn ($r) => $r->where('type', 'dislike')])->with(['user', 'reactions' => fn ($r) => $r->where('user_id', auth()->id())])->oldest()])->when($discussionSort==='helpful', fn($q)=>$q->orderByRaw("(SELECT COUNT(*) FROM discussion_reactions dr WHERE dr.discussion_id = content_discussions.id AND dr.type = 'like') - (SELECT COUNT(*) FROM discussion_reactions dr2 WHERE dr2.discussion_id = content_discussions.id AND dr2.type = 'dislike') DESC"))
@@ -205,7 +210,7 @@ class StoreController extends Controller
             $ratingBreakdown = [];
         }
 
-        return view('store.product', compact('product', 'related', 'alsoViewed', 'inWishlist', 'inLater', 'smartOffer', 'hasPreview', 'showPreviews', 'title', 'discussions', 'discussionCounts', 'averageRating', 'ratingBreakdown', 'discussionSort'));
+        return view('store.product', compact('product', 'related', 'alsoViewed', 'inWishlist', 'inLater', 'smartOffer', 'hasPreview', 'showPreviews', 'title', 'discussions', 'discussionCounts', 'averageRating', 'ratingBreakdown', 'discussionSort', 'canReview'));
     }
 
     public function trackSmartOfferInteraction(Request $request, StoreCouponAssignment $assignment, MarketingSignalService $signals)
