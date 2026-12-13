@@ -2,6 +2,7 @@
     $isProduct = $context === 'product';
     $isCourse = (bool) ($isCourse ?? false);
     $canReview = (bool) ($canReview ?? true);
+    $courseLessons = $courseLessons ?? collect();
     $primaryCount = $isProduct ? (int) ($counts['reviews'] ?? 0) : (int) ($counts['comments'] ?? 0);
     $questionCount = (int) ($counts['questions'] ?? 0);
     $ratingTotal = max(1, $primaryCount);
@@ -72,6 +73,7 @@
                 </div>
                 @if($entry->title)<h3>{{ $entry->title }}</h3>@endif
                 <p class="discussion-body">{{ $entry->body }}</p>
+                @if($entry->courseLesson)<small class="discussion-lesson-context">مرتبط با درس: {{ $entry->courseLesson->title }}</small>@endif
                 @include('shared.discussion-reactions', ['discussionItem' => $entry])
                 @include('shared.discussion-report', ['discussionItem' => $entry])
                 <a class="discussion-permalink" href="{{ url()->current() }}#discussion-{{ $entry->id }}" aria-label="پیوند مستقیم به این گفت‌وگو"><i class="fa-solid fa-link" aria-hidden="true"></i> پیوند مستقیم</a>
@@ -141,6 +143,15 @@
                     <form method="post" action="{{ route('discussions.store') }}" class="discussion-form">
                         @csrf<input type="hidden" name="target_type" value="product"><input type="hidden" name="target_key" value="{{ $targetKey }}"><input type="hidden" name="kind" value="question">
                         <div class="discussion-form-title"><span class="discussion-form-icon question"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></span><div><h4>{{ $isCourse ? 'پرسش درباره دوره' : 'پرسش درباره محصول' }}</h4><small>{{ $isCourse ? 'برای همه کاربران واردشده، بدون نیاز به ثبت‌نام دوره' : 'پیش از خرید ابهام خود را برطرف کنید' }}</small></div></div>
+                        @if($isCourse && $courseLessons->isNotEmpty())
+                            <label for="discussion-course-lesson">درس مرتبط <span>اختیاری</span></label>
+                            <select id="discussion-course-lesson" name="course_lesson_id">
+                                <option value="">پرسش درباره کل دوره</option>
+                                @foreach($courseLessons as $courseLesson)
+                                    <option value="{{ $courseLesson->id }}" @selected((string) old('course_lesson_id') === (string) $courseLesson->id)>{{ $courseLesson->title }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                         <label for="discussion-product-question-title">موضوع پرسش <span>اختیاری</span></label><input id="discussion-product-question-title" name="title" maxlength="180" value="{{ old('title') }}" placeholder="مثلاً سازگاری یا نحوه استفاده">
                         <label for="discussion-product-question-body">متن پرسش</label><textarea id="discussion-product-question-body" name="body" rows="4" minlength="10" maxlength="5000" required placeholder="پرسش خود را دقیق و روشن مطرح کنید...">{{ old('body') }}</textarea>
                         <div class="discussion-form-foot"><small>۱۰ تا ۵۰۰۰ نویسه</small><button type="submit">ارسال پرسش <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button></div>
