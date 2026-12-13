@@ -41,7 +41,7 @@ class AdminStorageController extends Controller
             'title' => 'فضای ذخیره‌سازی عملیاتی خارج',
             'region' => 'خارج از ایران',
             'kind' => 'operational',
-            'purpose' => 'فضای غیرایرانی برای فایل‌های عملیاتی و فایل‌های محصولات.',
+            'purpose' => 'فضای غیرایرانی برای فایل‌های غیرمحصولی و داده‌های عملیاتی.',
         ],
         'foreign_backup' => [
             'title' => 'بکاپ خارج',
