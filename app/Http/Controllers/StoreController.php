@@ -536,8 +536,8 @@ class StoreController extends Controller
                     && (bool) data_get($structure, 'reader.ready', false);
 
                 if ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty()) {
-                    // SQL extraction rows are intentionally pruned after private-bundle
-                    // publication. Never show a sample as if it were the purchased document.
+                    // Full page data is unavailable from both the private bundle and SQL.
+                    // Never show a sample as if it were the purchased document.
                     return response()
                         ->view('store.reader-unavailable', [
                             'product' => $product,
