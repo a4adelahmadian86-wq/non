@@ -1061,20 +1061,20 @@ class ProductAiProviderAccountPoolTest extends TestCase
 
                 if ($pid === 0) {
                     fclose($pair[0]);
-                    fwrite($pair[1], "READY\\n");
+                    fwrite($pair[1], "READY\n");
                     fgets($pair[1]);
                     DB::purge($concurrentConnection);
                     DB::purge($defaultConnection);
-                    fwrite($pair[1], "STARTED\\n");
+                    fwrite($pair[1], "STARTED\n");
 
                     try {
                         $lease = app(ProductAiAccountBroker::class)->lease('text', 100);
                         $result = ['success' => true, 'request_id' => $lease['request_id']];
-                    } catch (\\Throwable $exception) {
+                    } catch (\Throwable $exception) {
                         $result = ['success' => false, 'error' => $exception->getMessage()];
                     }
 
-                    fwrite($pair[1], json_encode($result, JSON_UNESCAPED_SLASHES)."\\n");
+                    fwrite($pair[1], json_encode($result, JSON_UNESCAPED_SLASHES)."\n");
                     fclose($pair[1]);
                     exit(0);
                 }
@@ -1088,7 +1088,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
                 $this->assertSame("READY", trim((string) fgets($child['socket'])));
             }
             foreach ($children as $child) {
-                fwrite($child['socket'], "GO\\n");
+                fwrite($child['socket'], "GO\n");
             }
             $goSent = true;
 
@@ -1121,7 +1121,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
             if (! $goSent) {
                 foreach ($children as $child) {
                     if (is_resource($child['socket'])) {
-                        fwrite($child['socket'], "GO\\n");
+                        fwrite($child['socket'], "GO\n");
                     }
                 }
             }
