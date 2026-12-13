@@ -89,13 +89,27 @@
     </section>
 
     <section class="storage-add">
+        <h2>اتصال امن Files.ir برای فایل‌های محصول</h2>
+        <p class="storage-muted">فایل محصول ابتدا در قرنطینه خصوصی FARAST بررسی می‌شود و فقط پس از تأیید، به Workspace انتخابی منتقل خواهد شد. کلید API در این فرم به‌صورت رمزنگاری‌شده ذخیره می‌شود و پس از ثبت دوباره نمایش داده نخواهد شد.</p>
+        <form method="post" action="{{ route('admin.storage.store') }}" class="storage-form">
+            @csrf
+            <input type="hidden" name="driver" value="filesir">
+            <input type="hidden" name="drive_key" value="iran_product_primary">
+            <label>شناسه Workspace<input type="number" name="workspace_id" min="0" step="1" required placeholder="مثلاً 123"></label>
+            <label>کلید API Files.ir<input type="password" name="password" required autocomplete="new-password" spellcheck="false" placeholder="API Key حساب Files.ir"></label>
+            <div class="wide storage-muted">برای فضای شخصی مقدار Workspace ID را 0 وارد کنید. نشانی API به‌صورت ثابت و امن روی HTTPS و دامنه my.files.ir تنظیم می‌شود. سهمیه حساب در هر بررسی سلامت به‌روزرسانی می‌شود؛ اگر سهمیه قابل‌تأیید نباشد، آپلود جدید به Files.ir متوقف خواهد شد.</div>
+            <div class="wide"><button class="storage-btn" type="submit"><i class="fa-solid fa-cloud-arrow-up"></i> بررسی و اتصال Files.ir</button></div>
+        </form>
+    </section>
+
+    <section class="storage-add">
         <h2>افزودن فضای ذخیره‌سازی</h2>
-        <p class="storage-muted">برای اتصال S3-compatible یا Files.ir، اطلاعات دسترسی را به‌صورت JSON وارد کنید. کلیدها در پایگاه داده رمزنگاری می‌شوند و در صفحه نمایش داده نخواهند شد.</p>
+        <p class="storage-muted">برای افزودن میزبان S3-compatible، اطلاعات اتصال را به‌صورت JSON وارد کنید. اتصال Files.ir را از فرم امن بالا انجام دهید. کلیدها در پایگاه داده رمزنگاری می‌شوند و در صفحه نمایش داده نخواهند شد.</p>
         <form method="post" action="{{ route('admin.storage.store') }}" class="storage-form">
             @csrf
             <label>درایو مقصد<select name="drive_key" required>@foreach($driveOptions as $drive)<option value="{{ $drive['key'] }}">{{ $drive['title'] }} — {{ $drive['purpose'] }}</option>@endforeach</select></label>
-            <label class="wide">اطلاعات اتصال API / سرویس‌دهنده<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='S3: {"driver":"s3","provider":"arvan","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}&#10;Files.ir: {"driver":"filesir","provider":"files.ir","endpoint":"https://my.files.ir/api/v1","workspace_id":123,"credentials":{"api_key":"FILES_IR_API_KEY"}}'></textarea></label>
-            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. برای Files.ir درایو «مخزن عملیاتی محصولات ایران» را انتخاب کنید و از driver=filesir، endpoint=https://my.files.ir/api/v1، workspace_id و credentials.api_key استفاده کنید؛ API Key در فیلد credentials رمزنگاری‌شده ذخیره می‌شود. در حال حاضر از API مستند /uploads استفاده می‌شود و به قابلیت تکه‌ای یا Range که در مستند منتشرشده تضمین نشده متکی نیستیم. ظرفیت یا سهمیه کل آروان از API استاندارد S3 قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود. هنگام ثبت اتصال، فقط مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی بررسی و سپس پاک‌سازی می‌شوند؛ موجودی کامل باکت در این مرحله فهرست‌برداری نمی‌شود. برای دریافت آمار مصرف و تعداد اشیا، از بررسی دستی اتصال استفاده کنید؛ اگر سرویس‌دهنده آمار معتبر ارائه نکند، فهرست کامل S3 جداگانه خوانده می‌شود. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری و هزینه‌زا ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
+            <label class="wide">اطلاعات اتصال S3-compatible<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='{"driver":"s3","provider":"arvan","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}'></textarea></label>
+            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. اتصال Files.ir از فرم اختصاصی بالا انجام می‌شود و به API ساده /uploads متکی است؛ قابلیت تکه‌ای یا Range که در مستند منتشرشده تضمین نشده فرض نمی‌شود. ظرفیت یا سهمیه کل آروان از API استاندارد S3 قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود. هنگام ثبت اتصال، فقط مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی بررسی و سپس پاک‌سازی می‌شوند؛ موجودی کامل باکت در این مرحله فهرست‌برداری نمی‌شود. برای دریافت آمار مصرف و تعداد اشیا، از بررسی دستی اتصال استفاده کنید؛ اگر سرویس‌دهنده آمار معتبر ارائه نکند، فهرست کامل S3 جداگانه خوانده می‌شود. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری و هزینه‌زا ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
             <div class="wide"><button class="storage-btn" type="submit"><i class="fa-solid fa-plug"></i> بررسی اتصال و افزودن هاست</button></div>
         </form>
     </section>
