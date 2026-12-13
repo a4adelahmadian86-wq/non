@@ -168,6 +168,14 @@ test.describe('Real admin product workflow', () => {
             <form id="productEditorForm" method="post" action="/admin/store/321">
               <input name="title" value="محصول ثبت‌شده">
             </form>
+            <section id="product-media">
+              <form action="/admin/store/321/cover" method="post" enctype="multipart/form-data">
+                <input type="file" name="cover">
+              </form>
+              <form action="/admin/store/321/previews" method="post" enctype="multipart/form-data">
+                <input type="file" name="preview">
+              </form>
+            </section>
           </div>
         </body></html>`,
       });
@@ -228,6 +236,9 @@ test.describe('Real admin product workflow', () => {
     await page.locator('#productSaveButton').click();
     expect((await submitResponse).status()).toBe(201);
     await expect(page.locator('.product-editor[data-edit-state="mounted"]')).toBeVisible();
+    await expect(page.locator('#product-media')).toBeVisible();
+    await expect(page.locator('#product-media input[name="cover"]')).toBeVisible();
+    await expect(page.locator('#product-media input[name="preview"]')).toBeVisible();
     await expect(page.locator('h1', { hasText: 'ویرایش محصول ثبت‌شده' })).toBeVisible();
     await expect(page).toHaveURL(/\/admin\/store\/321\/edit$/);
     await expect(page.locator('[data-product-workspace-status]')).toContainText('رسانه‌ها و فایل‌ها');
