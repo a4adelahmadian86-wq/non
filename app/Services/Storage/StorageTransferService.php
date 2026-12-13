@@ -2,6 +2,7 @@
 
 namespace App\Services\Storage;
 
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StorageManagedFile;
 use App\Models\FarastStorageObject;
 use App\Models\StorageBackupRun;
@@ -621,6 +622,18 @@ class StorageTransferService
                 }
 
                 $this->cleanupOrphanedSource($file->fresh());
+
+                // This follow-up is best-effort: a synchronous queue failure must
+                // never roll back an already committed remote object.
+                try {
+                    $committedFile = $file->fresh();
+                    if ($committedFile && $this->isKnowledgeBundleCandidate($committedFile)) {
+                        PublishProductKnowledgeBundle::dispatch((int) $committedFile->source_id);
+                    }
+                } catch (\Throwable $dispatchException) {
+                    report($dispatchException);
+                }
+
                 $moved++;
             } catch (\Throwable $exception) {
                 if ($uploaded || $writeAttempted) {

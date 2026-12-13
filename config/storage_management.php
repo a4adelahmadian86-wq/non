@@ -5,6 +5,8 @@ return [
         // Separate Arvan Object Storage Management API machine-user key (not an S3 access key).
         'management_api_key' => env('FARAST_ARVAN_MANAGEMENT_API_KEY'),
         'management_api_base_url' => 'https://storage.arvanapis.ir/v1',
+        // Free-tier safety ceiling by default; raise only after upgrading and verifying the Arvan plan.
+        'knowledge_capacity_bytes' => max(1, (int) env('FARAST_ARVAN_KNOWLEDGE_CAPACITY_BYTES', 4_500_000_000)),
     ],
     'knowledge' => [
         // Conservative FARAST safety budgets, not claims about Arvan's measured plan quota.

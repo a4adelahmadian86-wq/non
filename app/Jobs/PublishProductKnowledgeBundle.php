@@ -6,6 +6,7 @@ use App\Models\StorageManagedFile;
 use App\Models\StoreProduct;
 use App\Models\StoreProductDocument;
 use App\Services\ProductMetadataReviewGate;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Services\Storage\StorageManager;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,8 +36,12 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         return now()->addDays(3);
     }
 
-    public function handle(StorageManager $storage, ProductMetadataReviewGate $metadataReviewGate): void
-    {
+    public function handle(
+        StorageManager $storage,
+        ProductMetadataReviewGate $metadataReviewGate,
+        ?ProductKnowledgeBundleReader $bundleReader = null
+    ): void {
+        $bundleReader ??= app(ProductKnowledgeBundleReader::class);
         $document = StoreProductDocument::query()
             ->with(['file', 'product.category', 'product.tags', 'chunks', 'facts', 'pages'])
             ->find($this->documentId);
@@ -52,6 +57,19 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         }
 
         $structure = (array) ($document->structure_json ?? []);
+        $bundlePointer = (array) data_get($structure, 'knowledge_bundle', []);
+        $hasStagedRows = $document->chunks->isNotEmpty() || $document->facts->isNotEmpty() || $document->pages->isNotEmpty();
+        $hasStagedReviewContent = filled(data_get($structure, 'ai_review.summary'))
+            || (array) data_get($structure, 'ai_review.findings', []) !== []
+            || (array) data_get($structure, 'ai_review.warnings', []) !== []
+            || (array) data_get($structure, 'ai_review.media_reports', []) !== [];
+        if ((bool) ($bundlePointer['sql_staging_cleared'] ?? false)
+            && ! $hasStagedRows
+            && ! $hasStagedReviewContent) {
+            $bundleReader->hydrateDocument($document, null, true);
+            $structure = (array) ($document->structure_json ?? []);
+        }
+
         $reviewState = (array) data_get($structure, 'ai_review', []);
         $completeness = (array) data_get($structure, 'completeness', []);
         $inspection = (array) data_get($structure, 'inspection', []);
@@ -98,7 +116,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             || $document->facts->isNotEmpty()
             || $document->pages->isNotEmpty()
             || filled(data_get($reviewState, 'summary'))
-            || (array) data_get($reviewState, 'findings', []) !== [];
+            || (array) data_get($reviewState, 'findings', []) !== []
+            || (array) data_get($reviewState, 'media_reports', []) !== [];
 
         if ($document->processing_status !== 'completed'
             || ! $extractionComplete
@@ -172,6 +191,8 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                 'semantic_review_complete' => true,
                 'extraction_complete' => true,
                 'reviewed_provider_status' => $providers,
+                'warnings' => (array) data_get($reviewState, 'warnings', []),
+                'media_reports' => (array) data_get($reviewState, 'media_reports', []),
             ],
             'product_metadata' => $approvedProductMetadata,
             'document_analysis' => [
@@ -207,15 +228,22 @@ class PublishProductKnowledgeBundle implements ShouldQueue
         $existingManaged = ! empty($existingBundleMeta['managed_file_id'])
             ? StorageManagedFile::find((int) $existingBundleMeta['managed_file_id'])
             : null;
-        if ($existingManaged
+        $existingMetadataMatches = $existingManaged
             && hash_equals(strtolower((string) ($existingBundleMeta['content_sha256'] ?? '')), $contentFingerprint)
             && hash_equals(strtolower((string) ($existingBundleMeta['source_sha256'] ?? '')), strtolower((string) $document->source_sha256))
             && hash_equals(strtolower((string) ($existingBundleMeta['product_metadata_sha256'] ?? '')), $productMetadataChecksum)
             && hash_equals(strtolower((string) data_get($existingManaged->metadata, 'knowledge_bundle_content_sha256', '')), $contentFingerprint)
             && (int) data_get($existingManaged->metadata, 'knowledge_bundle_encryption_version', 0) === 1
             && ! (bool) data_get($existingManaged->metadata, 'reference_pending', false)
-            && in_array($existingManaged->status, ['active', 'pending_transfer', 'transfer_error'], true)
-            && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key)) {
+            && $storage->exists((string) data_get($existingManaged->metadata, 'disk', 'private'), (string) $existingManaged->file_key);
+
+        if ($existingMetadataMatches && $existingManaged->status === 'active'
+            && $bundleReader->read($document, $knowledgeApproval) !== null) {
+            $this->pruneSqlStaging($document->id, $existingManaged->id, $contentFingerprint);
+            return;
+        }
+
+        if ($existingMetadataMatches && in_array($existingManaged->status, ['pending_transfer', 'transfer_error'], true)) {
             return;
         }
 
@@ -388,9 +416,23 @@ class PublishProductKnowledgeBundle implements ShouldQueue
                     'content_sha256' => $contentFingerprint,
                     'size_bytes' => (int) $managed->size_bytes,
                     'storage_status' => (string) $managed->status,
+                    'sql_staging_cleared' => $managed->status === 'active',
                     'stored_at' => now()->toIso8601String(),
                 ];
+
+                if ($managed->status === 'active') {
+                    $reviewState = (array) data_get($current, 'ai_review', []);
+                    unset($reviewState['summary'], $reviewState['findings'], $reviewState['warnings'], $reviewState['media_reports']);
+                    $current['ai_review'] = $reviewState;
+                }
+
                 $locked->update(['structure_json' => $current]);
+
+                if ($managed->status === 'active') {
+                    $locked->chunks()->delete();
+                    $locked->facts()->delete();
+                    $locked->pages()->delete();
+                }
 
                 return true;
             });
@@ -433,6 +475,36 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             // Release only our own reservation; never disturb a newer publisher's claim.
             $this->releasePublicationClaim($document->id, $claimToken);
         }
+    }
+
+
+    private function pruneSqlStaging(int $documentId, int $managedId, string $contentFingerprint): void
+    {
+        DB::transaction(function () use ($documentId, $managedId, $contentFingerprint): void {
+            $managed = StorageManagedFile::query()->lockForUpdate()->find($managedId);
+            $locked = StoreProductDocument::query()->lockForUpdate()->find($documentId);
+            if (! $managed || $managed->status !== 'active' || ! $locked || $locked->processing_status !== 'completed') {
+                return;
+            }
+
+            $structure = (array) ($locked->structure_json ?? []);
+            $pointer = (array) data_get($structure, 'knowledge_bundle', []);
+            if ((int) ($pointer['managed_file_id'] ?? 0) !== $managedId
+                || ! hash_equals(strtolower((string) ($pointer['content_sha256'] ?? '')), strtolower($contentFingerprint))
+                || ! hash_equals(strtolower((string) data_get($managed->metadata, 'knowledge_bundle_content_sha256', '')), strtolower($contentFingerprint))) {
+                return;
+            }
+
+            $reviewState = (array) data_get($structure, 'ai_review', []);
+            unset($reviewState['summary'], $reviewState['findings'], $reviewState['warnings'], $reviewState['media_reports']);
+            $structure['ai_review'] = $reviewState;
+            $pointer['sql_staging_cleared'] = true;
+            $structure['knowledge_bundle'] = $pointer;
+            $locked->update(['structure_json' => $structure]);
+            $locked->chunks()->delete();
+            $locked->facts()->delete();
+            $locked->pages()->delete();
+        });
     }
 
     private function releasePublicationClaim(int $documentId, string $claimToken): void

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\ManagedStoragePublicController;
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
@@ -21,6 +22,7 @@ use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -677,6 +679,7 @@ class StorageCoreTest extends TestCase
 
     public function test_validated_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
     {
+        Bus::fake();
         $foreign = StorageVolume::create([
             'drive_key' => 'foreign_primary', 'name' => 'Foreign product target', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
@@ -846,6 +849,8 @@ class StorageCoreTest extends TestCase
         // Restoring the exact reviewed snapshot permits the same staged bundle to retry.
         $document->update(['structure_json' => $restoredStructure]);
         $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        Bus::assertDispatchedTimes(PublishProductKnowledgeBundle::class, 1);
+        Bus::assertDispatched(PublishProductKnowledgeBundle::class, fn ($job) => $job->documentId === $document->id);
         $managed->refresh();
         $iran->refresh();
         $foreign->refresh();

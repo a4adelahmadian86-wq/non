@@ -35,7 +35,7 @@
         @if($adminConsole->sectionAllowed(auth()->user(), 'settings'))<a href="{{ route('admin.index') }}#ai-settings"><i class="fa-solid fa-sliders"></i><span>تنظیمات مرکزی AI</span></a>@endif
         @if($adminConsole->sectionAllowed(auth()->user(), 'pricing'))<a href="{{ route('admin.index') }}#pricing"><i class="fa-solid fa-tags"></i><span>قیمت‌گذاری خدمات</span></a>@endif
         @if($adminConsole->sectionAllowed(auth()->user(), 'voice'))<a href="{{ route('admin.index') }}#voice-settings"><i class="fa-solid fa-microphone-lines"></i><span>سرویس‌های صوتی</span></a>@endif
-        @if($adminConsole->sectionAllowed(auth()->user(), 'ai_providers'))<a href="{{ route('admin.index') }}#groq-settings"><i class="fa-solid fa-brain"></i><span>ارائه‌دهندگان AI</span></a>@endif
+        @if($adminConsole->sectionAllowed(auth()->user(), 'ai_providers'))<a href="{{ route('admin.product-ai-providers.index') }}"><i class="fa-solid fa-brain"></i><span>ارائه‌دهندگان AI</span></a>@endif
         @if($adminConsole->sectionAllowed(auth()->user(), 'analytics'))<a href="{{ route('admin.analytics') }}" @if(request()->routeIs('admin.analytics')) aria-current="page" @endif><i class="fa-solid fa-chart-line"></i><span>تحلیل و گزارش</span></a>@endif
         @if($adminConsole->sectionAllowed(auth()->user(), 'audit'))
             <a href="{{ route('admin.audit') }}" @if(request()->routeIs('admin.audit')) aria-current="page" @endif><i class="fa-solid fa-shield-halved"></i><span>ممیزی و امنیت</span></a>
