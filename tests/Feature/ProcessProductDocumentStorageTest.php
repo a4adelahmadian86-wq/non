@@ -359,7 +359,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         StorageVolume::create([
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_product_primary',
             'name' => 'Concurrent document volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
