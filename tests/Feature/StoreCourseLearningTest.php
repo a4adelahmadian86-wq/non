@@ -1309,4 +1309,33 @@ class StoreCourseLearningTest extends TestCase
             ->assertNotFound();
     }
 
+
+    public function test_lesson_with_course_discussion_is_archived_to_preserve_lesson_context(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('course-discussion-preservation');
+
+        $discussion = \\App\\Models\\ContentDiscussion::create([
+            'target_type' => 'product',
+            'target_key' => (string) $product->id,
+            'course_lesson_id' => $lesson->id,
+            'kind' => 'question',
+            'user_id' => $user->id,
+            'body' => 'برای انجام تمرین این درس چه پیش‌نیازی لازم است؟',
+            'status' => 'pending',
+        ]);
+
+        $this->actingAs($user);
+        app(\\App\\Http\\Controllers\\AdminCourseController::class)->deleteLesson($product, $lesson);
+
+        $this->assertDatabaseHas('store_course_lessons', [
+            'id' => $lesson->id,
+            'is_published' => false,
+        ]);
+        $this->assertDatabaseHas('content_discussions', [
+            'id' => $discussion->id,
+            'course_lesson_id' => $lesson->id,
+        ]);
+    }
+
 }
