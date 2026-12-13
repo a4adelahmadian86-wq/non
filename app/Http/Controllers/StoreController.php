@@ -954,7 +954,7 @@ class StoreController extends Controller
         return $document->artifacts
             ->where('artifact_type', 'reader_pdf')
             ->where('version', 1)
-            ->first(function ($artifact) use ($sourceSha, $storage): bool {
+            ->first(function ($artifact) use ($document, $sourceSha, $storage): bool {
                 $artifactSourceSha = strtolower((string) data_get($artifact->metadata_json, 'source_sha256', ''));
                 $artifactSha = strtolower((string) $artifact->sha256);
                 $disk = trim((string) ($artifact->disk ?: 'private'));
