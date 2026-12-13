@@ -242,6 +242,30 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertTrue($bundleReader->hydrateDocument($hydratedDocument));
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
 
+        // A missing optional helper must fall back to the existing SQL-backed relations.
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleLocalCache::class, function (): never {
+            throw new \RuntimeException('Optional knowledge cache is unavailable.');
+        });
+        $fallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
+        $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
+        $this->assertSame($chunkText, $fallbackDocument->chunks()->first()->content_text);
+        $this->app->instance(
+            \App\Services\Storage\KnowledgeBundleLocalCache::class,
+            new \App\Services\Storage\KnowledgeBundleLocalCache()
+        );
+
+        $this->app->bind(KnowledgeBundleCipher::class, function (): never {
+            throw new \Illuminate\Contracts\Container\BindingResolutionException(
+                'Target class [App\Services\Storage\KnowledgeBundleCipher] does not exist.'
+            );
+        });
+        $cipherFallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
+        $this->assertFalse($cipherFallbackDocument->relationLoaded('chunks'));
+        $this->assertSame($chunkText, $cipherFallbackDocument->chunks()->first()->content_text);
+        $this->app->instance(KnowledgeBundleCipher::class, new KnowledgeBundleCipher());
+
         // A second read must use the checksum-verified encrypted local cache,
         // not fetch the same object again from the authoritative storage volume.
         $managedBundle = StorageManagedFile::findOrFail((int) $bundleReference['managed_file_id']);
