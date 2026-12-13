@@ -70,9 +70,9 @@ class ProductAiProviderAccountController extends Controller
 
         $providerCatalog = $providerRegistry->catalog();
         $legacyCredentialStatus = [
-            'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists(),
-            'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists(),
-            'groq' => SiteSetting::query()->where('key', 'voice_groq_key')->where('is_secret', true)->exists(),
+            'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists() || filled(config('services.gemini.key')),
+            'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists() || filled(config('services.files.key')),
+            'groq' => SiteSetting::query()->where('key', 'voice_groq_key')->where('is_secret', true)->exists() || filled(config('services.groq.key')),
         ];
         $voiceAccounts = VoiceProviderAccount::query()
             ->whereIn('provider', ['gladia', 'azure', 'google'])
