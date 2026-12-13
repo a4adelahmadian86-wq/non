@@ -639,7 +639,7 @@ class ProductSupervisorFileApiTests(unittest.TestCase):
         response_error = httpx.Response(403, request=request)
         forbidden = httpx.HTTPStatusError("forbidden", request=request, response=response_error)
         with patch.dict(os.environ, {
-            "SUPERVISOR_OFFLINE_MODE": "",
+            "SUPERVISOR_OFFLINE_MODE": "false",
             "GEMINI_API_KEY": "",
             "GROQ_API_KEY": "",
         }, clear=False), patch(
