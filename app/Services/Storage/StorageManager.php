@@ -514,9 +514,9 @@ class StorageManager
             $path = StoragePath::normalizeObjectKey($path);
             $volume = StorageVolume::find((int) substr($disk, 15));
             if (! $volume) return false;
-            return $volume->driver === 'local'
-                ? is_file($this->localVolumePath($volume, $path))
-                : $this->s3->exists($volume, $path);
+            if ($volume->driver === 'local') return is_file($this->localVolumePath($volume, $path));
+            if ($volume->driver === 'filesir') return $this->filesIr()->exists($volume, $path);
+            return $this->s3->exists($volume, $path);
         }
         return Storage::disk($disk ?: 'private')->exists($path);
     }
@@ -854,6 +854,13 @@ class StorageManager
     private function effectiveCapacityLimit(StorageVolume $volume): ?int
     {
         $configured = $volume->capacity_bytes === null ? null : max(0, (int) $volume->capacity_bytes);
+        if ($volume->driver === 'filesir') {
+            $providerCapacity = data_get($volume->metadata, 'provider_total_bytes');
+            $providerCapacity = is_numeric($providerCapacity) ? max(0, (int) $providerCapacity) : null;
+            if ($configured === null) return $providerCapacity;
+            if ($providerCapacity === null) return $configured;
+            return min($configured, $providerCapacity);
+        }
         $isArvanKnowledge = $volume->drive_key === 'iran_primary'
             && $volume->driver === 's3'
             && strtolower((string) $volume->provider) === 'arvan'
