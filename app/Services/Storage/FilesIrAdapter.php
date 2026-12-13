@@ -64,6 +64,7 @@ class FilesIrAdapter
     private function request(StorageVolume $volume, string $method, string $path, array $options = [])
     {
         $credentials = (array) $volume->credentials;
+        $options['allow_redirects'] = false;
         $options['headers'] = array_merge([
             'Authorization' => 'Bearer '.trim((string) ($credentials['api_key'] ?? '')),
             'Accept' => 'application/json, application/octet-stream',
