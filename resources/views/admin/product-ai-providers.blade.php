@@ -35,12 +35,84 @@
 </style>
 <div class="farast-control-page" dir="rtl">
 <header>
-    <div><span class="eyebrow">PRODUCT AI / PROVIDER POOLS</span><h1>مدیریت موتورهای هوش مصنوعی فراست</h1>
-    <p>این بخش فقط برای بررسی فایل‌ها و ناظر محصولات است و از حساب‌ها و تنظیمات دستیار صوتی مستقل می‌ماند.</p></div>
-    <a href="{{ route('admin.integrations') }}">بازگشت به یکپارچه‌سازی‌ها</a>
+    <div><span class="eyebrow">FARAST / AI CONTROL CENTER</span><h1>مرکز یکپارچه مدیریت هوش مصنوعی فراست</h1>
+    <p>تمام کلیدها، حساب‌ها، مدل‌ها، سهمیه‌ها و سرویس‌های متنی، فایل، ناظر محصول و صوت از همین صفحه مدیریت می‌شوند.</p></div>
+    <a href="{{ route('admin.index') }}">بازگشت به مرکز عملیات</a>
 </header>
 @if(session('status'))<div class="control-success">{{ session('status') }}</div>@endif
 @if($errors->any())<div class="control-error"><ul>@foreach($errors->all() as $error)<li>{{ $error }}</li>@endforeach</ul></div>@endif
+
+
+<section class="control-card">
+    <h2>اعتبارنامه‌های عمومی و مسیرهای قدیمی AI</h2>
+    <p>برای جلوگیری از شکستن قابلیت‌های موجود، ذخیره‌سازی اصلی این اعتبارنامه‌ها فعلاً حفظ شده؛ اما ورود و مدیریت آن‌ها فقط از همین مرکز انجام می‌شود. کلید ذخیره‌شده هرگز نمایش داده نمی‌شود.</p>
+    <div class="control-grid">
+        <form method="post" action="{{ route('admin.providers.ai.update') }}">@csrf
+            <h3>Google Gemini — مسیر عمومی</h3>
+            <label>API Key<input type="password" name="gemini_api_key" autocomplete="new-password" placeholder="{{ $legacyCredentialStatus['gemini'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Gemini' }}"></label>
+            <label>مدل<input name="gemini_model" value="{{ $legacyModels['gemini'] }}" maxlength="120"></label>
+            <button type="submit">ذخیره Gemini</button>
+            <button type="button" onclick="farastProbe('{{ route('admin.providers.ai.test') }}','legacyGeminiStatus')">تست اتصال</button>
+            <span id="legacyGeminiStatus" role="status"></span>
+        </form>
+        <form method="post" action="{{ route('admin.providers.groq.update') }}">@csrf
+            <h3>Groq — دستیار و مسیرهای عمومی</h3>
+            <label>API Key<input type="password" name="voice_groq_key" autocomplete="new-password" placeholder="{{ $legacyCredentialStatus['groq'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Groq' }}"></label>
+            <label>مدل گفت‌وگو<input name="assistant_groq_model" value="{{ $legacyModels['groq'] }}" maxlength="120" required></label>
+            <button type="submit">ذخیره Groq</button>
+            <button type="button" onclick="farastProbe('{{ route('admin.providers.groq.test') }}','legacyGroqStatus')">تست اتصال</button>
+            <span id="legacyGroqStatus" role="status"></span>
+        </form>
+        <form method="post" action="{{ route('admin.settings.update') }}">@csrf
+            <h3>Files — مسیر پردازش فایل قدیمی</h3>
+            <label>API Key<input type="password" name="files_api_key" autocomplete="new-password" placeholder="{{ $legacyCredentialStatus['files'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Files' }}"></label>
+            <p><small>این اعتبارنامه در تنظیمات قدیمی سایت نگهداری می‌شود؛ تست مستقل آن در این نسخه موجود نیست.</small></p>
+            <button type="submit">ذخیره کلید Files</button>
+        </form>
+    </div>
+</section>
+<section class="control-card">
+    <h2>حساب‌های سرویس صوتی و گفتار</h2>
+    <p>کلیدها و حساب‌های صوتی نیز در همین مرکز مدیریت می‌شوند. با خالی گذاشتن فیلد کلید، مقدار قبلی حفظ می‌شود.</p>
+    <form method="post" action="{{ route('admin.voice.providers.update') }}" class="control-grid">@csrf
+        <div>
+            <h3>Gladia — تایپ زنده</h3>
+            <label>API Key<input name="gladia_api_key" type="password" autocomplete="new-password" placeholder="{{ filled($gladia->credentials_array['api_key'] ?? null) ? 'کلید ثبت شده؛ برای تغییر وارد کنید' : 'Gladia API Key' }}"></label>
+            <label class="inline-check"><input type="checkbox" name="gladia_enabled" value="1" @checked($gladia->enabled)> فعال باشد</label>
+            <label>سقف ثانیه ماهانه<input type="number" name="gladia_quota_limit_seconds" min="0" value="{{ $gladia->quota_limit_seconds ?? 36000 }}"></label>
+        </div>
+        <div>
+            <h3>Azure Speech — موتور پشتیبان</h3>
+            <label>Subscription Key<input name="azure_subscription_key" type="password" autocomplete="new-password" placeholder="{{ filled($azure->credentials_array['subscription_key'] ?? null) ? 'کلید ثبت شده؛ برای تغییر وارد کنید' : 'Azure Speech key' }}"></label>
+            <label>Region<input name="azure_region" value="{{ $azure->credentials_array['region'] ?? '' }}" placeholder="مثلاً eastus"></label>
+            <label class="inline-check"><input type="checkbox" name="azure_enabled" value="1" @checked($azure->enabled)> فعال باشد</label>
+            <label>سقف ثانیه ماهانه<input type="number" name="azure_quota_limit_seconds" min="0" value="{{ $azure->quota_limit_seconds ?? 0 }}"></label>
+        </div>
+        <div>
+            <h3>Google Cloud Speech — موتور پشتیبان</h3>
+            <label>Project ID<input name="google_project_id" value="{{ $google->credentials_array['project_id'] ?? '' }}"></label>
+            <label>Service Account Email<input name="google_client_email" value="{{ $google->credentials_array['client_email'] ?? '' }}"></label>
+            <label>Private Key<textarea name="google_private_key" rows="4" autocomplete="off" placeholder="{{ filled($google->credentials_array['private_key'] ?? null) ? 'کلید ثبت شده؛ برای تغییر وارد کنید' : '-----BEGIN PRIVATE KEY-----' }}"></textarea></label>
+            <label>Region<input name="google_region" value="{{ $google->metadata['region'] ?? 'us' }}"></label>
+            <label class="inline-check"><input type="checkbox" name="google_enabled" value="1" @checked($google->enabled)> فعال باشد</label>
+            <label>سقف ثانیه ماهانه<input type="number" name="google_quota_limit_seconds" min="0" value="{{ $google->quota_limit_seconds ?? 0 }}"></label>
+        </div>
+        <div class="wide"><button type="submit">ذخیره حساب‌های صوتی</button></div>
+    </form>
+</section>
+<script>
+async function farastProbe(url, targetId) {
+    const target = document.getElementById(targetId);
+    target.textContent = 'در حال بررسی…';
+    try {
+        const response = await fetch(url, {headers:{'Accept':'application/json'}, credentials:'same-origin'});
+        const result = await response.json();
+        target.textContent = result.message || (response.ok ? 'اتصال پاسخ داد.' : 'تست ناموفق بود.');
+    } catch (_) {
+        target.textContent = 'خطای ارتباط با سرور.';
+    }
+}
+</script>
 
 <section class="control-card">
     <h2>افزودن حساب و کلید جدید</h2>
