@@ -52,7 +52,7 @@ class StorageConnectionService
             $result = $verifyWriteAccess
                 ? $this->filesIr()->probeWriteAccess($volume)
                 : $this->filesIr()->probe($volume);
-            if ($shouldRefreshInventory) {
+            if ($shouldRefreshInventory || $verifyWriteAccess) {
                 try {
                     $inventory = $this->filesIr()->inventory($volume);
                 } catch (\\Throwable $exception) {
@@ -104,7 +104,7 @@ class StorageConnectionService
                 $capabilities['list'] = false;
                 $capabilities['bucket_metrics'] = false;
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
-                unset($metadata['inventory_source']);
+                unset($metadata['inventory_source'], $metadata['provider_total_bytes'], $metadata['provider_remaining_bytes']);
             }
         }
 
