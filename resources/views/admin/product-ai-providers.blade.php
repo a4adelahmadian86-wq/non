@@ -265,5 +265,35 @@ async function farastProbe(url, targetId) {
     </table></div>
     <div>{{ $accounts->links() }}</div>
 </section>
+
+<section class="control-card" style="margin-top:18px">
+    <h2>وضعیت یکپارچه اتصال و سلامت ارائه‌دهندگان</h2>
+    <p>وضعیت پیکربندی، دسترسی API، تأیید اتصال و آمادگی مدل از کاتالوگ عملیاتی موجود خوانده می‌شود.</p>
+    <div style="overflow:auto">
+        <table style="width:100%;border-collapse:collapse;min-width:1000px">
+            <thead><tr><th>ارائه‌دهنده</th><th>نوع</th><th>مدل</th><th>قابلیت‌ها</th><th>وضعیت</th><th>دسترسی API</th><th>تأیید اتصال</th><th>آمادگی مدل</th><th>آخرین موفقیت</th><th>آخرین خطا</th><th>اولویت</th><th>سهمیه</th></tr></thead>
+            <tbody>
+            @forelse($providers as $provider)
+                <tr>
+                    <td>{{ $provider['name'] }}</td>
+                    <td>{{ strtoupper($provider['type']) }}</td>
+                    <td>{{ $provider['model'] ?: '—' }}</td>
+                    <td>{{ implode(', ', $provider['capabilities']) }}</td>
+                    <td>{{ match($provider['status']) { 'healthy' => 'اتصال تأییدشده و آماده', 'unverified' => 'پیکربندی شده · تأییدنشده', 'configured' => 'اعتبارنامه ثبت شده · نیازمند تست', 'unavailable' => 'اعتبارنامه موجود نیست', 'degraded' => 'نیازمند بررسی؛ API یا مدل ناقص', 'stale' => 'آخرین بررسی منقضی شده؛ تست مجدد لازم است', 'unconfigured' => 'اعتبارنامه ناقص', 'disabled' => 'غیرفعال', default => $provider['status'] } }}</td>
+                    <td>{{ ($provider['api_reachable'] ?? false) ? 'در دسترس' : 'تأییدنشده / قطع' }}</td>
+                    <td>{{ ($provider['connection_verified'] ?? false) ? 'تأییدشده' : 'تأییدنشده' }}</td>
+                    <td>{{ ($provider['ready'] ?? false) ? 'آماده' : 'آماده نیست' }}</td>
+                    <td>{{ $provider['last_success_at'] ?? 'هنوز ثبت نشده' }}</td>
+                    <td>{{ $provider['last_failure_code'] ?? '—' }}</td>
+                    <td>{{ $provider['priority'] }}</td>
+                    <td>{{ $provider['quota'] ? number_format($provider['quota']['used']) . ' / ' . ($provider['quota']['limit'] === null ? '∞' : number_format($provider['quota']['limit'])) : '—' }}</td>
+                </tr>
+            @empty
+                <tr><td colspan="12">هنوز اطلاعاتی از کاتالوگ عملیاتی ارائه‌دهندگان ثبت نشده است.</td></tr>
+            @endforelse
+            </tbody>
+        </table>
+    </div>
+</section>
 </div>
 @endsection
