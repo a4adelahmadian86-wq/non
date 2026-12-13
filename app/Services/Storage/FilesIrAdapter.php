@@ -104,6 +104,37 @@ class FilesIrAdapter
         return $row;
     }
 
+
+    private function findUploadedEntry(StorageVolume $volume, string $key, int $expectedSize): ?array
+    {
+        try {
+            $response = $this->request($volume, 'GET', 'drive/file-entries', [
+                'query' => [
+                    'query' => basename($key),
+                    'workspaceId' => $this->workspaceId($volume),
+                    'perPage' => 50,
+                ],
+            ]);
+            $entries = json_decode((string) $response->getBody(), true);
+            if (! is_array($entries)) return null;
+
+            foreach ($entries as $entry) {
+                if (! is_array($entry)
+                    || ! is_numeric($entry['id'] ?? null)
+                    || (string) ($entry['name'] ?? '') !== basename($key)
+                    || (int) ($entry['file_size'] ?? -1) !== $expectedSize) {
+                    continue;
+                }
+
+                return $entry;
+            }
+        } catch (Throwable $exception) {
+            report($exception);
+        }
+
+        return null;
+    }
+
     public function putFile(StorageVolume $volume, string $key, string $localPath): void
     {
         $key = StoragePath::normalizeObjectKey($key);
@@ -121,6 +152,9 @@ class FilesIrAdapter
             throw new RuntimeException('فایل مبدأ برای آپلود Files.ir قابل خواندن نیست.');
         }
 
+        $expectedSize = (int) filesize($localPath);
+        $entry = null;
+        $uploadFailure = null;
         try {
             $response = $this->request($volume, 'POST', 'uploads', [
                 'timeout' => max(300, (int) config('storage_management.filesir.upload_timeout', 1800)),
@@ -130,18 +164,26 @@ class FilesIrAdapter
                     ['name' => 'relativePath', 'contents' => ltrim($key, '/')],
                 ],
             ]);
+            $payload = json_decode((string) $response->getBody(), true);
+            $entry = is_array($payload) ? ($payload['fileEntry'] ?? null) : null;
+        } catch (Throwable $exception) {
+            $uploadFailure = $exception;
         } finally {
             fclose($stream);
         }
 
-        $payload = json_decode((string) $response->getBody(), true);
-        $entry = is_array($payload) ? ($payload['fileEntry'] ?? null) : null;
         $entryId = is_array($entry) ? filter_var($entry['id'] ?? null, FILTER_VALIDATE_INT) : false;
         $remoteSize = is_array($entry) ? filter_var($entry['file_size'] ?? null, FILTER_VALIDATE_INT) : false;
-        $expectedSize = (int) filesize($localPath);
+        if (! is_array($entry) || $entryId === false || $entryId < 1
+            || ($remoteSize !== false && $remoteSize !== $expectedSize)) {
+            $entry = $this->findUploadedEntry($volume, $key, $expectedSize);
+            $entryId = is_array($entry) ? filter_var($entry['id'] ?? null, FILTER_VALIDATE_INT) : false;
+            $remoteSize = is_array($entry) ? filter_var($entry['file_size'] ?? null, FILTER_VALIDATE_INT) : false;
+        }
 
         if (! is_array($entry) || $entryId === false || $entryId < 1
             || ($remoteSize !== false && $remoteSize !== $expectedSize)) {
+            if ($uploadFailure !== null) throw $uploadFailure;
             throw new RuntimeException('پاسخ آپلود Files.ir فاقد شناسه معتبر یا اندازه منطبق فایل است.');
         }
 
