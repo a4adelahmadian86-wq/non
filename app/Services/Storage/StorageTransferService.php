@@ -608,15 +608,6 @@ class StorageTransferService
                     }
                     continue;
                 }
-                
-                // Once the encrypted knowledge bundle reaches its approved remote
-                // volume, re-run the publisher's verification path so it can safely
-                // prune SQL staging only after the bundle is readable and current.
-                $committedFile = $file->fresh();
-                if ($committedFile && $this->isKnowledgeBundleCandidate($committedFile)) {
-                    PublishProductKnowledgeBundle::dispatch((int) $committedFile->source_id);
-                }
-
 
                 try {
                     if ($source->exists($file->file_key) && ! $source->delete($file->file_key)) {
@@ -631,6 +622,18 @@ class StorageTransferService
                 }
 
                 $this->cleanupOrphanedSource($file->fresh());
+
+                // This follow-up is best-effort: a synchronous queue failure must
+                // never roll back an already committed remote object.
+                try {
+                    $committedFile = $file->fresh();
+                    if ($committedFile && $this->isKnowledgeBundleCandidate($committedFile)) {
+                        PublishProductKnowledgeBundle::dispatch((int) $committedFile->source_id);
+                    }
+                } catch (\\Throwable $dispatchException) {
+                    report($dispatchException);
+                }
+
                 $moved++;
             } catch (\Throwable $exception) {
                 if ($uploaded || $writeAttempted) {
