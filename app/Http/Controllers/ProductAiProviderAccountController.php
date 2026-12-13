@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\AiProviderAccount;
+use App\Models\VoiceProviderAccount;
+use App\Models\SiteSetting;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -64,12 +66,29 @@ class ProductAiProviderAccountController extends Controller
         $usage = $usageQuery->groupBy('usage_accounts.provider', 'usage_events.quota_group')
             ->get()->keyBy(fn ($item) => $item->provider.'|'.$item->quota_group);
 
+        $legacyCredentialStatus = [
+            'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists(),
+            'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists(),
+            'groq' => SiteSetting::query()->where('key', 'voice_groq_key')->where('is_secret', true)->exists(),
+        ];
+        $voiceAccounts = VoiceProviderAccount::query()
+            ->whereIn('provider', ['gladia', 'azure', 'google'])
+            ->get()->keyBy('provider');
+
         return view('admin.product-ai-providers', [
             'accounts' => $accounts,
             'usage' => $usage,
             'providerCounts' => $providerCounts,
             'selectedProvider' => $selectedProvider,
             'geminiFreeAllowed' => AiProviderAccount::geminiFreeAllowedInCurrentEnvironment(),
+            'legacyCredentialStatus' => $legacyCredentialStatus,
+            'legacyModels' => [
+                'gemini' => SiteSetting::read('gemini_model', config('services.gemini.model', 'gemini-3.8-flash')),
+                'groq' => SiteSetting::read('assistant_groq_model', 'openai/gpt-oss-120b'),
+            ],
+            'gladia' => $voiceAccounts->get('gladia') ?? new VoiceProviderAccount(),
+            'azure' => $voiceAccounts->get('azure') ?? new VoiceProviderAccount(),
+            'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
         ]);
     }
 
