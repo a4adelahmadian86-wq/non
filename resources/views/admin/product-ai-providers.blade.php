@@ -118,13 +118,13 @@ async function farastProbe(url, targetId) {
     <h2>افزودن حساب و کلید جدید</h2>
     <p>برای هر کلید یک رکورد مستقل بساز. چند کلید از یک سازمان فقط برای مدیریت امن کلیدها و دسترس‌پذیری‌اند و سهمیه را افزایش نمی‌دهند. برای هر ارائه‌دهنده فقط یک حساب/گروه سهمیه مجاز است؛ می‌توانی کلیدهای متعدد همان حساب را برای پایداری ثبت کنی. Cloudflare به‌صورت خودکار بر اساس شناسه حساب گروه‌بندی می‌شود؛ برای Groq و Gemini گروه سهمیه سازمان/پروژه اجباری است. ساخت یا چرخاندن حساب‌های جداگانه برای افزایش مصنوعی سهمیه رایگان انجام نمی‌شود. سقف‌های دستی فقط می‌توانند محدودیت را کمتر کنند.</p>
     <div class="provider-summary-grid">
-        <a href="{{ route('admin.product-ai-providers.index') }}" class="provider-summary-card {{ $selectedProvider === null ? 'is-active' : '' }}">
+        <a href="{{ route('admin.ai-providers.index') }}" class="provider-summary-card {{ $selectedProvider === null ? 'is-active' : '' }}">
             <small>همه موتورهای هوش مصنوعی</small>
             <strong>{{ (int) $providerCounts->sum() }}</strong>
             <span>کلید ثبت‌شده</span>
         </a>
         @foreach(['cloudflare'=>'Cloudflare Workers AI','groq'=>'Groq','gemini'=>'Gemini'] as $provider=>$label)
-            <a href="{{ route('admin.product-ai-providers.index', ['provider' => $provider]) }}" class="provider-summary-card {{ $selectedProvider === $provider ? 'is-active' : '' }}">
+            <a href="{{ route('admin.ai-providers.index', ['provider' => $provider]) }}" class="provider-summary-card {{ $selectedProvider === $provider ? 'is-active' : '' }}">
                 <small>{{ $label }}</small>
                 <strong>{{ (int) ($providerCounts[$provider] ?? 0) }}</strong>
                 <span>کلید ثبت‌شده</span>
