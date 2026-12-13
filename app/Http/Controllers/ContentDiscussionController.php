@@ -172,6 +172,7 @@ class ContentDiscussionController extends Controller {
   $reply=ContentDiscussion::create([
    'target_type'=>$discussion->target_type,
    'target_key'=>$discussion->target_key,
+   'course_lesson_id'=>$discussion->course_lesson_id,
    'kind'=>'reply',
    'parent_id'=>$discussion->id,
    'user_id'=>$request->user()->id,
@@ -407,7 +408,7 @@ class ContentDiscussionController extends Controller {
  public function reply(Request $request,ContentDiscussion $discussion) {
   $request->merge(['body'=>is_string($request->input('body'))?trim($request->input('body')):$request->input('body')]);
   abort_unless($discussion->parent_id===null && $discussion->status==='approved',404);$data=$request->validate(['body'=>['required','string','min:2','max:3000']]);
-  $reply=ContentDiscussion::create(['target_type'=>$discussion->target_type,'target_key'=>$discussion->target_key,'kind'=>'reply','parent_id'=>$discussion->id,'user_id'=>$request->user()->id,'body'=>trim($data['body']),'status'=>'approved','moderator_id'=>$request->user()->id,'moderated_at'=>now()]);
+  $reply=ContentDiscussion::create(['target_type'=>$discussion->target_type,'target_key'=>$discussion->target_key,'course_lesson_id'=>$discussion->course_lesson_id,'kind'=>'reply','parent_id'=>$discussion->id,'user_id'=>$request->user()->id,'body'=>trim($data['body']),'status'=>'approved','moderator_id'=>$request->user()->id,'moderated_at'=>now()]);
   $this->notifyDiscussionFollowers($reply);
   return back()->with('status','پاسخ شما ثبت و منتشر شد.');
  }
