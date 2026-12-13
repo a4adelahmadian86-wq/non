@@ -971,6 +971,31 @@ class StoreController extends Controller
                     return false;
                 }
 
+                $managedFile = \App\Models\StorageManagedFile::query()
+                    ->where('source_type', \App\Models\StoreProductDocumentArtifact::class)
+                    ->where('source_id', (int) $artifact->id)
+                    ->where('product_id', (int) $document->product_id)
+                    ->where('file_key', $path)
+                    ->where('mime', 'application/pdf')
+                    ->where('size_bytes', $size)
+                    ->where('checksum', $artifactSha)
+                    ->where('classification', StorageManager::NON_CRITICAL)
+                    ->where('visibility', 'private')
+                    ->whereIn('status', ['active', 'pending_transfer'])
+                    ->first();
+
+                if (! $managedFile
+                    || (bool) data_get($managedFile->metadata, 'reference_pending', true)) {
+                    return false;
+                }
+
+                $managedDisk = $managedFile->storage_volume_id
+                    ? 'storage_volume:'.$managedFile->storage_volume_id
+                    : (string) data_get($managedFile->metadata, 'disk', 'private');
+                if ($managedDisk !== $disk || (! $managedFile->storage_volume_id && $disk !== 'private')) {
+                    return false;
+                }
+
                 try {
                     return $storage->exists($disk, $path)
                         && $storage->size($disk, $path) === $size;
