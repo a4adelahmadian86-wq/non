@@ -26,10 +26,10 @@ class EnsureSingleMainAdminAccess
             && $user->isAdmin()
             && hash_equals($configuredMobile, (string) $user->mobile);
 
-        // If ADMIN_MOBILE is not configured, fail closed unless the database
-        // contains exactly one active admin account. This avoids granting access
-        // to every legacy role=admin account while preserving a safe bootstrap.
-        $isSoleActiveAdmin = $configuredMobile === ''
+        // If ADMIN_MOBILE is absent or stale, preserve bootstrap access only
+        // when there is exactly one active admin account. Multiple candidates
+        // remain fail-closed rather than guessing which legacy admin is primary.
+        $isSoleActiveAdmin = ! $isConfiguredMainAdmin
             && $user->isAdmin()
             && ! $user->is_blocked
             && User::query()->where('role', User::ROLE_ADMIN)->where('is_blocked', false)->count() === 1;
