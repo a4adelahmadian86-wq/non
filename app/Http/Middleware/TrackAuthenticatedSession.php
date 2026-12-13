@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\MainAdminAccessPolicy;
 use App\Services\NotificationService;
 use Closure;
 use Illuminate\Http\Request;
@@ -35,6 +36,24 @@ class TrackAuthenticatedSession
             if (! $user) {
                 return $response;
             }
+        }
+
+        // Login controllers authenticate during this middleware's downstream
+        // request. Enforce the launch allowlist before creating a tracked session.
+        if (! app(MainAdminAccessPolicy::class)->allows($user)) {
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+
+            if ($request->expectsJson()) {
+                return response()->json([
+                    'message' => 'دسترسی این حساب در مرحله راه‌اندازی فعال نیست.',
+                ], 403, ['Cache-Control' => 'no-store']);
+            }
+
+            return redirect()
+                ->route('login')
+                ->with('warning', 'دسترسی این حساب در مرحله راه‌اندازی فعال نیست.');
         }
 
         $sessionId = $request->session()->getId();
