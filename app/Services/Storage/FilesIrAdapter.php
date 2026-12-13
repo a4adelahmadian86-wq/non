@@ -345,6 +345,7 @@ class FilesIrAdapter
             return true;
         } catch (RuntimeException $exception) {
             if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
+            if (str_contains($exception->getMessage(), 'HTTP 416') && (int) $row->size_bytes === 0) return true;
             if (! str_contains($exception->getMessage(), 'HTTP 405') && ! str_contains($exception->getMessage(), 'HTTP 501')) {
                 throw $exception;
             }
@@ -359,6 +360,7 @@ class FilesIrAdapter
             ]);
         } catch (RuntimeException $exception) {
             if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
+            if (str_contains($exception->getMessage(), 'HTTP 416') && (int) $row->size_bytes === 0) return true;
             throw $exception;
         }
         $status = $response->getStatusCode();
