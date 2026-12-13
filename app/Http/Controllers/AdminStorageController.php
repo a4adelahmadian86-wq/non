@@ -47,8 +47,8 @@ class AdminStorageController extends Controller
 
     public function index(?StorageConnectionService $connections = null)
     {
-        // Only registered S3 endpoints are remote storage connections. Local
-        // staging disks and historical logical drive definitions are not buckets.
+        // Only registered remote S3 and Files.ir connections are shown. Local
+        // staging disks and historical logical drive definitions are not hosts.
         $volumes = StorageVolume::uniquePhysicalConnections(
             StorageVolume::query()->whereIn('driver', ['s3', 'filesir'])
                 ->orderBy('drive_key')->orderBy('priority')->get()
@@ -155,15 +155,15 @@ class AdminStorageController extends Controller
                 ) ? min((int) ($volume->capacity_bytes ?? 4_500_000_000), 4_500_000_000) : (int) $volume->capacity_bytes) : null,
                 'used' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_used_bytes')) : null,
                 'objects' => $inventoryKnown ? (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($volume->metadata, 'inventory_snapshot_object_count')) : null,
-                'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : 'اندازه اشیای فهرست‌شده',
-                'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : 'تعداد اشیای فهرست‌شده',
+                'usage_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'مصرف اعلامی آروان' : ($inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'filesir_account_usage_managed_index') ? 'مصرف کل حساب Files.ir' : 'اندازه اشیای فهرست‌شده'),
+                'objects_label' => $inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'arvan_bucket_metrics') ? 'تعداد اشیای آروان' : ($inventoryKnown && $items->every(fn (StorageVolume $volume) => data_get($volume->metadata, 'inventory_source') === 'filesir_account_usage_managed_index') ? 'فایل‌های ثبت‌شده در FARAST' : 'تعداد اشیای فهرست‌شده'),
                 'inventory_known' => $inventoryKnown,
                 'pending' => (int) ($files->pending_count ?? 0),
                 'reserved_bytes' => (int) ($reservations->reserved_bytes ?? 0),
                 'reserved_objects' => (int) ($reservations->reserved_objects ?? 0),
                 'cleanup_pending' => (int) ($reservations->cleanup_pending_count ?? 0),
                 'monthly_usage' => [
-                    'available' => $usageLedgerAvailable,
+                    'available' => $usageLedgerAvailable && $items->every(fn (StorageVolume $volume) => $volume->driver === 's3'),
                     'requests' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'request_count', 0)),
                     'head' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'head_requests', 0)),
                     'get' => (int) $items->sum(fn (StorageVolume $volume) => (int) data_get($usageByVolume->get($volume->id), 'get_requests', 0)),
