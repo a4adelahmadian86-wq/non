@@ -557,7 +557,6 @@ test.describe('Real admin product workflow', () => {
     await page.keyboard.press('Tab');
     await expect(page.locator('[data-intake-start]')).toBeFocused();
   });
-});
   test('creates, replies to, closes, and rates a real support ticket', async ({ page }) => {
     test.setTimeout(120_000);
     page.setDefaultTimeout(15_000);
