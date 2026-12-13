@@ -477,6 +477,9 @@ class StoreProductIntakeWorkflowTest extends TestCase
             ->assertSee('product-intake-session.js', false)
             ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول')
             ->assertSee('ناظر هوشمند');
+
+        $this->assertStringNotContainsString('data-ai-content-field="slug"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
+        $this->assertStringNotContainsString('data-ai-content-field="license_type"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
     }
 
 
