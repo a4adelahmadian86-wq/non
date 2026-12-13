@@ -901,6 +901,12 @@ class StorageManager
                 return null;
             }
 
+            // A Files.ir account-usage failure makes its quota unknown. Keep the last snapshot for display,
+            // but do not reserve new writes until a later health check refreshes it successfully.
+            if ($volume->driver === 'filesir' && filled(data_get($volume->metadata, 'inventory_error'))) {
+                return null;
+            }
+
             // The Iran knowledge bucket must have a verified starting inventory
             // before any write can reserve capacity. A successful HEAD health
             // probe alone cannot establish that pre-existing objects fit the
