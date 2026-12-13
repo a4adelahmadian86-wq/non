@@ -1224,6 +1224,46 @@ class StoreReaderAccessTest extends TestCase
     }
 
 
+    private function createManagedReaderPdfArtifact(
+        StoreProductDocument $document,
+        string $pdfBytes,
+        ?string $artifactSourceSha = null
+    ): void {
+        $managed = app(StorageManager::class)->storeContents(
+            $pdfBytes,
+            'reader-v1.pdf',
+            'application/pdf',
+            StorageManager::NON_CRITICAL,
+            'store-product-artifact',
+            \App\Models\StoreProductDocumentArtifact::class,
+            null,
+            (int) $document->product_id,
+            'private'
+        );
+
+        $artifact = $document->artifacts()->create([
+            'artifact_type' => 'reader_pdf',
+            'version' => 1,
+            'disk' => $managed['disk'],
+            'path' => $managed['path'],
+            'mime' => 'application/pdf',
+            'size_bytes' => (int) $managed['size_bytes'],
+            'sha256' => (string) $managed['sha256'],
+            'metadata_json' => [
+                'source_sha256' => $artifactSourceSha ?? $document->source_sha256,
+                'conversion_engine' => 'phpword_dompdf',
+                'generated_once' => true,
+            ],
+        ]);
+
+        app(StorageManager::class)->bindReference(
+            (int) $managed['managed_file_id'],
+            \App\Models\StoreProductDocumentArtifact::class,
+            (int) $artifact->id,
+            (int) $document->product_id
+        );
+    }
+
     private function makeEntitledReaderDocumentWithoutPageRows(string $extension): array
     {
         [$product, $sample] = $this->makePreviewFixture();
@@ -1309,18 +1349,7 @@ class StoreReaderAccessTest extends TestCase
     {
         [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
         $stalePdfBytes = "%PDF-1.4 stale converted document";
-        $stalePdfPath = 'store/products/'.$product->id.'/artifacts/stale-reader-v1.pdf';
-        Storage::disk('private')->put($stalePdfPath, $stalePdfBytes);
-        $document->artifacts()->create([
-            'artifact_type' => 'reader_pdf',
-            'version' => 1,
-            'disk' => 'private',
-            'path' => $stalePdfPath,
-            'mime' => 'application/pdf',
-            'size_bytes' => strlen($stalePdfBytes),
-            'sha256' => hash('sha256', $stalePdfBytes),
-            'metadata_json' => ['source_sha256' => str_repeat('f', 64)],
-        ]);
+        $this->createManagedReaderPdfArtifact($document, $stalePdfBytes, str_repeat('f', 64));
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
@@ -1340,23 +1369,7 @@ class StoreReaderAccessTest extends TestCase
     {
         [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
         $pdfBytes = "%PDF-1.7\nprivate converted Word PDF bytes\n%%EOF";
-        $pdfPath = 'store/products/'.$product->id.'/artifacts/'.$document->source_sha256.'/reader-v1.pdf';
-        Storage::disk('private')->put($pdfPath, $pdfBytes);
-
-        $document->artifacts()->create([
-            'artifact_type' => 'reader_pdf',
-            'version' => 1,
-            'disk' => 'private',
-            'path' => $pdfPath,
-            'mime' => 'application/pdf',
-            'size_bytes' => strlen($pdfBytes),
-            'sha256' => hash('sha256', $pdfBytes),
-            'metadata_json' => [
-                'source_sha256' => $document->source_sha256,
-                'conversion_engine' => 'phpword_dompdf',
-                'generated_once' => true,
-            ],
-        ]);
+        $this->createManagedReaderPdfArtifact($document, $pdfBytes);
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
