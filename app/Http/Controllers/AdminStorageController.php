@@ -286,7 +286,7 @@ class AdminStorageController extends Controller
 
             $value = filter_var($connection[$field], FILTER_VALIDATE_INT);
             if ($value === false || $value < 1) {
-                return back()->withErrors(['connection_json' => "مقدار {$field} باید عدد صحیح مثبت باشد."])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => "مقدار {$field} باید عدد صحیح مثبت باشد."])->withInput($request->except(['connection_json', 'password']));
             }
 
             $limits[$field] = $value;
@@ -295,12 +295,12 @@ class AdminStorageController extends Controller
         $defaultHealthCheckInterval = $driver === 'filesir' ? 60 : ($data['drive_key'] === 'iran_primary' ? 1440 : 5);
         $healthCheckInterval = filter_var($connection['health_check_interval_minutes'] ?? $defaultHealthCheckInterval, FILTER_VALIDATE_INT);
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
-            return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
+            return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except(['connection_json', 'password']));
         }
         if ($data['drive_key'] === 'iran_primary' && $healthCheckInterval !== 1440) {
             return back()->withErrors([
                 'connection_json' => 'برای جلوگیری از مصرف غیرضروری عملیات رایگان آروان، بررسی خودکار درایو اصلی ایران حداقل روزی یک‌بار و دقیقاً هر ۱۴۴۰ دقیقه انجام می‌شود.',
-            ])->withInput($request->except('connection_json'));
+            ])->withInput($request->except(['connection_json', 'password']));
         }
 
         $credentials = (array) ($connection['credentials'] ?? []);
@@ -314,12 +314,12 @@ class AdminStorageController extends Controller
                 || rtrim((string) ($parsedFilesIr['path'] ?? ''), '/') !== '/api/v1'
                 || isset($parsedFilesIr['user']) || isset($parsedFilesIr['pass'])
                 || isset($parsedFilesIr['query']) || isset($parsedFilesIr['fragment'])) {
-                return back()->withErrors(['connection_json' => 'نشانی API فایلز باید دقیقاً HTTPS://my.files.ir/api/v1 و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => 'نشانی API فایلز باید دقیقاً HTTPS://my.files.ir/api/v1 و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except(['connection_json', 'password']));
             }
             $apiKey = trim((string) ($credentials['api_key'] ?? ''));
             $workspaceId = filter_var($connection['workspace_id'] ?? ($credentials['workspace_id'] ?? null), FILTER_VALIDATE_INT);
             if ($apiKey === '' || $workspaceId === false || $workspaceId === null || $workspaceId < 0) {
-                return back()->withErrors(['connection_json' => 'برای Files.ir واردکردن credentials.api_key و workspace_id معتبر الزامی است.'])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => 'برای Files.ir واردکردن credentials.api_key و workspace_id معتبر الزامی است.'])->withInput($request->except(['connection_json', 'password']));
             }
             $accountFingerprint = hash('sha256', $apiKey);
             $existingFilesIrAccount = StorageVolume::query()
@@ -331,7 +331,7 @@ class AdminStorageController extends Controller
                     return $existingKey !== '' && hash_equals($accountFingerprint, hash('sha256', $existingKey));
                 });
             if ($existingFilesIrAccount) {
-                return back()->withErrors(['connection_json' => 'این حساب Files.ir قبلاً ثبت شده است؛ برای جلوگیری از دوباره‌شماری سهمیه، همان اتصال را استفاده کنید یا ابتدا اتصال قبلی را حذف کنید.'])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => 'این حساب Files.ir قبلاً ثبت شده است؛ برای جلوگیری از دوباره‌شماری سهمیه، همان اتصال را استفاده کنید یا ابتدا اتصال قبلی را حذف کنید.'])->withInput($request->except(['connection_json', 'password']));
             }
             $credentials['api_key'] = $apiKey;
             $credentials['workspace_id'] = (int) $workspaceId;
@@ -339,7 +339,7 @@ class AdminStorageController extends Controller
             $bucket = (string) $workspaceId;
             $provider = 'files.ir';
             if ($data['drive_key'] !== 'iran_product_primary') {
-                return back()->withErrors(['connection_json' => 'Files.ir برای فایل‌های محصول فقط در درایو عملیاتی محصولات ثبت می‌شود؛ IP عمومی آن در شبکه ایران است، اما محل فیزیکی مبدأ ذخیره‌سازی باید از ارائه‌دهنده تأیید شود. مخزن دانش هوش مصنوعی و مقصد بکاپ خارجی جدا می‌مانند.'])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => 'Files.ir برای فایل‌های محصول فقط در درایو عملیاتی محصولات ثبت می‌شود؛ IP عمومی آن در شبکه ایران است، اما محل فیزیکی مبدأ ذخیره‌سازی باید از ارائه‌دهنده تأیید شود. مخزن دانش هوش مصنوعی و مقصد بکاپ خارجی جدا می‌مانند.'])->withInput($request->except(['connection_json', 'password']));
             }
         } elseif ($driver === 's3') {
             $parsedEndpoint = parse_url($endpoint);
@@ -350,7 +350,7 @@ class AdminStorageController extends Controller
                 || isset($parsedEndpoint['pass'])
                 || isset($parsedEndpoint['query'])
                 || isset($parsedEndpoint['fragment'])) {
-                return back()->withErrors(['connection_json' => 'Endpoint سرویس ذخیره‌سازی باید HTTPS معتبر و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except('connection_json'));
+                return back()->withErrors(['connection_json' => 'Endpoint سرویس ذخیره‌سازی باید HTTPS معتبر و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except(['connection_json', 'password']));
             }
         }
         $bucket = $driver === 'filesir'
@@ -367,13 +367,13 @@ class AdminStorageController extends Controller
         if (! app()->environment('testing') && $data['drive_key'] === 'iran_primary' && $bucket !== 'farast-knowledge-ir') {
             return back()->withErrors([
                 'connection_json' => 'درایو iran_primary فقط مجاز به استفاده از باکت اختصاصی farast-knowledge-ir است.',
-            ])->withInput($request->except('connection_json'));
+            ])->withInput($request->except(['connection_json', 'password']));
         }
 
         if ($isArvanEndpoint && $data['drive_key'] !== 'iran_primary') {
             return back()->withErrors([
                 'connection_json' => 'آروان فقط برای مخزن اختصاصی پایگاه دانش هوش مصنوعی مجاز است و نمی‌تواند به درایو فایل‌های عملیاتی یا بکاپ متصل شود.',
-            ])->withInput($request->except('connection_json'));
+            ])->withInput($request->except(['connection_json', 'password']));
         }
 
         $existingArvanVolume = null;
@@ -400,7 +400,7 @@ class AdminStorageController extends Controller
                 } else {
                     return back()->withErrors([
                         'connection_json' => 'این باکت آروان قبلاً ثبت شده است؛ از همان volume موجود استفاده کنید و اتصال تکراری نسازید.',
-                    ])->withInput($request->except('connection_json'));
+                    ])->withInput($request->except(['connection_json', 'password']));
                 }
             }
         }
@@ -432,7 +432,7 @@ class AdminStorageController extends Controller
             if ($legacyProductObjects > 0) {
                 return back()->withErrors([
                     'connection_json' => 'تا زمانی که فایل‌های محصول قدیمی از درایو ایران خارج و بررسی نشده‌اند، اتصال آروان برای پایگاه دانش مجاز نیست.',
-                ])->withInput($request->except('connection_json'));
+                ])->withInput($request->except(['connection_json', 'password']));
             }
         }
 
@@ -451,7 +451,7 @@ class AdminStorageController extends Controller
                 || ! $bucketValid) {
                 return back()->withErrors([
                     'connection_json' => 'درایو اصلی ایران فقط برای endpoint فعال Standard ایران مرکزی (ir-central1) مجاز است. Endpoint و Region باید دقیقاً مطابق یکدیگر باشند و نام باکت فقط شامل حروف کوچک انگلیسی، عدد و خط تیره باشد. endpointهای در حال راه‌اندازی، اروپا و HiOps پذیرفته نمی‌شوند.',
-                ])->withInput($request->except('connection_json'));
+                ])->withInput($request->except(['connection_json', 'password']));
             }
 
             $provider = 'arvan';
@@ -488,7 +488,7 @@ class AdminStorageController extends Controller
             && DB::table('storage_volume_reservations')->where('storage_volume_id', $existingArvanVolume->id)->exists()) {
             return back()->withErrors([
                 'connection_json' => 'تا زمان تعیین تکلیف رزروهای فعال یا پاک‌سازی‌نشده، تغییر endpoint، bucket یا کلیدهای این اتصال مجاز نیست.',
-            ])->withInput($request->except('connection_json'));
+            ])->withInput($request->except(['connection_json', 'password']));
         }
 
         if ($existingArvanVolume) {
