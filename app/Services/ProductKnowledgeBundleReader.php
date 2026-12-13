@@ -17,9 +17,7 @@ class ProductKnowledgeBundleReader
 {
     public function __construct(
         private readonly StorageManager $storage,
-        private readonly ProductMetadataReviewGate $reviewGate,
-        private readonly KnowledgeBundleCipher $cipher,
-        private readonly KnowledgeBundleLocalCache $bundleCache
+        private readonly ProductMetadataReviewGate $reviewGate
     ) {}
 
     /**
@@ -100,7 +98,10 @@ class ProductKnowledgeBundleReader
                 }
             }
 
-            $encrypted = $this->bundleCache->get(
+            // Resolve optional bundle helpers only after an approved bundle is actually needed.
+            $bundleCache = app(KnowledgeBundleLocalCache::class);
+            $cipher = app(KnowledgeBundleCipher::class);
+            $encrypted = $bundleCache->get(
                 'managed:'.$managed->id.':'.$managed->file_key,
                 strtolower((string) $managed->checksum),
                 fn (): string => $this->storage->get($disk, (string) $managed->file_key)
@@ -109,7 +110,7 @@ class ProductKnowledgeBundleReader
                 throw new \RuntimeException('checksum بسته رمزنگاری‌شده با رکورد ذخیره‌سازی مطابقت ندارد.');
             }
 
-            $compressed = $this->cipher->decrypt($encrypted);
+            $compressed = $cipher->decrypt($encrypted);
             $json = gzdecode($compressed, 64 * 1024 * 1024);
             if (! is_string($json) || $json === '') {
                 throw new \RuntimeException('بازکردن بسته فشرده دانش ناموفق بود.');
