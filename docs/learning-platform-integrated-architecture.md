@@ -124,6 +124,8 @@ These are cross-domain rules; each must be enforced in application services and 
 12. Cross-module reporting must not reconstruct business truth from loosely related UI fields or browser state.
 13. No new paid service, hosted IDE, video platform, or external runtime is introduced without explicit approval.
 14. Where a capability cannot be delivered under the absolute cost constraint, record the limitation and a feasible alternative; do not silently weaken the requirement.
+15. Any authenticated site member may ask a question about a course, including a published lesson, without purchasing or enrolling in that course; questions remain subject to the existing moderation and notification workflow.
+16. A course rating/review may be created or edited only while the author has a valid, active enrollment in that same course. Enforce this on the server using the canonical library entitlement and enrollment lifecycle; do not alter review eligibility for non-course digital products without a separate product decision.
 
 ## 5. Runtime and infrastructure strategy
 
