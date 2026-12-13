@@ -81,9 +81,10 @@ class StorageConnectionService
             throw new RuntimeException('درایور این سرویس هنوز پشتیبانی نمی‌شود.');
         }
 
+        $persistInventory = $shouldRefreshInventory || ($volume->driver === 'filesir' && $verifyWriteAccess);
         $capabilities = array_merge((array) $volume->capabilities, $result);
         $metadata = (array) $volume->metadata;
-        if ($shouldRefreshInventory) {
+        if ($persistInventory) {
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             if ($inventory !== null) {
                 $source = $inventory['source'] ?? 's3_list_objects_v2';
@@ -124,7 +125,7 @@ class StorageConnectionService
             'metadata' => $metadata,
         ])->save();
 
-        if ($shouldRefreshInventory) {
+        if ($persistInventory) {
             $result['inventory_refreshed'] = $inventory !== null;
             $result['inventory_error'] = $inventoryError;
         }
