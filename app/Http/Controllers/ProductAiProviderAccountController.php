@@ -68,7 +68,11 @@ class ProductAiProviderAccountController extends Controller
         $usage = $usageQuery->groupBy('usage_accounts.provider', 'usage_events.quota_group')
             ->get()->keyBy(fn ($item) => $item->provider.'|'.$item->quota_group);
 
-        $providerCatalog = $providerRegistry->catalog();
+        $canManageVoice = $console->sectionAllowed(request()->user(), 'voice');
+        $providerCatalog = collect($providerRegistry->catalog())
+            ->filter(fn (array $provider) => $canManageVoice || ($provider['type'] ?? null) !== 'voice')
+            ->values()
+            ->all();
         $legacyCredentialStatus = [
             'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists() || filled(config('services.gemini.key')),
             'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists() || filled(config('services.files.key')),
@@ -92,7 +96,7 @@ class ProductAiProviderAccountController extends Controller
             'gladia' => $voiceAccounts->get('gladia') ?? new VoiceProviderAccount(),
             'azure' => $voiceAccounts->get('azure') ?? new VoiceProviderAccount(),
             'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
-            'canManageVoice' => $console->sectionAllowed(request()->user(), 'voice'),
+            'canManageVoice' => $canManageVoice,
             'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
             'providers' => $providerCatalog,
         ]);
