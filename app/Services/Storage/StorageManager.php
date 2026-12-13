@@ -903,8 +903,21 @@ class StorageManager
 
             // A Files.ir account-usage failure makes its quota unknown. Keep the last snapshot for display,
             // but do not reserve new writes until a later health check refreshes it successfully.
-            if ($volume->driver === 'filesir' && filled(data_get($volume->metadata, 'inventory_error'))) {
-                return null;
+            if ($volume->driver === 'filesir') {
+                if (filled(data_get($volume->metadata, 'inventory_error'))) {
+                    return null;
+                }
+
+                try {
+                    $quotaCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
+                    $quotaCheckedAt = $quotaCheckedAt ? \\Illuminate\\Support\\Carbon::parse($quotaCheckedAt) : null;
+                } catch (\\Throwable) {
+                    $quotaCheckedAt = null;
+                }
+                $quotaMaxAgeMinutes = max(15, (int) ($volume->health_check_interval_minutes ?: 60) * 2);
+                if (! $quotaCheckedAt || $quotaCheckedAt->lt(now()->subMinutes($quotaMaxAgeMinutes))) {
+                    return null;
+                }
             }
 
             // The Iran knowledge bucket must have a verified starting inventory
