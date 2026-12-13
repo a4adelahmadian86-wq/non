@@ -307,6 +307,18 @@ class AdminStorageController extends Controller
             if ($apiKey === '' || $workspaceId === false || $workspaceId === null || $workspaceId < 0) {
                 return back()->withErrors(['connection_json' => 'برای Files.ir واردکردن credentials.api_key و workspace_id معتبر الزامی است.'])->withInput($request->except('connection_json'));
             }
+            $accountFingerprint = hash('sha256', $apiKey);
+            $existingFilesIrAccount = StorageVolume::query()
+                ->where('driver', 'filesir')
+                ->get()
+                ->first(function (StorageVolume $existing) use ($accountFingerprint): bool {
+                    $existingKey = trim((string) data_get($existing->credentials, 'api_key', ''));
+
+                    return $existingKey !== '' && hash_equals($accountFingerprint, hash('sha256', $existingKey));
+                });
+            if ($existingFilesIrAccount) {
+                return back()->withErrors(['connection_json' => 'این حساب Files.ir قبلاً ثبت شده است؛ برای جلوگیری از دوباره‌شماری سهمیه، همان اتصال را استفاده کنید یا ابتدا اتصال قبلی را حذف کنید.'])->withInput($request->except('connection_json'));
+            }
             $credentials['api_key'] = $apiKey;
             $credentials['workspace_id'] = (int) $workspaceId;
             $credentials['bucket'] = (string) $workspaceId;
