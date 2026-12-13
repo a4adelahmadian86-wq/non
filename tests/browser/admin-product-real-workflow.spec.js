@@ -141,6 +141,97 @@ test.describe('Real admin product workflow', () => {
     await expect.poll(() => page.evaluate(() => window.__wizardSubmitted === true)).toBe(true);
   });
 
+  test('submits the reviewed intake and mounts the product editor without a page navigation', async ({ page }) => {
+    await page.route('**/admin/store/intakes/session-123/submit', async route => {
+      expect(route.request().headers()['accept']).toContain('application/json');
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          created: true,
+          product_id: 321,
+          product_type: 'digital_file',
+          edit_url: '/admin/store/321/edit',
+          course_url: null,
+        }),
+      });
+    });
+    await page.route('**/admin/store/321/edit', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: `<!doctype html><html><head></head><body>
+          <div class="product-editor" data-edit-state="mounted">
+            <div class="store-section-head"><h1>ویرایش محصول ثبت‌شده</h1></div>
+            <form id="productEditorForm" method="post" action="/admin/store/321">
+              <input name="title" value="محصول ثبت‌شده">
+            </form>
+          </div>
+        </body></html>`,
+      });
+    });
+
+    await page.setContent(`
+      <meta name="csrf-token" content="test-token">
+      <main class="product-editor">
+        <div class="store-section-head"><h1>افزودن محصول</h1></div>
+        <form id="productEditorForm" method="post" action="/admin/store/intakes/session-123/submit">
+          <button type="submit" id="productSaveButton">ثبت محصول</button>
+          <div data-product-intake data-embedded="1" data-session-id="session-123"
+            data-product-type="digital_file"
+            data-progress-url-template="/admin/store/intakes/__SESSION__"
+            data-preflight-url-template="/admin/store/intakes/__SESSION__/files/preflight"
+            data-confirm-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__/confirm"
+            data-cancel-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__"
+            data-retry-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__/retry-review">
+            <p data-intake-message role="status"></p>
+            <div data-intake-drop-overlay hidden></div>
+            <section data-intake-upload hidden>
+              <span data-intake-type-label></span>
+              <input type="file" data-intake-file-picker>
+              <input type="file" data-intake-folder-picker>
+              <div data-stat-files></div><div data-stat-folders></div>
+              <div data-stat-archives></div><div data-stat-size></div>
+              <div data-intake-file-list></div>
+              <button type="button" data-intake-process></button>
+              <button type="button" data-intake-clear></button>
+            </section>
+            <section data-intake-review hidden>
+              <div data-progress-uploaded></div><div data-progress-reviewed></div>
+              <div data-progress-pending></div><div data-progress-attention></div>
+              <div data-intake-review-list></div>
+              <div data-intake-attention hidden></div>
+            </section>
+            <section data-intake-next hidden><p data-intake-editor-status></p></section>
+          </div>
+        </form>
+      </main>
+      <div data-intake-file-modal>
+        <h3 data-intake-file-title></h3>
+        <div data-intake-file-report></div>
+        <button type="button" data-intake-file-confirm></button>
+        <button type="button" data-intake-file-reject></button>
+      </div>`);
+    const form = page.locator('#productEditorForm');
+    await form.evaluate(node => {
+      node.dataset.intakeSessionId = 'session-123';
+      node.dataset.intakeFilesReviewed = '1';
+    });
+    await page.addScriptTag({ path: 'public/js/product-intake-session.js' });
+
+    const submitResponse = page.waitForResponse(response =>
+      response.url().endsWith('/admin/store/intakes/session-123/submit') &&
+      response.request().method() === 'POST'
+    );
+    await page.locator('#productSaveButton').click();
+    expect((await submitResponse).status()).toBe(201);
+    await expect(page.locator('.product-editor[data-edit-state="mounted"]')).toBeVisible();
+    await expect(page.locator('h1', { hasText: 'ویرایش محصول ثبت‌شده' })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/store\/321\/edit$/);
+    await expect(page.locator('[data-product-workspace-status]')).toContainText('رسانه‌ها و فایل‌ها');
+  });
+
   test('creates the private intake session after step one and places file selection only in step four', async ({ page }) => {
     test.setTimeout(60_000);
     await signInAsSeededAdmin(page);
