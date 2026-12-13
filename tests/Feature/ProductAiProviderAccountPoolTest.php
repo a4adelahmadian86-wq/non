@@ -1087,6 +1087,8 @@ class ProductAiProviderAccountPoolTest extends TestCase
             foreach ($children as $child) {
                 $this->assertSame("READY", trim((string) fgets($child['socket'])));
             }
+            // Re-open the parent's test transaction only after the workers fork.
+            $default->beginTransaction();
             foreach ($children as $child) {
                 fwrite($child['socket'], "GO\n");
             }
@@ -1124,12 +1126,15 @@ class ProductAiProviderAccountPoolTest extends TestCase
                         fwrite($child['socket'], "GO\n");
                     }
                 }
+                $goSent = true;
             }
             foreach ($children as $child) {
                 if (is_resource($child['socket'])) {
+                    stream_set_blocking($child['socket'], true);
+                    fgets($child['socket']);
                     fclose($child['socket']);
                 }
-                pcntl_waitpid($child['pid'], $status, WNOHANG);
+                pcntl_waitpid($child['pid'], $status);
             }
 
             $cleanup = DB::connection($concurrentConnection);
