@@ -14,7 +14,7 @@ class SingleMainAdminAccessTest extends TestCase
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_admin.master_admin_mobile' => '09151234567',
         ]);
 
         $admin = User::factory()->create([
@@ -39,7 +39,7 @@ class SingleMainAdminAccessTest extends TestCase
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_admin.master_admin_mobile' => '09151234567',
         ]);
 
         User::factory()->create([
@@ -57,25 +57,24 @@ class SingleMainAdminAccessTest extends TestCase
         $this->assertGuest();
     }
 
-    public function test_missing_bootstrap_mobile_fails_closed_when_multiple_active_admins_exist(): void
+    public function test_missing_canonical_root_mobile_fails_closed_even_when_one_admin_exists(): void
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '',
+            'farast_admin.master_admin_mobile' => '',
         ]);
 
-        $firstAdmin = User::factory()->create(['role' => User::ROLE_ADMIN, 'is_blocked' => false]);
-        User::factory()->create(['role' => User::ROLE_ADMIN, 'is_blocked' => false]);
+        $onlyAdmin = User::factory()->create(['role' => User::ROLE_ADMIN, 'is_blocked' => false]);
 
-        $this->actingAs($firstAdmin)->get('/login')->assertRedirect(route('login'));
+        $this->actingAs($onlyAdmin)->get('/login')->assertRedirect(route('login'));
         $this->assertGuest();
     }
 
-    public function test_a_sole_active_admin_is_preserved_when_bootstrap_mobile_is_stale(): void
+    public function test_stale_canonical_root_mobile_does_not_grant_access_to_another_admin(): void
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '09159999999',
+            'farast_admin.master_admin_mobile' => '09159999999',
         ]);
 
         $admin = User::factory()->create([
@@ -84,14 +83,15 @@ class SingleMainAdminAccessTest extends TestCase
             'is_blocked' => false,
         ]);
 
-        $this->actingAs($admin)->get('/login')->assertOk();
+        $this->actingAs($admin)->get('/login')->assertRedirect(route('login'));
+        $this->assertGuest();
     }
 
     public function test_single_admin_guard_can_be_disabled_for_an_explicitly_authorized_opening(): void
     {
         config([
             'farast_access.single_admin_mode' => false,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_admin.master_admin_mobile' => '09151234567',
         ]);
 
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
