@@ -303,6 +303,7 @@ class AdminStorageController extends Controller
             }
             $credentials['api_key'] = $apiKey;
             $credentials['workspace_id'] = (int) $workspaceId;
+            $credentials['bucket'] = (string) $workspaceId;
             $bucket = (string) $workspaceId;
             $provider = 'files.ir';
             if (! in_array($data['drive_key'], ['foreign_primary', 'foreign_backup'], true)) {
