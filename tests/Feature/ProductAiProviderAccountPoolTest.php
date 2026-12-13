@@ -981,4 +981,140 @@ class ProductAiProviderAccountPoolTest extends TestCase
         Http::assertNothingSent();
     }
 
+
+    public function test_parallel_mysql_leases_cannot_oversubscribe_a_shared_provider_quota(): void
+    {
+        if (DB::connection()->getDriverName() !== 'mysql') {
+            $this->markTestSkipped('This concurrency regression requires MySQL row locks.');
+        }
+        if (! function_exists('pcntl_fork')) {
+            $this->markTestSkipped('The MySQL concurrency runner requires pcntl.');
+        }
+
+        $defaultConnection = DB::getDefaultConnection();
+        $concurrentConnection = 'mysql_parallel_ai_test';
+        config([
+            'database.connections.'.$concurrentConnection => config('database.connections.'.$defaultConnection),
+        ]);
+        DB::purge($concurrentConnection);
+        $gate = DB::connection($concurrentConnection);
+        $quotaGroup = 'parallel-test-'.bin2hex(random_bytes(8));
+
+        $account = new AiProviderAccount();
+        $account->setConnection($concurrentConnection);
+        $account->fill([
+            'provider' => 'cloudflare',
+            'account_label' => 'Parallel quota regression',
+            'account_identifier' => '0123456789abcdef0123456789abcdef',
+            'quota_group' => $quotaGroup,
+            'models' => ['text' => '@cf/openai/gpt-oss-20b'],
+            'capabilities' => ['text'],
+            'enabled' => true,
+            'free_tier_confirmed' => true,
+            'privacy_confirmed' => true,
+            'content_training_confirmed' => false,
+            'vision_privacy_confirmed' => false,
+            'audio_privacy_confirmed' => false,
+            'provider_terms_confirmed' => true,
+            'zdr_confirmed' => false,
+            'requests_per_day' => 1,
+            'tokens_per_day' => 100000,
+            'daily_provider_units_limit' => 10000,
+            'max_concurrency' => 10,
+            'priority' => 1,
+            'last_success_at' => now(),
+        ]);
+        $account->api_key = 'parallel-test-secret';
+        $account->save();
+
+        $children = [];
+        try {
+            // Hold the quota-group row lock until both independent PHP processes
+            // are ready. Both lease transactions must queue behind this lock.
+            $gate->beginTransaction();
+            $gate->table('ai_provider_accounts')
+                ->where('id', $account->id)
+                ->lockForUpdate()
+                ->first();
+
+            for ($index = 0; $index < 2; $index++) {
+                $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+                if ($pair === false) {
+                    throw new RuntimeException('Unable to create the MySQL concurrency test socket.');
+                }
+
+                $pid = pcntl_fork();
+                if ($pid === -1) {
+                    fclose($pair[0]);
+                    fclose($pair[1]);
+                    throw new RuntimeException('Unable to fork a MySQL concurrency test worker.');
+                }
+
+                if ($pid === 0) {
+                    fclose($pair[0]);
+                    fwrite($pair[1], "READY\\n");
+                    fgets($pair[1]);
+                    DB::purge($concurrentConnection);
+                    DB::purge($defaultConnection);
+
+                    try {
+                        $lease = app(ProductAiAccountBroker::class)->lease('text', 100);
+                        $result = ['success' => true, 'request_id' => $lease['request_id']];
+                    } catch (\\Throwable $exception) {
+                        $result = ['success' => false, 'error' => $exception->getMessage()];
+                    }
+
+                    fwrite($pair[1], json_encode($result, JSON_UNESCAPED_SLASHES)."\\n");
+                    fclose($pair[1]);
+                    exit(0);
+                }
+
+                fclose($pair[1]);
+                stream_set_blocking($pair[0], true);
+                $children[] = ['pid' => $pid, 'socket' => $pair[0]];
+            }
+
+            foreach ($children as $child) {
+                $this->assertSame("READY", trim((string) fgets($child['socket'])));
+            }
+            foreach ($children as $child) {
+                fwrite($child['socket'], "GO\\n");
+            }
+
+            // Releasing this lock lets the two real broker transactions race.
+            // The first committed reservation must be visible to the second.
+            $gate->commit();
+
+            $results = [];
+            foreach ($children as $child) {
+                $line = fgets($child['socket']);
+                $this->assertIsString($line, 'A parallel broker worker did not return a result.');
+                $results[] = json_decode($line, true, 512, JSON_THROW_ON_ERROR);
+                fclose($child['socket']);
+                pcntl_waitpid($child['pid'], $status);
+                $this->assertSame(0, pcntl_wexitstatus($status));
+            }
+
+            $successful = array_values(array_filter($results, fn (array $result) => ($result['success'] ?? false) === true));
+            $rejected = array_values(array_filter($results, fn (array $result) => ($result['error'] ?? null) === 'no_eligible_ai_provider_capacity'));
+            $this->assertCount(1, $successful, json_encode($results));
+            $this->assertCount(1, $rejected, json_encode($results));
+            $this->assertSame(1, $gate->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->count());
+        } finally {
+            if ($gate->transactionLevel() > 0) {
+                $gate->rollBack();
+            }
+            foreach ($children as $child) {
+                if (is_resource($child['socket'])) {
+                    fclose($child['socket']);
+                }
+                pcntl_waitpid($child['pid'], $status, WNOHANG);
+            }
+            $gate->table('ai_provider_usage_events')->where('quota_group', $quotaGroup)->delete();
+            $gate->table('ai_provider_accounts')->where('id', $account->id)->delete();
+            DB::purge($concurrentConnection);
+        }
+    }
+
+
 }
