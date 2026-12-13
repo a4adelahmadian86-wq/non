@@ -1322,4 +1322,57 @@ class StoreReaderAccessTest extends TestCase
             ->assertDontSee(route('store.preview', $sample), false);
     }
 
+
+    public function test_paid_docx_uses_preconverted_private_pdf_when_bundle_hydration_fails(): void
+    {
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $pdfBytes = "%PDF-1.7\nprivate converted Word PDF bytes\n%%EOF";
+        $pdfPath = 'store/products/'.$product->id.'/artifacts/'.$document->source_sha256.'/reader-v1.pdf';
+        Storage::disk('private')->put($pdfPath, $pdfBytes);
+
+        $document->artifacts()->create([
+            'artifact_type' => 'reader_pdf',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => $pdfPath,
+            'mime' => 'application/pdf',
+            'size_bytes' => strlen($pdfBytes),
+            'sha256' => hash('sha256', $pdfBytes),
+            'metadata_json' => [
+                'source_sha256' => $document->source_sha256,
+                'conversion_engine' => 'phpword_dompdf',
+                'generated_once' => true,
+            ],
+        ]);
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $page = $this->actingAs($user)->get(route('store.reader', $product->slug));
+        $page->assertOk()
+            ->assertSee('data-reader-mode="document"', false)
+            ->assertSee('data-pdf-url="'.route('store.reader.pdf', $product).'"', false)
+            ->assertSee('نسخهٔ PDF آماده‌شده از Word')
+            ->assertDontSee(route('store.preview', $sample), false);
+
+        $head = $this->actingAs($user)->call('HEAD', route('store.reader.pdf', $product));
+        $head->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Length', (string) strlen($pdfBytes))
+            ->assertHeader('Accept-Ranges', 'bytes');
+
+        $pdf = $this->actingAs($user)->get(route('store.reader.pdf', $product));
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($pdfBytes, $pdf->streamedContent());
+
+        $range = $this->actingAs($user)
+            ->withHeader('Range', 'bytes=1-7')
+            ->get(route('store.reader.pdf', $product));
+        $range->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 1-7/'.strlen($pdfBytes))
+            ->assertHeader('Content-Length', '7');
+        $this->assertSame(substr($pdfBytes, 1, 7), $range->streamedContent());
+    }
+
 }
