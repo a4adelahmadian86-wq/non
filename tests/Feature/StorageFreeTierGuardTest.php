@@ -183,7 +183,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections->shouldReceive('verify')
             ->once()
             ->with(Mockery::type(StorageVolume::class), false, true, true)
-            ->andReturnNull();
+            ->andReturn(['inventory_refreshed' => true]);
 
         $request = Request::create('/admin/storage', 'POST', [
             'drive_key' => 'iran_primary',
