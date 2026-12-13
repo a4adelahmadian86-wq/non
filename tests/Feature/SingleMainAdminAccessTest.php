@@ -35,6 +35,28 @@ class SingleMainAdminAccessTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_non_admin_is_rejected_during_the_login_response_before_session_tracking(): void
+    {
+        config([
+            'farast_access.single_admin_mode' => true,
+            'farast_access.main_admin_mobile' => '09151234567',
+        ]);
+
+        User::factory()->create([
+            'mobile' => '09150000001',
+            'password' => 'secret-password',
+            'role' => User::ROLE_EMPLOYEE,
+            'is_blocked' => false,
+        ]);
+
+        $this->postJson('/login/phone', ['mobile' => '09150000001'])->assertOk();
+
+        $this->post('/login/password', ['password' => 'secret-password'])
+            ->assertRedirect(route('login'));
+
+        $this->assertGuest();
+    }
+
     public function test_missing_bootstrap_mobile_fails_closed_when_multiple_active_admins_exist(): void
     {
         config([
