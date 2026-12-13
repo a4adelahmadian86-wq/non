@@ -9,7 +9,15 @@ use RuntimeException;
 
 class StorageConnectionService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        private readonly ?FilesIrAdapter $filesIr = null
+    ) {}
+
+    private function filesIr(): FilesIrAdapter
+    {
+        return $this->filesIr ?? app(FilesIrAdapter::class);
+    }
 
     /**
      * Verify a volume. Scheduled callers can set $skipInventory to avoid
@@ -36,6 +44,17 @@ class StorageConnectionService
                 try {
                     $inventory = $this->s3->inventory($volume);
                 } catch (\Throwable $exception) {
+                    $inventoryError = mb_substr($exception->getMessage(), 0, 400);
+                }
+            }
+        } elseif ($volume->driver === 'filesir') {
+            $result = $verifyWriteAccess
+                ? $this->filesIr()->probeWriteAccess($volume)
+                : $this->filesIr()->probe($volume);
+            if ($shouldRefreshInventory) {
+                try {
+                    $inventory = $this->filesIr()->inventory($volume);
+                } catch (\\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
                 }
             }
@@ -69,6 +88,8 @@ class StorageConnectionService
                 $source = $inventory['source'] ?? 's3_list_objects_v2';
                 $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true);
                 $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
+                $capabilities['provider_usage'] = $source === 'filesir_account_usage_managed_index';
+                $capabilities['managed_index'] = $source === 'filesir_account_usage_managed_index';
                 $metadata['inventory_checked_at'] = now()->toIso8601String();
                 $metadata['inventory_source'] = $source;
                 $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
