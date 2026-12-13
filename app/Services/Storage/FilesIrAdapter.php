@@ -30,7 +30,7 @@ class FilesIrAdapter
         if ($token === '' || ! is_array($parsed)
             || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
             || strtolower((string) ($parsed['host'] ?? '')) !== 'my.files.ir'
-            || ! str_starts_with(rtrim((string) ($parsed['path'] ?? ''), '/'), '/api/v1')
+            || rtrim((string) ($parsed['path'] ?? ''), '/') !== '/api/v1'
             || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])) {
             throw new RuntimeException('تنظیمات امن Files.ir ناقص یا نامعتبر است؛ HTTPS، دامنه رسمی API و API Key را بررسی کنید.');
         }
@@ -264,7 +264,12 @@ class FilesIrAdapter
 
     public function exists(StorageVolume $volume, string $key): bool
     {
-        $row = $this->objectRow($volume, $key);
+        try {
+            $row = $this->objectRow($volume, $key);
+        } catch (RuntimeException $exception) {
+            if (str_contains($exception->getMessage(), 'در دفتر ثبت ذخیره‌سازی پیدا نشد')) return false;
+            throw $exception;
+        }
         $path = 'file-entries/'.rawurlencode((string) $row->remote_entry_id);
 
         try {
@@ -279,10 +284,15 @@ class FilesIrAdapter
 
         // HEAD is not in the published contract. Fall back to the documented
         // binary GET with a one-byte range; close immediately if Range is ignored.
-        $response = $this->request($volume, 'GET', $path, [
-            'headers' => ['Range' => 'bytes=0-0'],
-            'stream' => true,
-        ]);
+        try {
+            $response = $this->request($volume, 'GET', $path, [
+                'headers' => ['Range' => 'bytes=0-0'],
+                'stream' => true,
+            ]);
+        } catch (RuntimeException $exception) {
+            if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
+            throw $exception;
+        }
         $status = $response->getStatusCode();
         $response->getBody()->close();
 
