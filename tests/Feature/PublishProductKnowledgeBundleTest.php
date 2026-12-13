@@ -256,7 +256,9 @@ class PublishProductKnowledgeBundleTest extends TestCase
         );
 
         $this->app->bind(KnowledgeBundleCipher::class, function (): never {
-            throw new \RuntimeException('Optional knowledge cipher is unavailable.');
+            throw new \Illuminate\Contracts\Container\BindingResolutionException(
+                'Target class [App\Services\Storage\KnowledgeBundleCipher] does not exist.'
+            );
         });
         $cipherFallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
