@@ -49,6 +49,22 @@ class SingleMainAdminAccessTest extends TestCase
         $this->assertGuest();
     }
 
+    public function test_a_sole_active_admin_is_preserved_when_bootstrap_mobile_is_stale(): void
+    {
+        config([
+            'farast_access.single_admin_mode' => true,
+            'farast_access.main_admin_mobile' => '09159999999',
+        ]);
+
+        $admin = User::factory()->create([
+            'mobile' => '09151234567',
+            'role' => User::ROLE_ADMIN,
+            'is_blocked' => false,
+        ]);
+
+        $this->actingAs($admin)->get('/login')->assertOk();
+    }
+
     public function test_single_admin_guard_can_be_disabled_for_an_explicitly_authorized_opening(): void
     {
         config([
