@@ -63,14 +63,17 @@
             <button type="button" onclick="farastProbe('{{ route('admin.providers.groq.test') }}','legacyGroqStatus')">تست اتصال</button>
             <span id="legacyGroqStatus" role="status"></span>
         </form>
+        @if($canManageSettings)
         <form method="post" action="{{ route('admin.settings.update') }}">@csrf
             <h3>Files — مسیر پردازش فایل قدیمی</h3>
             <label>API Key<input type="password" name="files_api_key" autocomplete="new-password" placeholder="{{ $legacyCredentialStatus['files'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Files' }}"></label>
             <p><small>این اعتبارنامه در تنظیمات قدیمی سایت نگهداری می‌شود؛ تست مستقل آن در این نسخه موجود نیست.</small></p>
             <button type="submit">ذخیره کلید Files</button>
         </form>
+        @endif
     </div>
 </section>
+@if($canManageVoice)
 <section class="control-card">
     <h2>حساب‌های سرویس صوتی و گفتار</h2>
     <p>کلیدها و حساب‌های صوتی نیز در همین مرکز مدیریت می‌شوند. با خالی گذاشتن فیلد کلید، مقدار قبلی حفظ می‌شود.</p>
@@ -100,6 +103,7 @@
         <div class="wide"><button type="submit">ذخیره حساب‌های صوتی</button></div>
     </form>
 </section>
+@endif
 <script>
 async function farastProbe(url, targetId) {
     const target = document.getElementById(targetId);
