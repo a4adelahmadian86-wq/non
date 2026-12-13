@@ -46,6 +46,16 @@ return [
         'key' => env('FILES_API_KEY'),
     ],
 
+    // Files.ir remains opt-in until its live upload and recovery contract is verified.
+    'files_ir' => [
+        'enabled' => filter_var(env('FILES_IR_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'base_url' => env('FILES_IR_API_BASE_URL', 'https://my.files.ir/api/v1'),
+        'token' => env('FILES_IR_API_TOKEN', ''),
+        'workspace_id' => env('FILES_IR_WORKSPACE_ID', ''),
+        'max_single_upload_bytes' => max(1, (int) env('FILES_IR_MAX_SINGLE_UPLOAD_BYTES', 25 * 1024 * 1024)),
+        'timeout' => max(10, min(300, (int) env('FILES_IR_TIMEOUT', 60))),
+    ],
+
     'groq' => [
         'key' => env('GROQ_API_KEY'),
     ],
