@@ -214,7 +214,7 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         _FakeAsyncClient.responses = [_FakeResponse(429), _FakeResponse(503), _FakeResponse(503), _FakeResponse(429), _FakeResponse(503), _FakeResponse(503)]
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
-                result = await analyze_extracted_content("x" * 24_001, {})
+                result = await analyze_extracted_content("x" * 18_000, {})
 
         self.assertEqual(result["analysis_status"], "failed")
         self.assertEqual(result["successful_analysis_batches"], 0)
@@ -226,7 +226,7 @@ class ProductSupervisorProviderDiagnosticsTests(unittest.IsolatedAsyncioTestCase
         _FakeAsyncClient.responses = [_success_response(), _FakeResponse(503), _FakeResponse(503), _FakeResponse(503)]
         with patch.dict(os.environ, {"GROQ_API_KEY": "test-key", "GROQ_ZDR_CONFIRMED": "true"}, clear=False):
             with patch("file_pipeline.httpx.AsyncClient", _FakeAsyncClient):
-                result = await analyze_extracted_content("x" * 24_001, {})
+                result = await analyze_extracted_content("x" * 18_000, {})
 
         self.assertEqual(result["analysis_status"], "partial")
         self.assertEqual(result["analysis_batch_count"], 2)
