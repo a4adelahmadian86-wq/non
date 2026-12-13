@@ -1,0 +1,404 @@
+<?php
+
+namespace App\Services\Storage;
+
+use App\Models\StorageVolume;
+use GuzzleHttp\Client;
+use GuzzleHttp\Exception\GuzzleException;
+use Illuminate\Support\Facades\DB;
+use RuntimeException;
+use Throwable;
+
+/**
+ * Files.ir is a REST drive API, not an S3 endpoint.
+ *
+ * API contract is intentionally isolated here. The documented /uploads,
+ * /file-entries/{id}, /file-entries/delete, /user/space-usage and
+ * /me/workspaces endpoints are used; no undocumented chunk protocol is assumed.
+ */
+class FilesIrAdapter
+{
+    private function client(StorageVolume $volume): Client
+    {
+        $credentials = (array) $volume->credentials;
+        $token = trim((string) ($credentials['api_key'] ?? ''));
+        $base = rtrim((string) ($volume->endpoint ?: 'https://my.files.ir/api/v1'), '/');
+        $parsed = parse_url($base);
+
+        if ($token === '' || ! is_array($parsed)
+            || strtolower((string) ($parsed['scheme'] ?? '')) !== 'https'
+            || strtolower((string) ($parsed['host'] ?? '')) !== 'my.files.ir'
+            || ! str_starts_with(rtrim((string) ($parsed['path'] ?? ''), '/'), '/api/v1')
+            || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])) {
+            throw new RuntimeException('تنظیمات امن Files.ir ناقص یا نامعتبر است؛ HTTPS، دامنه رسمی API و API Key را بررسی کنید.');
+        }
+
+        return new Client([
+            'base_uri' => $base.'/',
+            'connect_timeout' => max(1, (int) config('storage_management.health.connect_timeout', 8)),
+            'timeout' => max(10, (int) config('storage_management.health.request_timeout', 300)),
+            'http_errors' => false,
+            'verify' => true,
+            'allow_redirects' => false,
+            'headers' => [
+                'Authorization' => 'Bearer '.$token,
+                'Accept' => 'application/json, application/octet-stream',
+            ],
+        ]);
+    }
+
+    private function workspaceId(StorageVolume $volume): int
+    {
+        $id = filter_var($volume->bucket, FILTER_VALIDATE_INT);
+        if ($id === false || $id < 0) {
+            throw new RuntimeException('شناسه Workspace در تنظیمات Files.ir معتبر نیست.');
+        }
+
+        return (int) $id;
+    }
+
+    private function request(StorageVolume $volume, string $method, string $path, array $options = [])
+    {
+        try {
+            $response = $this->client($volume)->request($method, ltrim($path, '/'), $options);
+        } catch (GuzzleException $exception) {
+            throw new RuntimeException('ارتباط با Files.ir برقرار نشد: '.$exception->getMessage(), 0, $exception);
+        }
+
+        $status = $response->getStatusCode();
+        if ($status < 200 || $status >= 300) {
+            $body = (string) $response->getBody();
+            $detail = '';
+            $decoded = json_decode($body, true);
+            if (is_array($decoded)) {
+                $detail = (string) ($decoded['message'] ?? $decoded['error'] ?? '');
+            }
+            throw new RuntimeException('Files.ir پاسخ HTTP '.$status.' برگرداند.'.($detail !== '' ? ' '.$detail : ''));
+        }
+
+        return $response;
+    }
+
+    private function objectRow(StorageVolume $volume, string $key): object
+    {
+        $row = DB::table('storage_volume_objects')
+            ->where('storage_volume_id', $volume->id)
+            ->where('object_key_hash', hash('sha256', $key))
+            ->first();
+
+        if (! $row || ! hash_equals((string) $row->object_key, $key)) {
+            throw new RuntimeException('شناسه فایل Files.ir برای این کلید در دفتر ثبت ذخیره‌سازی پیدا نشد.');
+        }
+
+        return $row;
+    }
+
+    public function putFile(StorageVolume $volume, string $key, string $localPath): void
+    {
+        if (! is_file($localPath) || is_link($localPath)) {
+            throw new RuntimeException('فایل مبدأ معتبر برای آپلود Files.ir وجود ندارد.');
+        }
+
+        $hash = hash('sha256', $key);
+        if (DB::table('storage_volume_objects')->where('storage_volume_id', $volume->id)->where('object_key_hash', $hash)->exists()) {
+            throw new RuntimeException('این کلید قبلاً در نگاشت Files.ir ثبت شده است؛ کلید جدید بسازید.');
+        }
+
+        $stream = fopen($localPath, 'rb');
+        if (! is_resource($stream)) {
+            throw new RuntimeException('فایل مبدأ برای آپلود Files.ir قابل خواندن نیست.');
+        }
+
+        try {
+            $response = $this->request($volume, 'POST', 'uploads', [
+                'multipart' => [
+                    ['name' => 'file', 'contents' => $stream, 'filename' => basename($key)],
+                    ['name' => 'workspaceId', 'contents' => (string) $this->workspaceId($volume)],
+                    ['name' => 'relativePath', 'contents' => ltrim($key, '/')],
+                ],
+            ]);
+        } finally {
+            fclose($stream);
+        }
+
+        $payload = json_decode((string) $response->getBody(), true);
+        $entry = is_array($payload) ? ($payload['fileEntry'] ?? null) : null;
+        $entryId = is_array($entry) ? filter_var($entry['id'] ?? null, FILTER_VALIDATE_INT) : false;
+        $remoteSize = is_array($entry) ? filter_var($entry['file_size'] ?? null, FILTER_VALIDATE_INT) : false;
+        $expectedSize = (int) filesize($localPath);
+
+        if (! is_array($entry) || $entryId === false || $entryId < 1
+            || ($remoteSize !== false && $remoteSize !== $expectedSize)) {
+            throw new RuntimeException('پاسخ آپلود Files.ir فاقد شناسه معتبر یا اندازه منطبق فایل است.');
+        }
+
+        DB::table('storage_volume_objects')->insert([
+            'storage_volume_id' => $volume->id,
+            'object_key' => $key,
+            'object_key_hash' => $hash,
+            'remote_entry_id' => (string) $entryId,
+            'size_bytes' => $expectedSize,
+            'checksum' => hash_file('sha256', $localPath),
+            'metadata' => json_encode([
+                'workspace_id' => $this->workspaceId($volume),
+                'remote_name' => (string) ($entry['name'] ?? basename($key)),
+                'remote_mime' => (string) ($entry['mime'] ?? 'application/octet-stream'),
+                'created_at' => $entry['created_at'] ?? null,
+            ], JSON_UNESCAPED_SLASHES),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+    }
+
+    public function verifyUploadedObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
+    {
+        $row = $this->objectRow($volume, $key);
+        if ((int) $row->size_bytes !== $expectedSize) {
+            throw new RuntimeException('اندازه ثبت‌شده فایل Files.ir با فایل مبدأ مطابقت ندارد.');
+        }
+
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-verify');
+        if (! is_string($temporary)) {
+            throw new RuntimeException('ساخت فایل موقت برای تأیید Files.ir ناموفق بود.');
+        }
+
+        try {
+            $this->downloadEntryTo($volume, (string) $row->remote_entry_id, $temporary);
+            $actualSize = @filesize($temporary);
+            $actualChecksum = @hash_file('sha256', $temporary);
+            if ($actualSize !== $expectedSize || ! is_string($actualChecksum)
+                || ! hash_equals(strtolower($expectedChecksum), strtolower($actualChecksum))) {
+                throw new RuntimeException('تأیید کامل اندازه و SHA-256 فایل آپلودشده در Files.ir ناموفق بود.');
+            }
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    private function downloadEntryTo(StorageVolume $volume, string $entryId, string $target, ?string $range = null): array
+    {
+        if (! ctype_digit($entryId) || (int) $entryId < 1) {
+            throw new RuntimeException('شناسه فایل دوردست Files.ir نامعتبر است.');
+        }
+
+        $headers = [];
+        if ($range !== null) {
+            $headers['Range'] = $range;
+        }
+
+        $response = $this->request($volume, 'GET', 'file-entries/'.$entryId, [
+            'headers' => $headers,
+            'stream' => true,
+        ]);
+        $body = $response->getBody();
+        $output = fopen($target, $range === null ? 'wb' : 'c+b');
+        if (! is_resource($output)) {
+            throw new RuntimeException('فایل مقصد برای دریافت Files.ir باز نشد.');
+        }
+
+        try {
+            if ($range !== null && $response->getStatusCode() === 206) {
+                ftruncate($output, 0);
+                rewind($output);
+            } elseif ($range !== null && $response->getStatusCode() === 200) {
+                // Range is not guaranteed by the published API. Stream and seek locally.
+                [$start] = $this->parseRange($range);
+                $skip = $start;
+                while ($skip > 0 && ! $body->eof()) {
+                    $chunk = $body->read(min(65536, $skip));
+                    if ($chunk === '') break;
+                    $skip -= strlen($chunk);
+                }
+                if ($skip !== 0) {
+                    throw new RuntimeException('پاسخ Files.ir برای محدوده درخواستی کوتاه‌تر از انتظار بود.');
+                }
+            }
+
+            $copied = stream_copy_to_stream($body->detach(), $output);
+            if ($copied === false) {
+                throw new RuntimeException('جریان دریافت فایل از Files.ir ناقص بود.');
+            }
+        } finally {
+            fclose($output);
+            if (is_resource($body->detach())) {
+                // detached stream ownership is transferred to stream_copy_to_stream.
+            }
+        }
+
+        return ['status' => $response->getStatusCode(), 'bytes' => is_file($target) ? (int) filesize($target) : 0];
+    }
+
+    private function parseRange(string $range): array
+    {
+        if (! preg_match('/^bytes=(\d+)-(\d+)$/', $range, $matches)) {
+            throw new RuntimeException('محدوده دریافت فایل نامعتبر است.');
+        }
+
+        return [(int) $matches[1], (int) $matches[2]];
+    }
+
+    public function exists(StorageVolume $volume, string $key): bool
+    {
+        try {
+            $row = $this->objectRow($volume, $key);
+            $response = $this->client($volume)->request('HEAD', 'file-entries/'.rawurlencode((string) $row->remote_entry_id));
+            if ($response->getStatusCode() === 404) return false;
+            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) return true;
+            // HEAD is not specified in the published API. Mapping is still authoritative;
+            // a metadata GET fallback is deliberately not used because it downloads bytes.
+            throw new RuntimeException('بررسی وجود فایل در Files.ir با HEAD پشتیبانی نشد.');
+        } catch (RuntimeException $exception) {
+            if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
+            throw $exception;
+        } catch (GuzzleException $exception) {
+            throw new RuntimeException('بررسی وجود فایل در Files.ir ناموفق بود: '.$exception->getMessage(), 0, $exception);
+        }
+    }
+
+    public function getContents(StorageVolume $volume, string $key): string
+    {
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-read');
+        if (! is_string($temporary)) throw new RuntimeException('ساخت فایل موقت برای دریافت Files.ir ناموفق بود.');
+        try {
+            $this->downloadTo($volume, $key, $temporary);
+            $contents = file_get_contents($temporary);
+            if ($contents === false) throw new RuntimeException('خواندن فایل دریافتی از Files.ir ناموفق بود.');
+            return $contents;
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    public function downloadTo(StorageVolume $volume, string $key, string $target): void
+    {
+        $row = $this->objectRow($volume, $key);
+        $this->downloadEntryTo($volume, (string) $row->remote_entry_id, $target);
+    }
+
+    public function size(StorageVolume $volume, string $key): int
+    {
+        return (int) $this->objectRow($volume, $key)->size_bytes;
+    }
+
+    public function streamRange(StorageVolume $volume, string $key, int $start, int $length, $output): void
+    {
+        if ($start < 0 || $length < 1 || ! is_resource($output)) {
+            throw new RuntimeException('محدوده دریافت فایل نامعتبر است.');
+        }
+
+        $row = $this->objectRow($volume, $key);
+        $end = min((int) $row->size_bytes - 1, $start + $length - 1);
+        if ($start > $end) throw new RuntimeException('محدوده دریافت خارج از اندازه فایل است.');
+
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-range');
+        if (! is_string($temporary)) throw new RuntimeException('ساخت فایل موقت محدوده Files.ir ناموفق بود.');
+        try {
+            $result = $this->downloadEntryTo($volume, (string) $row->remote_entry_id, $temporary, 'bytes='.$start.'-'.$end);
+            $input = fopen($temporary, 'rb');
+            if (! is_resource($input)) throw new RuntimeException('جریان فایل موقت محدوده Files.ir باز نشد.');
+            try {
+                if ($result['status'] === 200) {
+                    $skip = $start;
+                    while ($skip > 0 && ! feof($input)) {
+                        $chunk = fread($input, min(65536, $skip));
+                        if (! is_string($chunk) || $chunk === '') break;
+                        $skip -= strlen($chunk);
+                    }
+                    if ($skip !== 0) throw new RuntimeException('پرش به محدوده فایل Files.ir ناموفق بود.');
+                }
+                $remaining = $end - $start + 1;
+                while ($remaining > 0 && ! feof($input)) {
+                    $chunk = fread($input, min(65536, $remaining));
+                    if (! is_string($chunk) || $chunk === '') break;
+                    $written = fwrite($output, $chunk);
+                    if ($written !== strlen($chunk)) throw new RuntimeException('ارسال محدوده فایل Files.ir ناقص بود.');
+                    $remaining -= strlen($chunk);
+                }
+                if ($remaining !== 0) throw new RuntimeException('دریافت محدوده فایل Files.ir ناقص بود.');
+            } finally {
+                fclose($input);
+            }
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
+    public function delete(StorageVolume $volume, string $key): void
+    {
+        $row = $this->objectRow($volume, $key);
+        $entryId = (string) $row->remote_entry_id;
+
+        // API contract says permanent deletion only works after an item is in trash.
+        $this->request($volume, 'POST', 'file-entries/delete', [
+            'json' => ['entryIds' => [$entryId], 'deleteForever' => false],
+        ]);
+        $this->request($volume, 'POST', 'file-entries/delete', [
+            'json' => ['entryIds' => [$entryId], 'deleteForever' => true],
+        ]);
+
+        DB::table('storage_volume_objects')
+            ->where('storage_volume_id', $volume->id)
+            ->where('object_key_hash', hash('sha256', $key))
+            ->delete();
+    }
+
+    public function probe(StorageVolume $volume): array
+    {
+        $workspaceId = $this->workspaceId($volume);
+        $workspaces = $this->request($volume, 'GET', 'me/workspaces');
+        $workspacePayload = json_decode((string) $workspaces->getBody(), true);
+        $items = is_array($workspacePayload) ? ($workspacePayload['workspaces'] ?? $workspacePayload) : [];
+        if ($workspaceId > 0) {
+            $found = false;
+            foreach ((array) $items as $workspace) {
+                if ((int) ($workspace['id'] ?? 0) === $workspaceId) {
+                    $found = true;
+                    break;
+                }
+            }
+            if (! $found) throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
+        }
+
+        $usage = $this->request($volume, 'GET', 'user/space-usage');
+        $usagePayload = json_decode((string) $usage->getBody(), true);
+        if (! is_array($usagePayload) || ! is_numeric($usagePayload['used'] ?? null)) {
+            throw new RuntimeException('پاسخ مصرف فضای Files.ir معتبر نیست.');
+        }
+
+        return ['account_access' => true, 'workspace_access' => true, 'read' => true];
+    }
+
+    public function probeWriteAccess(StorageVolume $volume): array
+    {
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
+        if (! is_string($temporary)) throw new RuntimeException('ساخت فایل آزمایشی Files.ir ناموفق بود.');
+        try {
+            file_put_contents($temporary, 'FARAST Files.ir connection probe '.bin2hex(random_bytes(12)));
+            $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+            $this->putFile($volume, $key, $temporary);
+            $this->verifyUploadedObject($volume, $key, hash_file('sha256', $temporary), (int) filesize($temporary));
+            $this->delete($volume, $key);
+        } finally {
+            @unlink($temporary);
+        }
+
+        return ['account_access' => true, 'workspace_access' => true, 'write' => true, 'read' => true, 'delete' => true];
+    }
+
+    public function inventory(StorageVolume $volume): array
+    {
+        $usage = $this->request($volume, 'GET', 'user/space-usage');
+        $payload = json_decode((string) $usage->getBody(), true);
+        if (! is_array($payload) || ! is_numeric($payload['used'] ?? null)) {
+            throw new RuntimeException('مصرف حساب Files.ir قابل دریافت یا تفسیر نیست.');
+        }
+
+        return [
+            'used_bytes' => max(0, (int) $payload['used']),
+            // The public API's space-usage endpoint does not expose a provider-wide object count.
+            // Report only FARAST's mapped entries; the UI labels this source accordingly.
+            'object_count' => (int) DB::table('storage_volume_objects')->where('storage_volume_id', $volume->id)->count(),
+            'source' => 'filesir_account_usage_managed_index',
+        ];
+    }
+}
