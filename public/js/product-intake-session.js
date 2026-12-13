@@ -25,8 +25,19 @@
   const modalReject = modal.querySelector('[data-intake-file-reject]');
   const state = { sessionId: root.dataset.sessionId || null, type: root.dataset.productType || null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null, filesReviewed: false };
   const setEditorStatus = (value) => {
-    const target = document.querySelector('[data-intake-editor-status]')
-      || document.querySelector('[data-intake-message]');
+    let target = document.querySelector('[data-intake-editor-status], [data-intake-message], [data-product-workspace-status]');
+    if (!target) {
+      const workspace = document.querySelector('.product-editor');
+      if (workspace) {
+        target = document.createElement('p');
+        target.className = 'product-ingestion-info';
+        target.dataset.productWorkspaceStatus = '';
+        target.setAttribute('role', 'status');
+        target.setAttribute('aria-live', 'polite');
+        const heading = workspace.querySelector('.store-section-head');
+        (heading || workspace).appendChild(target);
+      }
+    }
     if (target) target.textContent = value;
   };
   const currentWorkspace = (selector) => editorHost?.querySelector(selector) || document.querySelector(selector);
@@ -457,9 +468,9 @@
     loadCourseWorkspace(link.dataset.courseWorkspaceUrl || link.href);
   });
 
-  editorHost?.addEventListener('click', (event) => {
+  document.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-product-workspace-url]');
-    if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
+    if (!link || !document.contains(link) || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
     const existingEditor = currentWorkspace('.product-editor');
