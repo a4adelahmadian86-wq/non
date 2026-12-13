@@ -249,6 +249,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $fallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
         $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
+        $this->assertSame($chunkText, $fallbackDocument->chunks()->first()->content_text);
         $this->app->instance(
             \App\Services\Storage\KnowledgeBundleLocalCache::class,
             new \App\Services\Storage\KnowledgeBundleLocalCache()
@@ -260,6 +261,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $cipherFallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
         $this->assertFalse($cipherFallbackDocument->relationLoaded('chunks'));
+        $this->assertSame($chunkText, $cipherFallbackDocument->chunks()->first()->content_text);
         $this->app->instance(KnowledgeBundleCipher::class, new KnowledgeBundleCipher());
 
         // A second read must use the checksum-verified encrypted local cache,
