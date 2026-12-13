@@ -414,7 +414,7 @@ class FilesIrAdapter
         $this->probe($volume);
         $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
         if (! is_string($temporary)) throw new RuntimeException('ساخت فایل آزمایشی Files.ir ناموفق بود.');
-        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+        $key = 'farast-health-'.bin2hex(random_bytes(16)).'.txt';
         $uploaded = false;
         $failure = null;
         try {
