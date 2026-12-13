@@ -1233,66 +1233,137 @@ async def _analyze_image_with_single_lease(
     account_lease = None
     started = time.monotonic()
     try:
-        account_lease = await broker_lease("vision", estimated_tokens=1200)
-        if account_lease["provider"] != "cloudflare":
-            raise RuntimeError("vision_provider_not_supported")
-        account_id = str(account_lease.get("account_identifier") or "")
-        model = str(account_lease["model"])
-        if not account_id or not model.startswith("@"):
-            raise RuntimeError("invalid_cloudflare_vision_lease")
-        url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
-        headers = {
-            "Authorization": f"Bearer {account_lease['api_key']}",
-            "Accept": "application/json",
-            "Content-Type": "application/json",
-        }
+        # Qwen vision consumes image tokens; reserve conservatively before the
+        # broker chooses either Cloudflare Neurons or explicitly consented Groq.
+        account_lease = await broker_lease("vision", estimated_tokens=5000)
+        provider = str(account_lease.get("provider") or "")
+        model = str(account_lease.get("model") or "")
         async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=8), follow_redirects=False, trust_env=False) as client:
-            response = await client.post(url, headers=headers, json={
-                "task": "query",
-                "image": _cloudflare_image_data_uri(image_bytes, mime),
-                "question": question,
-                "reasoning": True,
-                "temperature": 0.1,
-                "max_tokens": 900,
-                "stream": False,
-            })
-            response.raise_for_status()
-            body = response.json()
-        result = body.get("result")
-        if body.get("success") is False or not isinstance(result, dict):
-            raise ValueError("invalid_vision_response")
-        usage = body.get("usage")
-        if not isinstance(usage, dict):
-            usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
-        try:
-            input_tokens = max(0, int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0))
-        except (TypeError, ValueError):
-            input_tokens = 0
-        try:
-            output_tokens = max(0, int(usage.get("completion_tokens") or usage.get("output_tokens") or 0))
-        except (TypeError, ValueError):
-            output_tokens = 0
-        await broker_report(account_lease, success=True, http_status=response.status_code,
-                            input_tokens=input_tokens, output_tokens=output_tokens,
-                            latency_ms=int((time.monotonic() - started) * 1000),
-                            rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})))
-        return str(result.get("answer") or "")[:5000]
+            if provider == "cloudflare":
+                account_id = str(account_lease.get("account_identifier") or "")
+                if not account_id or not model.startswith("@"):
+                    raise RuntimeError("invalid_cloudflare_vision_lease")
+                url = f"https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/run/{model}"
+                response = await client.post(url, headers={
+                    "Authorization": f"Bearer {account_lease['api_key']}",
+                    "Accept": "application/json",
+                    "Content-Type": "application/json",
+                }, json={
+                    "task": "query",
+                    "image": _cloudflare_image_data_uri(image_bytes, mime),
+                    "question": question,
+                    "reasoning": True,
+                    "temperature": 0.1,
+                    "max_tokens": 900,
+                    "stream": False,
+                })
+                response.raise_for_status()
+                body = response.json()
+                result = body.get("result")
+                if body.get("success") is False or not isinstance(result, dict):
+                    raise ValueError("invalid_vision_response")
+                answer = str(result.get("answer") or "")
+                usage = body.get("usage")
+                if not isinstance(usage, dict):
+                    usage = result.get("usage") if isinstance(result.get("usage"), dict) else {}
+                try:
+                    input_tokens = max(0, int(usage.get("prompt_tokens") or usage.get("input_tokens") or 0))
+                except (TypeError, ValueError):
+                    input_tokens = 0
+                try:
+                    output_tokens = max(0, int(usage.get("completion_tokens") or usage.get("output_tokens") or 0))
+                except (TypeError, ValueError):
+                    output_tokens = 0
+            elif provider == "groq":
+                if model != "qwen/qwen3.8-27b":
+                    raise RuntimeError("invalid_groq_vision_model")
+                response = await client.post(
+                    "https://api.groq.com/openai/v1/chat/completions",
+                    headers={
+                        "Authorization": f"Bearer {account_lease['api_key']}",
+                        "Accept": "application/json",
+                        "Content-Type": "application/json",
+                    },
+                    json={
+                        "model": model,
+                        "messages": [{
+                            "role": "user",
+                            "content": [
+                                {"type": "text", "text": question},
+                                {"type": "image_url", "image_url": {"url": _cloudflare_image_data_uri(image_bytes, mime)}},
+                            ],
+                        }],
+                        "max_completion_tokens": 900,
+                        "temperature": 0.1,
+                        "top_p": 1,
+                        "stream": False,
+                    },
+                )
+                response.raise_for_status()
+                body = response.json()
+                choices = body.get("choices")
+                if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+                    raise ValueError("invalid_groq_vision_response")
+                message = choices[0].get("message") if isinstance(choices[0].get("message"), dict) else {}
+                message_content = message.get("content")
+                if isinstance(message_content, list):
+                    answer = " ".join(
+                        str(part.get("text") or "")
+                        for part in message_content if isinstance(part, dict) and part.get("type") == "text"
+                    )
+                else:
+                    answer = str(message_content or "")
+                if not answer.strip():
+                    raise ValueError("empty_groq_vision_response")
+                usage = body.get("usage") if isinstance(body.get("usage"), dict) else {}
+                try:
+                    input_tokens = max(0, int(usage.get("prompt_tokens") or 0))
+                except (TypeError, ValueError):
+                    input_tokens = 0
+                try:
+                    output_tokens = max(0, int(usage.get("completion_tokens") or 0))
+                except (TypeError, ValueError):
+                    output_tokens = 0
+            else:
+                raise RuntimeError("vision_provider_not_supported")
+
+        await broker_report(
+            account_lease,
+            success=True,
+            http_status=response.status_code,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            latency_ms=int((time.monotonic() - started) * 1000),
+            rate_limits=broker_rate_limit_snapshot(getattr(response, "headers", {})),
+        )
+        return answer[:5000]
     except httpx.HTTPStatusError as exc:
         quota_exhausted = broker_quota_exhausted(account_lease, exc.response)
         rate_limits = broker_rate_limit_snapshot(exc.response.headers)
         if quota_exhausted:
             rate_limits["reset_seconds"] = 86400
-        await broker_report(account_lease or {}, success=False, http_status=exc.response.status_code,
-                            retry_after_seconds=86400 if quota_exhausted else (int(exc.response.headers.get("Retry-After", "60")) if exc.response.headers.get("Retry-After", "").isdigit() else 60),
-                            error_code="provider_quota_exhausted" if quota_exhausted else "vision_http_error",
-                            rate_limits=rate_limits)
+        await broker_report(
+            account_lease or {},
+            success=False,
+            http_status=exc.response.status_code,
+            retry_after_seconds=86400 if quota_exhausted else (
+                int(exc.response.headers.get("Retry-After", "60"))
+                if exc.response.headers.get("Retry-After", "").isdigit() else 60
+            ),
+            error_code="provider_quota_exhausted" if quota_exhausted else "vision_http_error",
+            rate_limits=rate_limits,
+        )
         if quota_exhausted:
             raise RuntimeError("provider_capacity_exhausted") from None
         raise
     except Exception:
         if account_lease:
-            await broker_report(account_lease, success=False, latency_ms=int((time.monotonic() - started) * 1000),
-                                error_code="vision_processing_error")
+            await broker_report(
+                account_lease,
+                success=False,
+                latency_ms=int((time.monotonic() - started) * 1000),
+                error_code="vision_processing_error",
+            )
         raise
 
 
@@ -1410,8 +1481,8 @@ async def _transcribe_audio_with_single_lease(data: bytes, filename: str) -> tup
 
 
 async def analyze_image_with_groq(image_bytes: bytes, mime: str, context: dict[str, Any] | None = None) -> str:
-    """Legacy compatibility shim: image inference is Cloudflare-broker-only."""
-    return ""
+    """Compatibility alias; the broker may choose Cloudflare or consented Groq vision."""
+    return await analyze_image_with_cloudflare(image_bytes, mime, context)
 
 
 def _bounded_transcription(raw_text: str) -> tuple[str, bool]:

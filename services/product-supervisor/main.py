@@ -283,8 +283,8 @@ async def review_product_file(
         }]
         inspection.embedded_image_count = max(1, inspection.embedded_image_count)
 
-    # Vision stays on the selected Cloudflare model. Do not silently route
-    # customer images to Groq's Qwen vision model as a fallback.
+    # Groq vision is eligible only when its account has confirmed ZDR and
+    # independent image-consent confirmation; the broker never uses direct env keys.
     vision_provider = "provider_broker" if not offline_mode and broker_configured() else None
     if inspection.embedded_image_count > 0:
         if vision_provider:

@@ -31,6 +31,42 @@ class ProviderFailureHandlingTests(unittest.TestCase):
     def tearDown(self):
         patch.stopall()
 
+    def test_groq_vision_uses_broker_lease_and_reports_usage(self):
+        import base64
+        import file_pipeline
+        from file_pipeline import analyze_image_with_cloudflare
+
+        file_pipeline.broker_lease.return_value = {
+            "request_id": "00000000-0000-4000-8000-000000000002",
+            "provider": "groq",
+            "api_key": "broker-groq-vision-key",
+            "model": "qwen/qwen3.8-27b",
+            "capability": "vision",
+        }
+        image_bytes = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAAF0lEQVR4nGNgIAP8JxqNahjVMNAaSAIAy7HDPardu7cAAAAASUVORK5CYII="
+        )
+        response = Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "تصویر یک مربع قرمز است."}}],
+                "usage": {"prompt_tokens": 2300, "completion_tokens": 80},
+            },
+            request=Request("POST", "https://api.groq.com/openai/v1/chat/completions"),
+        )
+        with patch("file_pipeline.httpx.AsyncClient.post", new_callable=AsyncMock, return_value=response) as provider_request:
+            result = asyncio.run(analyze_image_with_cloudflare(image_bytes, "image/png", {"title": "test"}))
+
+        self.assertIn("مربع قرمز", result)
+        file_pipeline.broker_lease.assert_awaited_once_with("vision", estimated_tokens=5000)
+        payload = provider_request.await_args.kwargs["json"]
+        self.assertEqual(payload["model"], "qwen/qwen3.8-27b")
+        self.assertTrue(payload["messages"][0]["content"][1]["image_url"]["url"].startswith("data:image/png;base64,"))
+        file_pipeline.broker_report.assert_awaited_once()
+        report = file_pipeline.broker_report.await_args.kwargs
+        self.assertEqual(report["input_tokens"], 2300)
+        self.assertEqual(report["output_tokens"], 80)
+
     def test_provider_timeout_is_recorded_as_failed_analysis_without_crashing(self):
         from file_pipeline import analyze_extracted_content
 
