@@ -4,6 +4,8 @@ use App\Models\ContentDiscussion;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\StoreCourse;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Services\StoreCourseEnrollmentService;
 use App\Models\StoreOrderItem;
@@ -19,7 +21,9 @@ class ContentDiscussionTest extends TestCase {
  private function courseProduct(int $accessDurationDays=0): StoreProduct {
   $category=StoreCategory::create(['name'=>'دسته دوره گفت‌وگو','slug'=>'course-discussion-category-'.uniqid(),'is_active'=>true]);
   $product=StoreProduct::create(['category_id'=>$category->id,'title'=>'دوره گفت‌وگو','slug'=>'course-discussion-'.uniqid(),'sku'=>'COURSE-DISCUSSION-'.strtoupper(bin2hex(random_bytes(3))),'type'=>'course','price_rials'=>100000,'status'=>'published','published_at'=>now()]);
-  StoreCourse::create(['product_id'=>$product->id,'level'=>'beginner','language'=>'fa','access_duration_days'=>$accessDurationDays,'drip_enabled'=>false]);
+  $course=StoreCourse::create(['product_id'=>$product->id,'level'=>'beginner','language'=>'fa','access_duration_days'=>$accessDurationDays,'drip_enabled'=>false]);
+  $section=StoreCourseSection::create(['course_id'=>$course->id,'title'=>'فصل اول','sort_order'=>1]);
+  StoreCourseLesson::create(['section_id'=>$section->id,'title'=>'درس اول','slug'=>'course-discussion-lesson-'.uniqid(),'lesson_type'=>'article','content'=>'محتوای عمومی معرفی درس','is_published'=>true,'is_preview'=>true,'sort_order'=>1]);
   return $product;
  }
  private function grantCourseEnrollment(User $user, StoreProduct $product, $grantedAt=null): StoreLibraryItem {
@@ -435,6 +439,19 @@ class ContentDiscussionTest extends TestCase {
    ->assertSee('بدون نیاز به ثبت‌نام دوره')
    ->assertSee('برای ثبت نقد و امتیاز این دوره')
    ->assertDontSee('ثبت نقد و امتیاز دوره');
+ }
+ public function test_any_authenticated_user_can_ask_a_course_question_about_a_specific_published_lesson(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456916');
+  $lesson=StoreCourseLesson::query()->whereHas('section',fn($q)=>$q->whereHas('course',fn($courseQuery)=>$courseQuery->where('product_id',$course->id)))->firstOrFail();
+  $this->actingAs($user)->get(route('store.product',$course->slug))->assertOk()->assertSee('discussion-course-lesson')->assertSee('درس اول');
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$lesson->id,'kind'=>'question','title'=>'درباره درس اول','body'=>'آیا برای این درس پیش‌نیاز خاصی لازم است؟'])->assertRedirect(route('store.product',$course->slug).'#store-discussions');
+  $this->assertDatabaseHas('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$lesson->id,'user_id'=>$user->id,'kind'=>'question','status'=>'pending']);
+ }
+ public function test_course_question_cannot_reference_a_lesson_from_another_course(): void {
+  $course=$this->courseProduct();$otherCourse=$this->courseProduct();$user=$this->user('09123456917');
+  $otherLesson=StoreCourseLesson::query()->whereHas('section',fn($q)=>$q->whereHas('course',fn($courseQuery)=>$courseQuery->where('product_id',$otherCourse->id)))->firstOrFail();
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$otherLesson->id,'kind'=>'question','body'=>'آیا این درس برای دوره موردنظر پیش‌نیاز دارد؟'])->assertNotFound();
+  $this->assertDatabaseCount('content_discussions',0);
  }
  public function test_active_enrollment_allows_course_review_and_displays_the_review_form(): void {
   $course=$this->courseProduct();$user=$this->user('09123456912');
