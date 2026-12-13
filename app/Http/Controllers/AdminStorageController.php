@@ -478,7 +478,9 @@ class AdminStorageController extends Controller
 
         try {
             $connections->verify($volume, false, true, true);
-            return redirect()->route('admin.storage.index')->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
+            return redirect()->route('admin.storage.index')->with('status', $driver === 'filesir'
+                ? 'اتصال Files.ir و Workspace تأیید شد؛ فایل آزمایشی حذف و سهمیه حساب دریافت شد.'
+                : 'دسترسی باکت و مجوزهای نوشتن، خواندن و حذف بررسی شد؛ فایل آزمایشی حذف شد. برای جلوگیری از فهرست‌برداری پرهزینه، موجودی کامل هنگام ثبت اتصال اسکن نشد.');
         } catch (Throwable $e) {
             $this->recordVerificationFailure($volume, $e);
             return redirect()->route('admin.storage.index')->with('warning', 'اتصال ثبت شد اما آزمون سلامت ناموفق بود: '.$e->getMessage());
