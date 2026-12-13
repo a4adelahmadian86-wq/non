@@ -36,7 +36,7 @@
 <div class="farast-control-page" dir="rtl">
 <header>
     <div><span class="eyebrow">FARAST / AI CONTROL CENTER</span><h1>مرکز یکپارچه مدیریت هوش مصنوعی فراست</h1>
-    <p>تمام کلیدها، حساب‌ها، مدل‌ها، سهمیه‌ها و سرویس‌های متنی، فایل، ناظر محصول و صوت از همین صفحه مدیریت می‌شوند.</p></div>
+    <p>تمام کلیدها، حساب‌ها، مدل‌ها، سهمیه‌ها و سرویس‌های متنی، فایل، ناظر محصول و صوت از همین صفحه مدیریت می‌شوند.</p><p><small>توکن‌های داخلی ارتباط بین سرویس‌های خود فراست، API Key موتورهای هوش مصنوعی نیستند و فقط در Secret Manager محیط استقرار نگهداری می‌شوند.</small></p></div>
     <a href="{{ route('admin.index') }}">بازگشت به مرکز عملیات</a>
 </header>
 @if(session('status'))<div class="control-success">{{ session('status') }}</div>@endif
