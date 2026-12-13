@@ -1237,7 +1237,8 @@ class StoreReaderAccessTest extends TestCase
     private function createManagedReaderPdfArtifact(
         StoreProductDocument $document,
         string $pdfBytes,
-        ?string $artifactSourceSha = null
+        ?string $artifactSourceSha = null,
+        string $visibility = 'private'
     ): void {
         $managed = app(StorageManager::class)->storeContents(
             $pdfBytes,
@@ -1248,7 +1249,7 @@ class StoreReaderAccessTest extends TestCase
             \App\Models\StoreProductDocumentArtifact::class,
             null,
             (int) $document->product_id,
-            'private'
+            $visibility
         );
 
         $artifact = $document->artifacts()->create([
@@ -1409,6 +1410,24 @@ class StoreReaderAccessTest extends TestCase
             ->assertHeader('Content-Range', 'bytes 1-7/'.strlen($pdfBytes))
             ->assertHeader('Content-Length', '7');
         $this->assertSame(substr($pdfBytes, 1, 7), $range->streamedContent());
+    }
+
+
+    public function test_paid_docx_does_not_use_a_public_managed_pdf_artifact_for_fallback(): void
+    {
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $publicPdfBytes = $this->makeReaderPdfBytes('public artifact must not be used');
+        $this->createManagedReaderPdfArtifact($document, $publicPdfBytes, null, 'public');
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $this->actingAs($user)
+            ->get(route('store.reader', $product->slug))
+            ->assertStatus(503)
+            ->assertSee('صفحات استخراج‌شده در پایگاه‌داده موجود نیستند')
+            ->assertDontSee(route('store.preview', $sample), false);
     }
 
 }
