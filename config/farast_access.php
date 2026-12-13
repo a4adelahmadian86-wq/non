@@ -10,7 +10,4 @@ return [
         FILTER_VALIDATE_BOOLEAN,
     ),
 
-    // Reuse the existing bootstrap administrator identity; never hard-code a
-    // personal phone number in source control.
-    'main_admin_mobile' => preg_replace('/\\D+/', '', (string) env('ADMIN_MOBILE', '')),
 ];
