@@ -75,7 +75,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertDontSee('نوع مجوز استفاده')
             ->assertSee('admin-store-product-wizard.js')
             ->assertSee('product-upload-step')
-            ->assertSee('ورود به انتخاب فایل');
+            ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول');
         $this->assertStringNotContainsString('name="related_product_ids[]"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
 
         $response = $this->actingAs($admin)->post(route('admin.store.store'), [
@@ -964,8 +964,8 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.store.create'))
             ->assertOk()
-            ->assertSee('name="download_policy"', false)
-            ->assertSee('فقط مطالعه آنلاین');
+            ->assertDontSee('name="download_policy"', false)
+            ->assertSee('data-product-intake', false);
 
         $this->actingAs($admin)->post(route('admin.store.store'), $this->payload($category, [
             'title' => 'محصول سیاست تحویل',
@@ -973,11 +973,13 @@ class AdminStoreProductWorkflowTest extends TestCase
             'download_policy' => 'reader_only',
         ]))->assertRedirect();
 
-        $this->assertDatabaseHas('store_products', [
-            'sku' => 'DELIVERY-POLICY-001',
-            'download_policy' => 'reader_only',
-            'status' => 'draft',
-        ]);
+        $deliveryProduct = StoreProduct::query()->where('sku', 'DELIVERY-POLICY-001')->firstOrFail();
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $deliveryProduct))
+            ->assertOk()
+            ->assertSee('name="download_policy"', false)
+            ->assertSee('فقط مطالعه آنلاین');
+        $this->assertSame('reader_only', $deliveryProduct->download_policy);
 
         $product = StoreProduct::create([
             'category_id' => $category->id,
@@ -1120,6 +1122,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'scan' => 'test-clean',
                 'detected_type' => 'pdf',
                 'page_count' => 1,
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 
@@ -1331,6 +1336,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'size' => 1024,
                 'checksum' => $checksum,
                 'scan' => 'test-clean',
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 
