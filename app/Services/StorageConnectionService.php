@@ -54,12 +54,10 @@ class StorageConnectionService
                 : $this->filesIr()->probe($volume);
             // Files.ir quota lookup is a lightweight account endpoint, not a bucket listing;
             // refresh it on every health check so reservations never rely on stale quota.
-            if (true) {
-                try {
-                    $inventory = $this->filesIr()->inventory($volume);
-                } catch (\Throwable $exception) {
-                    $inventoryError = mb_substr($exception->getMessage(), 0, 400);
-                }
+            try {
+                $inventory = $this->filesIr()->inventory($volume);
+            } catch (\Throwable $exception) {
+                $inventoryError = mb_substr($exception->getMessage(), 0, 400);
             }
         } elseif ($volume->driver === 'local') {
             $root = storage_path('app/storage-volumes/'.$volume->id);
