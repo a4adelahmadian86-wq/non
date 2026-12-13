@@ -1315,7 +1315,7 @@ class StoreCourseLearningTest extends TestCase
         $user = $this->makeUser();
         [$product, , , $lesson] = $this->makeCourse('course-discussion-preservation');
 
-        $discussion = \\App\\Models\\ContentDiscussion::create([
+        $discussion = \App\Models\ContentDiscussion::create([
             'target_type' => 'product',
             'target_key' => (string) $product->id,
             'course_lesson_id' => $lesson->id,
@@ -1326,7 +1326,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user);
-        app(\\App\\Http\\Controllers\\AdminCourseController::class)->deleteLesson($product, $lesson);
+        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
 
         $this->assertDatabaseHas('store_course_lessons', [
             'id' => $lesson->id,
