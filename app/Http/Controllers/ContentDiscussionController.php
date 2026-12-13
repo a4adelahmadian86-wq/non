@@ -230,7 +230,7 @@ class ContentDiscussionController extends Controller {
    abort_unless((int)$locked->user_id===(int)$request->user()->id,404);
    abort_unless($locked->status==='pending',409,'پس از تصمیم تیم بررسی، ویرایش این مشارکت امکان‌پذیر نیست.');
    if ($locked->kind==='review' && $locked->target_type==='product') {
-    $reviewedProduct=StoreProduct::published()->findOrFail((int)$locked->target_key);
+    $reviewedProduct=StoreProduct::query()->findOrFail((int)$locked->target_key);
     if (
      $reviewedProduct->type==='course'
      && !app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(),$reviewedProduct)
