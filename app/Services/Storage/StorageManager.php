@@ -910,8 +910,8 @@ class StorageManager
 
                 try {
                     $quotaCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
-                    $quotaCheckedAt = $quotaCheckedAt ? \\Illuminate\\Support\\Carbon::parse($quotaCheckedAt) : null;
-                } catch (\\Throwable) {
+                    $quotaCheckedAt = $quotaCheckedAt ? \Illuminate\Support\Carbon::parse($quotaCheckedAt) : null;
+                } catch (\Throwable) {
                     $quotaCheckedAt = null;
                 }
                 $quotaMaxAgeMinutes = max(15, (int) ($volume->health_check_interval_minutes ?: 60) * 2);
