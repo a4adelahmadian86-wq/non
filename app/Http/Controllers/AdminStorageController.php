@@ -278,7 +278,7 @@ class AdminStorageController extends Controller
             $limits[$field] = $value;
         }
 
-        $defaultHealthCheckInterval = $data['drive_key'] === 'iran_primary' ? 1440 : 5;
+        $defaultHealthCheckInterval = $driver === 'filesir' ? 60 : ($data['drive_key'] === 'iran_primary' ? 1440 : 5);
         $healthCheckInterval = filter_var($connection['health_check_interval_minutes'] ?? $defaultHealthCheckInterval, FILTER_VALIDATE_INT);
         if ($healthCheckInterval === false || $healthCheckInterval < 5 || $healthCheckInterval > 1440) {
             return back()->withErrors(['connection_json' => 'فاصله بررسی سلامت باید عددی بین ۵ تا ۱۴۴۰ دقیقه باشد.'])->withInput($request->except('connection_json'));
@@ -327,9 +327,11 @@ class AdminStorageController extends Controller
                 return back()->withErrors(['connection_json' => 'Endpoint سرویس ذخیره‌سازی باید HTTPS معتبر و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except('connection_json'));
             }
         }
-        $bucket = (string) ($connection['bucket'] ?? ($credentials['bucket'] ?? ''));
+        $bucket = $driver === 'filesir'
+            ? (string) ($credentials['workspace_id'] ?? '')
+            : (string) ($connection['bucket'] ?? ($credentials['bucket'] ?? ''));
         $host = (string) parse_url($endpoint, PHP_URL_HOST);
-        $provider = trim((string) ($connection['provider'] ?? $host));
+        $provider = trim((string) ($connection['provider'] ?? ($driver === 'filesir' ? 'files.ir' : $host)));
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
 
