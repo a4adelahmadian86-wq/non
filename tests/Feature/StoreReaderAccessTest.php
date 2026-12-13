@@ -1224,6 +1224,16 @@ class StoreReaderAccessTest extends TestCase
     }
 
 
+    private function makeReaderPdfBytes(string $text): string
+    {
+        $pdf = new \FPDF();
+        $pdf->AddPage();
+        $pdf->SetFont('Arial', '', 12);
+        $pdf->Cell(0, 10, $text);
+
+        return $pdf->Output('S');
+    }
+
     private function createManagedReaderPdfArtifact(
         StoreProductDocument $document,
         string $pdfBytes,
@@ -1348,7 +1358,7 @@ class StoreReaderAccessTest extends TestCase
     public function test_paid_non_pdf_does_not_silently_fall_back_to_sample_when_bundle_pages_are_unavailable(): void
     {
         [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
-        $stalePdfBytes = "%PDF-1.4 stale converted document";
+        $stalePdfBytes = $this->makeReaderPdfBytes('stale converted document');
         $this->createManagedReaderPdfArtifact($document, $stalePdfBytes, str_repeat('f', 64));
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
@@ -1368,7 +1378,7 @@ class StoreReaderAccessTest extends TestCase
     public function test_paid_docx_uses_preconverted_private_pdf_when_bundle_hydration_fails(): void
     {
         [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
-        $pdfBytes = "%PDF-1.7\nprivate converted Word PDF bytes\n%%EOF";
+        $pdfBytes = $this->makeReaderPdfBytes('private converted Word PDF');
         $this->createManagedReaderPdfArtifact($document, $pdfBytes);
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
