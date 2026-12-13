@@ -519,10 +519,14 @@ class AdminStorageController extends Controller
         try {
             $verification = $connections->verify($volume, true, false, true);
             if (filled($verification['inventory_error'] ?? null)) {
-                return back()->with('warning', 'اتصال با موفقیت تأیید شد و آزمون نوشتن، خواندن و حذف موفق بود؛ اما دریافت موجودی باکت در دسترس نیست. سلامت اتصال حفظ شد و موجودی به‌عنوان نامشخص نمایش داده می‌شود.');
+                return back()->with('warning', $volume->driver === 'filesir'
+                    ? 'اتصال Files.ir تأیید شد، اما دریافت سهمیه حساب ناموفق بود؛ مقدار مصرف به‌عنوان نامشخص نمایش داده می‌شود.'
+                    : 'اتصال با موفقیت تأیید شد و آزمون نوشتن، خواندن و حذف موفق بود؛ اما دریافت موجودی باکت در دسترس نیست. سلامت اتصال حفظ شد و موجودی به‌عنوان نامشخص نمایش داده می‌شود.');
             }
 
-            return back()->with('status', 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت به‌روزرسانی شد.');
+            return back()->with('status', $volume->driver === 'filesir'
+                ? 'دسترسی API و Workspace فایلز بررسی شد؛ فایل آزمایشی حذف و مصرف کل حساب و نمایه فایل‌های FARAST به‌روزرسانی شد.'
+                : 'دسترسی باکت و مجوزهای نوشتن، خواندن، حذف و فهرست اشیای واقعی باکت بررسی شد؛ فایل آزمایشی حذف و موجودی باکت به‌روزرسانی شد.');
         } catch (StorageOperationBudgetExceededException $e) {
             return back()->with('warning', $e->getMessage());
         } catch (Throwable $e) {
