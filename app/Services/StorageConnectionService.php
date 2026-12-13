@@ -103,6 +103,8 @@ class StorageConnectionService
             } else {
                 $capabilities['list'] = false;
                 $capabilities['bucket_metrics'] = false;
+                $capabilities['provider_usage'] = false;
+                $capabilities['managed_index'] = false;
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
                 unset($metadata['inventory_source'], $metadata['provider_total_bytes'], $metadata['provider_remaining_bytes']);
             }
