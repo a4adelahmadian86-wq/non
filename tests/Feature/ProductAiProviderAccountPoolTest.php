@@ -461,7 +461,7 @@ class ProductAiProviderAccountPoolTest extends TestCase
         ]);
 
         $this->actingAs($admin)
-            ->get(route('admin.product-ai-providers.index', ['provider' => 'groq']))
+            ->get(route('admin.ai-providers.index', ['provider' => 'groq']))
             ->assertOk()
             ->assertSee('Groq organization account')
             ->assertDontSee('Cloudflare only account');
@@ -716,11 +716,11 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $this->account();
 
         $this->actingAs($admin)
-            ->get(route('admin.product-ai-providers.index'))
+            ->get(route('admin.ai-providers.index'))
             ->assertOk()
-            ->assertSee('مدیریت موتورهای هوش مصنوعی فراست')
-            ->assertSee(route('admin.product-ai-providers.index'))
-            ->assertSee(route('admin.product-ai-providers.index', ['provider' => 'groq']))
+            ->assertSee('مرکز یکپارچه مدیریت هوش مصنوعی فراست')
+            ->assertSee(route('admin.ai-providers.index'))
+            ->assertSee(route('admin.ai-providers.index', ['provider' => 'groq']))
             ->assertDontSee('test-secret-key-Cloudflare test');
     }
 
