@@ -91,6 +91,7 @@ class FilesIrAdapter
 
     private function objectRow(StorageVolume $volume, string $key): object
     {
+        $key = StoragePath::normalizeObjectKey($key);
         $row = DB::table('storage_volume_objects')
             ->where('storage_volume_id', $volume->id)
             ->where('object_key_hash', hash('sha256', $key))
@@ -105,6 +106,7 @@ class FilesIrAdapter
 
     public function putFile(StorageVolume $volume, string $key, string $localPath): void
     {
+        $key = StoragePath::normalizeObjectKey($key);
         if (! is_file($localPath) || is_link($localPath)) {
             throw new RuntimeException('فایل مبدأ معتبر برای آپلود Files.ir وجود ندارد.');
         }
@@ -417,7 +419,10 @@ class FilesIrAdapter
         $uploaded = false;
         $failure = null;
         try {
-            file_put_contents($temporary, 'FARAST Files.ir connection probe '.bin2hex(random_bytes(12)));
+            $probePayload = 'FARAST Files.ir connection probe '.bin2hex(random_bytes(12));
+            if (file_put_contents($temporary, $probePayload, LOCK_EX) !== strlen($probePayload)) {
+                throw new RuntimeException('نوشتن فایل آزمایشی Files.ir ناموفق بود.');
+            }
             $this->putFile($volume, $key, $temporary);
             $uploaded = true;
             $this->verifyUploadedObject($volume, $key, hash_file('sha256', $temporary), (int) filesize($temporary));
