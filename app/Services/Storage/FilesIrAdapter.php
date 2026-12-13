@@ -375,6 +375,7 @@ class FilesIrAdapter
 
     public function probeWriteAccess(StorageVolume $volume): array
     {
+        $this->probe($volume);
         $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
         if (! is_string($temporary)) throw new RuntimeException('ساخت فایل آزمایشی Files.ir ناموفق بود.');
         try {
