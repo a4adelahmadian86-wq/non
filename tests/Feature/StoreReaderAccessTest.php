@@ -1289,7 +1289,7 @@ class StoreReaderAccessTest extends TestCase
     {
         [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('pdf');
 
-        $bundleReader = \\Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
         $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
 
@@ -1309,14 +1309,14 @@ class StoreReaderAccessTest extends TestCase
     {
         [$product, $sample, $user] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
 
-        $bundleReader = \\Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
         $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
 
         $this->actingAs($user)
             ->get(route('store.reader', $product->slug))
             ->assertStatus(503)
-            ->assertSee('document_bundle_unavailable')
+            ->assertSee('محتوای کامل سند غیر PDF')
             ->assertSee('داده‌های موقت صفحه‌بندی از پایگاه‌داده پاک می‌شوند')
             ->assertSee('READER_CONTENT_UNAVAILABLE')
             ->assertDontSee(route('store.preview', $sample), false);
