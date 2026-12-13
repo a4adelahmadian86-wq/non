@@ -10,6 +10,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use GuzzleHttp\Psr7\Utils;
 use RuntimeException;
 use Tests\TestCase;
 
@@ -31,8 +32,9 @@ class FilesIrAdapterTest extends TestCase
         // stream; the adapter correctly closes that stream after the request.
         $stack->push(Middleware::mapRequest(function ($request) {
             $body = (string) $request->getBody();
-            $request->getBody()->rewind();
-            return $request->withHeader('X-Test-Captured-Body', base64_encode($body));
+            return $request
+                ->withBody(Utils::streamFor($body))
+                ->withHeader('X-Test-Captured-Body', base64_encode($body));
         }));
         $stack->push(Middleware::history($history));
         return new FilesIrAdapter(new Client(['handler' => $stack, 'http_errors' => false]));
