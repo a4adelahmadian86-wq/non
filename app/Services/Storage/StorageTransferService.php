@@ -630,7 +630,7 @@ class StorageTransferService
                     if ($committedFile && $this->isKnowledgeBundleCandidate($committedFile)) {
                         PublishProductKnowledgeBundle::dispatch((int) $committedFile->source_id);
                     }
-                } catch (\\Throwable $dispatchException) {
+                } catch (\Throwable $dispatchException) {
                     report($dispatchException);
                 }
 
