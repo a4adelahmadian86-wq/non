@@ -219,6 +219,7 @@ class AdminCourseController extends Controller
                     'size_bytes' => $inspection['size'],
                     'sha256' => $inspection['checksum'],
                     'is_primary' => false,
+                    'is_active' => true,
                     'scan_status' => $scanStatus,
                     'scan_engine' => $scanStatus === 'clean' ? ($inspection['antivirus_engine'] ?? 'clamav') : ($inspection['scan'] ?? 'farast_static_v1'),
                     'scanned_at' => now(),
