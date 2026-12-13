@@ -23,6 +23,13 @@ class StoreCourseLearningController extends Controller
     {
         abort_unless($product->type === 'course' && $product->course, 404);
 
+        $hasActiveLibraryEntitlement = StoreLibraryItem::query()
+            ->where('user_id', $request->user()->id)
+            ->where('product_id', $product->id)
+            ->whereNull('revoked_at')
+            ->exists();
+        abort_unless($hasActiveLibraryEntitlement, 404);
+
         $enrollment = app(StoreCourseEnrollmentService::class)
             ->activeEnrollmentFor($request->user(), $product);
 
