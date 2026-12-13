@@ -159,7 +159,7 @@ class ProcessProductDocumentStorageTest extends TestCase
             'version' => '1.0',
         ]);
         $volume = StorageVolume::create([
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_product_primary',
             'name' => 'Document artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
