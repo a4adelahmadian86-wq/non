@@ -272,7 +272,7 @@ async function farastProbe(url, targetId) {
     <p>وضعیت پیکربندی، دسترسی API، تأیید اتصال و آمادگی مدل از کاتالوگ عملیاتی موجود خوانده می‌شود.</p>
     <div style="overflow:auto">
         <table style="width:100%;border-collapse:collapse;min-width:1000px">
-            <thead><tr><th>ارائه‌دهنده</th><th>نوع</th><th>مدل</th><th>قابلیت‌ها</th><th>وضعیت</th><th>دسترسی API</th><th>تأیید اتصال</th><th>آمادگی مدل</th><th>آخرین موفقیت</th><th>آخرین خطا</th><th>اولویت</th><th>سهمیه</th></tr></thead>
+            <thead><tr><th>ارائه‌دهنده</th><th>نوع</th><th>مدل</th><th>قابلیت‌ها</th><th>وضعیت</th><th>دسترسی API</th><th>تأیید اتصال</th><th>آمادگی مدل</th><th>آمادگی قابلیت‌ها</th><th>آخرین موفقیت</th><th>آخرین خطا</th><th>علت آخرین خطا</th><th>اولویت</th><th>سهمیه</th><th>جزئیات</th></tr></thead>
             <tbody>
             @forelse($providers as $provider)
                 <tr>
@@ -284,13 +284,16 @@ async function farastProbe(url, targetId) {
                     <td>{{ ($provider['api_reachable'] ?? false) ? 'در دسترس' : 'تأییدنشده / قطع' }}</td>
                     <td>{{ ($provider['connection_verified'] ?? false) ? 'تأییدشده' : 'تأییدنشده' }}</td>
                     <td>{{ ($provider['ready'] ?? false) ? 'آماده' : 'آماده نیست' }}</td>
+                    <td>@if(!empty($provider['capability_readiness']))@foreach($provider['capability_readiness'] as $capability => $ready)<span>{{ $capability }}: {{ $ready ? 'آماده' : 'ناموجود' }}</span>@if(!$loop->last) · @endif @endforeach @else—@endif</td>
                     <td>{{ $provider['last_success_at'] ?? 'هنوز ثبت نشده' }}</td>
+                    <td>{{ $provider['last_failure_at'] ?? '—' }}</td>
                     <td>{{ $provider['last_failure_code'] ?? '—' }}</td>
                     <td>{{ $provider['priority'] }}</td>
                     <td>{{ $provider['quota'] ? number_format($provider['quota']['used']) . ' / ' . ($provider['quota']['limit'] === null ? '∞' : number_format($provider['quota']['limit'])) : '—' }}</td>
+                    <td>@if($provider['type'] === 'voice')<a href="{{ route('admin.providers.voice.test', $provider['provider']) }}" target="_blank" rel="noopener noreferrer">آخرین وضعیت ثبت‌شده</a>@else—@endif</td>
                 </tr>
             @empty
-                <tr><td colspan="12">هنوز اطلاعاتی از کاتالوگ عملیاتی ارائه‌دهندگان ثبت نشده است.</td></tr>
+                <tr><td colspan="15">هنوز اطلاعاتی از کاتالوگ عملیاتی ارائه‌دهندگان ثبت نشده است.</td></tr>
             @endforelse
             </tbody>
         </table>
