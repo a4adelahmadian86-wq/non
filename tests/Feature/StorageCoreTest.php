@@ -1083,7 +1083,7 @@ class StorageCoreTest extends TestCase
     public function test_generated_contents_are_registered_in_the_managed_storage_inventory(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_product_primary',
             'name' => 'Generated artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -1432,7 +1432,7 @@ class StorageCoreTest extends TestCase
 
 
 
-    public function test_storage_dashboard_shows_registered_s3_buckets_not_local_staging_volumes(): void
+    public function test_storage_dashboard_shows_registered_remote_hosts_not_local_staging_volumes(): void
     {
         $admin = User::factory()->create([
             'role' => User::ROLE_ADMIN,
@@ -1525,7 +1525,7 @@ class StorageCoreTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.storage.index'))
             ->assertOk()
-            ->assertSee('2 اتصال S3 ثبت‌شده')
+            ->assertSee('2 اتصال ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
             ->assertSee('مصرف همین باکت در ماه جاری: 4 درخواست')
             ->assertSee('مصرف همین باکت در ماه جاری: 2 درخواست')
