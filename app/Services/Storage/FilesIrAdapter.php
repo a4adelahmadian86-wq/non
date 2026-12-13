@@ -214,15 +214,20 @@ class FilesIrAdapter
                 }
             }
 
-            $copied = stream_copy_to_stream($body->detach(), $output);
-            if ($copied === false) {
-                throw new RuntimeException('جریان دریافت فایل از Files.ir ناقص بود.');
+            $input = $body->detach();
+            if (! is_resource($input)) {
+                throw new RuntimeException('جریان فایل دریافتی از Files.ir معتبر نیست.');
+            }
+            try {
+                $copied = stream_copy_to_stream($input, $output);
+                if ($copied === false) {
+                    throw new RuntimeException('جریان دریافت فایل از Files.ir ناقص بود.');
+                }
+            } finally {
+                fclose($input);
             }
         } finally {
             fclose($output);
-            if (is_resource($body->detach())) {
-                // detached stream ownership is transferred to stream_copy_to_stream.
-            }
         }
 
         return ['status' => $response->getStatusCode(), 'bytes' => is_file($target) ? (int) filesize($target) : 0];
