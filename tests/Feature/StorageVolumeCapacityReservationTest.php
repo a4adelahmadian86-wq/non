@@ -297,6 +297,38 @@ class StorageVolumeCapacityReservationTest extends TestCase
     }
 
 
+    public function test_filesir_blocks_new_reservations_when_quota_snapshot_is_stale(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir product workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => [
+                'provider_total_bytes' => 1000,
+                'inventory_error' => 'quota endpoint unavailable',
+            ],
+            'capacity_bytes' => null,
+            'used_bytes' => 100,
+            'object_count' => 0,
+            'file_limit' => 10,
+            'max_file_bytes' => 100,
+            'priority' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+        ]);
+        $file = $this->managedFile('staging/filesir-stale-quota.bin', 20, 'iran_product_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $this->assertNull($storage->reserveManagedFileTransfer($volume, $file));
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+    }
+
+
     private function volume(
         string $drive,
         int $capacity,
