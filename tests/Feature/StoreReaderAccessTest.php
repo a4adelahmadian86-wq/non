@@ -1316,7 +1316,7 @@ class StoreReaderAccessTest extends TestCase
         $this->actingAs($user)
             ->get(route('store.reader', $product->slug))
             ->assertStatus(503)
-            ->assertSee('محتوای کامل سند غیر PDF')
+            ->assertSee('محتوای کامل آن در خوانشگر بازیابی نشد')
             ->assertSee('صفحات استخراج‌شده در پایگاه‌داده موجود نیستند')
             ->assertSee('READER_CONTENT_UNAVAILABLE')
             ->assertDontSee(route('store.preview', $sample), false);
