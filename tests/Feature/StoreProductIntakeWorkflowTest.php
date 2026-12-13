@@ -480,6 +480,8 @@ class StoreProductIntakeWorkflowTest extends TestCase
 
         $this->assertStringNotContainsString('data-ai-content-field="slug"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
         $this->assertStringNotContainsString('data-ai-content-field="license_type"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
+        $this->assertStringNotContainsString("'slug'", (string) file_get_contents(public_path('js/admin-store-product-ai.js')));
+        $this->assertStringNotContainsString("'license_type'", (string) file_get_contents(public_path('js/admin-store-product-ai.js')));
     }
 
 
