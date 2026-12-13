@@ -697,12 +697,9 @@ class StorageFreeTierGuardTest extends TestCase
 
         $request = Request::create('/admin/storage', 'POST', [
             'drive_key' => 'iran_product_primary',
-            'connection_json' => json_encode([
-                'driver' => 'filesir',
-                'endpoint' => 'https://my.files.ir/api/v1',
-                'workspace_id' => 123,
-                'credentials' => ['api_key' => 'test-filesir-api-key'],
-            ], JSON_THROW_ON_ERROR),
+            'driver' => 'filesir',
+            'workspace_id' => 123,
+            'password' => 'test-filesir-api-key',
         ]);
 
         app(AdminStorageController::class)->store($request, $connections);
@@ -728,12 +725,9 @@ class StorageFreeTierGuardTest extends TestCase
         foreach (['iran_primary', 'foreign_backup', 'foreign_primary'] as $drive) {
             $request = Request::create('/admin/storage', 'POST', [
                 'drive_key' => $drive,
-                'connection_json' => json_encode([
-                    'driver' => 'filesir',
-                    'endpoint' => 'https://my.files.ir/api/v1',
-                    'workspace_id' => 123,
-                    'credentials' => ['api_key' => 'test-filesir-api-key-'.$drive],
-                ], JSON_THROW_ON_ERROR),
+                'driver' => 'filesir',
+                'workspace_id' => 123,
+                'password' => 'test-filesir-api-key-'.$drive,
             ]);
 
             app(AdminStorageController::class)->store($request, $connections);
