@@ -14,17 +14,17 @@ class SingleMainAdminAccessTest extends TestCase
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_access.main_admin_mobile' => '09120000001',
         ]);
 
         $admin = User::factory()->create([
-            'mobile' => '09151234567',
+            'mobile' => '09120000001',
             'role' => User::ROLE_ADMIN,
             'is_blocked' => false,
         ]);
 
         $other = User::factory()->create([
-            'mobile' => '09150000001',
+            'mobile' => '09120000002',
             'role' => User::ROLE_EMPLOYEE,
             'is_blocked' => false,
         ]);
@@ -39,17 +39,17 @@ class SingleMainAdminAccessTest extends TestCase
     {
         config([
             'farast_access.single_admin_mode' => true,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_access.main_admin_mobile' => '09120000001',
         ]);
 
         User::factory()->create([
-            'mobile' => '09150000001',
+            'mobile' => '09120000002',
             'password' => 'secret-password',
             'role' => User::ROLE_EMPLOYEE,
             'is_blocked' => false,
         ]);
 
-        $this->postJson('/login/phone', ['mobile' => '09150000001'])->assertOk();
+        $this->postJson('/login/phone', ['mobile' => '09120000002'])->assertOk();
 
         $this->post('/login/password', ['password' => 'secret-password'])
             ->assertRedirect(route('login'));
@@ -79,7 +79,7 @@ class SingleMainAdminAccessTest extends TestCase
         ]);
 
         $admin = User::factory()->create([
-            'mobile' => '09151234567',
+            'mobile' => '09120000001',
             'role' => User::ROLE_ADMIN,
             'is_blocked' => false,
         ]);
@@ -91,7 +91,7 @@ class SingleMainAdminAccessTest extends TestCase
     {
         config([
             'farast_access.single_admin_mode' => false,
-            'farast_access.main_admin_mobile' => '09151234567',
+            'farast_access.main_admin_mobile' => '09120000001',
         ]);
 
         $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
