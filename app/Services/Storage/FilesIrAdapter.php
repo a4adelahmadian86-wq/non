@@ -164,8 +164,8 @@ class FilesIrAdapter
             ]);
         } catch (Throwable $exception) {
             try {
-                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => false]]);
-                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => true]]);
+                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'false']]);
+                $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'true']]);
             } catch (Throwable $cleanupException) {
                 report($cleanupException);
             }
