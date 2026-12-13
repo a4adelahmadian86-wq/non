@@ -242,6 +242,7 @@ class FilesIrAdapter
 
     private function downloadEntryTo(StorageVolume $volume, string $entryId, string $target, ?string $range = null): array
     {
+        if (is_link($target)) throw new RuntimeException('مسیر مقصد دریافت فایل Files.ir پیوند نمادین است و ایمن نیست.');
         if (! ctype_digit($entryId) || (int) $entryId < 1) {
             throw new RuntimeException('شناسه فایل دوردست Files.ir نامعتبر است.');
         }
