@@ -44,20 +44,31 @@ class AdminCourseLabController extends Controller
         $active = $request->boolean('is_active');
 
         $activity = DB::transaction(function () use ($data, $active, $course, $lesson, $request): StoreCourseLabActivity {
+            // Lock the lesson row before looking up its activity. Locking a
+            // missing activity row is not portable across database engines;
+            // the lesson lock serializes first-time creation for this lesson.
+            $lockedLesson = StoreCourseLesson::query()
+                ->whereKey($lesson->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+            abort_unless($lockedLesson->section()->where('course_id', $course->id)->exists(), 404);
+
             $activity = StoreCourseLabActivity::query()
-                ->where('lesson_id', $lesson->id)
+                ->where('lesson_id', $lockedLesson->id)
                 ->lockForUpdate()
                 ->first();
 
             if (! $activity) {
                 $activity = StoreCourseLabActivity::create([
                     'course_id' => $course->id,
-                    'lesson_id' => $lesson->id,
+                    'lesson_id' => $lockedLesson->id,
                     'current_version' => 1,
                     'is_active' => $active,
                 ]);
                 $version = 1;
             } else {
+                abort_unless((int) $activity->course_id === (int) $course->id, 409);
+
                 $current = $activity->currentVersionRecord();
                 $changed = ! $current
                     || $current->title !== $data['title']
