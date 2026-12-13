@@ -24,6 +24,12 @@
   const modalConfirm = modal.querySelector('[data-intake-file-confirm]');
   const modalReject = modal.querySelector('[data-intake-file-reject]');
   const state = { sessionId: root.dataset.sessionId || null, type: root.dataset.productType || null, files: [], primaryIndex: 0, processing: false, activeIngestionId: null, archiveEntries: [], editorUrl: null, courseUrl: null, filesReviewed: false };
+  const setEditorStatus = (value) => {
+    const target = document.querySelector('[data-intake-editor-status]')
+      || document.querySelector('[data-intake-message]');
+    if (target) target.textContent = value;
+  };
+  const currentWorkspace = (selector) => editorHost?.querySelector(selector) || document.querySelector(selector);
 
   const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;',
@@ -299,8 +305,8 @@
   const loadProductEditor = async (targetOverride = null) => {
     if (editorLoading || (!targetOverride && (editorLoaded || !state.sessionId))) return;
     editorLoading = true;
-    detailsButton.disabled = true;
-    editorStatus.textContent = 'در حال آماده‌سازی فرم مشخصات در همین فضای کاری…';
+    if (detailsButton) detailsButton.disabled = true;
+    setEditorStatus('در حال آماده‌سازی فرم مشخصات در همین فضای کاری…');
     try {
       const target = targetOverride || state.editorUrl || url(root.dataset.detailsUrlTemplate, '__SESSION__', state.sessionId);
       const response = await fetch(target, {
@@ -334,7 +340,14 @@
         document.head.appendChild(copy);
       });
 
-      editorHost.replaceChildren(document.importNode(editor, true));
+      const mountedEditor = document.importNode(editor, true);
+      if (editorHost) {
+        editorHost.replaceChildren(mountedEditor);
+      } else {
+        const currentEditor = document.querySelector('.product-editor');
+        if (!currentEditor) throw new Error('فضای کاری فعلی برای جایگزینی فرم محصول پیدا نشد.');
+        currentEditor.replaceWith(mountedEditor);
+      }
       for (const sourceScript of parsed.querySelectorAll('script[data-product-editor-asset][src]')) {
         const runtimeAsset = document.createElement('script');
         runtimeAsset.src = sourceScript.src;
@@ -357,19 +370,19 @@
       editorLoaded = true;
       if (targetOverride) state.editorUrl = targetOverride;
       if (detailsButton) detailsButton.hidden = true;
-      editorStatus.textContent = 'فرم مشخصات در همین صفحه بارگذاری شد. فایل‌ها و گزارش بررسی در بالای همین فضای کاری باقی می‌مانند.';
-      editorHost.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      setEditorStatus('فرم محصول در همین فضای کاری بارگذاری شد.');
+      mountedEditor.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return true;
     } catch (error) {
       if (targetOverride) {
         editorLoaded = false;
         if (detailsButton) detailsButton.hidden = false;
       }
-      editorStatus.textContent = error.message || 'بارگذاری فرم مشخصات ممکن نشد؛ می‌توانید دوباره تلاش کنید.';
+      setEditorStatus(error.message || 'بارگذاری فرم مشخصات ممکن نشد؛ می‌توانید دوباره تلاش کنید.');
       return false;
     } finally {
       editorLoading = false;
-      detailsButton.disabled = false;
+      if (detailsButton) detailsButton.disabled = false;
     }
   };
   detailsButton?.addEventListener('click', () => loadProductEditor(state.editorUrl));
@@ -378,7 +391,7 @@
   const loadCourseWorkspace = async (target) => {
     if (!target || courseLoading) return false;
     courseLoading = true;
-    editorStatus.textContent = 'در حال بارگذاری ساختار دوره در همین فضای کاری…';
+    setEditorStatus('در حال بارگذاری ساختار دوره در همین فضای کاری…');
     try {
       const response = await fetch(target, {
         credentials: 'same-origin',
@@ -409,10 +422,15 @@
         copy.textContent = style.textContent || '';
         document.head.appendChild(copy);
       });
-      const existing = editorHost.querySelector('.course-admin');
+      const existing = currentWorkspace('.course-admin');
       const mounted = document.importNode(workspace, true);
       if (existing) existing.replaceWith(mounted);
-      else editorHost.appendChild(mounted);
+      else if (editorHost) editorHost.appendChild(mounted);
+      else {
+        const currentEditor = document.querySelector('.product-editor');
+        if (!currentEditor) throw new Error('فضای کاری برای نمایش ساختار دوره پیدا نشد.');
+        currentEditor.insertAdjacentElement('afterend', mounted);
+      }
       parsed.querySelectorAll('script[data-product-editor-script]').forEach((sourceScript, index) => {
         const runtime = document.createElement('script');
         runtime.dataset.intakeEditorRuntime = 'course-' + String(Date.now()) + '-' + index;
@@ -421,19 +439,19 @@
         document.body.appendChild(runtime);
       });
       state.courseUrl = target;
-      editorStatus.textContent = 'تنظیمات، فصل‌ها، جلسات و منابع دوره اکنون در همین فضای کاری در دسترس‌اند.';
+      setEditorStatus('تنظیمات، فصل‌ها، جلسات و منابع دوره اکنون در همین فضای کاری در دسترس‌اند.');
       return true;
     } catch (error) {
-      editorStatus.textContent = error.message || 'ساختار دوره بارگذاری نشد؛ می‌توانید دوباره تلاش کنید.';
+      setEditorStatus(error.message || 'ساختار دوره بارگذاری نشد؛ می‌توانید دوباره تلاش کنید.');
       return false;
     } finally {
       courseLoading = false;
     }
   };
 
-  editorHost?.addEventListener('click', (event) => {
+  document.addEventListener('click', (event) => {
     const link = event.target.closest('a[data-course-workspace-url]');
-    if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
+    if (!link || !document.contains(link) || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
     loadCourseWorkspace(link.dataset.courseWorkspaceUrl || link.href);
@@ -444,7 +462,7 @@
     if (!link || !editorHost.contains(link) || event.defaultPrevented || event.button !== 0
       || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.target) return;
     event.preventDefault();
-    const existingEditor = editorHost.querySelector('.product-editor');
+    const existingEditor = currentWorkspace('.product-editor');
     if (existingEditor) {
       existingEditor.scrollIntoView({ behavior: 'smooth', block: 'start' });
       return;
@@ -452,10 +470,10 @@
     loadProductEditor(link.dataset.productWorkspaceUrl || link.href);
   });
 
-  editorHost?.addEventListener('submit', async (event) => {
+  document.addEventListener('submit', async (event) => {
     if (event.defaultPrevented) return;
     const form = event.target.closest('form');
-    if (!form || !editorHost.contains(form) || form.target || form.method.toLowerCase() !== 'post' || form.dataset.noAjax !== undefined) return;
+    if (!form || !document.contains(form) || form.target || form.method.toLowerCase() !== 'post' || form.dataset.noAjax !== undefined) return;
     if (!form.closest('.product-editor, .course-admin')) return;
     event.preventDefault();
     const isProductForm = form.id === 'productEditorForm';
@@ -466,9 +484,9 @@
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
     }
-    editorStatus.textContent = isProductForm
+    setEditorStatus(isProductForm
       ? 'در حال ذخیره محصول در همین فضای کاری…'
-      : 'در حال ثبت تغییرات این بخش؛ فضای کاری حفظ می‌شود…';
+      : 'در حال ثبت تغییرات این بخش؛ فضای کاری حفظ می‌شود…');
     try {
       const response = await fetch(form.action, {
         method: (form.method || 'POST').toUpperCase(),
@@ -490,7 +508,7 @@
         if (!payload.edit_url) throw new Error('سرور نشانی ادامه ویرایش محصول را برنگرداند.');
         if (payload.created) {
           state.editorUrl = payload.edit_url;
-          editorStatus.textContent = 'محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی…';
+          setEditorStatus('محصول به‌صورت پیش‌نویس خصوصی ذخیره شد؛ در حال بازکردن گام‌های تکمیلی…');
           const mounted = await loadProductEditor(payload.edit_url);
           if (!mounted) throw new Error('محصول ثبت شد، اما فرم مرحلهٔ بعد بارگذاری نشد؛ از تلاش مجدد استفاده کنید.');
           if (payload.product_type === 'course' && payload.course_url) {
@@ -498,11 +516,12 @@
             const courseMounted = await loadCourseWorkspace(payload.course_url);
             if (!courseMounted) throw new Error('محصول ثبت شد؛ ساختار دوره بارگذاری نشد و از پیوند مدیریت دوره می‌توانید دوباره تلاش کنید.');
           }
-          editorStatus.textContent = payload.product_type === 'course'
+          window.history.replaceState({}, '', payload.edit_url);
+          setEditorStatus(payload.product_type === 'course'
             ? 'مشخصات و ساختار دوره در همین فضای کاری بارگذاری شدند.'
-            : 'مشخصات محصول ذخیره شد؛ رسانه‌ها و فایل‌ها را در همین فضای کاری تکمیل کنید.';
+            : 'مشخصات محصول ذخیره شد؛ رسانه‌ها و فایل‌ها را در همین فضای کاری تکمیل کنید.');
         } else {
-          editorStatus.textContent = 'تغییرات محصول ذخیره شد؛ فضای کاری و بخش‌های باز فعلی حفظ شدند.';
+          setEditorStatus('تغییرات محصول ذخیره شد؛ فضای کاری و بخش‌های باز فعلی حفظ شدند.');
         }
         return;
       }
@@ -523,7 +542,7 @@
       const courseForm = Boolean(form.closest('.course-admin'));
       const selector = courseForm ? '.course-admin' : '.product-editor';
       const refreshed = parsed.querySelector(selector);
-      const current = editorHost.querySelector(selector);
+      const current = currentWorkspace(selector);
       if (!refreshed || !current) throw new Error('پاسخ ذخیره دریافت شد اما بخش به‌روز‌شده برای نمایش پیدا نشد.');
       const mounted = document.importNode(refreshed, true);
       current.replaceWith(mounted);
@@ -545,9 +564,9 @@
         document.body.appendChild(runtime);
       });
       const feedback = mounted.querySelector('.store-alert.success, .store-alert.error');
-      editorStatus.textContent = feedback?.textContent?.trim() || 'تغییرات ثبت شد و بخش مربوطه در همین فضای کاری تازه‌سازی شد.';
+      setEditorStatus(feedback?.textContent?.trim() || 'تغییرات ثبت شد و بخش مربوطه در همین فضای کاری تازه‌سازی شد.');
     } catch (error) {
-      editorStatus.textContent = error.message || 'ثبت تغییرات انجام نشد؛ اطلاعات فرم حفظ شده‌اند.';
+      setEditorStatus(error.message || 'ثبت تغییرات انجام نشد؛ اطلاعات فرم حفظ شده‌اند.');
     } finally {
       if (button && button.isConnected) {
         button.disabled = false;
