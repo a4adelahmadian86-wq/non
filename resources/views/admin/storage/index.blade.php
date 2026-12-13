@@ -6,14 +6,14 @@
 </style>
 <div class="storage-page">
     <section class="storage-hero">
-        <div><h1>مرکز مدیریت فضای ذخیره‌سازی</h1><p>نمایش اتصال‌های واقعی S3 و موجودی خوانده‌شده از خود باکت‌ها</p></div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status">{{ $drives->sum(fn($drive) => $drive['volumes']->count()) }} اتصال S3 ثبت‌شده</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
+        <div><h1>مرکز مدیریت فضای ذخیره‌سازی</h1><p>مدیریت اتصال‌های واقعی S3 و Files.ir با نمایش منبع داده و وضعیت هر میزبان</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><span class="storage-status">{{ $drives->sum(fn($drive) => $drive['volumes']->count()) }} اتصال ثبت‌شده</span><a class="storage-btn" href="{{ route('admin.storage.backups') }}">تاریخچه بکاپ‌ها</a></div>
     </section>
     @if(session('status'))<div class="storage-success">{{ session('status') }}</div>@endif
     @if(session('warning'))<div class="storage-alert">{{ session('warning') }}</div>@endif
     @if($errors->any())<div class="storage-alert">{{ $errors->first() }}</div>@endif
 
-    @if($drives->isEmpty())<div class="storage-muted">هنوز هیچ اتصال واقعی S3 ثبت نشده است؛ فضای staging محلی به‌عنوان باکت نمایش داده نمی‌شود.</div>@endif
+    @if($drives->isEmpty())<div class="storage-muted">هنوز هیچ میزبان ذخیره‌سازی ثبت نشده است؛ فضای staging محلی به‌عنوان میزبان دوردست نمایش داده نمی‌شود.</div>@endif
     <section class="storage-grid">
         @foreach($drives as $drive)
             @php($effectiveUsed = $drive['used'] !== null ? $drive['used'] + $drive['reserved_bytes'] : null)
@@ -90,12 +90,12 @@
 
     <section class="storage-add">
         <h2>افزودن فضای ذخیره‌سازی</h2>
-        <p class="storage-muted">برای اتصال S3-compatible، اطلاعات دسترسی را به‌صورت JSON وارد کنید. کلیدها در پایگاه داده رمزنگاری می‌شوند و در صفحه نمایش داده نخواهند شد.</p>
+        <p class="storage-muted">برای اتصال S3-compatible یا Files.ir، اطلاعات دسترسی را به‌صورت JSON وارد کنید. کلیدها در پایگاه داده رمزنگاری می‌شوند و در صفحه نمایش داده نخواهند شد.</p>
         <form method="post" action="{{ route('admin.storage.store') }}" class="storage-form">
             @csrf
             <label>درایو مقصد<select name="drive_key" required>@foreach($driveOptions as $drive)<option value="{{ $drive['key'] }}">{{ $drive['title'] }} — {{ $drive['purpose'] }}</option>@endforeach</select></label>
-            <label class="wide">اطلاعات اتصال API / سرویس‌دهنده<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='{"driver":"s3","provider":"arvan","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}'></textarea></label>
-            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. ظرفیت یا سهمیه کل آروان از API استاندارد S3 قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود. هنگام ثبت اتصال، فقط مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی بررسی و سپس پاک‌سازی می‌شوند؛ موجودی کامل باکت در این مرحله فهرست‌برداری نمی‌شود. برای دریافت آمار مصرف و تعداد اشیا، از بررسی دستی اتصال استفاده کنید؛ اگر سرویس‌دهنده آمار معتبر ارائه نکند، فهرست کامل S3 جداگانه خوانده می‌شود. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری و هزینه‌زا ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
+            <label class="wide">اطلاعات اتصال API / سرویس‌دهنده<textarea name="connection_json" rows="8" required spellcheck="false" placeholder='S3: {"driver":"s3","provider":"arvan","region":"ir-central1","endpoint":"https://s3.ir-central1.arvanstorage.ir","bucket":"farast-knowledge-ir","health_check_interval_minutes":1440,"credentials":{"key":"ACCESS_KEY","secret":"SECRET_KEY","use_path_style_endpoint":true}}\nFiles.ir: {"driver":"filesir","provider":"files.ir","endpoint":"https://my.files.ir/api/v1","workspace_id":123,"credentials":{"api_key":"FILES_IR_API_KEY"}}'></textarea></label>
+            <div class="wide storage-muted">برای آروان فقط مقادیر نمونهٔ همین فرم را استفاده کنید و ACCESS_KEY و SECRET_KEY را با کلیدهای همان باکت جایگزین کنید. برای Files.ir از driver=filesir، endpoint=https://my.files.ir/api/v1، workspace_id و credentials.api_key استفاده کنید؛ API Key در فیلد credentials رمزنگاری‌شده ذخیره می‌شود. در حال حاضر از API مستند /uploads استفاده می‌شود و به قابلیت تکه‌ای یا Range که در مستند منتشرشده تضمین نشده متکی نیستیم. ظرفیت یا سهمیه کل آروان از API استاندارد S3 قابل دریافت نیست؛ عدد ساختگی نمایش داده نمی‌شود. هنگام ثبت اتصال، فقط مجوزهای نوشتن، خواندن و حذف با یک فایل آزمایشی بررسی و سپس پاک‌سازی می‌شوند؛ موجودی کامل باکت در این مرحله فهرست‌برداری نمی‌شود. برای دریافت آمار مصرف و تعداد اشیا، از بررسی دستی اتصال استفاده کنید؛ اگر سرویس‌دهنده آمار معتبر ارائه نکند، فهرست کامل S3 جداگانه خوانده می‌شود. بررسی خودکار روزانه فقط HEAD می‌زند تا عملیات غیرضروری و هزینه‌زا ایجاد نشود. کلیدهای محرمانه رمزنگاری‌شده ذخیره می‌شوند.</div>
             <div class="wide"><button class="storage-btn" type="submit"><i class="fa-solid fa-plug"></i> بررسی اتصال و افزودن هاست</button></div>
         </form>
     </section>
