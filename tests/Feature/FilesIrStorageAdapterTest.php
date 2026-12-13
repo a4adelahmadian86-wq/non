@@ -57,7 +57,7 @@ class FilesIrStorageAdapterTest extends TestCase
 
         try {
             $adapter = $this->adapter([
-                new Response(200, [], json_encode(['status' => 'success', 'workspaces' => [['id' => 123]]])),
+                new Response(200, [], json_encode(['status' => 'success', 'workspace' => ['id' => 123]])),
                 new Response(201, [], json_encode(['status' => 'success', 'fileEntry' => [
                     'id' => 42, 'name' => 'document.pdf', 'file_size' => $size, 'mime' => 'application/pdf',
                 ]])),
@@ -104,7 +104,7 @@ class FilesIrStorageAdapterTest extends TestCase
     {
         $volume = $this->volume();
         $adapter = $this->adapter([
-            new Response(200, [], json_encode(['status' => 'success', 'workspaces' => [['id' => 456]]])),
+            new Response(200, [], json_encode(['status' => 'success', 'workspace' => ['id' => 456]])),
         ]);
 
         $this->expectException(\RuntimeException::class);
