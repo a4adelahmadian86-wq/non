@@ -31,8 +31,14 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         $course->load(['sections.lessons.resources']);
+        $courseLevelResources = $product->files()
+            ->where('purpose', 'course_resource')
+            ->whereNull('course_lesson_id')
+            ->where('is_active', true)
+            ->orderBy('created_at')
+            ->get();
 
-        return view('admin.store.course', compact('product', 'course'));
+        return view('admin.store.course', compact('product', 'course', 'courseLevelResources'));
     }
 
     public function update(Request $request, StoreProduct $product)
@@ -170,22 +176,14 @@ class AdminCourseController extends Controller
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
         $request->validate([
-            'file' => 'required|file|max:262144|mimes:pdf,zip,jpg,jpeg,png,webp,mp4,webm,mp3,m4a,doc,docx,xls,xlsx,ppt,pptx,txt',
+            'file' => 'required|file|max:262144',
         ]);
 
         $upload = $request->file('file');
         $path = $upload->store('store/products/'.$product->id.'/lessons/'.$lesson->id, 'private');
         try {
-            $allowed = [
-                'application/pdf', 'application/zip', 'image/jpeg', 'image/png', 'image/webp',
-                'video/mp4', 'video/webm', 'audio/mpeg', 'audio/mp4', 'audio/webm',
-                'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-                'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-                'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-                'text/plain',
-            ];
-            $inspection = $security->inspect($path, $upload->getMimeType(), 256 * 1024 * 1024, $allowed);
-            abort_unless($inspection['safe'] ?? false, 503, 'اسکن ضدبدافزار آماده نیست؛ فایل تا تأیید امنیتی قابل استفاده نخواهد بود.');
+            $inspection = $security->inspect($path, $upload->getMimeType(), 256 * 1024 * 1024);
+            abort_unless($inspection['safe'] ?? false, 422, 'بررسی ساختاری داخلی فایل کامل نشد؛ فایل تا رفع مانع قابل استفاده نیست.');
 
             $managed = $storage->adoptExistingPrivate(
                 $path,
@@ -196,12 +194,17 @@ class AdminCourseController extends Controller
                 StoreProductFile::class,
                 null,
                 (int) $product->id,
-                StorageManager::NON_CRITICAL
+                StorageManager::CRITICAL
             );
             $documentId = null;
             $resourceRecord = null;
-            $processingStatus = ((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider';
-            DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus) {
+            $antivirusClean = ($inspection['antivirus_status'] ?? null) === 'clean';
+            $scanStatus = $antivirusClean && ($inspection['risk_level'] ?? 'low') !== 'warning' ? 'clean' : (($inspection['risk_level'] ?? 'low') === 'warning' ? 'warning' : 'structural');
+            $securityFailureCode = $antivirusClean ? 'security_review_required' : 'antivirus_scan_required';
+            $processingStatus = $scanStatus !== 'clean'
+                ? 'awaiting_security_scan'
+                : (((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider');
+            DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus, $scanStatus, $securityFailureCode) {
                 $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
                 $resource = StoreProductFile::create([
                     'product_id' => $lockedProduct->id,
@@ -216,8 +219,8 @@ class AdminCourseController extends Controller
                     'sha256' => $inspection['checksum'],
                     'is_primary' => false,
                     'is_active' => true,
-                    'scan_status' => 'clean',
-                    'scan_engine' => $inspection['scan'],
+                    'scan_status' => $scanStatus,
+                    'scan_engine' => $scanStatus === 'clean' ? ($inspection['antivirus_engine'] ?? 'clamav') : ($inspection['scan'] ?? 'farast_static_v1'),
                     'scanned_at' => now(),
                 ]);
                 $resourceRecord = $resource;
@@ -226,6 +229,7 @@ class AdminCourseController extends Controller
                     'product_file_id' => $resource->id,
                     'source_sha256' => $resource->sha256,
                     'processing_status' => $processingStatus,
+                    'failure_code' => $processingStatus === 'awaiting_security_scan' ? $securityFailureCode : ($processingStatus === 'awaiting_provider' ? 'ai_processing_size_limit' : null),
                     'detected_type' => null,
                     'page_count' => null,
                     'character_count' => 0,
@@ -276,8 +280,36 @@ class AdminCourseController extends Controller
         return back()->with('status', $dispatchFailed
             ? 'منبع آموزشی ذخیره شد، اما صف پردازش در دسترس نبود؛ وضعیت پردازش برای بررسی ثبت شده است.'
             : ($processingStatus === 'queued'
-                ? 'منبع آموزشی پس از اسکن امنیتی ذخیره شد و پردازش دانش آن در صف قرار گرفت.'
-                : 'منبع آموزشی ذخیره شد؛ به دلیل عبور از سقف پردازش فعلی، تحلیل کامل تا فراهم‌شدن مسیر مناسب فعال نیست.'));
+                ? 'منبع آموزشی پس از تأیید آنتی‌ویروس ذخیره شد و پردازش دانش آن در صف قرار گرفت.'
+                : ($processingStatus === 'awaiting_security_scan'
+                    ? 'منبع آموزشی ذخیره شد، اما تا تکمیل بررسی امنیتی برای فراگیر قابل تحویل یا پردازش نیست.'
+                    : 'منبع آموزشی ذخیره شد؛ به دلیل عبور از سقف پردازش فعلی، تحلیل کامل تا فراهم‌شدن مسیر مناسب فعال نیست.')));
+    }
+
+    public function attachIntakeResource(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file)
+    {
+        $course = $this->assertCourse($product);
+        abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
+
+        DB::transaction(function () use ($product, $lesson, $file) {
+            $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
+            abort_unless(
+                (int) $lockedFile->product_id === (int) $product->id
+                    && $lockedFile->purpose === 'course_resource'
+                    && $lockedFile->course_lesson_id === null
+                    && $lockedFile->is_active
+                    && in_array($lockedFile->scan_status, ['clean', 'structural'], true),
+                409,
+                'این فایل، منبع آزاد و قابل تخصیص این دوره نیست.'
+            );
+
+            $lockedFile->update([
+                'purpose' => 'lesson_resource',
+                'course_lesson_id' => $lesson->id,
+            ]);
+        }, 3);
+
+        return back()->with('status', 'منبع اولیه دوره به جلسه انتخاب‌شده متصل شد؛ فایل دوباره بارگذاری یا کپی نشد.');
     }
 
     public function deleteResource(StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file, StorageManager $storage)

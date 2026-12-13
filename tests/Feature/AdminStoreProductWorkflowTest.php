@@ -4,21 +4,32 @@ namespace Tests\Feature;
 
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
+use App\Models\StoreProductAudience;
+use App\Models\StoreProductFaq;
 use App\Services\AuthorizationService;
 use App\Models\StoreProductFile;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseSection;
+use App\Models\StoreCourseLesson;
 use App\Jobs\ProcessProductDocument;
+use App\Jobs\ReviewProductIntakeFile;
 use App\Models\StoreProductDocument;
 use App\Models\StoreProductIngestion;
+use App\Models\StoreProductIntakeSession;
 use App\Models\StoreProductDocumentPage;
 use App\Models\StoreProductImage;
+use App\Models\StoreProductPreview;
 use App\Models\StorageManagedFile;
 use App\Models\StoreTag;
 use App\Models\User;
 use App\Services\UploadSecurityService;
 use App\Services\ProductKnowledgeService;
+use App\Services\ProductSupervisorClient;
 use App\Services\ProductContentGenerationService;
+use App\Services\Storage\StorageManager;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Mockery;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Str;
@@ -62,7 +73,55 @@ class AdminStoreProductWorkflowTest extends TestCase
     }
 
 
-    public function test_product_editor_hides_internal_identifiers_and_generates_them_automatically(): void
+    private function readyIntakeSession(User $admin, string $type = 'digital_file'): StoreProductIntakeSession
+    {
+        Storage::fake('private');
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => $type,
+            'status' => 'review_pending',
+            'metadata' => [],
+            'expires_at' => now()->addHours(2),
+        ]);
+
+        $managed = app(StorageManager::class)->storeUploadedFile(
+            UploadedFile::fake()->createWithContent('intake.txt', 'content inspected before product details'),
+            StorageManager::CRITICAL,
+            'products'
+        );
+
+        StoreProductIngestion::create([
+            'id' => (string) Str::uuid(),
+            'product_id' => null,
+            'intake_session_id' => $session->id,
+            'user_id' => $admin->id,
+            'status' => 'uploaded',
+            'staging_disk' => 'private',
+            'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+            'storage_disk' => $managed['disk'],
+            'storage_path' => $managed['path'],
+            'managed_file_id' => $managed['managed_file_id'],
+            'original_name' => 'intake.txt',
+            'mime' => 'text/plain',
+            'size_bytes' => strlen('content inspected before product details'),
+            'sha256' => hash('sha256', 'content inspected before product details'),
+            'inspection_json' => ['safe' => true, 'detected_type' => 'text'],
+            'is_primary' => $type === 'digital_file',
+            'expires_at' => now()->addMinutes(30),
+            'confirmed_at' => now(),
+            'supervisor_status' => 'completed',
+            'supervisor_review_json' => ['status' => 'completed', 'provider_status' => ['groq' => 'completed']],
+            'supervisor_reviewed_at' => now(),
+            'antivirus_status' => 'not_requested',
+        ]);
+
+        $session->update(['status' => 'files_reviewed']);
+
+        return $session->fresh();
+    }
+
+    public function test_new_product_entry_is_type_first_and_legacy_direct_creation_remains_compatible(): void
     {
         $admin = $this->admin();
         $category = $this->category();
@@ -70,29 +129,53 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.store.create'))
             ->assertOk()
-            ->assertDontSee('شناسه محصول (SKU)')
-            ->assertDontSee('نشانی اختصاصی (Slug)')
-            ->assertDontSee('نوع مجوز استفاده')
-            ->assertSee('admin-store-product-wizard.js')
-            ->assertSee('product-upload-step')
-            ->assertSee('ورود به انتخاب فایل');
+            ->assertSee('data-product-intake', false)
+            ->assertSee('product-intake-session.js')
+            ->assertSee('name="type"', false)
+            ->assertSee('name="price_rials"', false)
+            ->assertSee('data-intake-folder-picker', false)
+            ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول')
+            ->assertSee('ناظر هوشمند')
+            ->assertSeeInOrder([
+                'id="product-identity"',
+                'id="product-pricing"',
+                'id="product-content"',
+                'id="product-upload-step"',
+                'data-intake-file-picker',
+                'id="product-discovery"',
+                'id="product-ai-supervisor"',
+            ])
+            ->assertDontSee('name="download_policy"', false);
+
         $this->assertStringNotContainsString('name="related_product_ids[]"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
 
-        $response = $this->actingAs($admin)->post(route('admin.store.store'), [
+        $this->actingAs($admin)
+            ->post(route('admin.store.store'), [
+                'category_id' => $category->id,
+                'title' => 'محصول از مسیر سازگار قدیمی',
+                'type' => 'digital_file',
+                'price_rials' => 100000,
+                'status' => 'published',
+            ])
+            ->assertRedirect(route('admin.store.edit', StoreProduct::query()->where('title', 'محصول از مسیر سازگار قدیمی')->value('id')).'#product-files');
+
+        $legacyCreated = StoreProduct::query()->where('title', 'محصول از مسیر سازگار قدیمی')->firstOrFail();
+        $this->assertSame('draft', $legacyCreated->status);
+        $this->assertNull($legacyCreated->published_at);
+        $this->assertSame(0, $legacyCreated->files()->count());
+
+        $legacyProduct = StoreProduct::create([
             'category_id' => $category->id,
-            'title' => 'محصول با شناسه خودکار',
+            'title' => 'محصول موجود برای ویرایش',
+            'slug' => 'existing-product-for-edit',
+            'sku' => 'EXISTING-EDIT-001',
             'type' => 'digital_file',
             'price_rials' => 100000,
             'status' => 'draft',
         ]);
-        $product = StoreProduct::query()->where('title', 'محصول با شناسه خودکار')->firstOrFail();
-        $response->assertRedirect(route('admin.store.edit', $product).'#product-files');
-        $this->assertNotEmpty($product->sku);
-        $this->assertStringStartsWith('PRD-', $product->sku);
-        $this->assertNotEmpty($product->slug);
 
         $this->actingAs($admin)
-            ->get(route('admin.store.edit', $product))
+            ->get(route('admin.store.edit', $legacyProduct))
             ->assertOk()
             ->assertSee('data-product-ingestion', false)
             ->assertSee('data-ingestion-input', false)
@@ -101,6 +184,29 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertSee('data-ingestion-selected', false)
             ->assertSee('بررسی امن فایل')
             ->assertSee('بررسی ساختار و امنیت');
+    }
+    public function test_intake_product_editor_renders_the_six_steps_in_the_requested_order(): void
+    {
+        $admin = $this->admin();
+        $session = $this->readyIntakeSession($admin);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.intakes.details', $session))
+            ->assertOk()
+            ->assertSee('admin-store-product-wizard.js', false)
+            ->assertSee('sequential6', false)
+            ->assertSeeInOrder([
+                'href="#product-identity"',
+                'href="#product-pricing"',
+                'href="#product-content"',
+                'href="#product-upload-step"',
+                'href="#product-discovery"',
+                'href="#product-ai-supervisor"',
+            ])
+            ->assertSee('id="product-upload-step"', false)
+            ->assertSee('گام چهارم · فایل اصلی')
+            ->assertSee('گام پنجم')
+            ->assertSee('گام ششم · کنترل کیفیت هوشمند');
     }
 
     public function test_product_index_filters_by_category_and_supports_whitelisted_sorting(): void
@@ -243,6 +349,42 @@ class AdminStoreProductWorkflowTest extends TestCase
         Storage::disk('private')->assertExists($path);
     }
 
+    public function test_product_with_marketing_details_is_archived_instead_of_violating_restrictive_foreign_keys(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'پیش‌نویس دارای مشخصات بازاریابی',
+            'slug' => 'draft-with-marketing-details',
+            'sku' => 'DRAFT-MARKETING-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+        ]);
+        $faq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش حفظ‌شده چیست؟',
+            'answer' => 'این داده باید باقی بماند.',
+        ]);
+        $audience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب حفظ‌شده',
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.destroy', $product))
+            ->assertRedirect(route('admin.store.index'));
+
+        $this->assertDatabaseHas('store_products', [
+            'id' => $product->id,
+            'status' => 'archived',
+            'published_at' => null,
+        ]);
+        $this->assertDatabaseHas('store_product_faqs', ['id' => $faq->id, 'product_id' => $product->id]);
+        $this->assertDatabaseHas('store_product_audiences', ['id' => $audience->id, 'product_id' => $product->id]);
+    }
+
     public function test_bulk_archive_requires_a_bounded_non_empty_selection(): void
     {
         $this->actingAs($this->admin())
@@ -322,81 +464,367 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertDontSee('private-customer-file-v2.pdf');
     }
 
-    public function test_new_products_are_always_created_as_private_drafts_and_cover_path_is_not_mass_assignable(): void
+    public function test_legacy_direct_creation_stays_draft_and_ignores_forged_cover_path(): void
     {
         $admin = $this->admin();
         $category = $this->category();
 
-        $response = $this->actingAs($admin)->post(
+        $this->actingAs($admin)->post(
             route('admin.store.store'),
             $this->payload($category, [
                 'status' => 'published',
                 'cover_path' => 'https://attacker.invalid/fake-cover.jpg',
             ])
-        );
+        )->assertRedirect(route('admin.store.edit', StoreProduct::query()->where('sku', 'TEST-PRODUCT-001')->value('id')).'#product-files');
 
         $product = StoreProduct::query()->where('sku', 'TEST-PRODUCT-001')->firstOrFail();
-
-        $response->assertRedirect(route('admin.store.edit', $product).'#product-files');
         $this->assertSame('draft', $product->status);
         $this->assertNull($product->published_at);
         $this->assertNull($product->cover_path);
+        $this->assertSame(0, $product->files()->count());
+    }
+    public function test_sample_preview_is_reviewed_and_saved_under_its_own_asset_key(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول دارای نمونه',
+            'slug' => 'product-with-sample-preview',
+            'sku' => 'SAMPLE-REVIEW-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+            'metadata' => ['ai_supervisor' => ['enabled' => true]],
+        ]);
+        $path = 'store/previews/'.$product->id.'/sample.pdf';
+        Storage::disk('private')->put($path, "%PDF-1.4\nreviewable sample content");
+        $preview = StoreProductPreview::create([
+            'product_id' => $product->id,
+            'disk' => 'private',
+            'path' => $path,
+            'mime' => 'application/pdf',
+            'kind' => 'pdf',
+            'access_level' => 'sample',
+            'is_active' => true,
+            'watermarked' => true,
+            'sort_order' => 1,
+        ]);
+
+        $supervisor = Mockery::mock(ProductSupervisorClient::class);
+        $supervisor->shouldReceive('configured')->once()->andReturn(true);
+        $supervisor->shouldReceive('reviewFile')
+            ->once()
+            ->withArgs(fn ($stream, $filename, $context) => is_resource($stream)
+                && $filename === 'sample.pdf'
+                && ($context['product_id'] ?? null) === (string) $product->id)
+            ->andReturn([
+                'review_id' => 'sample-review-'.$preview->id,
+                'summary' => 'نمونه بررسی شد.',
+                'findings' => [],
+                'warnings' => [],
+                'provider_status' => ['groq' => 'completed'],
+                'inspection' => [
+                    'detected_type' => 'pdf',
+                    'extracted_characters' => 28,
+                    'antivirus_status' => 'not_configured',
+                    'upstream_scan_status' => 'not_provided',
+                    'archive_entries' => [],
+                ],
+                'security_gate' => 'manual_scan_required',
+                'redacted_sensitive_items' => 0,
+            ]);
+        $this->app->instance(ProductSupervisorClient::class, $supervisor);
+
+        $this->actingAs($admin)
+            ->from(route('admin.store.edit', $product))
+            ->post(route('admin.store.ai-supervisor.previews.review', [$product, $preview]))
+            ->assertRedirect(route('admin.store.edit', $product));
+
+        $review = data_get($product->fresh()->metadata, 'ai_supervisor.asset_reviews.preview:'.$preview->id);
+        $this->assertSame('sample-review-'.$preview->id, $review['review_id']);
+        $this->assertSame(hash('sha256', "%PDF-1.4\nreviewable sample content"), $review['sha256']);
     }
 
-    public function test_creating_a_course_product_also_creates_its_course_catalog_record(): void
+    public function test_course_intake_starts_without_creating_a_product_or_course_shell(): void
+    {
+        $admin = $this->admin();
+
+        $response = $this->actingAs($admin)->postJson(route('admin.store.intakes.start'), [
+            'product_type' => 'course',
+        ])->assertCreated();
+
+        $sessionId = $response->json('intake_session_id');
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $sessionId,
+            'user_id' => $admin->id,
+            'product_type' => 'course',
+            'status' => 'selecting_files',
+            'product_id' => null,
+        ]);
+        $this->assertDatabaseCount('store_products', 0);
+        $this->assertDatabaseCount('store_courses', 0);
+    }
+    public function test_course_intake_does_not_persist_digital_product_faqs_or_audiences(): void
+    {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $this->actingAs($admin)->post(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره بدون اطلاعات بازاریابی فایل‌محور',
+                'type' => 'course',
+                'sku' => 'COURSE-NO-MARKETING-001',
+                'faqs' => [
+                    ['question' => 'این پرسش نباید ذخیره شود؟', 'answer' => 'برای محصول دوره در این بخش ثبت نمی‌شود.'],
+                ],
+                'audiences' => [
+                    ['name' => 'مخاطب آزمایشی', 'description' => 'این مخاطب برای دوره نباید در جدول فایل‌محور ثبت شود.'],
+                ],
+            ])
+        )->assertRedirect(route('admin.store.course.edit', StoreProduct::query()->where('sku', 'COURSE-NO-MARKETING-001')->value('id')));
+
+        $product = StoreProduct::query()->where('sku', 'COURSE-NO-MARKETING-001')->firstOrFail();
+        $this->assertSame('course', $product->type);
+        $this->assertSame(0, $product->faqs()->count());
+        $this->assertSame(0, $product->audiences()->count());
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $product))
+            ->assertOk()
+            ->assertDontSee('class="store-panel product-marketing-details"', false);
+    }
+
+    public function test_course_with_structural_only_published_lesson_resource_requires_manual_reason(): void
     {
         $admin = $this->admin();
         $category = $this->category();
+        $product = StoreProduct::create($this->payload($category, [
+            'title' => 'دوره با منبع ساختاری',
+            'slug' => 'course-structural-resource',
+            'sku' => 'COURSE-STRUCTURAL-RESOURCE-001',
+            'type' => 'course',
+        ]));
+        $course = StoreCourse::create(['product_id' => $product->id]);
+        $section = StoreCourseSection::create([
+            'course_id' => $course->id,
+            'title' => 'بخش اول',
+            'sort_order' => 0,
+        ]);
+        $lesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه اول',
+            'slug' => 'lesson-one',
+            'lesson_type' => 'text',
+            'content' => 'محتوای قابل انتشار',
+            'is_published' => true,
+            'sort_order' => 0,
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/lessons/resource.pdf',
+            'original_name' => 'resource.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 1024,
+            'sha256' => hash('sha256', 'course structural resource'),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'structural',
+            'scan_engine' => 'internal-structural',
+            'scanned_at' => now(),
+        ]);
 
-        $response = $this->actingAs($admin)->post(
-            route('admin.store.store'),
-            $this->payload($category, [
-                'title' => 'دوره آزمایشی',
-                'sku' => 'TEST-COURSE-001',
-                'type' => 'course',
-            ])
+        $publishPayload = $this->payload($category, [
+            'title' => 'دوره با منبع ساختاری',
+            'sku' => 'COURSE-STRUCTURAL-RESOURCE-001',
+            'type' => 'course',
+            'status' => 'published',
+        ]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.update', $product), $publishPayload)
+            ->assertSessionHasErrors('manual_publication_reason');
+
+        $this->assertSame('draft', $product->fresh()->status);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.update', $product), array_merge($publishPayload, [
+                'manual_publication_reason' => 'منبع جلسه بررسی ساختاری شده و انتشار با مسئولیت مدیر تأیید شد.',
+            ]))
+            ->assertRedirect();
+
+        $published = $product->fresh();
+        $this->assertSame('published', $published->status);
+        $this->assertTrue(data_get($published->metadata, 'publication_workflow.manual_structural_scan_override'));
+        $this->assertSame(
+            'منبع جلسه بررسی ساختاری شده و انتشار با مسئولیت مدیر تأیید شد.',
+            data_get($published->metadata, 'publication_workflow.manual_structural_scan_override_reason')
         );
-
-        $product = StoreProduct::query()->where('sku', 'TEST-COURSE-001')->firstOrFail();
-
-        $response->assertRedirect(route('admin.store.course.edit', $product));
-        $this->assertDatabaseHas('store_courses', ['product_id' => $product->id]);
-        $this->assertSame('draft', $product->status);
     }
 
-    public function test_product_creation_synchronizes_tags_and_related_products(): void
+    public function test_course_intake_json_response_returns_the_same_workspace_course_url(): void
     {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $response = $this->actingAs($admin)->postJson(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره در فضای کاری یکپارچه',
+                'type' => 'course',
+                'sku' => 'COURSE-WORKSPACE-JSON-001',
+            ])
+        )->assertCreated()
+            ->assertJsonPath('created', true)
+            ->assertJsonPath('product_type', 'course');
+
+        $product = StoreProduct::query()->where('sku', 'COURSE-WORKSPACE-JSON-001')->firstOrFail();
+        $this->assertSame(route('admin.store.edit', $product), $response->json('edit_url'));
+        $this->assertSame(route('admin.store.course.edit', $product), $response->json('course_url'));
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $product))
+            ->assertOk()
+            ->assertSee('data-course-workspace-url', false)
+            ->assertDontSee('class="store-panel product-marketing-details"', false);
+
+        $this->get(route('admin.store.course.edit', $product))
+            ->assertOk()
+            ->assertSee('course-admin', false)
+            ->assertSee('data-product-workspace-url', false)
+            ->assertSee('data-product-editor-script', false);
+    }
+
+    public function test_product_submission_after_file_review_synchronizes_tags_and_keeps_product_private(): void
+    {
+        Queue::fake();
         $admin = $this->admin();
         $category = $this->category();
         $tag = StoreTag::create(['name' => 'طراحی', 'slug' => 'design']);
-        $related = StoreProduct::create([
-            'category_id' => $category->id,
-            'title' => 'محصول مکمل',
-            'slug' => 'related-product',
-            'sku' => 'RELATED-PRODUCT-001',
-            'type' => 'digital_file',
-            'price_rials' => 50000,
-            'status' => 'draft',
-        ]);
+        $session = $this->readyIntakeSession($admin);
 
         $response = $this->actingAs($admin)->post(
-            route('admin.store.store'),
+            route('admin.store.intakes.submit', $session),
             $this->payload($category, [
+                'title' => 'محصول ثبت‌شده پس از بررسی',
+                'sku' => 'TEST-PRODUCT-001',
                 'tag_ids' => [$tag->id],
-                'related_product_ids' => [$related->id],
+                'faqs' => [
+                    ['question' => 'محتوای این محصول چیست؟', 'answer' => 'فایل اصلی بررسی‌شده به همراه توضیحات محصول.'],
+                ],
+                'audiences' => [
+                    ['name' => 'دانشجویان', 'description' => 'برای یادگیری و تمرین.'],
+                ],
             ])
         );
 
         $product = StoreProduct::query()->where('sku', 'TEST-PRODUCT-001')->firstOrFail();
         $response->assertRedirect(route('admin.store.edit', $product).'#product-files');
+        $this->assertSame('draft', $product->status);
+        $this->assertNull($product->published_at);
         $this->assertDatabaseHas('store_product_tag', [
             'product_id' => $product->id,
             'tag_id' => $tag->id,
         ]);
-        $this->assertDatabaseHas('store_product_related', [
+        $this->assertDatabaseHas('store_product_faqs', [
             'product_id' => $product->id,
-            'related_product_id' => $related->id,
+            'question' => 'محتوای این محصول چیست؟',
+            'is_active' => true,
         ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'product_id' => $product->id,
+            'name' => 'دانشجویان',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_files', [
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'scan_status' => 'structural',
+            'is_primary' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_ingestions', [
+            'intake_session_id' => $session->id,
+            'product_id' => $product->id,
+            'status' => 'attached',
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'product_id' => $product->id,
+            'status' => 'submitted',
+        ]);
+        $this->assertDatabaseHas('store_product_documents', [
+            'product_id' => $product->id,
+            'processing_status' => 'awaiting_security_scan',
+            'failure_code' => 'antivirus_scan_required',
+        ]);
+    }
+    public function test_product_update_saves_faqs_and_audiences_and_deactivates_omitted_rows(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول با جزئیات بازاریابی',
+            'slug' => 'product-marketing-update',
+            'sku' => 'MARKETING-UPDATE-001',
+            'type' => 'digital_file',
+            'price_rials' => 100000,
+            'status' => 'draft',
+        ]);
+        $oldFaq = StoreProductFaq::create([
+            'product_id' => $product->id,
+            'question' => 'پرسش قدیمی چیست؟',
+            'answer' => 'پاسخ قدیمی.',
+            'is_active' => true,
+        ]);
+        $oldAudience = StoreProductAudience::create([
+            'product_id' => $product->id,
+            'name' => 'مخاطب قدیمی',
+            'description' => 'توضیح قدیمی.',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($admin)
+            ->putJson(route('admin.store.update', $product), $this->payload($category, [
+                'title' => $product->title,
+                'sku' => $product->sku,
+                'faqs_present' => '1',
+                'audiences_present' => '1',
+                'faqs' => [
+                    ['id' => $oldFaq->id, 'question' => 'پرسش به‌روز چیست؟', 'answer' => 'پاسخ به‌روز و کامل.'],
+                ],
+                'audiences' => [],
+            ]))
+            ->assertOk()
+            ->assertJsonPath('edit_url', route('admin.store.edit', $product));
+
+        $this->assertDatabaseHas('store_product_faqs', [
+            'id' => $oldFaq->id,
+            'question' => 'پرسش به‌روز چیست؟',
+            'answer' => 'پاسخ به‌روز و کامل.',
+            'is_active' => true,
+        ]);
+        $this->assertDatabaseHas('store_product_audiences', [
+            'id' => $oldAudience->id,
+            'is_active' => false,
+        ]);
+        $this->assertDatabaseHas('store_product_faqs', [
+            'product_id' => $product->id,
+            'question' => 'پرسش به‌روز چیست؟',
+            'is_active' => true,
+        ]);
+        $this->assertSame(1, $product->fresh()->faqs()->count());
+        $this->assertSame(0, $product->fresh()->audiences()->count());
     }
 
     public function test_admin_can_create_a_tag_from_the_product_editor(): void
@@ -503,18 +931,24 @@ class AdminStoreProductWorkflowTest extends TestCase
     {
         $admin = $this->admin();
         $category = $this->category();
+        $session = StoreProductIntakeSession::create([
+            'id' => (string) Str::uuid(),
+            'user_id' => $admin->id,
+            'product_type' => 'digital_file',
+            'status' => 'files_reviewed',
+            'expires_at' => now()->addHours(2),
+        ]);
 
         $this->actingAs($admin)
-            ->from(route('admin.store.create'))
-            ->post(route('admin.store.store'), $this->payload($category, [
+            ->from(route('admin.store.intakes.details', $session))
+            ->post(route('admin.store.intakes.submit', $session), $this->payload($category, [
                 'compare_at_price_rials' => 125000,
             ]))
-            ->assertRedirect(route('admin.store.create'))
+            ->assertRedirect(route('admin.store.intakes.details', $session))
             ->assertSessionHasErrors('compare_at_price_rials');
 
         $this->assertDatabaseMissing('store_products', ['sku' => 'TEST-PRODUCT-001']);
     }
-
     public function test_admin_publication_is_audited_and_requires_a_clean_primary_file(): void
     {
         $admin = $this->admin();
@@ -640,6 +1074,165 @@ class AdminStoreProductWorkflowTest extends TestCase
             'aggregate_type' => 'store_product',
             'aggregate_id' => $product->id,
         ]);
+    }
+
+
+    public function test_manual_publication_uses_the_canonical_store_products_publish_permission(): void
+    {
+        $admin = $this->admin();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول برای آزمون مجوز تأیید دستی',
+            'slug' => 'manual-approval-permission-check',
+            'sku' => 'MANUAL-APPROVAL-PERMISSION-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'status' => 'draft',
+        ]);
+
+        $authorization = Mockery::mock(AuthorizationService::class)->makePartial();
+        $authorization->shouldReceive('allows')
+            ->andReturnUsing(fn ($user, string $permission): bool => $permission === 'store.manage');
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [])
+            ->assertForbidden();
+
+        $this->assertSame('draft', $product->fresh()->status);
+    }
+
+    public function test_manual_publication_rejects_a_stale_supervisor_snapshot_and_marks_workflow_stale(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول با گزارش ناظر',
+            'slug' => 'manual-approval-stale-review',
+            'sku' => 'MANUAL-APPROVAL-STALE-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح اولیه محصول',
+            'status' => 'draft',
+            'metadata' => [
+                'ai_supervisor' => [
+                    'enabled' => true,
+                    'mode' => 'review_gate',
+                    'checks' => ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true],
+                ],
+                'publication_workflow' => ['status' => 'awaiting_admin_approval'],
+            ],
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/manual-approval-stale.pdf',
+            'original_name' => 'manual-approval-stale.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $snapshotBuilder = app(\App\Services\ProductSupervisorSnapshotBuilder::class);
+        $snapshotHash = $snapshotBuilder->fingerprint($snapshotBuilder->buildReviewSnapshot($product, $settings));
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['last_review'] = [
+            'review_id' => 'review-stale-001',
+            'snapshot_hash' => $snapshotHash,
+            'verdict' => 'approved',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        // Any reviewed input change after the report makes the old approval stale.
+        $product->update(['title' => 'عنوان تغییرکرده پس از بازبینی']);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'بازبینی دستی پس از تغییر محتوا',
+            ])
+            ->assertRedirect()
+            ->assertSessionHasErrors('status');
+
+        $this->assertSame('draft', $product->fresh()->status);
+        $this->assertSame('stale', data_get($product->fresh()->metadata, 'publication_workflow.status'));
+        $this->assertSame(
+            'manual_approval_rejected_stale_supervisor_snapshot',
+            data_get($product->fresh()->metadata, 'publication_workflow.last_error_code')
+        );
+        $this->assertFalse((bool) data_get($product->fresh()->metadata, 'publication_workflow.publication_authorized', false));
+        $this->assertFalse((bool) data_get($product->fresh()->metadata, 'publication_workflow.automated_publication', false));
+    }
+
+    public function test_manual_publication_accepts_a_fresh_supervisor_snapshot(): void
+    {
+        $admin = $this->admin();
+        app(AuthorizationService::class)->syncDefaults();
+        $category = $this->category();
+        $product = StoreProduct::create([
+            'category_id' => $category->id,
+            'title' => 'محصول آماده انتشار با گزارش تازه',
+            'slug' => 'manual-approval-fresh-review',
+            'sku' => 'MANUAL-APPROVAL-FRESH-001',
+            'type' => 'digital_file',
+            'price_rials' => 125000,
+            'short_description' => 'شرح محصول',
+            'status' => 'draft',
+            'metadata' => [
+                'ai_supervisor' => [
+                    'enabled' => true,
+                    'mode' => 'review_gate',
+                    'checks' => ['content' => true, 'pricing' => true, 'seo' => true, 'media' => true, 'policy' => true, 'course' => true],
+                ],
+                'publication_workflow' => ['status' => 'awaiting_admin_approval', 'ai_verdict' => 'approved'],
+            ],
+        ]);
+        StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => 'store/products/'.$product->id.'/manual-approval-fresh.pdf',
+            'original_name' => 'manual-approval-fresh.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 17,
+            'sha256' => hash('sha256', 'safe-test-content'),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $settings = (array) data_get($product->metadata, 'ai_supervisor', []);
+        $snapshotBuilder = app(\App\Services\ProductSupervisorSnapshotBuilder::class);
+        $snapshotHash = $snapshotBuilder->fingerprint($snapshotBuilder->buildReviewSnapshot($product, $settings));
+        $metadata = (array) $product->metadata;
+        $metadata['ai_supervisor']['last_review'] = [
+            'review_id' => 'review-fresh-001',
+            'snapshot_hash' => $snapshotHash,
+            'verdict' => 'approved',
+        ];
+        $product->update(['metadata' => $metadata]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.publication.manual-approve', $product), [
+                'reason' => 'تأیید نهایی پس از بررسی کامل',
+            ])
+            ->assertRedirect(route('admin.store.edit', $product));
+
+        $this->assertSame('published', $product->fresh()->status);
+        $this->assertSame('published_by_manager', data_get($product->fresh()->metadata, 'publication_workflow.status'));
     }
 
     public function test_last_primary_file_cannot_be_deleted_while_product_is_published(): void
@@ -948,7 +1541,46 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('reader_only', $snapshot['download_policy']);
     }
 
-    public function test_delivery_policy_is_exposed_and_reader_only_publication_requires_a_ready_reader(): void
+    public function test_course_submission_creates_course_shell_and_attaches_reviewed_intake_resources(): void
+    {
+        Queue::fake();
+        $admin = $this->admin();
+        $category = $this->category();
+        $session = $this->readyIntakeSession($admin, 'course');
+
+        $response = $this->actingAs($admin)->post(
+            route('admin.store.intakes.submit', $session),
+            $this->payload($category, [
+                'title' => 'دوره ثبت‌شده پس از بررسی',
+                'sku' => 'TEST-COURSE-INTAKE-001',
+                'type' => 'course',
+            ])
+        );
+
+        $product = StoreProduct::query()->where('sku', 'TEST-COURSE-INTAKE-001')->firstOrFail();
+        $response->assertRedirect(route('admin.store.course.edit', $product));
+        $this->assertSame('draft', $product->status);
+        $this->assertDatabaseHas('store_courses', ['product_id' => $product->id]);
+        $this->assertDatabaseHas('store_product_files', [
+            'product_id' => $product->id,
+            'purpose' => 'course_resource',
+            'course_lesson_id' => null,
+            'is_primary' => false,
+        ]);
+        $this->assertDatabaseHas('store_product_intake_sessions', [
+            'id' => $session->id,
+            'product_id' => $product->id,
+            'status' => 'submitted',
+        ]);
+        $this->assertDatabaseHas('store_product_documents', [
+            'product_id' => $product->id,
+            'processing_status' => 'awaiting_security_scan',
+            'failure_code' => 'antivirus_scan_required',
+        ]);
+        Queue::assertNotPushed(ProcessProductDocument::class);
+    }
+
+    public function test_delivery_policy_is_exposed_after_intake_and_reader_only_publication_requires_a_ready_reader(): void
     {
         Storage::fake('private');
         $admin = $this->admin();
@@ -957,20 +1589,8 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.store.create'))
             ->assertOk()
-            ->assertSee('name="download_policy"', false)
-            ->assertSee('فقط مطالعه آنلاین');
-
-        $this->actingAs($admin)->post(route('admin.store.store'), $this->payload($category, [
-            'title' => 'محصول سیاست تحویل',
-            'sku' => 'DELIVERY-POLICY-001',
-            'download_policy' => 'reader_only',
-        ]))->assertRedirect();
-
-        $this->assertDatabaseHas('store_products', [
-            'sku' => 'DELIVERY-POLICY-001',
-            'download_policy' => 'reader_only',
-            'status' => 'draft',
-        ]);
+            ->assertDontSee('name="download_policy"', false)
+            ->assertSee('data-product-intake', false);
 
         $product = StoreProduct::create([
             'category_id' => $category->id,
@@ -982,6 +1602,12 @@ class AdminStoreProductWorkflowTest extends TestCase
             'download_policy' => 'reader_only',
             'status' => 'draft',
         ]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $product))
+            ->assertOk()
+            ->assertSee('name="download_policy"', false)
+            ->assertSee('فقط مطالعه آنلاین');
 
         $path = 'store/products/'.$product->id.'/reader-only.pdf';
         $bytes = 'private-reader-source';
@@ -999,7 +1625,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             'sha256' => $hash,
             'is_primary' => true,
             'is_active' => true,
-            'scan_status' => 'clean',
+            'scan_status' => 'structural',
             'scan_engine' => 'farast_static_v1',
             'scanned_at' => now(),
         ]);
@@ -1017,6 +1643,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             'sku' => $product->sku,
             'status' => 'published',
             'download_policy' => 'reader_only',
+            'manual_publication_reason' => 'تأیید مدیر پس از بررسی ساختاری و آماده‌شدن کامل خوانشگر.',
         ]);
 
         $this->actingAs($admin)
@@ -1049,7 +1676,6 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('published', $product->fresh()->status);
         $this->assertSame('reader_only', $product->fresh()->download_policy);
     }
-
     public function test_replacing_primary_file_unpublishes_reader_only_product_until_reprocessing_finishes(): void
     {
         Storage::fake('private');
@@ -1113,6 +1739,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'scan' => 'test-clean',
                 'detected_type' => 'pdf',
                 'page_count' => 1,
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 
@@ -1136,6 +1765,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             'status' => 'uploaded',
         ]);
         Queue::assertPushed(ProcessProductDocument::class);
+        Queue::assertNotPushed(ReviewProductIntakeFile::class);
     }
 
 
@@ -1286,7 +1916,7 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->assertSame('saved-product-fingerprint', data_get($metadata, 'ai_content.source_fingerprints.product:content'));
     }
 
-    public function test_course_lesson_resource_is_saved_with_product_document_and_queued_for_knowledge_processing(): void
+    public function test_course_lesson_resource_waits_for_antivirus_before_knowledge_processing(): void
     {
         $admin = $this->admin();
         $category = $this->category();
@@ -1341,8 +1971,12 @@ class AdminStoreProductWorkflowTest extends TestCase
 
         $this->assertSame($product->id, $document->product_id);
         $this->assertSame($file->sha256, $document->source_sha256);
-        $this->assertSame('queued', $document->processing_status);
-        Queue::assertPushed(ProcessProductDocument::class, fn ($job) => $job->documentId === $document->id);
+        $this->assertSame('structural', $file->scan_status);
+        $this->assertSame('awaiting_security_scan', $document->processing_status);
+        $this->assertSame('antivirus_scan_required', $document->failure_code);
+        Queue::assertNotPushed(ProcessProductDocument::class);
     }
+
+
 
 }
