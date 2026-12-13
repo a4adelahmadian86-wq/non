@@ -1307,7 +1307,20 @@ class StoreReaderAccessTest extends TestCase
 
     public function test_paid_non_pdf_does_not_silently_fall_back_to_sample_when_bundle_pages_are_unavailable(): void
     {
-        [$product, $sample, $user] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $stalePdfBytes = "%PDF-1.4 stale converted document";
+        $stalePdfPath = 'store/products/'.$product->id.'/artifacts/stale-reader-v1.pdf';
+        Storage::disk('private')->put($stalePdfPath, $stalePdfBytes);
+        $document->artifacts()->create([
+            'artifact_type' => 'reader_pdf',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => $stalePdfPath,
+            'mime' => 'application/pdf',
+            'size_bytes' => strlen($stalePdfBytes),
+            'sha256' => hash('sha256', $stalePdfBytes),
+            'metadata_json' => ['source_sha256' => str_repeat('f', 64)],
+        ]);
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
