@@ -25,6 +25,12 @@ class AdminStorageController extends Controller
             'kind' => 'knowledge',
             'purpose' => 'فقط بسته‌های دانش مشتق‌شده و پالایش‌شده؛ فایل اصلی محصول، تصویر، کاور، پیش‌نمایش و صوت محصول در این درایو ممنوع است.',
         ],
+        'iran_product_primary' => [
+            'title' => 'مخزن عملیاتی محصولات ایران',
+            'region' => 'ایران',
+            'kind' => 'operational',
+            'purpose' => 'فایل اصلی محصولات، تصاویر، کاورها، پیش‌نمایش‌ها و رسانه‌های محصول؛ مستقل از مخزن بسته‌های دانش هوش مصنوعی.',
+        ],
         'iran_backup' => [
             'title' => 'بکاپ ایران',
             'region' => 'ایران',
@@ -306,8 +312,8 @@ class AdminStorageController extends Controller
             $credentials['bucket'] = (string) $workspaceId;
             $bucket = (string) $workspaceId;
             $provider = 'files.ir';
-            if (! in_array($data['drive_key'], ['foreign_primary', 'foreign_backup'], true)) {
-                return back()->withErrors(['connection_json' => 'تا زمان تأیید مستقل منطقه میزبانی، Files.ir فقط در درایوهای عملیاتی یا پشتیبان خارج از ایران قابل ثبت است؛ درایو پایگاه دانش ایران و بکاپ ایران اختصاصی باقی می‌مانند.'])->withInput($request->except('connection_json'));
+            if ($data['drive_key'] !== 'iran_product_primary') {
+                return back()->withErrors(['connection_json' => 'Files.ir به‌عنوان میزبان ایرانی فقط در درایو عملیاتی محصولات ایران ثبت می‌شود؛ مخزن دانش هوش مصنوعی و مقصد بکاپ خارجی جدا می‌مانند.'])->withInput($request->except('connection_json'));
             }
         } elseif ($driver === 's3') {
             $parsedEndpoint = parse_url($endpoint);
