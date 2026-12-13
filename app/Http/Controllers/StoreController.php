@@ -535,6 +535,17 @@ class StoreController extends Controller
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
                     && (bool) data_get($structure, 'reader.ready', false);
 
+                if ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty()) {
+                    // SQL extraction rows are intentionally pruned after private-bundle
+                    // publication. Never show a sample as if it were the purchased document.
+                    return response()
+                        ->view('store.reader-unavailable', [
+                            'product' => $product,
+                            'unavailableReason' => 'document_bundle_unavailable',
+                        ], 503)
+                        ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+                }
+
                 // A PDF's original, access-controlled source remains readable even when
                 // its optional encrypted extraction bundle cannot be hydrated.
                 if ($readerReady && ($readerPages->isNotEmpty() || $isOriginalPdf)) {
@@ -627,16 +638,6 @@ class StoreController extends Controller
                                 'reader_page_url' => route('store.reader.page', [$product, $page->page_number]),
                             ];
                         })->values();
-                    } elseif ($readerReady && ! $isOriginalPdf) {
-                        // Non-PDF formats need their validated page bundle. The publisher
-                        // deliberately removes SQL staging after publication, so never
-                        // silently replace purchased full content with the sample preview.
-                        return response()
-                            ->view('store.reader-unavailable', [
-                                'product' => $product,
-                                'unavailableReason' => 'document_bundle_unavailable',
-                            ], 503)
-                            ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
                     }
                 }
             }
