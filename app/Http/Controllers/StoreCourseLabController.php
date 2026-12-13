@@ -2,11 +2,9 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLabActivity;
 use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreCourseLesson;
-use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
@@ -30,38 +28,11 @@ class StoreCourseLabController extends Controller
         ]);
 
         [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress): array {
-            $libraryItems = StoreLibraryItem::query()
-                ->where('user_id', $request->user()->id)
-                ->where('product_id', $product->id)
-                ->whereNull('revoked_at')
-                ->orderByDesc('granted_at')
-                ->get();
-
-            $enrollment = null;
-            foreach ($libraryItems as $libraryItem) {
-                try {
-                    // Reuse the canonical order/payment/library entitlement verifier.
-                    // The nested transaction keeps its row locks until this outer
-                    // submission transaction commits.
-                    $candidate = app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-                } catch (\RuntimeException $exception) {
-                    report($exception);
-
-                    continue;
-                }
-
-                if (
-                    $candidate
-                    && (int) $candidate->user_id === (int) $request->user()->id
-                    && (int) $candidate->product_id === (int) $product->id
-                    && (int) $candidate->course_id === (int) $product->course->id
-                    && $candidate->starts_at->lessThanOrEqualTo(now())
-                    && (! $candidate->expires_at || $candidate->expires_at->isFuture())
-                ) {
-                    $enrollment = $candidate;
-                    break;
-                }
-            }
+            // The canonical resolver verifies the same paid order, library
+            // entitlement, enrollment ownership and active access window used
+            // by the learner area and course-review policy.
+            $enrollment = app(StoreCourseEnrollmentService::class)
+                ->activeEnrollmentFor($request->user(), $product);
 
             abort_if(! $enrollment, 404);
             abort_unless($progress->lessonAvailable($enrollment, $lesson), 403, 'این تمرین هنوز طبق برنامه آموزشی آزاد نشده است.');
