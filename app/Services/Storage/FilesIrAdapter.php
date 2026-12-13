@@ -18,6 +18,8 @@ use Throwable;
  */
 class FilesIrAdapter
 {
+    public function __construct(private readonly ?Client $clientOverride = null) {}
+
     private function client(StorageVolume $volume): Client
     {
         $credentials = (array) $volume->credentials;
@@ -32,6 +34,8 @@ class FilesIrAdapter
             || isset($parsed['user']) || isset($parsed['pass']) || isset($parsed['query']) || isset($parsed['fragment'])) {
             throw new RuntimeException('تنظیمات امن Files.ir ناقص یا نامعتبر است؛ HTTPS، دامنه رسمی API و API Key را بررسی کنید.');
         }
+
+        if ($this->clientOverride !== null) return $this->clientOverride;
 
         return new Client([
             'base_uri' => $base.'/',
@@ -59,6 +63,12 @@ class FilesIrAdapter
 
     private function request(StorageVolume $volume, string $method, string $path, array $options = [])
     {
+        $credentials = (array) $volume->credentials;
+        $options['headers'] = array_merge([
+            'Authorization' => 'Bearer '.trim((string) ($credentials['api_key'] ?? '')),
+            'Accept' => 'application/json, application/octet-stream',
+        ], (array) ($options['headers'] ?? []));
+
         try {
             $response = $this->client($volume)->request($method, ltrim($path, '/'), $options);
         } catch (GuzzleException $exception) {
@@ -244,20 +254,29 @@ class FilesIrAdapter
 
     public function exists(StorageVolume $volume, string $key): bool
     {
+        $row = $this->objectRow($volume, $key);
+        $path = 'file-entries/'.rawurlencode((string) $row->remote_entry_id);
+
         try {
-            $row = $this->objectRow($volume, $key);
-            $response = $this->client($volume)->request('HEAD', 'file-entries/'.rawurlencode((string) $row->remote_entry_id));
-            if ($response->getStatusCode() === 404) return false;
-            if ($response->getStatusCode() >= 200 && $response->getStatusCode() < 300) return true;
-            // HEAD is not specified in the published API. Mapping is still authoritative;
-            // a metadata GET fallback is deliberately not used because it downloads bytes.
-            throw new RuntimeException('بررسی وجود فایل در Files.ir با HEAD پشتیبانی نشد.');
+            $this->request($volume, 'HEAD', $path);
+            return true;
         } catch (RuntimeException $exception) {
             if (str_contains($exception->getMessage(), 'HTTP 404')) return false;
-            throw $exception;
-        } catch (GuzzleException $exception) {
-            throw new RuntimeException('بررسی وجود فایل در Files.ir ناموفق بود: '.$exception->getMessage(), 0, $exception);
+            if (! str_contains($exception->getMessage(), 'HTTP 405') && ! str_contains($exception->getMessage(), 'HTTP 501')) {
+                throw $exception;
+            }
         }
+
+        // HEAD is not in the published contract. Fall back to the documented
+        // binary GET with a one-byte range; close immediately if Range is ignored.
+        $response = $this->request($volume, 'GET', $path, [
+            'headers' => ['Range' => 'bytes=0-0'],
+            'stream' => true,
+        ]);
+        $status = $response->getStatusCode();
+        $response->getBody()->close();
+
+        return $status === 200 || $status === 206;
     }
 
     public function getContents(StorageVolume $volume, string $key): string
@@ -363,15 +382,29 @@ class FilesIrAdapter
         $this->probe($volume);
         $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
         if (! is_string($temporary)) throw new RuntimeException('ساخت فایل آزمایشی Files.ir ناموفق بود.');
+        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+        $uploaded = false;
+        $failure = null;
         try {
             file_put_contents($temporary, 'FARAST Files.ir connection probe '.bin2hex(random_bytes(12)));
-            $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
             $this->putFile($volume, $key, $temporary);
+            $uploaded = true;
             $this->verifyUploadedObject($volume, $key, hash_file('sha256', $temporary), (int) filesize($temporary));
-            $this->delete($volume, $key);
-        } finally {
-            @unlink($temporary);
+        } catch (Throwable $exception) {
+            $failure = $exception;
         }
+
+        if ($uploaded) {
+            try {
+                $this->delete($volume, $key);
+            } catch (Throwable $cleanupException) {
+                report($cleanupException);
+                $failure ??= new RuntimeException('فایل آزمایشی Files.ir ایجاد شد اما پاک‌سازی آن کامل نشد.', 0, $cleanupException);
+            }
+        }
+        @unlink($temporary);
+
+        if ($failure !== null) throw $failure;
 
         return ['account_access' => true, 'workspace_access' => true, 'write' => true, 'read' => true, 'delete' => true];
     }
