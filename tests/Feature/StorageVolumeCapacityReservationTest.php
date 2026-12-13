@@ -191,6 +191,44 @@ class StorageVolumeCapacityReservationTest extends TestCase
         $storage->delete($storage->volumeDisk($volume), $key);
     }
 
+    public function test_filesir_account_quota_limits_product_volume_reservations(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir product workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => ['provider_total_bytes' => 100],
+            'capacity_bytes' => null,
+            'used_bytes' => 80,
+            'object_count' => 0,
+            'file_limit' => 10,
+            'max_file_bytes' => 100,
+            'priority' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+        ]);
+        $tooLarge = $this->managedFile('staging/filesir-too-large.bin', 30, 'iran_product_primary');
+        $fits = $this->managedFile('staging/filesir-fits.bin', 20, 'iran_product_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $this->assertNull($storage->reserveManagedFileTransfer($volume, $tooLarge));
+        $reservation = $storage->reserveManagedFileTransfer($volume, $fits);
+
+        $this->assertIsString($reservation);
+        $this->assertDatabaseHas('storage_volume_reservations', [
+            'reservation_key' => $reservation,
+            'storage_volume_id' => $volume->id,
+            'bytes' => 20,
+            'status' => 'active',
+        ]);
+    }
+
+
     private function volume(
         string $drive,
         int $capacity,
