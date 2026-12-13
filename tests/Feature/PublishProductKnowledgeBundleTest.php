@@ -244,7 +244,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         // A missing optional helper must fall back to the existing SQL-backed relations.
         $this->app->bind(\\App\\Services\\Storage\\KnowledgeBundleLocalCache::class, function (): never {
-            throw new \\RuntimeException('Optional knowledge cache is unavailable.');
+            throw new \RuntimeException('Optional knowledge cache is unavailable.');
         });
         $fallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
@@ -255,7 +255,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
         );
 
         $this->app->bind(KnowledgeBundleCipher::class, function (): never {
-            throw new \\RuntimeException('Optional knowledge cipher is unavailable.');
+            throw new \RuntimeException('Optional knowledge cipher is unavailable.');
         });
         $cipherFallbackDocument = $document->fresh(['file', 'product']);
         $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
