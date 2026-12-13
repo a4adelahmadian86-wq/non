@@ -1078,6 +1078,15 @@ class ProductAiProviderAccountPoolTest extends TestCase
             foreach ($children as $child) {
                 $this->assertSame("READY", trim((string) fgets($child['socket'])));
             }
+            // Acquire the gate only after fork, so workers never inherit its PDO.
+            $gate = DB::connection($concurrentConnection);
+            $gate->beginTransaction();
+            $gate->table('ai_provider_accounts')
+                ->where('id', $account->id)
+                ->lockForUpdate()
+                ->first();
+            $default->beginTransaction();
+
             foreach ($children as $child) {
                 fwrite($child['socket'], "GO\n");
             }
