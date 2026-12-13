@@ -723,7 +723,10 @@ class StorageManager
         if ($classification === self::CRITICAL && $validatedKnowledgeBundle) {
             return 'iran_primary';
         }
-        if ($productAsset || $classification === self::NON_CRITICAL) {
+        if ($productAsset) {
+            return 'iran_product_primary';
+        }
+        if ($classification === self::NON_CRITICAL) {
             return 'foreign_primary';
         }
 
