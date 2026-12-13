@@ -531,9 +531,9 @@ class StoreController extends Controller
                     || $sourceExtension === 'pdf'
                     || strtolower((string) $primaryFile->mime) === 'application/pdf';
                 $readerPages = $document->pages;
-                $readerPdfArtifact = $isOriginalPdf
-                    ? null
-                    : $this->currentReaderPdfArtifact($document, $storage);
+                $readerPdfArtifact = (! $isOriginalPdf && $readerPages->isEmpty())
+                    ? $this->currentReaderPdfArtifact($document, $storage)
+                    : null;
                 $canStreamPdf = $isOriginalPdf || $readerPdfArtifact !== null;
                 $readerReady = $sourceMatches
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
