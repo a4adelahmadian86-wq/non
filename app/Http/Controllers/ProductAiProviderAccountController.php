@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AiProviderAccount;
 use App\Models\VoiceProviderAccount;
 use App\Models\SiteSetting;
+use App\Services\AdminConsoleService;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -13,7 +14,7 @@ use Illuminate\Validation\Rule;
 
 class ProductAiProviderAccountController extends Controller
 {
-    public function index()
+    public function index(AdminConsoleService $console)
     {
         $selectedProvider = request()->query('provider');
         if (! in_array($selectedProvider, ['cloudflare', 'groq', 'gemini'], true)) {
@@ -89,6 +90,8 @@ class ProductAiProviderAccountController extends Controller
             'gladia' => $voiceAccounts->get('gladia') ?? new VoiceProviderAccount(),
             'azure' => $voiceAccounts->get('azure') ?? new VoiceProviderAccount(),
             'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
+            'canManageVoice' => $console->sectionAllowed(request()->user(), 'voice'),
+            'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
         ]);
     }
 
