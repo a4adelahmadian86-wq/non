@@ -50,7 +50,7 @@ class AdminStorageController extends Controller
         // Only registered S3 endpoints are remote storage connections. Local
         // staging disks and historical logical drive definitions are not buckets.
         $volumes = StorageVolume::uniquePhysicalConnections(
-            StorageVolume::query()->where('driver', 's3')
+            StorageVolume::query()->whereIn('driver', ['s3', 'filesir'])
                 ->orderBy('drive_key')->orderBy('priority')->get()
         )->groupBy('drive_key');
 
@@ -94,7 +94,7 @@ class AdminStorageController extends Controller
         if (Schema::hasTable('storage_volume_reservations')) {
             $reservationTotals = DB::table('storage_volume_reservations as r')
                 ->join('storage_volumes as v', 'v.id', '=', 'r.storage_volume_id')
-                ->where('v.driver', 's3')
+                ->whereIn('v.driver', ['s3', 'filesir'])
                 ->where(function ($query): void {
                     $query->whereIn('r.status', ['cleanup_pending', 'cleaning'])
                         ->orWhere(function ($active): void {
@@ -120,7 +120,7 @@ class AdminStorageController extends Controller
             $items->each(function (StorageVolume $volume) use ($usageByVolume, $usageLedgerAvailable): void {
                 $usage = $usageByVolume->get($volume->id);
                 $volume->setAttribute('monthly_usage', [
-                    'available' => $usageLedgerAvailable,
+                    'available' => $usageLedgerAvailable && $volume->driver === 's3',
                     'requests' => (int) data_get($usage, 'request_count', 0),
                     'upload_bytes' => (int) data_get($usage, 'upload_bytes', 0),
                     'download_bytes' => (int) data_get($usage, 'download_bytes', 0),
@@ -253,8 +253,8 @@ class AdminStorageController extends Controller
         }
 
         $driver = (string) ($connection['driver'] ?? 's3');
-        if ($driver !== 's3') {
-            return back()->withErrors(['connection_json' => 'هاست‌های قابل افزودن باید API سازگار با S3 داشته باشند؛ فضای محلی فقط staging داخلی FARAST است و به‌عنوان هاست ثبت نمی‌شود.'])->withInput($request->except('connection_json'));
+        if (! in_array($driver, ['s3', 'filesir'], true)) {
+            return back()->withErrors(['connection_json' => 'درایور پشتیبانی‌شده فقط S3 یا Files.ir است؛ فضای محلی صرفاً staging داخلی FARAST است.'])->withInput($request->except('connection_json'));
         }
 
         $limits = [];
@@ -285,7 +285,30 @@ class AdminStorageController extends Controller
 
         $credentials = (array) ($connection['credentials'] ?? []);
         $endpoint = (string) ($connection['endpoint'] ?? ($credentials['endpoint'] ?? ''));
-        if ($driver === 's3') {
+        if ($driver === 'filesir') {
+            $endpoint = rtrim($endpoint !== '' ? $endpoint : 'https://my.files.ir/api/v1', '/');
+            $parsedFilesIr = parse_url($endpoint);
+            if (! is_array($parsedFilesIr)
+                || strtolower((string) ($parsedFilesIr['scheme'] ?? '')) !== 'https'
+                || strtolower((string) ($parsedFilesIr['host'] ?? '')) !== 'my.files.ir'
+                || rtrim((string) ($parsedFilesIr['path'] ?? ''), '/') !== '/api/v1'
+                || isset($parsedFilesIr['user']) || isset($parsedFilesIr['pass'])
+                || isset($parsedFilesIr['query']) || isset($parsedFilesIr['fragment'])) {
+                return back()->withErrors(['connection_json' => 'نشانی API فایلز باید دقیقاً HTTPS://my.files.ir/api/v1 و بدون اطلاعات محرمانه داخل URL باشد.'])->withInput($request->except('connection_json'));
+            }
+            $apiKey = trim((string) ($credentials['api_key'] ?? ''));
+            $workspaceId = filter_var($connection['workspace_id'] ?? ($credentials['workspace_id'] ?? null), FILTER_VALIDATE_INT);
+            if ($apiKey === '' || $workspaceId === false || $workspaceId === null || $workspaceId < 0) {
+                return back()->withErrors(['connection_json' => 'برای Files.ir واردکردن credentials.api_key و workspace_id معتبر الزامی است.'])->withInput($request->except('connection_json'));
+            }
+            $credentials['api_key'] = $apiKey;
+            $credentials['workspace_id'] = (int) $workspaceId;
+            $bucket = (string) $workspaceId;
+            $provider = 'files.ir';
+            if (! in_array($data['drive_key'], ['foreign_primary', 'foreign_backup'], true)) {
+                return back()->withErrors(['connection_json' => 'تا زمان تأیید مستقل منطقه میزبانی، Files.ir فقط در درایوهای عملیاتی یا پشتیبان خارج از ایران قابل ثبت است؛ درایو پایگاه دانش ایران و بکاپ ایران اختصاصی باقی می‌مانند.'])->withInput($request->except('connection_json'));
+            }
+        } elseif ($driver === 's3') {
             $parsedEndpoint = parse_url($endpoint);
             if (! is_array($parsedEndpoint)
                 || strtolower((string) ($parsedEndpoint['scheme'] ?? '')) !== 'https'
@@ -303,9 +326,9 @@ class AdminStorageController extends Controller
         $name = trim((string) ($connection['name'] ?? (($bucket !== '' ? $bucket.' · ' : '').($provider ?: 'فضای ذخیره‌سازی جدید'))));
         if ($name === '') $name = 'فضای ذخیره‌سازی جدید';
 
-        $isArvanEndpoint = str_contains(strtolower($provider), 'arvan')
+        $isArvanEndpoint = $driver === 's3' && (str_contains(strtolower($provider), 'arvan')
             || str_ends_with(strtolower($host), '.arvanstorage.ir')
-            || strtolower($host) === 'arvanstorage.ir';
+            || strtolower($host) === 'arvanstorage.ir');
         if (! app()->environment('testing') && $data['drive_key'] === 'iran_primary' && $bucket !== 'farast-knowledge-ir') {
             return back()->withErrors([
                 'connection_json' => 'درایو iran_primary فقط مجاز به استفاده از باکت اختصاصی farast-knowledge-ir است.',
