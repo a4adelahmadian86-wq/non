@@ -55,7 +55,7 @@ class StorageConnectionService
             if ($shouldRefreshInventory || $verifyWriteAccess) {
                 try {
                     $inventory = $this->filesIr()->inventory($volume);
-                } catch (\\Throwable $exception) {
+                } catch (\Throwable $exception) {
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
                 }
             }
