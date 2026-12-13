@@ -77,7 +77,9 @@ class FilesIrAdapter
 
         $status = $response->getStatusCode();
         if ($status < 200 || $status >= 300) {
-            $body = (string) $response->getBody();
+            $bodyStream = $response->getBody();
+            $body = (string) $bodyStream;
+            $bodyStream->close();
             $detail = '';
             $decoded = json_decode($body, true);
             if (is_array($decoded)) {
@@ -115,7 +117,9 @@ class FilesIrAdapter
                     'perPage' => 50,
                 ],
             ]);
-            $entries = json_decode((string) $response->getBody(), true);
+            $responseBody = $response->getBody();
+            $entries = json_decode((string) $responseBody, true);
+            $responseBody->close();
             if (! is_array($entries)) return null;
 
             foreach ($entries as $entry) {
@@ -164,7 +168,9 @@ class FilesIrAdapter
                     ['name' => 'relativePath', 'contents' => ltrim($key, '/')],
                 ],
             ]);
-            $payload = json_decode((string) $response->getBody(), true);
+            $responseBody = $response->getBody();
+            $payload = json_decode((string) $responseBody, true);
+            $responseBody->close();
             $entry = is_array($payload) ? ($payload['fileEntry'] ?? null) : null;
         } catch (Throwable $exception) {
             $uploadFailure = $exception;
@@ -260,9 +266,11 @@ class FilesIrAdapter
         $body = $response->getBody();
         $output = fopen($target, $range === null ? 'wb' : 'c+b');
         if (! is_resource($output)) {
+            $body->close();
             throw new RuntimeException('فایل مقصد برای دریافت Files.ir باز نشد.');
         }
 
+        $bodyDetached = false;
         try {
             if ($range !== null && $response->getStatusCode() === 206) {
                 ftruncate($output, 0);
@@ -282,6 +290,7 @@ class FilesIrAdapter
             }
 
             $input = $body->detach();
+            $bodyDetached = true;
             if (! is_resource($input)) {
                 throw new RuntimeException('جریان فایل دریافتی از Files.ir معتبر نیست.');
             }
@@ -294,6 +303,7 @@ class FilesIrAdapter
                 fclose($input);
             }
         } finally {
+            if (! $bodyDetached) $body->close();
             fclose($output);
         }
 
@@ -439,7 +449,9 @@ class FilesIrAdapter
         $workspaceId = $this->workspaceId($volume);
         if ($workspaceId > 0) {
             $workspaceResponse = $this->request($volume, 'GET', 'workspace/'.$workspaceId);
-            $workspacePayload = json_decode((string) $workspaceResponse->getBody(), true);
+            $workspaceBody = $workspaceResponse->getBody();
+            $workspacePayload = json_decode((string) $workspaceBody, true);
+            $workspaceBody->close();
             $workspace = is_array($workspacePayload) ? ($workspacePayload['workspace'] ?? null) : null;
             if (! is_array($workspace) || (int) ($workspace['id'] ?? 0) !== $workspaceId) {
                 throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
@@ -490,7 +502,9 @@ class FilesIrAdapter
     public function inventory(StorageVolume $volume): array
     {
         $usage = $this->request($volume, 'GET', 'user/space-usage');
-        $payload = json_decode((string) $usage->getBody(), true);
+        $usageBody = $usage->getBody();
+        $payload = json_decode((string) $usageBody, true);
+        $usageBody->close();
         if (! is_array($payload) || ! is_numeric($payload['used'] ?? null)) {
             throw new RuntimeException('مصرف حساب Files.ir قابل دریافت یا تفسیر نیست.');
         }
