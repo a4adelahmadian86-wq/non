@@ -276,8 +276,9 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'provider' => 'groq',
             'account_identifier' => null,
             'quota_group' => 'groq-test',
-            'models' => ['text' => 'openai/gpt-oss-20b', 'audio' => 'whisper-large-v3-turbo'],
-            'capabilities' => ['text', 'audio'],
+            'models' => ['text' => 'openai/gpt-oss-20b', 'vision' => 'qwen/qwen3.8-27b', 'audio' => 'whisper-large-v3-turbo'],
+            'capabilities' => ['text', 'vision', 'audio'],
+            'vision_privacy_confirmed' => false,
             'zdr_confirmed' => false,
         ]);
 
@@ -287,10 +288,12 @@ class ProductAiProviderAccountPoolTest extends TestCase
         $groq->save();
         $this->assertTrue($groq->isEligibleFor('text'));
         $this->assertFalse($groq->isEligibleFor('audio'));
+        $this->assertFalse($groq->isEligibleFor('vision'));
         $groq->audio_privacy_confirmed = true;
+        $groq->vision_privacy_confirmed = true;
         $groq->save();
         $this->assertTrue($groq->isEligibleFor('audio'));
-        $this->assertFalse($groq->isEligibleFor('vision'));
+        $this->assertTrue($groq->isEligibleFor('vision'));
     }
 
     public function test_gemini_free_requires_explicit_data_training_consent(): void
@@ -823,6 +826,74 @@ class ProductAiProviderAccountPoolTest extends TestCase
             'https://api.cloudflare.com/client/v4/accounts/*/ai/run/@cf/moondream/moondream3.1-9B-A2B' => Http::response([
                 'success' => false,
                 'errors' => [['message' => 'Unauthorized']],
+            ], 401),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasErrors('provider_test');
+
+        $this->assertNull($account->fresh()->last_success_at);
+        $this->assertFalse($account->fresh()->enabled);
+    }
+
+    public function test_groq_vision_capability_requires_a_real_synthetic_image_probe(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'provider' => 'groq',
+            'account_identifier' => null,
+            'quota_group' => 'groq-test-organization',
+            'enabled' => false,
+            'last_success_at' => null,
+            'capabilities' => ['vision'],
+            'models' => ['vision' => 'qwen/qwen3.8-27b'],
+            'vision_privacy_confirmed' => true,
+            'zdr_confirmed' => true,
+        ]);
+
+        Http::fake([
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'qwen/qwen3.8-27b']],
+            ], 200),
+            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+                'choices' => [['message' => ['content' => 'A red square.']]],
+            ], 200),
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.product-ai-providers.test', $account))
+            ->assertRedirect()
+            ->assertSessionHasNoErrors();
+
+        $this->assertNotNull($account->fresh()->last_success_at);
+        Http::assertSent(fn ($request) => str_ends_with($request->url(), '/chat/completions')
+            && $request['model'] === 'qwen/qwen3.8-27b'
+            && str_starts_with((string) data_get($request->data(), 'messages.0.content.1.image_url.url'), 'data:image/png;base64,'));
+    }
+
+    public function test_groq_vision_account_is_not_verified_when_image_inference_fails(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $account = $this->account([
+            'provider' => 'groq',
+            'account_identifier' => null,
+            'quota_group' => 'groq-test-organization',
+            'enabled' => false,
+            'last_success_at' => null,
+            'capabilities' => ['vision'],
+            'models' => ['vision' => 'qwen/qwen3.8-27b'],
+            'vision_privacy_confirmed' => true,
+            'zdr_confirmed' => true,
+        ]);
+
+        Http::fake([
+            'https://api.groq.com/openai/v1/models' => Http::response([
+                'data' => [['id' => 'qwen/qwen3.8-27b']],
+            ], 200),
+            'https://api.groq.com/openai/v1/chat/completions' => Http::response([
+                'error' => ['message' => 'Unauthorized'],
             ], 401),
         ]);
 

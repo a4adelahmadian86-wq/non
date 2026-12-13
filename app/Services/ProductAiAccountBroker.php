@@ -61,7 +61,7 @@ final class ProductAiAccountBroker
             ->whereJsonContains('capabilities', $capability)
             ->where(fn ($query) => $query->whereNull('cooldown_until')->orWhere('cooldown_until', '<=', now()));
         if ($capability === 'vision') {
-            $candidateQuery->where('provider', 'cloudflare')->where('vision_privacy_confirmed', true);
+            $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('vision_privacy_confirmed', true);
         } elseif ($capability === 'audio') {
             $candidateQuery->whereIn('provider', ['cloudflare', 'groq'])->where('audio_privacy_confirmed', true);
             if ($estimatedProviderUnits <= 0) {
