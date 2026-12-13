@@ -121,6 +121,7 @@ class FilesIrAdapter
 
         try {
             $response = $this->request($volume, 'POST', 'uploads', [
+                'timeout' => max(300, (int) config('storage_management.filesir.upload_timeout', 1800)),
                 'multipart' => [
                     ['name' => 'file', 'contents' => $stream, 'filename' => basename($key)],
                     ['name' => 'workspaceId', 'contents' => (string) $this->workspaceId($volume)],
@@ -209,6 +210,7 @@ class FilesIrAdapter
         $response = $this->request($volume, 'GET', 'file-entries/'.$entryId, [
             'headers' => $headers,
             'stream' => true,
+            'timeout' => max(300, (int) config('storage_management.filesir.transfer_timeout', 1800)),
         ]);
         $body = $response->getBody();
         $output = fopen($target, $range === null ? 'wb' : 'c+b');
@@ -364,12 +366,16 @@ class FilesIrAdapter
         $entryId = (string) $row->remote_entry_id;
 
         // API contract says permanent deletion only works after an item is in trash.
-        $this->request($volume, 'POST', 'file-entries/delete', [
-            'json' => ['entryIds' => [$entryId], 'deleteForever' => false],
-        ]);
-        $this->request($volume, 'POST', 'file-entries/delete', [
-            'json' => ['entryIds' => [$entryId], 'deleteForever' => true],
-        ]);
+        try {
+            $this->request($volume, 'POST', 'file-entries/delete', [
+                'json' => ['entryIds' => [$entryId], 'deleteForever' => false],
+            ]);
+            $this->request($volume, 'POST', 'file-entries/delete', [
+                'json' => ['entryIds' => [$entryId], 'deleteForever' => true],
+            ]);
+        } catch (RuntimeException $exception) {
+            if (! str_contains($exception->getMessage(), 'HTTP 404')) throw $exception;
+        }
 
         DB::table('storage_volume_objects')
             ->where('storage_volume_id', $volume->id)
