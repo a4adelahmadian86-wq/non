@@ -66,6 +66,7 @@ class FilesIrStorageAdapterTest extends TestCase
                 new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
                 new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
                 new Response(206, ['Content-Range' => 'bytes 2-6/'.$size], substr($contents, 2, 5)),
+                new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
                 new Response(200, [], ''),
                 new Response(200, [], json_encode(['status' => 'success'])),
                 new Response(200, [], json_encode(['status' => 'success'])),
@@ -85,6 +86,14 @@ class FilesIrStorageAdapterTest extends TestCase
             $adapter->downloadTo($volume, 'products/1/original/document.pdf', $download);
             $this->assertSame($contents, file_get_contents($download));
 
+            $adapter->streamRange($volume, 'products/1/original/document.pdf', 2, 5, $range);
+            rewind($range);
+            $this->assertSame(substr($contents, 2, 5), stream_get_contents($range));
+
+            // The public API contract does not promise Range support. Verify the
+            // streamed full-response fallback still seeks and returns exact bytes.
+            rewind($range);
+            ftruncate($range, 0);
             $adapter->streamRange($volume, 'products/1/original/document.pdf', 2, 5, $range);
             rewind($range);
             $this->assertSame(substr($contents, 2, 5), stream_get_contents($range));
