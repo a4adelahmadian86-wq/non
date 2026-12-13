@@ -355,12 +355,6 @@ class FilesIrAdapter
             if (! $found) throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
         }
 
-        $usage = $this->request($volume, 'GET', 'user/space-usage');
-        $usagePayload = json_decode((string) $usage->getBody(), true);
-        if (! is_array($usagePayload) || ! is_numeric($usagePayload['used'] ?? null)) {
-            throw new RuntimeException('پاسخ مصرف فضای Files.ir معتبر نیست.');
-        }
-
         return ['account_access' => true, 'workspace_access' => true, 'read' => true];
     }
 
