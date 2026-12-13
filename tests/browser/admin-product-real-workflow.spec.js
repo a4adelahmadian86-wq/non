@@ -142,6 +142,7 @@ test.describe('Real admin product workflow', () => {
   });
 
   test('submits the reviewed intake and mounts the product editor without a page navigation', async ({ page }) => {
+    await page.goto('/login');
     await page.route('**/admin/store/intakes/session-123/submit', async route => {
       expect(route.request().headers()['accept']).toContain('application/json');
       await route.fulfill({
@@ -178,7 +179,7 @@ test.describe('Real admin product workflow', () => {
         <div class="store-section-head"><h1>افزودن محصول</h1></div>
         <form id="productEditorForm" method="post" action="/admin/store/intakes/session-123/submit">
           <button type="submit" id="productSaveButton">ثبت محصول</button>
-          <div data-product-intake data-embedded="1" data-session-id="session-123"
+          <div data-product-intake data-embedded="1" data-session-id=""
             data-product-type="digital_file"
             data-progress-url-template="/admin/store/intakes/__SESSION__"
             data-preflight-url-template="/admin/store/intakes/__SESSION__/files/preflight"
