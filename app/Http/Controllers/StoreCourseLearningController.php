@@ -22,29 +22,13 @@ class StoreCourseLearningController extends Controller
     private function enrollment(Request $request, StoreProduct $product): StoreCourseEnrollment
     {
         abort_unless($product->type === 'course' && $product->course, 404);
-        $libraryItems = StoreLibraryItem::query()
-            ->where('user_id', $request->user()->id)
-            ->where('product_id', $product->id)
-            ->whereNull('revoked_at')
-            ->orderByDesc('granted_at')
-            ->get();
 
-        abort_if($libraryItems->isEmpty(), 404);
-        foreach ($libraryItems as $libraryItem) {
-            try {
-                $enrollment = app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-            } catch (\RuntimeException $exception) {
-                report($exception);
+        $enrollment = app(StoreCourseEnrollmentService::class)
+            ->activeEnrollmentFor($request->user(), $product);
 
-                continue;
-            }
-            if ($enrollment && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())) {
-                abort_unless($enrollment->user_id === $request->user()->id, 404);
-                return $enrollment;
-            }
-        }
+        abort_if(! $enrollment, 403, 'ثبت‌نام معتبر و فعال برای این دوره پیدا نشد.');
 
-        abort(403, 'مدت دسترسی این دوره به پایان رسیده است.');
+        return $enrollment;
     }
 
     public function show(Request $request, StoreProduct $product, StoreCourseProgressService $courseProgress)
