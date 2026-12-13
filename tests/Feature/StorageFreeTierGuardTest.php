@@ -26,7 +26,10 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertNotNull($iran);
         $this->assertSame('مخزن پایگاه دانش هوش مصنوعی', $iran['title']);
         $this->assertStringContainsString('فایل اصلی محصول', $iran['purpose']);
-        $this->assertStringContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
+        $productDrive = $driveOptions->firstWhere('key', 'iran_product_primary');
+        $this->assertNotNull($productDrive);
+        $this->assertStringContainsString('فایل‌های محصول', $productDrive['purpose']);
+        $this->assertStringNotContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
     }
 
     public function test_arvan_is_rejected_for_operational_and_backup_drives(): void
