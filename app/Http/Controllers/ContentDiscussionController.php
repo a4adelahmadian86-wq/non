@@ -4,6 +4,7 @@ use App\Models\ContentDiscussion;
 use App\Models\DiscussionReport;
 use App\Models\DiscussionSubscription;
 use App\Services\NotificationService;
+use App\Services\StoreCourseEnrollmentService;
 use App\Models\StoreProduct;
 use App\Models\User;
 use Illuminate\Http\Request;
@@ -77,6 +78,13 @@ class ContentDiscussionController extends Controller {
   $discussion=DB::transaction(function() use($request,$data,$key,$product) {
    if($data['target_type']==='product') {
     $lockedProduct=StoreProduct::published()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+    if (
+     $data['kind']==='review'
+     && $lockedProduct->type==='course'
+     && !app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(),$lockedProduct)
+    ) {
+     throw ValidationException::withMessages(['rating'=>'برای ثبت امتیاز و نقد این دوره، باید ثبت‌نام معتبر و فعال در همان دوره داشته باشید.']);
+    }
     if($data['kind']==='review' && ContentDiscussion::query()->where('target_type','product')->where('target_key',(string)$lockedProduct->id)->where('kind','review')->where('user_id',$request->user()->id)->where('status','!=','rejected')->exists()) {
      throw ValidationException::withMessages(['body'=>'برای این محصول قبلاً دیدگاه ثبت کرده‌اید.']);
     }
