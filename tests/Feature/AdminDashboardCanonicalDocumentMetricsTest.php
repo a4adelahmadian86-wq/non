@@ -106,7 +106,7 @@ class AdminDashboardCanonicalDocumentMetricsTest extends TestCase
                 $status['gemini'] === true && $status['files'] === true && $status['groq'] === true
             );
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers) {
                 $gemini = collect($providers)->firstWhere('provider', 'gemini');

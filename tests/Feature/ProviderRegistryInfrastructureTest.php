@@ -80,6 +80,6 @@ class ProviderRegistryInfrastructureTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.integrations'))
             ->assertOk()
-            ->assertSee('یکپارچه‌سازی و سرویس‌دهنده‌ها');
+            ->assertSee('یکپارچه‌سازی سرویس‌های جانبی');
     }
 }

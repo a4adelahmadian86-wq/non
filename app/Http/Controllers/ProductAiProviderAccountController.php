@@ -3,6 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\AiProviderAccount;
+use App\Models\VoiceProviderAccount;
+use App\Models\SiteSetting;
+use App\Services\AdminConsoleService;
+use App\Services\ProviderRegistry;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -11,7 +15,7 @@ use Illuminate\Validation\Rule;
 
 class ProductAiProviderAccountController extends Controller
 {
-    public function index()
+    public function index(AdminConsoleService $console, ProviderRegistry $providerRegistry)
     {
         $selectedProvider = request()->query('provider');
         if (! in_array($selectedProvider, ['cloudflare', 'groq', 'gemini'], true)) {
@@ -64,12 +68,37 @@ class ProductAiProviderAccountController extends Controller
         $usage = $usageQuery->groupBy('usage_accounts.provider', 'usage_events.quota_group')
             ->get()->keyBy(fn ($item) => $item->provider.'|'.$item->quota_group);
 
+        $canManageVoice = $console->sectionAllowed(request()->user(), 'voice');
+        $providerCatalog = collect($providerRegistry->catalog())
+            ->filter(fn (array $provider) => $canManageVoice || ($provider['type'] ?? null) !== 'voice')
+            ->values()
+            ->all();
+        $legacyCredentialStatus = [
+            'gemini' => SiteSetting::query()->where('key', 'gemini_api_key')->where('is_secret', true)->exists() || filled(config('services.gemini.key')),
+            'files' => SiteSetting::query()->where('key', 'files_api_key')->where('is_secret', true)->exists() || filled(config('services.files.key')),
+            'groq' => SiteSetting::query()->where('key', 'voice_groq_key')->where('is_secret', true)->exists() || filled(config('services.groq.key')),
+        ];
+        $voiceAccounts = VoiceProviderAccount::query()
+            ->whereIn('provider', ['gladia', 'azure', 'google'])
+            ->get()->keyBy('provider');
+
         return view('admin.product-ai-providers', [
             'accounts' => $accounts,
             'usage' => $usage,
             'providerCounts' => $providerCounts,
             'selectedProvider' => $selectedProvider,
             'geminiFreeAllowed' => AiProviderAccount::geminiFreeAllowedInCurrentEnvironment(),
+            'legacyCredentialStatus' => $legacyCredentialStatus,
+            'legacyModels' => [
+                'gemini' => SiteSetting::read('gemini_model', config('services.gemini.model', 'gemini-3.8-flash')),
+                'groq' => SiteSetting::read('assistant_groq_model', 'openai/gpt-oss-120b'),
+            ],
+            'gladia' => $voiceAccounts->get('gladia') ?? new VoiceProviderAccount(),
+            'azure' => $voiceAccounts->get('azure') ?? new VoiceProviderAccount(),
+            'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
+            'canManageVoice' => $canManageVoice,
+            'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
+            'providers' => $providerCatalog,
         ]);
     }
 

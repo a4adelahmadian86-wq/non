@@ -15,7 +15,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 class AdminPlatformController extends Controller {
- public function integrations(CanvaService $canva, \App\Services\ProviderRegistry $providers){return view('admin.integrations',['canvaConfigured'=>$canva->configured(),'canvaConnected'=>\App\Models\CanvaConnection::where('user_id',auth()->id())->exists(),'providers'=>$providers->catalog()]);}
+ public function integrations(CanvaService $canva){return view('admin.integrations',['canvaConfigured'=>$canva->configured(),'canvaConnected'=>\App\Models\CanvaConnection::where('user_id',auth()->id())->exists()]);}
  public function saveCanva(Request $r){$d=$r->validate(['canva_client_id'=>'nullable|string|max:255','canva_client_secret'=>'nullable|string|max:1000','canva_redirect_uri'=>'nullable|url|max:500','canva_scopes'=>'nullable|string|max:1000']);foreach(['canva_client_id'=>false,'canva_redirect_uri'=>false,'canva_scopes'=>false] as $k=>$secret)if(array_key_exists($k,$d)&&$d[$k]!==null&&$d[$k]!=='')\App\Models\SiteSetting::write($k,trim($d[$k]),$secret);if(!empty($d['canva_client_secret']))\App\Models\SiteSetting::write('canva_client_secret',trim($d['canva_client_secret']),true);app(AuditLogService::class)->record(auth()->id(),'integration.canva.settings',request()->ip(),['configured'=>true]);return back()->with('status','تنظیمات Canva ذخیره شد.');}
  public function access(AuthorizationService $authz){return view('admin.access',['permissions'=>Permission::orderBy('group')->orderBy('key')->get(),'roles'=>User::DASHBOARD_ROLES,'rolePermissions'=>RolePermission::with('permission')->get()]);}
  public function updateRole(Request $r,string $role,AuthorizationService $authz){

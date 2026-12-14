@@ -64,85 +64,10 @@
 @endif
         </section>
 
-@if($console->sectionAllowed(auth()->user(), 'settings'))
-        <section id="ai-settings" class="admin-section admin-panel-wide">
-            <div class="admin-panel-head"><div><span class="panel-eyebrow">CONFIGURATION</span><h2>تنظیمات مرکزی AI و ظرفیت سرویس</h2><p>کلیدها رمزنگاری‌شده ذخیره می‌شوند و مقدار واقعی آن‌ها در رابط نمایش داده نمی‌شود.</p></div></div>
-            <form method="post" action="{{ route('admin.settings.update') }}" class="settings-modern">
-                @csrf
-                <label class="modern-field secret"><span><i class="fa-solid fa-key"></i> کلید Gemini</span><input type="password" name="gemini_api_key" placeholder="{{ $secretStatus['gemini'] ? 'کلید تنظیم شده است؛ برای تغییر وارد کنید' : 'کلید Gemini API' }}" autocomplete="new-password"><small>خالی بگذارید تا مقدار فعلی حفظ شود.</small></label>
-                <label class="modern-field secret"><span><i class="fa-solid fa-file-shield"></i> کلید Files</span><input type="password" name="files_api_key" placeholder="{{ $secretStatus['files'] ? 'کلید تنظیم شده است؛ برای تغییر وارد کنید' : 'کلید سرویس Files' }}" autocomplete="new-password"><small>برای سرویس فایل و ورودی‌های بزرگ.</small></label>
-                <label class="modern-field"><span><i class="fa-solid fa-microchip"></i> مدل اصلی Gemini</span><input name="gemini_model" value="{{ $settings['gemini_model'] }}"></label>
-                <label class="modern-field"><span><i class="fa-solid fa-shuffle"></i> مدل fallback</span><input name="gemini_fallback_model" value="{{ $settings['gemini_fallback_model'] ?? '' }}" placeholder="اختیاری؛ مثلاً یک مدل پشتیبان"></label>
-                <label class="modern-field"><span><i class="fa-solid fa-file-arrow-up"></i> سقف فایل</span><input type="number" name="max_file_mb" value="{{ $settings['max_file_mb'] }}" min="1"><small>مگابایت</small></label>
-                <label class="modern-field"><span><i class="fa-solid fa-bolt"></i> درخواست AI روزانه</span><input type="number" name="daily_ai_requests" value="{{ $settings['daily_ai_requests'] }}" min="0"><small>برای کاربر عادی</small></label>
-                <label class="modern-field"><span><i class="fa-solid fa-gift"></i> صفحه رایگان هفتگی</span><input type="number" name="weekly_free_pages" value="{{ $settings['weekly_free_pages'] }}" min="0"><small>برای کاربر عادی</small></label>
-                <div class="settings-submit"><button class="admin-primary"><i class="fa-solid fa-floppy-disk"></i> ذخیره تنظیمات</button></div>
-            </form>
-        </section>
-@endif
-
 @if($console->sectionAllowed(auth()->user(), 'ai_providers'))
-        <section id="groq-settings" class="admin-section admin-panel-wide">
-            <div class="admin-panel-head">
-                <div><span class="panel-eyebrow">FREE-FIRST ASSISTANT</span><h2>موتور همراه هوشمند و تشخیص گفتار</h2>
-                    <p>یک کلید Groq برای گفت‌وگوی دستیار و تبدیل صدای ضبط‌شده به متن استفاده می‌شود. کلید در سرور رمزنگاری می‌شود و به مرورگر ارسال نمی‌شود.</p></div>
-                <span class="status-chip {{ $secretStatus['groq'] ? 'ok' : 'warn' }}"><i class="fa-solid fa-circle"></i>{{ $secretStatus['groq'] ? 'کلید تنظیم شده' : 'نیازمند کلید' }}</span>
-            </div>
-            <form method="post" action="{{ route('admin.providers.groq.update') }}" class="settings-modern">
-                @csrf
-                <label class="modern-field secret" style="grid-column:1/-1">
-                    <span><i class="fa-solid fa-key"></i> کلید API سرویس Groq</span>
-                    <input type="password" name="voice_groq_key" placeholder="{{ $secretStatus['groq'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Groq را اینجا وارد کنید' }}" autocomplete="new-password">
-                    <small>خالی گذاشتن این فیلد کلید فعلی را حفظ می‌کند. <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">ساخت کلید در پنل رسمی Groq</a></small>
-                </label>
-                <label class="modern-field">
-                    <span><i class="fa-solid fa-microchip"></i> شناسه مدل گفت‌وگو</span>
-                    <input name="assistant_groq_model" value="{{ $settings['assistant_groq_model'] ?? 'openai/gpt-oss-120b' }}" required maxlength="120">
-                    <small>پیش‌فرض: openai/gpt-oss-120b؛ مدل باید در حساب Groq شما فعال باشد.</small>
-                </label>
-                <div class="settings-submit" style="grid-column:1/-1;display:flex;gap:12px;flex-wrap:wrap">
-                    <button class="admin-primary"><i class="fa-solid fa-shield-halved"></i> ذخیره تنظیمات Groq</button>
-                    <a class="admin-outline" href="{{ route('admin.providers.groq.test') }}" target="_blank" rel="noopener noreferrer"><i class="fa-solid fa-plug-circle-check"></i> آزمایش اتصال و مدل</a>
-                </div>
-            </form>
-            <p class="admin-help-text">رایگان بودن دائمی تضمین‌شده نیست؛ محدودیت‌های پلن رایگان و مدل‌ها تابع سیاست و سهمیه حساب ارائه‌دهنده است. صدای فارسی خروجی فعلاً از صدای دستگاه/مرورگر استفاده می‌کند.</p>
-        </section>
-@endif
-
-@if($console->sectionAllowed(auth()->user(), 'voice'))
-        <section id="voice-settings" class="admin-section admin-panel-wide">
-            <div class="admin-panel-head">
-                <div>
-                    <span class="panel-eyebrow">VOICE AI GATEWAY</span>
-                    <h2>کلیدها و حساب‌های تایپ صوتی</h2>
-                    <p>کلیدها رمزنگاری‌شده در دیتابیس نگهداری می‌شوند. مقدار ذخیره‌شده هرگز دوباره در صفحه نمایش داده نمی‌شود.</p>
-                </div>
-            </div>
-            <form method="post" action="{{ route('admin.voice.providers.update') }}" class="settings-modern">
-                @csrf
-                <div class="modern-field" style="grid-column:1/-1">
-                    <span><i class="fa-solid fa-wave-square"></i> Gladia — تایپ زنده</span>
-                    <input type="text" name="gladia_api_key" placeholder="{{ $gladia && filled($gladia->credentials_array['api_key'] ?? null) ? 'کلید Gladia تنظیم شده؛ برای تغییر وارد کنید' : 'Gladia API Key' }}" autocomplete="off">
-                    <small>موتور اصلی پیشنهادی برای جریان زنده فارسی. فعال: <input type="checkbox" name="gladia_enabled" value="1" {{ $gladia?->enabled ? 'checked' : '' }}> · سقف ثانیه ماهانه: <input type="number" name="gladia_quota_limit_seconds" value="{{ $gladia?->quota_limit_seconds ?? 36000 }}" min="0" style="max-width:180px"></small>
-                </div>
-                <div class="modern-field" style="grid-column:1/-1">
-                    <span><i class="fa-solid fa-cloud"></i> Azure Speech — موتور پشتیبان</span>
-                    <input type="text" name="azure_subscription_key" placeholder="{{ $azure && filled($azure->credentials_array['subscription_key'] ?? null) ? 'کلید Azure تنظیم شده؛ برای تغییر وارد کنید' : 'Azure Speech subscription key' }}" autocomplete="off">
-                    <input type="text" name="azure_region" value="{{ $azure->credentials_array['region'] ?? '' }}" placeholder="Azure region مانند eastus">
-                    <small>برای failover در صورت خطای موتور اصلی. فعال: <input type="checkbox" name="azure_enabled" value="1" {{ $azure?->enabled ? 'checked' : '' }}> · سقف ثانیه: <input type="number" name="azure_quota_limit_seconds" value="{{ $azure?->quota_limit_seconds ?? 0 }}" min="0" style="max-width:180px"></small>
-                </div>
-                <div class="modern-field" style="grid-column:1/-1">
-                    <span><i class="fa-brands fa-google"></i> Google Cloud Speech — موتور پشتیبان</span>
-                    <input type="text" name="google_project_id" value="{{ $google->credentials_array['project_id'] ?? '' }}" placeholder="Google Cloud Project ID">
-                    <input type="text" name="google_client_email" value="{{ $google->credentials_array['client_email'] ?? '' }}" placeholder="Service Account client email">
-                    <textarea name="google_private_key" rows="5" placeholder="{{ $google && filled($google->credentials_array['private_key'] ?? null) ? 'Private key تنظیم شده؛ برای تغییر وارد کنید' : '-----BEGIN PRIVATE KEY----- ...' }}" autocomplete="off"></textarea>
-                    <input type="text" name="google_region" value="{{ $google->metadata['region'] ?? 'us' }}" placeholder="Google Speech region">
-                    <small>Streaming واقعی Google Cloud از مسیر gRPC انجام می‌شود. فعال: <input type="checkbox" name="google_enabled" value="1" {{ $google?->enabled ? 'checked' : '' }}> · سقف ثانیه: <input type="number" name="google_quota_limit_seconds" value="{{ $google?->quota_limit_seconds ?? 0 }}" min="0" style="max-width:180px"></small>
-                </div>
-                <div class="settings-submit" style="grid-column:1/-1">
-                    <button class="admin-primary"><i class="fa-solid fa-shield-halved"></i> ذخیره حساب‌های صوتی</button>
-                </div>
-            </form>
+        <section id="ai-settings" class="admin-section admin-panel-wide">
+            <div class="admin-panel-head"><div><span class="panel-eyebrow">AI CONTROL CENTER</span><h2>مدیریت یکپارچه هوش مصنوعی</h2><p>تمام کلیدها، حساب‌ها، مدل‌ها، سهمیه‌ها و موتورهای صوتی و پردازش فایل در یک محل مدیریت می‌شوند.</p></div></div>
+            <a class="admin-primary" href="{{ route('admin.ai-providers.index') }}">باز کردن مرکز مدیریت هوش مصنوعی</a>
         </section>
 @endif
 
