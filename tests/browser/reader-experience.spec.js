@@ -135,7 +135,7 @@ async function mountReader(page, includeExcel = false, readerStateUrl = '', befo
 }
 
 
-function makePdfFixture(pageCount = 1, withAnnotations = false) {
+function makePdfFixture(pageCount = 1, withAnnotations = false, withOutline = false) {
   const annotationId = 3 + pageCount * 3;
   const widgetId = annotationId + 1;
   const internalLinkId = annotationId + 2;
@@ -161,6 +161,14 @@ function makePdfFixture(pageCount = 1, withAnnotations = false) {
       objects.push('<< /Type /Annot /Subtype /Link /Rect [72 590 240 625] /Border [0 0 0] /Dest [6 0 R /Fit] /F 4 /P 3 0 R >>');
     }
   }
+  if (withOutline) {
+    const outlineRootId = objects.length + 1;
+    const outlineItemId = outlineRootId + 1;
+    const targetPageId = pageCount > 1 ? 6 : 3;
+    objects[0] = objects[0].replace(/>>$/, ' /Outlines ' + outlineRootId + ' 0 R /PageMode /UseOutlines >>');
+    objects.push('<< /Type /Outlines /First ' + outlineItemId + ' 0 R /Last ' + outlineItemId + ' 0 R /Count 1 >>');
+    objects.push('<< /Title (Go to second page) /Parent ' + outlineRootId + ' 0 R /Dest [' + targetPageId + ' 0 R /Fit] >>');
+  }
   let pdf = '%PDF-1.4\n';
   const offsets = [0];
   objects.forEach((object, index) => {
@@ -176,7 +184,7 @@ function makePdfFixture(pageCount = 1, withAnnotations = false) {
   return Buffer.from(pdf, 'binary');
 }
 
-async function mountPdfReader(page, pageCount = 1, withAnnotations = false, withLayers = false, beforeReaderScript = null) {
+async function mountPdfReader(page, pageCount = 1, withAnnotations = false, withLayers = false, beforeReaderScript = null, withOutline = false) {
   page.on('console', message => console.log('[PDF QA console]', message.type(), message.text()));
   page.on('pageerror', error => console.log('[PDF QA pageerror]', error.message));
   page.on('requestfailed', request => console.log('[PDF QA requestfailed]', request.url(), request.failure()?.errorText));
@@ -185,7 +193,7 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
     contentType: 'text/html',
     body: '<!doctype html><html><head><meta charset="utf-8"></head><body></body></html>',
   }));
-  const fixturePdf = withLayers ? Buffer.from(PDF_OPTIONAL_CONTENT_FIXTURE_BASE64, 'base64') : makePdfFixture(pageCount, withAnnotations);
+  const fixturePdf = withLayers ? Buffer.from(PDF_OPTIONAL_CONTENT_FIXTURE_BASE64, 'base64') : makePdfFixture(pageCount, withAnnotations, withOutline);
   if (withLayers) {
     const fixtureText = fixturePdf.toString('binary');
     if (!fixtureText.startsWith('%PDF-1.7') || !fixtureText.includes('/OCProperties') || !fixtureText.includes('/Type/OCG')) {
@@ -214,9 +222,15 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
         '<button id="reader-thumbs-toggle" type="button" aria-expanded="true">فهرست</button>' +
         '<button id="reader-theme" type="button">پوسته</button><button id="reader-fs" type="button">تمام‌صفحه</button></nav>' +
       '<div class="farast-reader-progress" role="progressbar" aria-valuenow="0"><span id="reader-progress"></span></div>' +
-      '<div id="reader-stage"><aside id="reader-sidebar"><div class="farast-reader-thumbs"></div>' +
-        '<section class="farast-reader-outline" id="reader-outline" hidden><strong>فهرست مطالب</strong><div id="reader-outline-list"></div></section>' +
-        '<section class="farast-reader-layers" id="reader-layers" hidden><strong>لایه‌های سند</strong><div id="reader-layers-list"></div></section></aside>' +
+      '<div id="reader-stage"><aside id="reader-sidebar">' +
+        '<div class="farast-reader-sidebar-tabs" role="tablist" aria-label="بخش‌های پنل کناری">' +
+          '<button type="button" id="reader-sidebar-tab-pages" data-reader-sidebar-tab="pages" role="tab" aria-selected="true" aria-controls="reader-thumbs-panel" tabindex="0">صفحات</button>' +
+          '<button type="button" id="reader-sidebar-tab-outline" data-reader-sidebar-tab="outline" role="tab" aria-selected="false" aria-controls="reader-outline" tabindex="-1" hidden>فهرست مطالب</button>' +
+          '<button type="button" id="reader-sidebar-tab-layers" data-reader-sidebar-tab="layers" role="tab" aria-selected="false" aria-controls="reader-layers" tabindex="-1" hidden>لایه‌ها</button>' +
+        '</div>' +
+        '<div class="farast-reader-thumbs farast-reader-sidebar-panel" id="reader-thumbs-panel" role="tabpanel" aria-labelledby="reader-sidebar-tab-pages" tabindex="0"></div>' +
+        '<section class="farast-reader-outline farast-reader-sidebar-panel" id="reader-outline" data-reader-sidebar-available="false" role="tabpanel" aria-labelledby="reader-sidebar-tab-outline" tabindex="0" hidden><strong>فهرست مطالب</strong><div id="reader-outline-list"></div></section>' +
+        '<section class="farast-reader-layers farast-reader-sidebar-panel" id="reader-layers" data-reader-sidebar-available="false" role="tabpanel" aria-labelledby="reader-sidebar-tab-layers" tabindex="0" hidden><strong>لایه‌های سند</strong><div id="reader-layers-list"></div></section></aside>' +
         '<main class="farast-reader-canvas"><article class="farast-reader-page-item is-active is-pdf" data-index="0">' +
           '<div class="farast-reader-page-content"><div class="farast-pdf-document" data-pdf-url="/reader-fixture.pdf">' +
             '<canvas class="farast-pdf-canvas"></canvas><div class="farast-pdf-text-layer"></div><div class="farast-pdf-annotation-layer annotationLayer"></div>' +
@@ -2281,6 +2295,44 @@ test('personal reading controls use compact icons with accessible names and tool
 });
 
 
+test('exposes the PDF outline in an accessible sidebar tab and navigates to its destination', async ({ page }) => {
+  await mountPdfReader(page, 2, false, false, null, true);
+  const root = page.locator('[data-reader-root]');
+  await expect(root.locator('.farast-pdf-loading')).toBeHidden({ timeout: 45000 });
+
+  const pagesTab = root.locator('[data-reader-sidebar-tab="pages"]');
+  const outlineTab = root.locator('[data-reader-sidebar-tab="outline"]');
+  const layersTab = root.locator('[data-reader-sidebar-tab="layers"]');
+  await expect(pagesTab).toHaveAttribute('aria-selected', 'true');
+  await expect(outlineTab).toBeVisible();
+  await expect(layersTab).toBeHidden();
+
+  await pagesTab.focus();
+  await page.keyboard.press('ArrowLeft');
+  await expect(outlineTab).toHaveAttribute('aria-selected', 'true');
+  await expect(outlineTab).toBeFocused();
+  await expect(root.locator('#reader-outline')).toBeVisible();
+
+  await root.locator('#reader-outline-list button').click();
+  await expect(root.locator('#reader-page-number')).toHaveValue('2');
+
+  await pagesTab.click();
+  await expect(root.locator('#reader-thumbs-panel')).toBeVisible();
+  await expect(root.locator('#reader-outline')).toBeHidden();
+  await expect(pagesTab).toHaveAttribute('aria-selected', 'true');
+});
+
+test('hides PDF outline and optional-layer tabs when the document has neither', async ({ page }) => {
+  await mountPdfReader(page, 1, false, false);
+  const root = page.locator('[data-reader-root]');
+  await expect(root.locator('.farast-pdf-loading')).toBeHidden({ timeout: 45000 });
+
+  await expect(root.locator('[data-reader-sidebar-tab="pages"]')).toBeVisible();
+  await expect(root.locator('[data-reader-sidebar-tab="outline"]')).toBeHidden();
+  await expect(root.locator('[data-reader-sidebar-tab="layers"]')).toBeHidden();
+  await expect(root.locator('#reader-thumbs-panel')).toBeVisible();
+});
+
 test('exposes and visually toggles PDF optional-content layers', async ({ page }) => {
   await mountPdfReader(page, 1, false, true);
   const root = page.locator('[data-reader-root]');
@@ -2291,6 +2343,9 @@ test('exposes and visually toggles PDF optional-content layers', async ({ page }
   expect(diagnostics.supported).toBe(true);
   expect(diagnostics.count).toBe(1);
   expect(diagnostics.groups[0].name).toBe('Optional test layer');
+  const layersTab = root.locator('[data-reader-sidebar-tab="layers"]');
+  await expect(layersTab).toBeVisible();
+  await layersTab.click();
   const panel = root.locator('#reader-layers');
   await expect(panel).toBeVisible();
   const layer = panel.locator('input[data-ocg-id]');
