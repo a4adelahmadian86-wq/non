@@ -96,7 +96,7 @@ async function mountReader(page, includeExcel = false, readerStateUrl = '', befo
         <button id="reader-bookmarks-open" type="button" aria-expanded="false">نشانک‌ها</button>
         <div id="reader-bookmarks-panel" class="reader-bookmarks-panel" hidden></div>
         <button id="reader-zoom-out" type="button">کوچک</button>
-        <output id="reader-zoom-label"></output>
+        <output id="reader-zoom-label" class="reader-zoom-label sr-only" aria-live="polite" aria-atomic="true"></output>
         <button id="reader-zoom-in" type="button">بزرگ</button>
         <button id="reader-fit" type="button">تناسب عرض</button><button id="reader-fit-page" type="button">تناسب صفحه</button>
         <button id="reader-rotate" type="button">چرخش</button>
@@ -2408,7 +2408,18 @@ test('selects standard zoom percentages and keeps fit-width and fit-page control
   const canvas = root.locator('.farast-pdf-canvas');
   const initialWidth = await canvas.evaluate(element => parseFloat(element.style.width));
   const presets = root.locator('#reader-zoom-presets');
-  await expect(root.locator('#reader-zoom-label')).toBeHidden();
+  const zoomStatus = root.locator('#reader-zoom-label');
+  await expect(zoomStatus).toHaveClass(/sr-only/);
+  const zoomStatusStyle = await zoomStatus.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { position: style.position, clip: style.clip, width: style.width, height: style.height };
+  });
+  expect(zoomStatusStyle).toEqual({
+    position: 'absolute',
+    clip: 'rect(0px, 0px, 0px, 0px)',
+    width: '1px',
+    height: '1px',
+  });
   await expect(presets).toHaveValue('100');
 
   await presets.selectOption('125');
