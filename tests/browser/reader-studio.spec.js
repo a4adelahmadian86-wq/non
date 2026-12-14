@@ -29,3 +29,61 @@ test('studio exposes favorites immediately, applies saved styles and supports sh
   await expect.poll(()=>page.evaluate(()=>JSON.parse(localStorage.getItem('farast-reader:studio-favorites:v1:studio-test')||'[]').length)).toBe(16);
   await page.reload();
 });
+
+test('quick favorites stay visible outside the collapsed annotation panel and remain accessible on mobile', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.setContent(
+    '<section class="farast-reader" data-reader-root data-product-id="studio-mobile-test">' +
+      '<nav class="farast-reader-toolbar"></nav>' +
+      '<details class="farast-reader-advanced-panel farast-reader-annotation-panel">' +
+        '<summary>حاشیه‌نویسی و ابزارهای پیشرفته</summary>' +
+        '<section class="farast-annotation-toolbar">' +
+          '<div class="farast-annotation-tools" role="toolbar">' +
+            '<button data-tool="select" aria-pressed="true">Select</button>' +
+            '<button data-tool="pen" aria-pressed="false">Pen</button>' +
+            '<button data-tool="highlight" aria-pressed="false">Highlight</button>' +
+            '<button data-tool="underline" aria-pressed="false">Underline</button>' +
+            '<button data-tool="strike" aria-pressed="false">Strike</button>' +
+            '<button data-tool="note" aria-pressed="false">Note</button>' +
+            '<button data-tool="comment" aria-pressed="false">Comment</button>' +
+            '<button data-tool="eraser" aria-pressed="false">Eraser</button>' +
+            '<label>Color <input data-color type="color" value="#202020"></label>' +
+            '<label>Width <input data-width type="range" value="3"></label>' +
+          '</div>' +
+        '</section>' +
+      '</details>' +
+      '<main id="reader-stage" style="height:300px;overflow:auto"></main>' +
+    '</section>'
+  );
+  await page.addScriptTag({ path: require('path').join(__dirname, '../../public/js/farast-reader-studio.js') });
+
+  const panel = page.locator('.farast-reader-annotation-panel');
+  const dock = page.locator('.farast-reader-studio-dock');
+  await expect(panel).not.toHaveAttribute('open', '');
+  await expect(dock).toBeVisible();
+  expect(await dock.evaluate(element => Boolean(element.closest('details')))).toBe(false);
+  await expect(page.locator('.farast-reader-studio-rail')).toBeHidden();
+  await expect(page.locator('.farast-studio-favorite')).toHaveCount(15);
+
+  const favorites = page.locator('.farast-studio-favorite');
+  for (let index = 0; index < await favorites.count(); index += 1) {
+    const favorite = favorites.nth(index);
+    await expect(favorite).toHaveAttribute('aria-label', /.+/);
+    await expect(favorite.locator('.farast-studio-name')).toBeHidden();
+  }
+
+  const widths = await page.evaluate(() => ({
+    document: document.documentElement.scrollWidth,
+    body: document.body.scrollWidth,
+    viewport: window.innerWidth,
+  }));
+  expect(widths.document).toBeLessThanOrEqual(widths.viewport);
+  expect(widths.body).toBeLessThanOrEqual(widths.viewport);
+
+  await page.locator('[data-favorite-id="pen-blue"]').click();
+  await expect(page.locator('[data-tool="pen"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('[data-color]')).toHaveValue('#2563eb');
+  await expect(page.locator('[data-width]')).toHaveValue('2');
+  await expect(panel).not.toHaveAttribute('open', '');
+});
