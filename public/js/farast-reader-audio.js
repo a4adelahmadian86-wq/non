@@ -356,8 +356,21 @@
     else audio.pause();
   });
   stopButton.addEventListener('click', stopAudio);
-  audio.addEventListener('play', () => { playButton.innerHTML = '<i class="fa-solid fa-pause"></i>'; playButton.setAttribute('aria-label', 'مکث'); dock.classList.add('is-playing'); status.textContent = 'در حال همراهی با متن'; startFrameLoop(); });
-  audio.addEventListener('pause', () => { playButton.innerHTML = '<i class="fa-solid fa-play"></i>'; playButton.setAttribute('aria-label', 'پخش'); dock.classList.remove('is-playing'); cancelAnimationFrame(raf); });
+  audio.addEventListener('play', () => {
+    playButton.innerHTML = '<i class="fa-solid fa-pause"></i>';
+    playButton.setAttribute('aria-label', 'مکث');
+    dock.classList.add('is-playing');
+    status.textContent = 'در حال همراهی با متن';
+    root.dispatchEvent(new CustomEvent('farast:reader-audio-state', { detail: { playing: true, dock } }));
+    startFrameLoop();
+  });
+  audio.addEventListener('pause', () => {
+    playButton.innerHTML = '<i class="fa-solid fa-play"></i>';
+    playButton.setAttribute('aria-label', 'پخش');
+    dock.classList.remove('is-playing');
+    root.dispatchEvent(new CustomEvent('farast:reader-audio-state', { detail: { playing: false, dock } }));
+    cancelAnimationFrame(raf);
+  });
   audio.addEventListener('loadedmetadata', () => { durationLabel.textContent = formatTime(audio.duration); });
   audio.addEventListener('timeupdate', () => {
     if (!audio.seeking && rangeEnd !== null && audio.currentTime >= rangeEnd) {

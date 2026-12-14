@@ -144,15 +144,3 @@
 <link rel="stylesheet" href="/css/farast-reader.css?v=20261115shortcutguide1">
 @endpush
 
-@push('scripts')
-<script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
-<script src="/js/farast-reader.js?v=20261117canvasfallback1"></script>
-<script src="/js/farast-reader-personal-tools.js?v=20261111prefs1" defer></script>
-<script src="/js/farast-reader-audio.js?v=20261116stop1" defer></script>
-<script src="/js/farast-reader-document.js?v=20261117requestlifecycle1" defer></script>
-<script src="/js/farast-reader-document-audio.js?v=20261116timing1" defer></script>
-<script src="/js/farast-reader-annotations.js?v=20261111compact1" defer></script>
-<script src="/js/farast-reader-studio.js?v=20261111compact2" defer></script>
-<script src="/js/farast-reader-ink-pressure.js?v=20261110durable4" defer></script>
-<script src="/js/farast-reader-help.js?v=20261115shortcuts1" defer></script>
-@endpush
