@@ -33,7 +33,7 @@
     <div id="reader-bookmarks-panel" class="reader-bookmarks-panel" role="group" aria-label="نشانک‌های ذخیره‌شده" hidden></div>
     <div class="farast-reader-toolgroup" role="group" aria-label="اندازه و نمایش صفحه">
       <button type="button" id="reader-zoom-out" class="reader-tool" title="کوچک‌نمایی" aria-label="کوچک‌نمایی"><i class="fa-solid fa-minus"></i></button>
-      <output id="reader-zoom-label" class="reader-zoom-label">۱۰۰٪</output>
+      <output id="reader-zoom-label" class="reader-zoom-label sr-only" aria-live="polite" aria-atomic="true">۱۰۰٪</output>
       <button type="button" id="reader-zoom-in" class="reader-tool" title="بزرگ‌نمایی" aria-label="بزرگ‌نمایی"><i class="fa-solid fa-plus"></i></button>
       <label class="sr-only" for="reader-zoom-presets">درصد بزرگ‌نمایی</label>
       <select id="reader-zoom-presets" class="reader-zoom-presets" aria-label="درصد بزرگ‌نمایی" title="درصد بزرگ‌نمایی">
