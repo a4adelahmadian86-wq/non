@@ -12,6 +12,7 @@ test('reader shortcut guide is discoverable, keyboard accessible and does not hi
       <main id="reader-stage"></main>
     </section>
   `);
+  await page.addStyleTag({ content: fontAwesomeCss });
   await page.addScriptTag({ path: require('path').join(__dirname, '../../public/js/farast-reader-help.js') });
 
   const trigger = page.getByRole('button', { name: 'راهنمای میان‌برهای صفحه‌کلید' });
