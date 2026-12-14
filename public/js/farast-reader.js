@@ -76,6 +76,65 @@
   const outlineHost=root.querySelector('#reader-outline-list');
   const layersSection=root.querySelector('#reader-layers');
   const layersHost=root.querySelector('#reader-layers-list');
+  const sidebarTabList=root.querySelector('.farast-reader-sidebar-tabs');
+  const sidebarTabButtons=[...root.querySelectorAll('[data-reader-sidebar-tab]')];
+  const sidebarPanels={
+    pages:root.querySelector('#reader-thumbs-panel'),
+    outline:outlineSection,
+    layers:layersSection
+  };
+  let activeSidebarTab='pages';
+  const isSidebarTabAvailable=name=>name==='pages'||sidebarPanels[name]?.dataset.readerSidebarAvailable==='true';
+  const syncSidebarTabs=()=>{
+    if(!sidebarTabList||!sidebarTabButtons.length)return;
+    if(!isSidebarTabAvailable(activeSidebarTab))activeSidebarTab='pages';
+    sidebarTabButtons.forEach(button=>{
+      const name=button.dataset.readerSidebarTab;
+      const available=isSidebarTabAvailable(name);
+      const selected=available&&name===activeSidebarTab;
+      button.hidden=!available;
+      button.setAttribute('aria-selected',selected?'true':'false');
+      button.tabIndex=selected?0:-1;
+      const panel=sidebarPanels[name];
+      if(panel)panel.hidden=!available||!selected;
+    });
+  };
+  const setSidebarTabAvailability=(name,available)=>{
+    const panel=sidebarPanels[name];
+    if(!panel)return;
+    panel.dataset.readerSidebarAvailable=available?'true':'false';
+    if(!sidebarTabList||!sidebarTabButtons.length){
+      panel.hidden=!available;
+      return;
+    }
+    syncSidebarTabs();
+  };
+  const activateSidebarTab=(name,focus=false)=>{
+    if(!sidebarPanels[name]||!isSidebarTabAvailable(name))return;
+    activeSidebarTab=name;
+    syncSidebarTabs();
+    if(focus)sidebarTabButtons.find(button=>button.dataset.readerSidebarTab===name)?.focus();
+  };
+  if(sidebarTabList){
+    sidebarTabButtons.forEach(button=>button.addEventListener('click',()=>activateSidebarTab(button.dataset.readerSidebarTab)));
+    sidebarTabList.addEventListener('keydown',event=>{
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+      const available=sidebarTabButtons.filter(button=>!button.hidden);
+      if(!available.length)return;
+      const current=Math.max(0,available.findIndex(button=>button.dataset.readerSidebarTab===activeSidebarTab));
+      let next=current;
+      if(event.key==='Home')next=0;
+      else if(event.key==='End')next=available.length-1;
+      else{
+        const rtl=getComputedStyle(sidebarTabList).direction==='rtl';
+        const forward=rtl?event.key==='ArrowLeft':event.key==='ArrowRight';
+        next=(current+(forward?1:-1)+available.length)%available.length;
+      }
+      event.preventDefault();
+      activateSidebarTab(available[next].dataset.readerSidebarTab,true);
+    });
+    syncSidebarTabs();
+  }
 
   let pdfjsPromise=null;
   const getPdfjs=()=>{
@@ -870,12 +929,12 @@
     const pdfDocument=pdfDoc;
     const host=outlineHost;
     const section=outlineSection;
-    if(!pdfDocument||!host||!section)return;
+    if(!pdfDocument||!host||!section){setSidebarTabAvailability('outline',false);return;}
     try{
       const outline=await pdfDocument.getOutline();
       if(pdfDocument!==pdfDoc||host!==outlineHost)return;
       host.replaceChildren();
-      if(!outline?.length){section.hidden=true;return;}
+      if(!outline?.length){setSidebarTabAvailability('outline',false);return;}
       const appendItems=async(items,depth=0)=>{
         for(const item of items||[]){
           if(pdfDocument!==pdfDoc||host!==outlineHost)return;
@@ -898,9 +957,9 @@
         }
       };
       await appendItems(outline);
-      if(pdfDocument===pdfDoc&&host===outlineHost)section.hidden=!host.childElementCount;
+      if(pdfDocument===pdfDoc&&host===outlineHost)setSidebarTabAvailability('outline',Boolean(host.childElementCount));
     }catch(_){
-      if(pdfDocument===pdfDoc&&host===outlineHost)section.hidden=true;
+      if(pdfDocument===pdfDoc&&host===outlineHost)setSidebarTabAvailability('outline',false);
     }
   };
 
@@ -927,7 +986,7 @@
     const pdfDocument=pdfDoc;
     const host=layersHost;
     const section=layersSection;
-    if(!pdfDocument||!section||!host)return;
+    if(!pdfDocument||!section||!host){setSidebarTabAvailability('layers',false);return;}
     try{
       let config=pdfOptionalContentConfig;
       if(!config&&typeof pdfDocument.getOptionalContentConfig==='function'){
@@ -944,7 +1003,7 @@
       }}));
       host.replaceChildren();
       const visibleGroups=entries.filter(([,group])=>group&&typeof group==='object');
-      if(!visibleGroups.length){section.hidden=true;return;}
+      if(!visibleGroups.length){setSidebarTabAvailability('layers',false);return;}
       const fragment=document.createDocumentFragment();
       visibleGroups.forEach(([id,group],index)=>{
         const label=document.createElement('label');
@@ -969,7 +1028,7 @@
       });
       if(pdfDocument!==pdfDoc||host!==layersHost)return;
       host.append(fragment);
-      section.hidden=false;
+      setSidebarTabAvailability('layers',true);
     }catch(error){
       if(pdfDocument!==pdfDoc||host!==layersHost)return;
       root.dispatchEvent(new CustomEvent('farast:reader-pdf-layers-ready',{detail:{
@@ -979,7 +1038,7 @@
         error:String(error?.message||error)
       }}));
       host.replaceChildren();
-      section.hidden=true;
+      setSidebarTabAvailability('layers',false);
     }
   };
 
@@ -1017,8 +1076,11 @@
       searchGroup?.setAttribute('aria-busy','false');
       if(searchCount)searchCount.textContent='';
       pdfPage=1;pdfMatches=[];matchIndex=-1;searchTotalMatches=0;pdfOptionalContentConfig=null;
+      outlineHost?.replaceChildren();
       layersHost?.replaceChildren();
-      if(layersSection)layersSection.hidden=true;
+      setSidebarTabAvailability('outline',false);
+      setSidebarTabAvailability('layers',false);
+      activateSidebarTab('pages');
       scrollModeButton?.setAttribute('aria-pressed','false');
     }else{
       pdfSurface=surface;
@@ -1273,7 +1335,13 @@
     }
     if(scrollModeButton)scrollModeButton.hidden=!pdfActive;
     if(searchGroup)searchGroup.hidden=!pdfActive;
-    if(outlineSection&&!pdfActive)outlineSection.hidden=true;
+    if(!pdfActive){
+      outlineHost?.replaceChildren();
+      layersHost?.replaceChildren();
+      setSidebarTabAvailability('outline',false);
+      setSidebarTabAvailability('layers',false);
+      activateSidebarTab('pages');
+    }
     if(rotateButton)rotateButton.hidden=Boolean(activeArticle()?.querySelector('.farast-xlsx-frame'));
     root.querySelectorAll('.farast-reader-thumb[data-goto]').forEach(thumb=>{
       const active=Number(thumb.dataset.goto)===itemIndex;
