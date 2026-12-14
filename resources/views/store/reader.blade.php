@@ -59,7 +59,12 @@
   <div class="farast-reader-workspace" id="reader-workspace">
     <aside class="farast-reader-sidebar" id="reader-sidebar" aria-label="فهرست صفحات">
       <div class="farast-reader-sidebar-head"><strong>{{ $readerIsOriginalPdf ? "فهرست صفحات PDF" : "فهرست اسناد" }}</strong><span>{{ $readerPdfPageCount }} {{ $readerCountLabel }}</span></div>
-      <div class="farast-reader-thumbs">
+      <div class="farast-reader-sidebar-tabs" role="tablist" aria-label="بخش‌های پنل کناری">
+        <button type="button" id="reader-sidebar-tab-pages" class="farast-reader-sidebar-tab" data-reader-sidebar-tab="pages" role="tab" aria-selected="true" aria-controls="reader-thumbs-panel" tabindex="0">صفحات</button>
+        <button type="button" id="reader-sidebar-tab-outline" class="farast-reader-sidebar-tab" data-reader-sidebar-tab="outline" role="tab" aria-selected="false" aria-controls="reader-outline" tabindex="-1" hidden>فهرست مطالب</button>
+        <button type="button" id="reader-sidebar-tab-layers" class="farast-reader-sidebar-tab" data-reader-sidebar-tab="layers" role="tab" aria-selected="false" aria-controls="reader-layers" tabindex="-1" hidden>لایه‌ها</button>
+      </div>
+      <div class="farast-reader-thumbs farast-reader-sidebar-panel" id="reader-thumbs-panel" role="tabpanel" aria-labelledby="reader-sidebar-tab-pages" tabindex="0">
         @foreach($previews as $i => $preview)
           @if(($preview->kind ?? '') !== 'reader_source_pdf')
           <button type="button" class="farast-reader-thumb {{ $i===0 ? 'is-active' : '' }}" data-goto="{{ $i }}" aria-label="رفتن به بخش {{ $i+1 }}" aria-current="{{ $i===0 ? 'page' : 'false' }}">
@@ -81,11 +86,11 @@
           @endif
         @endforeach
       </div>
-      <section class="farast-reader-outline" id="reader-outline" hidden aria-label="فهرست مطالب PDF">
+      <section class="farast-reader-outline farast-reader-sidebar-panel" id="reader-outline" data-reader-sidebar-available="false" role="tabpanel" aria-labelledby="reader-sidebar-tab-outline" tabindex="0" hidden aria-label="فهرست مطالب PDF">
         <strong>فهرست مطالب</strong>
         <div id="reader-outline-list"></div>
       </section>
-      <section class="farast-reader-layers" id="reader-layers" hidden aria-label="لایه‌های اختیاری PDF">
+      <section class="farast-reader-layers farast-reader-sidebar-panel" id="reader-layers" data-reader-sidebar-available="false" role="tabpanel" aria-labelledby="reader-sidebar-tab-layers" tabindex="0" hidden aria-label="لایه‌های اختیاری PDF">
         <strong>لایه‌های سند</strong>
         <div id="reader-layers-list"></div>
       </section>
@@ -141,12 +146,12 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107reader1">
 <link rel="stylesheet" href="/vendor/pdfjs/legacy/web/pdf_viewer.css?v=6.5.438">
-<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readerfontmobile1">
+<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readersidebartabs1">
 @endpush
 
 @push('scripts')
 <script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
-<script src="/js/farast-reader.js?v=20261214thumbs64"></script>
+<script src="/js/farast-reader.js?v=20261214readersidebartabs1"></script>
 <script src="/js/farast-reader-personal-tools.js?v=20261111prefs1" defer></script>
 <script src="/js/farast-reader-audio.js?v=20261116stop1" defer></script>
 <script src="/js/farast-reader-document.js?v=20261117requestlifecycle1" defer></script>
