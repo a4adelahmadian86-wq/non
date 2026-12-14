@@ -171,7 +171,7 @@
                 <article class="home-product-card">
                     <a class="home-product-cover" href="{{ route('store.product', $product->slug) }}">
                         @if($homeProductImage)
-                            <img src="{{ asset($homeProductImage) }}" alt="{{ $product->title }}" loading="lazy" decoding="async">
+                            <img src="{{ asset($homeProductImage) }}" alt="{{ $product->title }}" width="640" height="360" loading="lazy" decoding="async">
                         @else
                             <span class="home-product-placeholder" aria-hidden="true"><i class="fa-solid fa-{{ $product->type === 'course' ? 'graduation-cap' : 'file-lines' }}"></i><b>FARAST</b></span>
                         @endif
