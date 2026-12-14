@@ -67,7 +67,7 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('id="reader-zoom-presets"', $readerBlade);
         $this->assertStringContainsString('class="reader-zoom-label sr-only" aria-live="polite"', $readerBlade);
         $this->assertStringContainsString('value="125">۱۲۵٪', $readerBlade);
-        $this->assertStringContainsString('id="reader-zoom-presets"', $readerJavaScript);
+        $this->assertStringContainsString("#reader-zoom-presets", $readerJavaScript);
         $this->assertStringContainsString('zoomPresetSelect?.addEventListener(\'change\'', $readerJavaScript);
         $this->assertStringContainsString('role="group" aria-label="پیمایش صفحات"', $readerBlade);
         $this->assertStringContainsString('role="group" aria-label="اندازه و نمایش صفحه"', $readerBlade);
