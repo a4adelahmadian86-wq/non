@@ -57,7 +57,7 @@ test('renders bundled Reader icons, visible toolbar labels and complete page thu
     aspectRatio: getComputedStyle(element).aspectRatio,
     objectFit: getComputedStyle(element.querySelector('img')).objectFit,
   }));
-  expect(thumbnailState.aspectRatio.replace(/\\s/g, '')).toBe('3/4');
+  expect(thumbnailState.aspectRatio.replace(/\s/g, '').toBe('3/4');
   expect(thumbnailState.objectFit).toBe('contain');
 
   await page.setViewportSize({ width: 390, height: 844 });
