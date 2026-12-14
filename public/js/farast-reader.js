@@ -103,6 +103,10 @@
     const panel=sidebarPanels[name];
     if(!panel)return;
     panel.dataset.readerSidebarAvailable=available?'true':'false';
+    if(!sidebarTabList||!sidebarTabButtons.length){
+      panel.hidden=!available;
+      return;
+    }
     syncSidebarTabs();
   };
   const activateSidebarTab=(name,focus=false)=>{
