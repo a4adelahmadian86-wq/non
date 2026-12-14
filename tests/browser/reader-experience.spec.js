@@ -2326,6 +2326,7 @@ test('hides PDF outline and optional-layer tabs when the document has neither', 
   await mountPdfReader(page, 1, false, false);
   const root = page.locator('[data-reader-root]');
   await expect(root.locator('.farast-pdf-loading')).toBeHidden({ timeout: 45000 });
+  await expect.poll(() => page.evaluate(() => window.__pdfLayerDiagnostics.length)).toBe(1);
 
   await expect(root.locator('[data-reader-sidebar-tab="pages"]')).toBeVisible();
   await expect(root.locator('[data-reader-sidebar-tab="outline"]')).toBeHidden();
