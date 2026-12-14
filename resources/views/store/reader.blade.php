@@ -141,7 +141,7 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107reader1">
 <link rel="stylesheet" href="/vendor/pdfjs/legacy/web/pdf_viewer.css?v=6.5.438">
-<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readerui1">
+<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readerfontmobile1">
 @endpush
 
 @push('scripts')
