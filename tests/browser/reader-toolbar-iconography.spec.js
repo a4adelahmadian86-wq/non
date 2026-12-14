@@ -33,7 +33,7 @@ test('renders bundled Reader icons, visible toolbar labels and complete page thu
       </body>
     </html>
   `);
-  await page.addStyleTag({ url: '/css/farast-reader.css?v=20261214readerui1' });
+  await page.addStyleTag({ url: '/css/farast-reader.css?v=20261214readerfontmobile1' });
   await page.evaluate(async () => {
     await document.fonts.load('900 16px "Font Awesome 6 Free"');
     await document.fonts.load('400 16px "Font Awesome 6 Free"');
