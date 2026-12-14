@@ -2408,6 +2408,7 @@ test('selects standard zoom percentages and keeps fit-width and fit-page control
   const canvas = root.locator('.farast-pdf-canvas');
   const initialWidth = await canvas.evaluate(element => parseFloat(element.style.width));
   const presets = root.locator('#reader-zoom-presets');
+  await expect(root.locator('#reader-zoom-label')).toBeHidden();
   await expect(presets).toHaveValue('100');
 
   await presets.selectOption('125');
