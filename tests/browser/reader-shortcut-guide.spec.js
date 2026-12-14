@@ -13,6 +13,7 @@ test('reader shortcut guide is discoverable, keyboard accessible and does not hi
   const trigger = page.getByRole('button', { name: 'راهنمای میان‌برهای صفحه‌کلید' });
   const dialog = page.getByRole('dialog', { name: 'میان‌برهای صفحه‌کلید' });
   await expect(trigger).toBeVisible();
+  await expect(trigger.locator('i.fa-keyboard[aria-hidden="true"]')).toBeVisible();
   await expect(dialog).toBeHidden();
 
   await page.keyboard.press('Shift+/');
