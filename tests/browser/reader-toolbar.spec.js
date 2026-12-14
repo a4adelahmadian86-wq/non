@@ -76,7 +76,18 @@ test('zoom presets remain visible and fit within the grouped toolbar on mobile a
   const select = page.getByRole('combobox', { name: 'درصد بزرگ‌نمایی' });
   const group = page.getByRole('group', { name: 'اندازه و نمایش صفحه' });
   await expect(select).toBeVisible();
-  await expect(page.locator('#zoom-status')).toBeHidden();
+  const zoomStatus = page.locator('#zoom-status');
+  await expect(zoomStatus).toHaveClass(/sr-only/);
+  const zoomStatusStyle = await zoomStatus.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { position: style.position, clip: style.clip, width: style.width, height: style.height };
+  });
+  expect(zoomStatusStyle).toEqual({
+    position: 'absolute',
+    clip: 'rect(0px, 0px, 0px, 0px)',
+    width: '1px',
+    height: '1px',
+  });
 
   for (const width of [360, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 850 });
