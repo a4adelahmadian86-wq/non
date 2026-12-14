@@ -51,3 +51,51 @@ test('wide reader toolbar actions stay visibly labeled without remote icon fonts
     expect(buttonWidth).toBeGreaterThan(38);
   }
 });
+
+test('zoom presets remain visible and fit within the grouped toolbar on mobile and desktop', async ({ page }) => {
+  await page.setContent(
+    '<style>' + readerStyles + '</style>' +
+    '<section class="farast-reader" dir="rtl">' +
+      '<nav class="farast-reader-toolbar">' +
+        '<div class="farast-reader-toolgroup" role="group" aria-label="اندازه و نمایش صفحه">' +
+          '<button class="reader-tool" type="button" aria-label="کوچک‌نمایی">−</button>' +
+          '<output id="zoom-status" class="reader-zoom-label sr-only" aria-live="polite">۱۰۰٪</output>' +
+          '<button class="reader-tool" type="button" aria-label="بزرگ‌نمایی">+</button>' +
+          '<select class="reader-zoom-presets" aria-label="درصد بزرگ‌نمایی">' +
+            '<option value="60">۶۰٪</option><option value="75">۷۵٪</option><option value="90">۹۰٪</option>' +
+            '<option value="100" selected>۱۰۰٪</option><option value="125">۱۲۵٪</option>' +
+            '<option value="150">۱۵۰٪</option><option value="200">۲۰۰٪</option><option value="250">۲۵۰٪</option>' +
+          '</select>' +
+          '<button class="reader-tool reader-tool-wide" type="button"><span class="reader-tool-label">تناسب عرض</span></button>' +
+          '<button class="reader-tool reader-tool-wide" type="button"><span class="reader-tool-label">تناسب صفحه</span></button>' +
+        '</div>' +
+      '</nav>' +
+    '</section>'
+  );
+
+  const select = page.getByRole('combobox', { name: 'درصد بزرگ‌نمایی' });
+  const group = page.getByRole('group', { name: 'اندازه و نمایش صفحه' });
+  await expect(select).toBeVisible();
+  await expect(page.locator('#zoom-status')).toBeHidden();
+
+  for (const width of [360, 390, 768, 1280]) {
+    await page.setViewportSize({ width, height: 850 });
+    const state = await group.evaluate(element => ({
+      viewport: window.innerWidth,
+      clientWidth: element.clientWidth,
+      scrollWidth: element.scrollWidth,
+      overflowX: getComputedStyle(element).overflowX,
+      selectorWidth: element.querySelector('select').getBoundingClientRect().width,
+      selectorHeight: element.querySelector('select').getBoundingClientRect().height,
+      bodyWidth: document.documentElement.scrollWidth,
+    }));
+    expect(state.selectorWidth).toBeGreaterThanOrEqual(68);
+    expect(state.selectorHeight).toBeGreaterThanOrEqual(32);
+    expect(state.bodyWidth).toBeLessThanOrEqual(width);
+    if (width <= 920) expect(state.overflowX).toBe('auto');
+    if (width > 920) expect(state.clientWidth).toBeGreaterThan(0);
+  }
+
+  await select.selectOption('125');
+  await expect(select).toHaveValue('125');
+});
