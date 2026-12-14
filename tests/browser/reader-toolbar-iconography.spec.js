@@ -59,7 +59,7 @@ test('renders bundled Reader icons, visible toolbar labels and complete page thu
     canvasWidth: element.querySelector('canvas').width,
     canvasHeight: element.querySelector('canvas').height,
   }));
-  expect(thumbnailState.aspectRatio.replace(/\s/g, '').toBe('3/4');
+  expect(thumbnailState.aspectRatio.replace(/\s/g, '')).toBe('3/4');
   expect(thumbnailState.objectFit).toBe('contain');
   expect(thumbnailState.canvasWidth).toBe(64);
   expect(thumbnailState.canvasHeight).toBe(86);
