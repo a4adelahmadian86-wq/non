@@ -787,6 +787,8 @@
     }
   };
 
+  const THUMBNAIL_MAX_WIDTH=64,THUMBNAIL_MAX_HEIGHT=86;
+  // Bound each RGBA thumbnail buffer to about 22 KB while keeping the page preview crisp.
   const buildPdfThumbs=async()=>{
     const pdfDocument=pdfDoc;
     const host=thumbsHost;
@@ -804,7 +806,7 @@
       const preview=document.createElement('span');
       preview.className='farast-reader-thumb-preview';
       const canvas=document.createElement('canvas');
-      canvas.width=40;canvas.height=54;
+      canvas.width=THUMBNAIL_MAX_WIDTH;canvas.height=THUMBNAIL_MAX_HEIGHT;
       preview.append(canvas);
       const label=document.createElement('span');
       label.textContent='صفحه '+faNumber(n);
@@ -827,7 +829,7 @@
         page=await pdfDocument.getPage(pageNumber);
         if(pdfDocument!==pdfDoc||host!==thumbsHost||!button.isConnected)return;
         const base=page.getViewport({scale:1});
-        const viewport=page.getViewport({scale:Math.min(40/base.width,54/base.height)});
+        const viewport=page.getViewport({scale:Math.min(THUMBNAIL_MAX_WIDTH/base.width,THUMBNAIL_MAX_HEIGHT/base.height)});
         const ctx=canvas.getContext('2d',{alpha:false});
         if(!ctx){
           button.dataset.thumbRendered='0';
