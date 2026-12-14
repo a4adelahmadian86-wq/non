@@ -39,6 +39,7 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('fa-solid-900.woff2', $fontAwesomeCss);
         $this->assertStringContainsString('fa-regular-400.woff2', $fontAwesomeCss);
         $this->assertStringContainsString('farast-reader.css?v=20261214readerui1', $readerBlade);
+        $this->assertStringContainsString('farast-reader.js?v=20261214thumbs64', $readerBlade);
 
         $this->assertStringNotContainsString(
             '.farast-reader i.fa-solid,.farast-reader i.fa-regular{display:none!important}',
