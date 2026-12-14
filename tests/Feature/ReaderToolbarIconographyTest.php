@@ -65,6 +65,7 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('setSidebarTabAvailability(\'outline\',false)', $readerJavaScript);
         $this->assertStringContainsString('setSidebarTabAvailability(\'layers\',false)', $readerJavaScript);
         $this->assertStringContainsString('id="reader-zoom-presets"', $readerBlade);
+        $this->assertStringContainsString('class="reader-zoom-label sr-only" aria-live="polite"', $readerBlade);
         $this->assertStringContainsString('value="125">۱۲۵٪', $readerBlade);
         $this->assertStringContainsString('id="reader-zoom-presets"', $readerJavaScript);
         $this->assertStringContainsString('zoomPresetSelect?.addEventListener(\'change\'', $readerJavaScript);
