@@ -150,8 +150,9 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
   border-radius:11px;
 }
 .farast-reader-thumb-preview{
-  width:100%;
+  width:min(100%,64px);
   height:auto;
+  margin-inline:auto;
   aspect-ratio:3/4;
   border-radius:7px;
   background:#fff;
@@ -213,8 +214,9 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
     padding:6px;
   }
   .farast-reader-thumb-preview{
-    width:100%;
+    width:min(100%,64px);
     height:auto;
+    margin-inline:auto;
     aspect-ratio:3/4;
   }
   .farast-reader-thumb>span:last-child{font-size:.62rem}
