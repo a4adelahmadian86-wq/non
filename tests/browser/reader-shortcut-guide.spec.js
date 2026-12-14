@@ -1,4 +1,8 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const fontAwesomeCss = fs.readFileSync(path.join(__dirname, '../../public/css/fontawesome.css'), 'utf8');
 
 test('reader shortcut guide is discoverable, keyboard accessible and does not hijack editable fields', async ({ page }) => {
   await page.setContent(`
@@ -14,6 +18,7 @@ test('reader shortcut guide is discoverable, keyboard accessible and does not hi
   const dialog = page.getByRole('dialog', { name: 'میان‌برهای صفحه‌کلید' });
   await expect(trigger).toBeVisible();
   await expect(trigger.locator('i.fa-keyboard[aria-hidden="true"]')).toBeVisible();
+  expect(fontAwesomeCss).toContain('.fa-keyboard:before{content:"\\f11c"}');
   await expect(dialog).toBeHidden();
 
   await page.keyboard.press('Shift+/');
