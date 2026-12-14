@@ -1,5 +1,6 @@
 /* FARAST PDF reader styles. Kept as a same-origin asset for browser caching and maintainability. */
 @import url('/css/fontawesome.css?v=20261214readericons1');
+@import url('/css/vazirmatn.css?v=20261214readerfont1');
 html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,sans-serif}*,*::before,*::after{box-sizing:border-box}
 .farast-pdf-document{position:relative}.farast-pdf-annotation-layer.annotationLayer{position:absolute;inset:0;z-index:4}
 .farast-reader{--reader-bg:#0b1220;--reader-panel:#111d30;--reader-line:rgba(255,255,255,.09);--reader-text:#e8eef8;--reader-muted:#91a4c1;min-height:calc(100vh - 70px);background:var(--reader-bg);color:var(--reader-text);display:flex;flex-direction:column;font-family:inherit}
@@ -36,11 +37,11 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
 .farast-pdf-password-actions button[type=submit],.farast-pdf-retry{background:#2563eb;border-color:#2563eb;color:#fff}
 .farast-pdf-loading p{margin:0 0 10px}
 
-.farast-reader{min-height:100vh;font-family:Tahoma,Arial,sans-serif}
+.farast-reader{min-height:100vh;font-family:Vazirmatn,Tahoma,Arial,sans-serif}
 /* Toolbar icons are rendered from the bundled same-origin Font Awesome font. */
 .farast-reader .farast-studio-action[aria-label]::after,.farast-reader .farast-audio-play[aria-label]::after,.farast-reader .farast-audio-collapse[aria-label]::after{content:attr(aria-label);font-size:.62rem;white-space:nowrap}
 .farast-reader .farast-audio-play,.farast-reader .farast-audio-collapse{width:auto;min-width:38px;padding-inline:8px;border-radius:9px}
-.farast-reader .farast-reader-heading span{font-family:Tahoma,Arial,sans-serif}
+.farast-reader .farast-reader-heading span{font-family:inherit}
 
 .farast-reader.is-native-pdf-fallback .farast-reader-progress,.farast-reader.is-native-pdf-fallback .farast-reader-sidebar,.farast-reader.is-native-pdf-fallback .farast-reader-advanced-panel,.farast-reader.is-native-pdf-fallback .farast-audio-dock,.farast-reader.is-native-pdf-fallback #reader-prev,.farast-reader.is-native-pdf-fallback #reader-next,.farast-reader.is-native-pdf-fallback .reader-page-input,.farast-reader.is-native-pdf-fallback #reader-resume,.farast-reader.is-native-pdf-fallback #reader-bookmark-toggle,.farast-reader.is-native-pdf-fallback #reader-bookmarks-open,.farast-reader.is-native-pdf-fallback #reader-zoom-out,.farast-reader.is-native-pdf-fallback #reader-zoom-label,.farast-reader.is-native-pdf-fallback #reader-zoom-in,.farast-reader.is-native-pdf-fallback #reader-fit,.farast-reader.is-native-pdf-fallback #reader-fit-page,.farast-reader.is-native-pdf-fallback #reader-rotate,.farast-reader.is-native-pdf-fallback #reader-scroll-mode,.farast-reader.is-native-pdf-fallback .reader-search-group,.farast-reader.is-native-pdf-fallback #reader-thumbs-toggle{display:none!important}
 .farast-reader.is-native-pdf-fallback .farast-reader-workspace{grid-template-columns:minmax(0,1fr)}
@@ -220,4 +221,43 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
     aspect-ratio:3/4;
   }
   .farast-reader-thumb>span:last-child{font-size:.62rem}
+}
+
+
+/* Persian-first typography and contained toolbar scrolling on mobile/tablet. */
+@media(max-width:920px){
+  .farast-reader-toolbar{
+    align-content:flex-start;
+  }
+  .farast-reader-toolbar > .farast-reader-toolgroup{
+    flex:0 1 auto;
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto;
+    overflow-y:hidden;
+    flex-wrap:nowrap;
+    overscroll-behavior-inline:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    scrollbar-color:var(--reader-muted) transparent;
+  }
+  .farast-reader-toolbar > .farast-reader-toolgroup:not(.reader-search-group) > *{
+    flex:0 0 auto;
+  }
+}
+@media(max-width:760px){
+  .farast-reader-toolbar{
+    align-items:stretch;
+  }
+  .farast-reader-toolbar > .reader-search-group{
+    flex:1 1 100%;
+    width:100%;
+    min-width:0;
+    overflow:visible;
+  }
+  .farast-reader-toolbar > .reader-search-group input{
+    flex:1 1 1px;
+    min-width:0;
+    width:auto;
+  }
 }
