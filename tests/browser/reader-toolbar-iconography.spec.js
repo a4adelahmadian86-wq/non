@@ -23,7 +23,7 @@ test('renders bundled Reader icons, visible toolbar labels and complete page thu
             <div class="farast-reader-thumbs">
               <button class="farast-reader-thumb" type="button">
                 <span class="farast-reader-thumb-preview">
-                  <img alt="" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs=">
+                  <img alt="" src="data:image/gif;base64,R0lGODlhAQABAAD/ACwAAAAAAQABAAACADs="><canvas width="64" height="86"></canvas>
                 </span>
                 <span>صفحه ۱</span>
               </button>
@@ -56,9 +56,13 @@ test('renders bundled Reader icons, visible toolbar labels and complete page thu
   const thumbnailState = await page.locator('.farast-reader-thumb-preview').evaluate(element => ({
     aspectRatio: getComputedStyle(element).aspectRatio,
     objectFit: getComputedStyle(element.querySelector('img')).objectFit,
+    canvasWidth: element.querySelector('canvas').width,
+    canvasHeight: element.querySelector('canvas').height,
   }));
   expect(thumbnailState.aspectRatio.replace(/\s/g, '').toBe('3/4');
   expect(thumbnailState.objectFit).toBe('contain');
+  expect(thumbnailState.canvasWidth).toBe(64);
+  expect(thumbnailState.canvasHeight).toBe(86);
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('#wide-fit .reader-tool-label')).toBeVisible();
