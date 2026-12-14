@@ -31,13 +31,23 @@ test('wide reader toolbar actions stay visibly labeled without remote icon fonts
   );
 
   const action = page.locator('.reader-tool-wide[aria-label="ثبت نشانک"]');
+  const label = action.locator('.reader-tool-label');
   await expect(action).toBeVisible();
+  await expect(label).toHaveText('نشانک');
 
   for (const width of [390, 1280]) {
     await page.setViewportSize({ width, height: 850 });
-    const visibleLabel = await action.evaluate(element => getComputedStyle(element, '::after').content);
+    const labelState = await label.evaluate(element => ({
+      display: getComputedStyle(element).display,
+      position: getComputedStyle(element).position,
+      text: element.textContent.trim(),
+    }));
+    const generatedLabel = await action.evaluate(element => getComputedStyle(element, '::after').content);
     const buttonWidth = await action.evaluate(element => element.getBoundingClientRect().width);
-    expect(visibleLabel).toBe('"ثبت نشانک"');
+    expect(labelState.display).not.toBe('none');
+    expect(labelState.position).toBe('static');
+    expect(labelState.text).toBe('نشانک');
+    expect(generatedLabel).toBe('none');
     expect(buttonWidth).toBeGreaterThan(38);
   }
 });
