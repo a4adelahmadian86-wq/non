@@ -191,4 +191,17 @@ class DashboardWorkbenchTest extends TestCase
         $this->assertSame($authorized, $workbench->visibleKeys($employee->fresh(), $authorized));
     }
 
+    public function test_admin_routes_render_the_same_dashboard_navigation_shell_without_legacy_sidebar(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.index'))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertDontSee('class="farast-admin-nav"')
+            ->assertSee(route('admin.storage.index'))
+            ->assertSee(route('admin.crm.projects.index'));
+    }
+
 }
