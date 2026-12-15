@@ -253,6 +253,45 @@ class CourseInstructorAccessTest extends TestCase
             ->assertOk();
     }
 
+    public function test_published_course_cannot_lose_its_last_active_instructor(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $firstInstructor = User::factory()->create();
+        $lastInstructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'published-instructor-continuity');
+
+        DB::table('store_course_instructors')
+            ->where('course_id', $product->course->id)
+            ->where('user_id', $admin->id)
+            ->update(['revoked_at' => now(), 'revoked_by' => $admin->id]);
+
+        $this->assignInstructorRole($admin, $firstInstructor);
+        $this->assignInstructorRole($admin, $lastInstructor);
+
+        foreach ([$firstInstructor, $lastInstructor] as $instructor) {
+            $this->actingAs($admin)
+                ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+                ->assertRedirect();
+        }
+
+        $product->update(['status' => 'published', 'published_at' => now()]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.course.instructors.destroy', [$product, $firstInstructor]))
+            ->assertRedirect();
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.course.instructors.destroy', [$product, $lastInstructor]))
+            ->assertConflict();
+
+        $this->assertSame(1, DB::table('store_course_instructors')
+            ->where('course_id', $product->course->id)
+            ->whereNull('revoked_at')
+            ->count());
+    }
+
     public function test_user_without_active_instructor_role_cannot_be_assigned_to_a_course(): void
     {
         app(AuthorizationService::class)->syncDefaults();
