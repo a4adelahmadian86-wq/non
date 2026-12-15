@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\StoreCategory;
 use App\Models\StoreCourse;
+use App\Models\StoreCourseInstructor;
 use App\Models\StoreCourseSection;
 use App\Models\StoreProduct;
 use App\Models\User;
@@ -60,6 +61,36 @@ class CourseInstructorAccessTest extends TestCase
             'course_instructor',
             'own'
         );
+    }
+
+    public function test_course_owner_is_assigned_separately_and_publication_requires_owner_and_active_instructor(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $owner = User::factory()->create(['name' => 'مالک آموزشی']);
+        $product = $this->makeCourse($admin, 'owner-required-course');
+        $course = $product->course;
+
+        $course->update(['owner_user_id' => null]);
+        StoreCourseInstructor::query()
+            ->where('course_id', $course->id)
+            ->update(['revoked_at' => now(), 'revoked_by' => $admin->id]);
+
+        $blockers = app(\\App\\Services\\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
+        $this->assertContains('مالک دوره تعیین نشده است.', $blockers);
+        $this->assertContains('حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.', $blockers);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.owner.update', $product), ['owner_user_id' => $owner->id])
+            ->assertRedirect();
+
+        $this->assertSame((int) $owner->id, (int) $course->fresh()->owner_user_id);
+        $this->assertNull($product->fresh()->seller_id);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $owner->id])
+            ->assertUnprocessable();
     }
 
     public function test_approved_instructor_can_create_only_an_unpublished_draft_course(): void
