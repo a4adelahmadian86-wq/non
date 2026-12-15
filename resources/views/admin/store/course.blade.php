@@ -15,6 +15,7 @@
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.certificates.pending',$product) }}">صف تأیید گواهی‌ها</a>
       @if(app(\App\Services\AuthorizationService::class)->allows(auth()->user(), 'courses.pricing.manage'))
         <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.pricing.edit',$product) }}">قیمت‌گذاری دوره</a>
       @endif
@@ -35,8 +36,8 @@
       </div>
       <div class="course-toggles">
         <label><input type="checkbox" name="certificate_enabled" value="1" @checked(old('certificate_enabled',$course->certificate_enabled))> صدور گواهی پایان دوره</label>
-        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس</label>
-        <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز سایر شروط در وضعیت انتظار می‌ماند تا اتصال نقش و هویت مدرس تکمیل شود.</small>
+        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس منتسب‌شده</label>
+        <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز شروط آموزشی وارد صف تأیید مدرس مسئول می‌شود.</small>
         <label><input type="checkbox" name="drip_enabled" value="1" @checked(old('drip_enabled',$course->drip_enabled))> انتشار تدریجی جلسات بر اساس زمان ثبت‌نام</label>
       </div>
       <button class="store-primary-btn" type="submit">ذخیره تنظیمات دوره</button>
