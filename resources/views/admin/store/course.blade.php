@@ -15,6 +15,9 @@
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
       <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
+      @if(app(\App\Services\AuthorizationService::class)->allows(auth()->user(), 'courses.pricing.manage'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.pricing.edit',$product) }}">قیمت‌گذاری دوره</a>
+      @endif
     </div>
 
     <form method="post" action="{{ route($routePrefix.'.store.course.update',$product) }}" class="store-panel course-settings">
