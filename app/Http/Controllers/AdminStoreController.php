@@ -832,6 +832,16 @@ class AdminStoreController extends Controller
 
             if (($data['status'] ?? '') === 'published') {
                 if ($lockedProduct->status !== 'published') {
+                    if ($lockedProduct->type === 'course') {
+                        $courseForPublication = $lockedProduct->course()->lockForUpdate()->first();
+                        abort_unless(
+                            $courseForPublication
+                                && $courseForPublication->owner_user_id
+                                && $courseForPublication->instructors()->exists(),
+                            422,
+                            'پیش از انتشار دوره باید مالک دوره و دست‌کم یک مدرس مسئول با انتساب فعال تعیین شوند.'
+                        );
+                    }
                     abort_unless(
                         request()->user()?->isAdmin(),
                         403,
