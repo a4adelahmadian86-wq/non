@@ -38,13 +38,7 @@ class ProductPublicationReadiness
                 $blockers[] = 'نسخه کامل و آماده خوانشگر برای محصول فقط‌خواندنی موجود نیست.';
             }
         } elseif ($product->type === 'course') {
-            $course = $product->course()->first();
-            if (! $course || ! $course->owner_user_id) {
-                $blockers[] = 'مالک دوره تعیین نشده است.';
-            }
-            if (! $course || ! $this->hasActiveInstructor($course->id)) {
-                $blockers[] = 'حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.';
-            }
+            $blockers = array_merge($blockers, $this->courseOwnershipBlockers($product));
 
             $hasPublishableLesson = $product->course()
                 ->whereHas('sections.lessons', fn ($query) => $query->publishable())
@@ -72,6 +66,26 @@ class ProductPublicationReadiness
             }
         } else {
             $blockers[] = 'نوع محصول پشتیبانی نمی‌شود.';
+        }
+
+        return $blockers;
+    }
+
+    public function courseOwnershipBlockers(StoreProduct $product): array
+    {
+        if ($product->type !== 'course') {
+            return [];
+        }
+
+        $blockers = [];
+        $course = $product->course()->first();
+        if (! $course
+            || ! $course->owner_user_id
+            || ! DB::table('users')->where('id', $course->owner_user_id)->where('is_blocked', false)->exists()) {
+            $blockers[] = 'مالک دوره تعیین نشده یا حساب مالک غیرفعال است.';
+        }
+        if (! $course || ! $this->hasActiveInstructor($course->id)) {
+            $blockers[] = 'حداقل یک مدرس مسئول با نقش فعال و انتساب معتبر برای دوره تعیین نشده است.';
         }
 
         return $blockers;
