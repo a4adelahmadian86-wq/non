@@ -1,14 +1,14 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\StoreCourse;
-use App\\Models\\StoreCourseInstructor;
-use App\\Models\\StoreProduct;
-use App\\Models\\User;
-use App\\Services\\AuthorizationService;
-use Illuminate\\Http\\Request;
-use Illuminate\\Support\\Facades\\DB;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseInstructor;
+use App\Models\StoreProduct;
+use App\Models\User;
+use App\Services\AuthorizationService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class AdminCourseInstructorController extends Controller
 {
@@ -44,7 +44,7 @@ class AdminCourseInstructorController extends Controller
             return $assignment;
         }, 3);
 
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.instructor_assigned',
             $request->user()->id,
             null,
@@ -77,7 +77,7 @@ class AdminCourseInstructorController extends Controller
             }
         }, 3);
 
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.instructor_revoked',
             $request->user()->id,
             null,
