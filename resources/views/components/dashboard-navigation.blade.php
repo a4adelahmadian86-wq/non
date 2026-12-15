@@ -3,7 +3,7 @@
     $isAdminNavigation = auth()->user()?->isAdmin() === true || request()->is('admin*');
 @endphp
 
-<aside class="farast-dashboard-nav" aria-label="ناوبری فضای کاری" data-dashboard-nav>
+<aside class="farast-dashboard-nav" aria-label="{{ $isAdminNavigation ? 'ناوبری مرکز عملیات' : 'ناوبری فضای کاری' }}" data-dashboard-nav>
     <div class="farast-dashboard-nav__brand">
         <span class="farast-dashboard-nav__mark" aria-hidden="true"><i></i><i></i><i></i><i></i><b></b></span>
         <div class="farast-dashboard-nav__brand-copy"><strong>فراست</strong><small>{{ $isAdminNavigation ? 'مرکز عملیات' : 'فضای کاری' }}</small></div>
