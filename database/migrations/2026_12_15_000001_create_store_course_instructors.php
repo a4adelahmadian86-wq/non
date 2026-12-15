@@ -37,6 +37,7 @@ return new class extends Migration
 
         $permissionIds = Permission::query()
             ->whereIn('key', [
+                'courses.create',
                 'courses.manage_assigned',
                 'courses.manage_learners',
                 'courses.assess',
