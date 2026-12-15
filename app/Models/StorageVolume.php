@@ -46,11 +46,21 @@ class StorageVolume extends Model
      */
     public function physicalConnectionKey(): string
     {
-        if ($this->driver !== 's3' || ! filled($this->endpoint) || ! filled($this->bucket)) {
+        if (! in_array($this->driver, ['s3', 'filesir'], true) || ! filled($this->endpoint)) {
             return 'volume:'.$this->getKey();
         }
 
         $endpoint = strtolower(rtrim(trim((string) $this->endpoint), '/'));
+        if ($this->driver === 'filesir') {
+            $token = trim((string) data_get($this->credentials, 'api_key', ''));
+            if ($token === '') return 'volume:'.$this->getKey();
+
+            // Files.ir quota belongs to the account, not an individual workspace.
+            // Avoid counting one account multiple times when it has several workspace rows.
+            return hash('sha256', $this->driver."\0".$endpoint."\0".hash('sha256', $token));
+        }
+
+        if (! filled($this->bucket)) return 'volume:'.$this->getKey();
         $bucket = strtolower(trim((string) $this->bucket));
 
         return hash('sha256', $this->driver."\0".$endpoint."\0".$bucket);

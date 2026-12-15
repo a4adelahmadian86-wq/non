@@ -19,7 +19,7 @@ class StorageDrivePolicyTest extends TestCase
         return [
             'validated knowledge bundle uses Iran' => ['critical', true, false, 'iran_primary'],
             'private critical non-product stays local' => ['critical', false, false, 'local_private'],
-            'product assets stay outside Iran' => ['critical', false, true, 'foreign_primary'],
+            'product assets use dedicated Iran product storage' => ['critical', false, true, 'iran_product_primary'],
             'non-critical data stays outside Iran' => ['non_critical', false, false, 'foreign_primary'],
         ];
     }
