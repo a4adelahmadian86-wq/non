@@ -145,6 +145,17 @@ class AuthorizationService
         })->filter()->unique()->values()->all();
     }
 
+    public function hasActiveRole(?User $user, string $roleKey): bool
+    {
+        if (! $this->activeUser($user) || trim($roleKey) === '') {
+            return false;
+        }
+
+        return $this->activeAssignments($user)->contains(
+            fn (object $assignment): bool => $assignment->role_key === $roleKey
+        );
+    }
+
     public function allows(?User $user, string $permission): bool
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
