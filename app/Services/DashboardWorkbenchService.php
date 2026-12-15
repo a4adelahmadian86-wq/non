@@ -251,6 +251,10 @@ class DashboardWorkbenchService
 
     public function resetUserPreferences(User $user): void
     {
+        if (! $this->canPersonalize($user)) {
+            abort(403);
+        }
+
         if ($this->ready()) {
             DB::table(self::TABLE)->where('scope_type', 'user')->where('scope_key', (string) $user->id)->delete();
         }

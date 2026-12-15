@@ -56,7 +56,10 @@ class DashboardWorkbenchController extends Controller
 
     public function resetUser(Request $request): RedirectResponse
     {
-        $this->workbench->resetUserPreferences($request->user());
+        $user = $request->user();
+        abort_unless($this->workbench->canPersonalize($user), 403);
+
+        $this->workbench->resetUserPreferences($user);
 
         return redirect()->route('dashboard.workbench')->with('status', 'میزکار به پیش‌فرض نقش بازگشت.');
     }
