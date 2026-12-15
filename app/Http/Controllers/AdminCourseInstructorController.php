@@ -97,22 +97,27 @@ class AdminCourseInstructorController extends Controller
 
     public function destroy(Request $request, StoreProduct $product, User $instructor)
     {
-        abort_unless($product->type === 'course' && $product->course, 404);
+        abort_unless($product->type === 'course', 404);
 
-        $assignment = StoreCourseInstructor::query()
-            ->where('course_id', $product->course->id)
-            ->where('user_id', $instructor->id)
-            ->whereNull('revoked_at')
-            ->firstOrFail();
+        $assignment = DB::transaction(function () use ($product, $instructor, $request): StoreCourseInstructor {
+            $course = StoreCourse::query()
+                ->where('product_id', $product->id)
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        DB::transaction(function () use ($assignment, $request): void {
-            $locked = StoreCourseInstructor::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
-            if ($locked->revoked_at === null) {
-                $locked->update([
-                    'revoked_at' => now(),
-                    'revoked_by' => $request->user()->id,
-                ]);
-            }
+            $locked = StoreCourseInstructor::query()
+                ->where('course_id', $course->id)
+                ->where('user_id', $instructor->id)
+                ->whereNull('revoked_at')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $locked->update([
+                'revoked_at' => now(),
+                'revoked_by' => $request->user()->id,
+            ]);
+
+            return $locked;
         }, 3);
 
         app(\App\Services\AuditEventService::class)->record(
