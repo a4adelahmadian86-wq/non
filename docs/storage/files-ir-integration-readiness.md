@@ -16,7 +16,11 @@
 CI for the current PR head is pending. The tests use mocked HTTP responses; they do not prove compatibility with a live Files.ir account. No real API key or production workspace has been used in this change. The driver is opt-in and does not become active until an administrator registers a Files.ir volume and its connection/write probe succeeds.
 
 ## API contract evidence and limits
-The route and field shapes were cross-checked against the third-party Swagger copy at [SaeedFard/Files.ir-Wordpress-Backup](https://github.com/SaeedFard/Files.ir-Wordpress-Backup/blob/main/swagger.yaml). This is not an official Files.ir publication and may be stale. The official Files.ir API docs supplied for the project did not expose a machine-readable contract during this implementation. Therefore the following still require confirmation against an authenticated non-production Files.ir workspace:
+The route and field shapes were cross-checked against the third-party Swagger copy at [SaeedFard/Files.ir-Wordpress-Backup](https://github.com/SaeedFard/Files.ir-Wordpress-Backup/blob/main/swagger.yaml). This is not an official Files.ir publication and may be stale. The official Files.ir API docs supplied for the project did not expose a machine-readable contract during this implementation.
+
+A separate public uploader implementation also mentions `POST /uploads-new/init` and server-selected modes `single`, `tus`, `s3-single`, and `s3-multipart`, with session completion/abort and signed-part operations. Those paths and mode payloads are not in the available Swagger copy. They are recorded as investigation leads only; this driver does not call them or assume their availability. Before implementing them, verify the official contract, session expiry/recovery, chunk sizing, signed-URL host policy, and whether bearer credentials must be omitted from external storage URLs.
+
+Therefore the following still require confirmation against an authenticated non-production Files.ir workspace:
 1. Current API base URL/version and token/workspace permissions.
 2. Actual maximum single-request upload size and provider-side timeout behavior.
 3. Download response headers and whether HTTP Range is honored; the adapter falls back to streaming and local seeking if Range is ignored.
