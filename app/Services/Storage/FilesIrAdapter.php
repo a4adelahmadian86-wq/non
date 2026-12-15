@@ -219,9 +219,7 @@ class FilesIrAdapter
             ]);
         } catch (Throwable $exception) {
             try {
-                $trashResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'false']]);
-                $trashResponse->getBody()->close();
-                $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'true']]);
+                $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => true]]);
                 $deleteResponse->getBody()->close();
             } catch (Throwable $cleanupException) {
                 report($cleanupException);
@@ -423,89 +421,23 @@ class FilesIrAdapter
 
     public function delete(StorageVolume $volume, string $key): void
     {
-        $key = StoragePath::normalizeObjectKey($key);
         try {
             $row = $this->objectRow($volume, $key);
         } catch (RuntimeException $exception) {
             if (str_contains($exception->getMessage(), 'در دفتر ثبت ذخیره‌سازی پیدا نشد')) return;
             throw $exception;
         }
-        $entryId = (string) $row->remote_entry_id;
 
-        // API contract says permanent deletion only works after an item is in trash.
         try {
-            $trashResponse = $this->request($volume, 'POST', 'file-entries/delete', [
-                'json' => ['entryIds' => [$entryId], 'deleteForever' => 'false'],
+            $response = $this->request($volume, 'POST', 'file-entries/delete', [
+                'json' => ['entryIds' => [(string) $row->remote_entry_id], 'deleteForever' => true],
             ]);
-            $trashResponse->getBody()->close();
-            $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', [
-                'json' => ['entryIds' => [$entryId], 'deleteForever' => 'true'],
-            ]);
-            $deleteResponse->getBody()->close();
+            $response->getBody()->close();
         } catch (RuntimeException $exception) {
             if (! str_contains($exception->getMessage(), 'HTTP 404')) throw $exception;
         }
 
-        DB::table('storage_volume_objects')
-            ->where('storage_volume_id', $volume->id)
-            ->where('object_key_hash', hash('sha256', $key))
-            ->delete();
-    }
-
-    public function probe(StorageVolume $volume): array
-    {
-        $workspaceId = $this->workspaceId($volume);
-        if ($workspaceId > 0) {
-            $workspaceResponse = $this->request($volume, 'GET', 'workspace/'.$workspaceId);
-            $workspaceBody = $workspaceResponse->getBody();
-            $workspacePayload = json_decode((string) $workspaceBody, true);
-            $workspaceBody->close();
-            $workspace = is_array($workspacePayload) ? ($workspacePayload['workspace'] ?? null) : null;
-            if (! is_array($workspace) || (int) ($workspace['id'] ?? 0) !== $workspaceId) {
-                throw new RuntimeException('Workspace انتخاب‌شده در حساب Files.ir پیدا نشد یا دسترسی آن وجود ندارد.');
-            }
-        } else {
-            // Personal drive uses workspaceId=0; this endpoint confirms token access.
-            $personalWorkspaces = $this->request($volume, 'GET', 'me/workspaces');
-            $personalWorkspaces->getBody()->close();
-        }
-
-        return ['account_access' => true, 'workspace_access' => true, 'read' => true];
-    }
-
-    public function probeWriteAccess(StorageVolume $volume): array
-    {
-        $this->probe($volume);
-        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
-        if (! is_string($temporary)) throw new RuntimeException('ساخت فایل آزمایشی Files.ir ناموفق بود.');
-        $key = 'farast-health-'.bin2hex(random_bytes(16)).'.txt';
-        $uploaded = false;
-        $failure = null;
-        try {
-            $probePayload = 'FARAST Files.ir connection probe '.bin2hex(random_bytes(12));
-            if (file_put_contents($temporary, $probePayload, LOCK_EX) !== strlen($probePayload)) {
-                throw new RuntimeException('نوشتن فایل آزمایشی Files.ir ناموفق بود.');
-            }
-            $this->putFile($volume, $key, $temporary);
-            $uploaded = true;
-            $this->verifyUploadedObject($volume, $key, hash_file('sha256', $temporary), (int) filesize($temporary));
-        } catch (Throwable $exception) {
-            $failure = $exception;
-        }
-
-        if ($uploaded) {
-            try {
-                $this->delete($volume, $key);
-            } catch (Throwable $cleanupException) {
-                report($cleanupException);
-                $failure ??= new RuntimeException('فایل آزمایشی Files.ir ایجاد شد اما پاک‌سازی آن کامل نشد.', 0, $cleanupException);
-            }
-        }
-        @unlink($temporary);
-
-        if ($failure !== null) throw $failure;
-
-        return ['account_access' => true, 'workspace_access' => true, 'write' => true, 'read' => true, 'delete' => true];
+        DB::table('storage_volume_objects')->where('id', $row->id)->delete();
     }
 
     public function inventory(StorageVolume $volume): array
