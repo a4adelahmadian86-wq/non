@@ -155,14 +155,17 @@ class ReviewProductIntakeFile implements ShouldQueue
         // Accept only the provider configured for each required modality. In
         // particular, Cloudflare text completion is valid when Groq is not
         // configured or its ZDR gate is closed; never require Groq unconditionally.
+        // The current supervisor uses Laravel's broker as the provider identity
+        // for vision/audio. Accept those canonical statuses as well as the
+        // provider-specific statuses used by older compatible supervisor builds.
         $aiAnalysisComplete = ($requiresTextReview
-                ? $providerCompleted(['cloudflare_text', 'groq_text'])
+                ? $providerCompleted(['provider_broker_text', 'cloudflare_text', 'groq_text'])
                 : true)
             && ($requiresVisionReview
-                ? $providerCompleted(['cloudflare_vision', 'groq_vision'])
+                ? $providerCompleted(['provider_broker_vision', 'cloudflare_vision', 'groq_vision'])
                 : true)
             && ($requiresAudioReview
-                ? $providerCompleted(['cloudflare_transcription', 'groq_transcription'])
+                ? $providerCompleted(['provider_broker_transcription', 'cloudflare_transcription', 'groq_transcription'])
                 : true)
             && ($requiresTextReview || $requiresVisionReview || $requiresAudioReview);
 
