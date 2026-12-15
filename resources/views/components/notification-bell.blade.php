@@ -14,7 +14,7 @@
             <header><div><strong>اعلان‌های اخیر</strong><small>{{ number_format($unread) }} خوانده‌نشده</small></div><a href="{{ route('platform.notifications') }}">مرکز اعلان‌ها</a></header>
             <div class="nf-bell-items" data-nf-items>
                 @forelse($recent as $notification)
-                    <a class="nf-bell-item {{ $notification->isRead() ? 'is-read' : 'is-unread' }}" href="{{ route('platform.notifications.visit', $notification->id) }}">
+                    <a class="nf-bell-item {{ $notification->isRead() ? 'is-read' : 'is-unread' }}" href="{{ route('platform.notifications.visit', $notification->id) }}" aria-label="{{ $notification->title }}">
                         <span class="nf-bell-item-icon"><i class="fa-solid {{ $notification->icon() }}" aria-hidden="true"></i></span>
                         <span class="nf-bell-item-copy"><strong>{{ $notification->title }}</strong><small>{{ $notification->created_at?->timezone(config('app.timezone'))->diffForHumans() }}</small></span>
                         @unless($notification->isRead())<i class="nf-bell-unread-dot" aria-label="خوانده‌نشده"></i>@endunless
@@ -69,6 +69,7 @@
             const link = document.createElement('a');
             link.className = 'nf-bell-item ' + (item.read ? 'is-read' : 'is-unread');
             link.href = item.visit_url || @json(route('platform.notifications'));
+            link.setAttribute('aria-label', item.title || 'اعلان جدید');
             const iconWrap = document.createElement('span');
             iconWrap.className = 'nf-bell-item-icon';
             const icon = document.createElement('i');
