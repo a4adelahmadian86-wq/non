@@ -21,6 +21,7 @@ use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\StoreCourseCertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
