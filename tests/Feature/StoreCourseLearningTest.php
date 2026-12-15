@@ -1272,7 +1272,11 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('courseLabDeviceStatus')
             ->assertSee('desktop_required')
             ->assertSee('matchMedia')
-            ->assertSee('ثبت ارسال غیرفعال است');
+            ->assertSee('ثبت ارسال غیرفعال است')
+            ->assertSee('sandbox="allow-scripts"', false)
+            ->assertDontSee('allow-same-origin', false)
+            ->assertSee("connect-src 'none'", false)
+            ->assertSee("form-action 'none'", false);
     }
 
 
