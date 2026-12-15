@@ -161,7 +161,7 @@ class FilesIrStorageAdapterTest extends TestCase
         try {
             $adapter->probe($volume);
             $this->fail('Expected unauthorized Files.ir request to fail.');
-        } catch (\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
             $this->assertStringNotContainsString('test-api-key', $exception->getMessage());
             $this->assertStringContainsString('HTTP 401', $exception->getMessage());
         }
