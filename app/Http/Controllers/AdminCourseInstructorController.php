@@ -57,6 +57,35 @@ class AdminCourseInstructorController extends Controller
         return back()->with('status', 'مدرس به دوره منتسب شد.');
     }
 
+    public function updateOwner(Request $request, StoreProduct $product)
+    {
+        abort_unless($product->type === 'course', 404);
+        $data = $request->validate([
+            'owner_user_id' => ['required', 'integer', 'exists:users,id'],
+        ]);
+        $owner = User::query()->whereKey($data['owner_user_id'])->where('is_blocked', false)->firstOrFail();
+
+        $course = DB::transaction(function () use ($product, $owner): StoreCourse {
+            $course = StoreCourse::query()->where('product_id', $product->id)->lockForUpdate()->firstOrFail();
+            $previousOwnerId = $course->owner_user_id;
+            $course->update(['owner_user_id' => $owner->id]);
+            $course->setAttribute('previous_owner_user_id', $previousOwnerId);
+            return $course;
+        }, 3);
+
+        app(\\App\\Services\\AuditEventService::class)->record(
+            'store.course.owner_assigned',
+            $request->user()->id,
+            null,
+            'store_course',
+            $course->id,
+            ['owner_user_id' => $owner->id, 'previous_owner_user_id' => $course->getAttribute('previous_owner_user_id')],
+            'admin_console'
+        );
+
+        return back()->with('status', 'مالک دوره ثبت شد؛ مالکیت تجاری محصول و مسئولیت مدرس‌ها همچنان مستقل باقی می‌مانند.');
+    }
+
     public function destroy(Request $request, StoreProduct $product, User $instructor)
     {
         abort_unless($product->type === 'course' && $product->course, 404);
