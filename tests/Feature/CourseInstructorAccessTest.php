@@ -69,6 +69,7 @@ class CourseInstructorAccessTest extends TestCase
 
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $owner = User::factory()->create(['name' => 'مالک آموزشی']);
+        $instructor = User::factory()->create(['name' => 'مدرس مستقل']);
         $product = $this->makeCourse($admin, 'owner-required-course');
         $course = $product->course;
 
@@ -88,9 +89,14 @@ class CourseInstructorAccessTest extends TestCase
         $this->assertSame((int) $owner->id, (int) $course->fresh()->owner_user_id);
         $this->assertNull($product->fresh()->seller_id);
 
+        $this->assignInstructorRole($admin, $instructor);
         $this->actingAs($admin)
-            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $owner->id])
-            ->assertUnprocessable();
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $readyBlockers = app(\\App\\Services\\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
+        $this->assertNotContains('مالک دوره تعیین نشده است.', $readyBlockers);
+        $this->assertNotContains('حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.', $readyBlockers);
     }
 
     public function test_approved_instructor_can_create_only_an_unpublished_draft_course(): void
