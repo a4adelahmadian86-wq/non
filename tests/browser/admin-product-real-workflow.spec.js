@@ -501,7 +501,7 @@ test.describe('Real admin product workflow', () => {
   test('admin sidebar destinations render without client-visible server errors', async ({ page }) => {
     await signInAsSeededAdmin(page);
     await page.goto('/admin');
-    const sidebar = page.locator('aside.farast-admin-nav');
+    const sidebar = page.locator('aside.farast-dashboard-nav');
     await expect(sidebar).toBeVisible();
     await expect(sidebar).toHaveAttribute('aria-label', 'ناوبری مرکز عملیات');
 

@@ -126,6 +126,12 @@ class DashboardNavigationService
             return false;
         }
 
+        // Admin-console navigation and controllers share one section-level
+        // authorization source, including delegated senior-admin scope.
+        if (isset($definition['admin_section'])) {
+            return app(AdminConsoleService::class)->sectionAllowed($user, (string) $definition['admin_section']);
+        }
+
         $permission = $definition['permission'] ?? null;
         if ($permission !== null && ! $this->allows($user, $permission, $definition['scope'] ?? 'own')) {
             return false;
