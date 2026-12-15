@@ -1047,4 +1047,28 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $this->assertContains('admin.section:support_admin', $supportReportRoute->gatherMiddleware());
     }
 
+
+    public function test_legacy_role_permission_does_not_unlock_navigation_beyond_its_effective_scope(): void
+    {
+        $employee = $this->makeUser('09123457991', User::ROLE_EMPLOYEE);
+        $permission = Permission::query()->where('key', 'organization.manage')->firstOrFail();
+
+        RolePermission::firstOrCreate([
+            'role' => User::ROLE_EMPLOYEE,
+            'permission_id' => $permission->id,
+        ]);
+
+        $authorization = app(AuthorizationService::class);
+
+        $this->assertTrue($authorization->allows($employee, 'organization.manage'));
+        $this->assertFalse($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'organization'));
+        $this->assertTrue($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'own'));
+
+        $navigationKeys = collect(app(\App\Services\DashboardNavigationService::class)->authorizedFor($employee))
+            ->flatMap(fn ($group) => collect($group['items'])->pluck('key'))
+            ->all();
+
+        $this->assertNotContains('collaboration.teams', $navigationKeys);
+    }
+
 }
