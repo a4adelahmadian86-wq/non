@@ -42,7 +42,8 @@ class AdminCourseLiveSessionController extends Controller
             ->orderByDesc('starts_at')
             ->paginate(25);
 
-        return view('admin.store.course-live-sessions', compact('product', 'course', 'sessions', 'learnerQuery'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('admin.store.course-live-sessions', compact('product', 'course', 'sessions', 'learnerQuery', 'routePrefix'));
     }
 
     public function store(Request $request, StoreProduct $product)
@@ -71,7 +72,7 @@ class AdminCourseLiveSessionController extends Controller
             $session->id, ['course_id' => $course->id, 'lesson_id' => $session->lesson_id], 'admin_console'
         );
 
-        return redirect()->route('admin.store.course.live-sessions.index', $product)->with('status', 'جلسه زنده زمان‌بندی شد.');
+        return redirect()->route((request()->routeIs('instructor.*') ? 'instructor' : 'admin').'.store.course.live-sessions.index', $product)->with('status', 'جلسه زنده زمان‌بندی شد.');
     }
 
     public function update(Request $request, StoreProduct $product, StoreCourseLiveSession $session)
@@ -99,7 +100,7 @@ class AdminCourseLiveSessionController extends Controller
             $session->id, ['course_id' => $course->id, 'status' => $session->status], 'admin_console'
         );
 
-        return redirect()->route('admin.store.course.live-sessions.index', $product)->with('status', 'اطلاعات جلسه زنده به‌روزرسانی شد.');
+        return redirect()->route((request()->routeIs('instructor.*') ? 'instructor' : 'admin').'.store.course.live-sessions.index', $product)->with('status', 'اطلاعات جلسه زنده به‌روزرسانی شد.');
     }
 
     public function attendance(Request $request, StoreProduct $product, StoreCourseLiveSession $session, StoreCourseLiveSessionService $attendance)
@@ -132,6 +133,6 @@ class AdminCourseLiveSessionController extends Controller
             ], 'admin_console'
         );
 
-        return redirect()->route('admin.store.course.live-sessions.index', $product)->with('status', 'وضعیت حضور فراگیر ثبت شد.');
+        return redirect()->route((request()->routeIs('instructor.*') ? 'instructor' : 'admin').'.store.course.live-sessions.index', $product)->with('status', 'وضعیت حضور فراگیر ثبت شد.');
     }
 }

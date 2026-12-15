@@ -1,14 +1,15 @@
 @extends('layouts.admin')
 @section('admin-content')
+@php($routePrefix = $routePrefix ?? (request()->routeIs('instructor.*') ? 'instructor' : 'admin'))
 <section class="store-page" dir="rtl">
   <div class="store-container">
     <div class="store-section-head">
       <div><span class="eyebrow">مدیریت آموزش زنده</span><h1>جلسات زنده و حضور و غیاب</h1><p>{{ $product->title }}</p></div>
-      <a class="store-outline-btn" href="{{ route('admin.store.course.edit', $product) }}">بازگشت به محتوای دوره</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.edit', $product) }}">بازگشت به محتوای دوره</a>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
-    <form method="post" action="{{ route('admin.store.course.live-sessions.store', $product) }}" class="store-panel">
+    <form method="post" action="{{ route($routePrefix.'.store.course.live-sessions.store', $product) }}" class="store-panel">
       @csrf
       <h2>زمان‌بندی جلسه جدید</h2>
       <div class="course-fields">
@@ -24,12 +25,12 @@
       </div>
       <button class="store-primary-btn" type="submit">ثبت زمان‌بندی</button>
     </form>
-    <form method="get" action="{{ route('admin.store.course.live-sessions.index', $product) }}" class="store-panel" style="margin-top:16px">
+    <form method="get" action="{{ route($routePrefix.'.store.course.live-sessions.index', $product) }}" class="store-panel" style="margin-top:16px">
       <label>جست‌وجوی فراگیر برای ثبت حضور
         <input name="learner" value="{{ $learnerQuery }}" maxlength="160" placeholder="نام یا شماره همراه">
       </label>
       <button class="store-outline-btn" type="submit">جست‌وجو</button>
-      @if($learnerQuery !== '')<a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index', $product) }}">پاک‌کردن جست‌وجو</a>@endif
+      @if($learnerQuery !== '')<a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index', $product) }}">پاک‌کردن جست‌وجو</a>@endif
       <small>برای مقیاس‌پذیری، فهرست حداکثر ۱۰۰ ثبت‌نام مرتبط را نمایش می‌دهد؛ برای یافتن فراگیران دیگر از جست‌وجو استفاده کنید.</small>
     </form>
     @forelse($sessions as $session)
@@ -38,7 +39,7 @@
         @if($session->meeting_url)<p><a href="{{ $session->meeting_url }}" target="_blank" rel="noopener noreferrer">پیوند ورود به جلسه</a></p>@endif
         @if($session->recording_url)<p><a href="{{ $session->recording_url }}" target="_blank" rel="noopener noreferrer">مشاهده بازپخش</a></p>@endif
         <p>حضور ثبت‌شده: {{ $session->present_attendance_count }} از {{ $session->attendance_count }} رکورد</p>
-        <form method="post" action="{{ route('admin.store.course.live-sessions.update', [$product, $session]) }}" class="course-fields">
+        <form method="post" action="{{ route($routePrefix.'.store.course.live-sessions.update', [$product, $session]) }}" class="course-fields">
           @csrf @method('PUT')
           <label>وضعیت<select name="status"><option value="scheduled" @selected($session->status==='scheduled')>زمان‌بندی‌شده</option><option value="cancelled" @selected($session->status==='cancelled')>لغوشده</option><option value="completed" @selected($session->status==='completed')>برگزارشده</option></select></label>
           <label>عنوان<input name="title" value="{{ $session->title }}" required maxlength="180"></label>
@@ -53,7 +54,7 @@
           <button class="store-outline-btn" type="submit">ذخیره تغییرات جلسه</button>
         </form>
         <hr><h3>ثبت حضور فراگیر</h3>
-        <form method="post" action="{{ route('admin.store.course.live-sessions.attendance', [$product, $session]) }}" class="course-fields">
+        <form method="post" action="{{ route($routePrefix.'.store.course.live-sessions.attendance', [$product, $session]) }}" class="course-fields">
           @csrf
           <label>ثبت‌نام فراگیر<select name="enrollment_id" required><option value="">انتخاب کنید</option>@foreach($course->enrollments as $enrollment)<option value="{{ $enrollment->id }}">{{ $enrollment->user?->name }} — {{ $enrollment->user?->mobile }}</option>@endforeach</select></label>
           <label>وضعیت<select name="status"><option value="present">حاضر</option><option value="late">با تأخیر</option><option value="absent">غایب</option><option value="excused">موجه</option></select></label>

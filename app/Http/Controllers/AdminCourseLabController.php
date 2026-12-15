@@ -28,7 +28,8 @@ class AdminCourseLabController extends Controller
         $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->first();
         $version = $activity?->currentVersionRecord();
 
-        return view('admin.store.course-lab', compact('product', 'course', 'lesson', 'activity', 'version'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('admin.store.course-lab', compact('product', 'course', 'lesson', 'activity', 'version', 'routePrefix'));
     }
 
     public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson)
@@ -108,6 +109,7 @@ class AdminCourseLabController extends Controller
             'admin_console'
         );
 
-        return redirect()->route('admin.store.course.labs.edit', [$product, $lesson])->with('status', 'تمرین مرورگری و نسخه آن ذخیره شد.');
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return redirect()->route($routePrefix.'.store.course.labs.edit', [$product, $lesson])->with('status', 'تمرین مرورگری و نسخه آن ذخیره شد.');
     }
 }
