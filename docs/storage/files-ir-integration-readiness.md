@@ -38,5 +38,5 @@ This PR extends those integration points rather than adding a cosmetic provider 
 - Product files and media use the dedicated `iran_product_primary` drive.
 - Validated AI knowledge bundles alone use `iran_primary`.
 - Support attachments and audience/editor-created files remain on their configured non-Iran destinations.
-- Weekly backup destinations remain separate from the Files.ir product source.
+- Weekly backup destinations remain separate from the Files.ir product source. Full remote-source snapshots remain gated by `FARAST_BACKUP_ALLOW_UNBUDGETED_REMOTE_FULL_READS`; this PR does not enable potentially metered egress by default.
 - Existing local and S3 behavior remains covered by the repository regression suite.
