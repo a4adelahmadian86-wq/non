@@ -55,6 +55,45 @@ class CourseInstructorAccessTest extends TestCase
         );
     }
 
+    public function test_approved_instructor_can_create_only_an_unpublished_draft_course(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create(['name' => 'مدرس ایجادکننده']);
+        $this->assignInstructorRole($admin, $instructor);
+        $category = StoreCategory::query()->create([
+            'name' => 'دسته آموزشی',
+            'slug' => 'instructor-create-category',
+            'is_active' => true,
+        ]);
+
+        $response = $this->actingAs($instructor)->post(route('instructor.courses.store'), [
+            'category_id' => $category->id,
+            'title' => 'دوره پیش‌نویس مدرس',
+            'subtitle' => 'زیرعنوان آزمایشی',
+            'short_description' => 'معرفی کوتاه',
+            'description' => 'توضیحات اولیه',
+            'level' => 'beginner',
+            'language' => 'fa',
+        ]);
+
+        $product = StoreProduct::query()->where('seller_id', $instructor->id)->where('title', 'دوره پیش‌نویس مدرس')->firstOrFail();
+
+        $response->assertRedirect(route('instructor.store.course.edit', $product));
+        $this->assertSame('course', $product->type);
+        $this->assertSame('draft', $product->status);
+        $this->assertNull($product->published_at);
+        $this->assertSame(0, (int) $product->price_rials);
+        $this->assertSame((int) $instructor->id, (int) $product->seller_id);
+        $this->assertDatabaseHas('store_course_instructors', [
+            'course_id' => $product->course->id,
+            'user_id' => $instructor->id,
+            'revoked_at' => null,
+        ]);
+        $this->assertSame('مدرس ایجادکننده', $product->course->instructor_name);
+    }
+
     public function test_admin_can_assign_an_authorized_instructor_and_instructor_can_manage_only_assigned_course_content(): void
     {
         app(AuthorizationService::class)->syncDefaults();
