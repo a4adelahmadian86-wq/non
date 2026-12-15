@@ -37,9 +37,16 @@ class CourseInstructorAccessTest extends TestCase
 
         StoreCourse::query()->create([
             'product_id' => $product->id,
+            'owner_user_id' => $owner->id,
             'instructor_name' => 'نام نمایشی قدیمی',
             'level' => 'beginner',
             'language' => 'fa',
+        ]);
+
+        StoreCourseInstructor::query()->create([
+            'course_id' => $product->course->id,
+            'user_id' => $owner->id,
+            'assigned_by' => $owner->id,
         ]);
 
         return $product;
