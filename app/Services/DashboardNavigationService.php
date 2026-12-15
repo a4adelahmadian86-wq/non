@@ -119,6 +119,9 @@ class DashboardNavigationService
             return false;
         }
 
+        if (($definition['admin_only'] ?? false) && ! $user->isAdmin()) {
+            return false;
+        }
         if (($definition['exclude_admin'] ?? false) && $user->isAdmin()) {
             return false;
         }
@@ -127,9 +130,6 @@ class DashboardNavigationService
         // authorization source, including delegated senior-admin scope.
         if (isset($definition['admin_section'])) {
             return app(AdminConsoleService::class)->sectionAllowed($user, (string) $definition['admin_section']);
-        }
-        if (($definition['admin_only'] ?? false) && ! $user->isAdmin()) {
-            return false;
         }
 
         $permission = $definition['permission'] ?? null;
