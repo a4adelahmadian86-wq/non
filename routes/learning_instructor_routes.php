@@ -1,13 +1,13 @@
 <?php
 
-use App\\Http\\Controllers\\AdminCourseAssessmentController;
-use App\\Http\\Controllers\\AdminCourseController;
-use App\\Http\\Controllers\\AdminCourseInstructorController;
-use App\\Http\\Controllers\\AdminCourseLabController;
-use App\\Http\\Controllers\\AdminCourseLiveSessionController;
-use App\\Http\\Controllers\\AdminCoursePrerequisiteController;
-use App\\Http\\Controllers\\InstructorCourseController;
-use Illuminate\\Support\\Facades\\Route;
+use App\Http\Controllers\AdminCourseAssessmentController;
+use App\Http\Controllers\AdminCourseController;
+use App\Http\Controllers\AdminCourseInstructorController;
+use App\Http\Controllers\AdminCourseLabController;
+use App\Http\Controllers\AdminCourseLiveSessionController;
+use App\Http\Controllers\AdminCoursePrerequisiteController;
+use App\Http\Controllers\InstructorCourseController;
+use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'admin', 'admin.section:store'])
     ->prefix('admin')->name('admin.')
