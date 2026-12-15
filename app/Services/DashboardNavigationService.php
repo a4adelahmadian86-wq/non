@@ -181,7 +181,7 @@ class DashboardNavigationService
         if ($user->isAdmin()) return true;
 
         if (in_array($permission, AuthorizationService::PERMISSIONS, true)) {
-            return $this->authorization->allows($user, $permission);
+            return $this->authorization->allowsWithinEffectiveScope($user, $permission, $scope);
         }
 
         $capability = match ($permission) {
