@@ -111,6 +111,44 @@ class FilesIrStorageAdapterTest extends TestCase
         }
     }
 
+    public function test_filesir_delete_uses_documented_string_flags_and_removes_mapping(): void
+    {
+        $volume = $this->volume();
+        $key = 'products/1/delete-contract.pdf';
+        DB::table('storage_volume_objects')->insert([
+            'storage_volume_id' => $volume->id,
+            'object_key' => $key,
+            'object_key_hash' => hash('sha256', $key),
+            'remote_entry_id' => '91',
+            'size_bytes' => 1,
+            'checksum' => hash('sha256', 'x'),
+            'metadata' => json_encode(['workspace_id' => 123]),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $history = [];
+        $stack = HandlerStack::create(new MockHandler([
+            new Response(200, [], json_encode(['status' => 'success'])),
+            new Response(200, [], json_encode(['status' => 'success'])),
+        ]));
+        $stack->push(Middleware::history($history));
+        $client = new Client([
+            'base_uri' => 'https://my.files.ir/api/v1/',
+            'handler' => $stack,
+            'http_errors' => false,
+        ]);
+
+        (new FilesIrAdapter($client))->delete($volume, $key);
+
+        $this->assertSame('false', json_decode((string) $history[0]['request']->getBody(), true)['deleteForever']);
+        $this->assertSame('true', json_decode((string) $history[1]['request']->getBody(), true)['deleteForever']);
+        $this->assertDatabaseMissing('storage_volume_objects', [
+            'storage_volume_id' => $volume->id,
+            'object_key' => $key,
+        ]);
+    }
+
     public function test_provider_error_details_never_echo_the_filesir_api_key(): void
     {
         $volume = $this->volume();
