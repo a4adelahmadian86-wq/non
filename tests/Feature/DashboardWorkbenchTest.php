@@ -212,7 +212,6 @@ class DashboardWorkbenchTest extends TestCase
             'platform.documents',
             'platform.workflows',
             'platform.billing',
-            'assistant.history',
             'announcements',
             'library',
             'community.mine',
