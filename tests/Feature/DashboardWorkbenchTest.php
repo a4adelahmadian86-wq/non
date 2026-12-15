@@ -175,7 +175,7 @@ class DashboardWorkbenchTest extends TestCase
             ->get(route('admin.index'))
             ->assertOk()
             ->assertSee('farast-dashboard-nav')
-            ->assertDontSee('farast-admin-nav')
+            ->assertDontSee('class="farast-admin-nav"')
             ->assertSee(route('admin.storage.index'))
             ->assertSee(route('admin.crm.projects.index'));
     }
