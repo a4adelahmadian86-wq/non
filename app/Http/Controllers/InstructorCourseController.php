@@ -45,7 +45,6 @@ class InstructorCourseController extends Controller
             $sku = 'COURSE-'.Str::upper(Str::random(12));
             $product = StoreProduct::query()->create([
                 'category_id' => $data['category_id'],
-                'seller_id' => $request->user()->id,
                 'title' => $data['title'],
                 'slug' => $slug,
                 'sku' => $sku,
@@ -67,6 +66,7 @@ class InstructorCourseController extends Controller
 
             $course = StoreCourse::query()->create([
                 'product_id' => $product->id,
+                'owner_user_id' => null,
                 'subtitle' => $data['subtitle'] ?? null,
                 'instructor_name' => $request->user()->name,
                 'level' => $data['level'],
