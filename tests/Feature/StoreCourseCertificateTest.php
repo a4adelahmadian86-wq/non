@@ -21,6 +21,7 @@ use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\StoreCourseCertificateService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Tests\TestCase;
 
@@ -245,4 +246,34 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertNotNull($issued->verification_code);
         $this->assertNotNull($issued->approved_at);
     }
+
+    public function test_assessment_access_rejects_a_revoked_library_entitlement(): void
+    {
+        [$user, $product, $course, , $enrollment] = $this->fixture('assessment-revoked');
+        $assessment = StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'title' => 'Published assessment',
+            'pass_percentage' => 70,
+            'is_published' => true,
+        ]);
+        StoreLibraryItem::query()->whereKey($enrollment->library_item_id)
+            ->update(['revoked_at' => now()]);
+
+        $this->actingAs($user)
+            ->get(route('store.course.assessment.show', [$product, $assessment]))
+            ->assertNotFound();
+    }
+
+    public function test_certificate_request_rejects_an_enrollment_that_has_not_started(): void
+    {
+        [$user, $product, , , $enrollment] = $this->fixture('certificate-future-start');
+        DB::table('store_course_enrollments')->where('id', $enrollment->id)->update(['starts_at' => now()->addDay()]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.certificate.request', $product))
+            ->assertForbidden();
+
+        $this->assertDatabaseCount('store_course_certificates', 0);
+    }
+
 }
