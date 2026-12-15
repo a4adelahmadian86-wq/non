@@ -143,8 +143,12 @@ class FilesIrStorageAdapterTest extends TestCase
 
         (new FilesIrAdapter($client))->delete($volume, $key);
 
-        $this->assertSame('false', json_decode((string) $history[0]['request']->getBody(), true)['deleteForever']);
-        $this->assertSame('true', json_decode((string) $history[1]['request']->getBody(), true)['deleteForever']);
+        $firstBody = $history[0]['request']->getBody();
+        $secondBody = $history[1]['request']->getBody();
+        $firstBody->rewind();
+        $secondBody->rewind();
+        $this->assertSame('false', json_decode((string) $firstBody, true)['deleteForever']);
+        $this->assertSame('true', json_decode((string) $secondBody, true)['deleteForever']);
         $this->assertDatabaseMissing('storage_volume_objects', [
             'storage_volume_id' => $volume->id,
             'object_key' => $key,
