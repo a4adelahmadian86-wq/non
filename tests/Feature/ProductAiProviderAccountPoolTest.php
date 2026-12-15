@@ -719,6 +719,10 @@ class ProductAiProviderAccountPoolTest extends TestCase
             ->get(route('admin.ai-providers.index'))
             ->assertOk()
             ->assertSee('مرکز یکپارچه مدیریت هوش مصنوعی فراست')
+            ->assertSee('آمادگی واقعی سرویس بررسی فایل و ناظر')
+            ->assertSee('تحلیل متن فایل')
+            ->assertSee('تحلیل تصویر')
+            ->assertSee('آماده نیست')
             ->assertSee(route('admin.ai-providers.index'))
             ->assertSee(route('admin.ai-providers.index', ['provider' => 'groq']))
             ->assertDontSee('test-secret-key-Cloudflare test');
