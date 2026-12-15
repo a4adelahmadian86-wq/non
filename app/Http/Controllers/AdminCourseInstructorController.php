@@ -36,13 +36,7 @@ class AdminCourseInstructorController extends Controller
                 ->lockForUpdate()
                 ->first();
 
-            if ($assignment) {
-                $assignment->update([
-                    'assigned_by' => $request->user()->id,
-                    'revoked_by' => null,
-                    'revoked_at' => null,
-                ]);
-            } else {
+            if (! $assignment) {
                 $assignment = StoreCourseInstructor::query()->create([
                     'course_id' => $course->id,
                     'user_id' => $instructor->id,
