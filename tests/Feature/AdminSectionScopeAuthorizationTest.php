@@ -1065,7 +1065,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $this->assertFalse($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'organization'));
         $this->assertTrue($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'own'));
 
-        $navigationKeys = collect(app(\\App\\Services\\DashboardNavigationService::class)->forUser($employee))
+        $navigationKeys = collect(app(\App\Services\DashboardNavigationService::class)->forUser($employee))
             ->flatMap(fn ($group) => collect($group['items'])->pluck('key'))
             ->all();
 
