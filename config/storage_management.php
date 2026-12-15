@@ -33,10 +33,14 @@ return [
         'enable_iran_replica' => filter_var(env('FARAST_ENABLE_IRAN_BACKUP', false), FILTER_VALIDATE_BOOLEAN),
         // Full weekly snapshots read every managed source object; keep metered Iran primary excluded until incremental backup is implemented.
         'allow_iran_primary_full_source_reads' => filter_var(env('FARAST_BACKUP_ALLOW_IRAN_PRIMARY_FULL_READS', false), FILTER_VALIDATE_BOOLEAN),
-        // Other remote S3 sources are also metered; block unbudgeted full reads until incremental backup is enabled.
+        // Other remote S3 and Files.ir sources may incur transfer cost; block unbudgeted full reads until incremental backup is enabled.
         'allow_unbudgeted_remote_full_source_reads' => filter_var(env('FARAST_BACKUP_ALLOW_UNBUDGETED_REMOTE_FULL_READS', false), FILTER_VALIDATE_BOOLEAN),
         // Keep only the newest verified full snapshot per destination/type by default.
         'keep_latest' => max(1, min(10, (int) env('FARAST_BACKUP_KEEP_LATEST', 1))),
+    ],
+    'filesir' => [
+        'upload_timeout' => max(60, min(3600, (int) env('FARAST_FILESIR_UPLOAD_TIMEOUT', 1800))),
+        'transfer_timeout' => max(60, min(3600, (int) env('FARAST_FILESIR_TRANSFER_TIMEOUT', 1800))),
     ],
     'health' => [
         'connect_timeout' => (int) env('FARAST_STORAGE_CONNECT_TIMEOUT', 8),

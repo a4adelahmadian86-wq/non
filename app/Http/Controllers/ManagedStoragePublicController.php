@@ -19,6 +19,8 @@ class ManagedStoragePublicController extends Controller
                 \App\Models\StoreProduct::class,
                 \App\Models\StoreProductImage::class,
             ], true);
+        $iranProductPublicAsset = $file->visibility === 'public'
+            && $file->drive_key === 'iran_product_primary';
         $foreignPublicAsset = $file->classification === 'non_critical'
             && $file->drive_key === 'foreign_primary';
         $legacyVolume = $file->volume;
@@ -35,7 +37,7 @@ class ManagedStoragePublicController extends Controller
             && $file->drive_key === 'iran_primary'
             && $legacyLocationIsSafe
             && in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true);
-        abort_unless($foreignPublicAsset || $legacyNonArvanProduct, 404);
+        abort_unless($iranProductPublicAsset || $foreignPublicAsset || $legacyNonArvanProduct, 404);
         abort_unless(in_array($file->status, ['active', 'pending_transfer', 'transfer_error'], true), 404);
         abort_unless(in_array(strtolower((string) $file->mime), ['image/jpeg', 'image/png', 'image/webp', 'image/gif'], true), 404);
 
