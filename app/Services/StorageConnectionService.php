@@ -4,12 +4,21 @@ namespace App\Services;
 
 use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
+use App\Services\Storage\FilesIrAdapter;
 use Illuminate\Support\Carbon;
 use RuntimeException;
 
 class StorageConnectionService
 {
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        private readonly ?FilesIrAdapter $filesIr = null
+    ) {}
+
+    private function filesIr(): FilesIrAdapter
+    {
+        return $this->filesIr ?? app(FilesIrAdapter::class);
+    }
 
     /**
      * Verify a volume. Scheduled callers can set $skipInventory to avoid
@@ -39,6 +48,17 @@ class StorageConnectionService
                     $inventoryError = mb_substr($exception->getMessage(), 0, 400);
                 }
             }
+        } elseif ($volume->driver === 'filesir') {
+            $result = $verifyWriteAccess
+                ? $this->filesIr()->probeWriteAccess($volume)
+                : $this->filesIr()->probe($volume);
+            // Files.ir quota lookup is a lightweight account endpoint, not a bucket listing;
+            // refresh it on every health check so reservations never rely on stale quota.
+            try {
+                $inventory = $this->filesIr()->inventory($volume);
+            } catch (\Throwable $exception) {
+                $inventoryError = mb_substr($exception->getMessage(), 0, 400);
+            }
         } elseif ($volume->driver === 'local') {
             $root = storage_path('app/storage-volumes/'.$volume->id);
             if (is_link($root)) {
@@ -61,22 +81,31 @@ class StorageConnectionService
             throw new RuntimeException('درایور این سرویس هنوز پشتیبانی نمی‌شود.');
         }
 
+        $persistInventory = $shouldRefreshInventory || $volume->driver === 'filesir';
         $capabilities = array_merge((array) $volume->capabilities, $result);
         $metadata = (array) $volume->metadata;
-        if ($shouldRefreshInventory) {
+        if ($persistInventory) {
             $metadata['inventory_attempted_at'] = now()->toIso8601String();
             if ($inventory !== null) {
                 $source = $inventory['source'] ?? 's3_list_objects_v2';
                 $capabilities['list'] = in_array($source, ['s3_list_objects_v2', 'local_filesystem'], true);
                 $capabilities['bucket_metrics'] = $source === 'arvan_bucket_metrics';
+                $capabilities['provider_usage'] = $source === 'filesir_account_usage_managed_index';
+                $capabilities['managed_index'] = $source === 'filesir_account_usage_managed_index';
                 $metadata['inventory_checked_at'] = now()->toIso8601String();
                 $metadata['inventory_source'] = $source;
                 $metadata['inventory_snapshot_used_bytes'] = (int) $inventory['used_bytes'];
                 $metadata['inventory_snapshot_object_count'] = (int) $inventory['object_count'];
+                if (array_key_exists('provider_total_bytes', $inventory)) {
+                    $metadata['provider_total_bytes'] = $inventory['provider_total_bytes'] === null ? null : max(0, (int) $inventory['provider_total_bytes']);
+                    $metadata['provider_remaining_bytes'] = $inventory['provider_remaining_bytes'] === null ? null : max(0, (int) $inventory['provider_remaining_bytes']);
+                }
                 unset($metadata['inventory_error']);
             } else {
                 $capabilities['list'] = false;
                 $capabilities['bucket_metrics'] = false;
+                $capabilities['provider_usage'] = false;
+                $capabilities['managed_index'] = false;
                 $metadata['inventory_error'] = $inventoryError ?: 'فهرست موجودی باکت دریافت نشد.';
                 unset($metadata['inventory_source']);
             }
@@ -96,7 +125,7 @@ class StorageConnectionService
             'metadata' => $metadata,
         ])->save();
 
-        if ($shouldRefreshInventory) {
+        if ($persistInventory) {
             $result['inventory_refreshed'] = $inventory !== null;
             $result['inventory_error'] = $inventoryError;
         }
