@@ -279,8 +279,8 @@ class FilesIrStorageAdapterTest extends TestCase
             $adapter = $this->adapter([
                 new Response(500, [], json_encode(['message' => 'upstream timeout after accepting upload'])),
                 new Response(200, [], json_encode([
-                    ['id' => 91, 'name' => basename($key), 'file_size' => strlen($contents), 'relativePath' => 'products/76/shared-name.pdf'],
-                    ['id' => 92, 'name' => basename($key), 'file_size' => strlen($contents), 'relativePath' => 'products/78/shared-name.pdf'],
+                    ['id' => 91, 'name' => basename($key), 'file_size' => strlen($contents)],
+                    ['id' => 92, 'name' => basename($key), 'file_size' => strlen($contents)],
                 ])),
             ]);
 
