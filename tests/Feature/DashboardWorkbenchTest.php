@@ -161,7 +161,7 @@ class DashboardWorkbenchTest extends TestCase
     public function test_active_role_defaults_are_composed_for_multi_role_users(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'access_control_managed' => true]);
+        $employee = User::factory()->create(['role' => 'user', 'access_control_managed' => true]);
 
         $employeeRole = DB::table('roles')->where('key', User::ROLE_EMPLOYEE)->firstOrFail();
         $observerRole = DB::table('roles')->where('key', User::ROLE_OBSERVER)->firstOrFail();
