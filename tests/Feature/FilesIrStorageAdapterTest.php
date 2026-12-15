@@ -113,7 +113,7 @@ class FilesIrStorageAdapterTest extends TestCase
         }
     }
 
-    public function test_filesir_delete_uses_documented_string_flags_and_removes_mapping(): void
+    public function test_filesir_delete_uses_permanent_boolean_flag_and_removes_mapping(): void
     {
         $volume = $this->volume();
         $key = 'products/1/delete-contract.pdf';
@@ -132,7 +132,6 @@ class FilesIrStorageAdapterTest extends TestCase
         $history = [];
         $stack = HandlerStack::create(new MockHandler([
             new Response(200, [], json_encode(['status' => 'success'])),
-            new Response(200, [], json_encode(['status' => 'success'])),
         ]));
         $stack->push(Middleware::history($history));
         $client = new Client([
@@ -143,12 +142,9 @@ class FilesIrStorageAdapterTest extends TestCase
 
         (new FilesIrAdapter($client))->delete($volume, $key);
 
-        $firstBody = $history[0]['request']->getBody();
-        $secondBody = $history[1]['request']->getBody();
-        $firstBody->rewind();
-        $secondBody->rewind();
-        $this->assertSame('false', json_decode((string) $firstBody, true)['deleteForever']);
-        $this->assertSame('true', json_decode((string) $secondBody, true)['deleteForever']);
+        $requestBody = $history[0]['request']->getBody();
+        $requestBody->rewind();
+        $this->assertSame(true, json_decode((string) $requestBody, true)['deleteForever']);
         $this->assertDatabaseMissing('storage_volume_objects', [
             'storage_volume_id' => $volume->id,
             'object_key' => $key,
