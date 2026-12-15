@@ -124,7 +124,7 @@ class InstructorCourseController extends Controller
         $enrollments = StoreCourseEnrollment::query()
             ->where('course_id', $course->id)
             ->with(['user', 'libraryItem'])
-            ->withCount(['progress as completed_lessons_count' => fn ($query) => $query->whereNotNull('completed_at')])
+            ->withCount(['progress as completed_lessons_count' => fn ($query) => $query->whereNotNull('completed_at')->whereHas('lesson', fn ($lessons) => $lessons->where('is_published', true))])
             ->when($search !== '', fn ($query) => $query->whereHas('user', fn ($users) => $users
                 ->where('name', 'like', '%'.$search.'%')
                 ->orWhere('mobile', 'like', '%'.$search.'%')))
@@ -138,7 +138,8 @@ class InstructorCourseController extends Controller
                 : 0);
         }
 
-        return view('instructor.courses.learners', compact('product', 'course', 'enrollments', 'search', 'totalLessons'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('instructor.courses.learners', compact('product', 'course', 'enrollments', 'search', 'totalLessons', 'routePrefix'));
     }
 
     public function reports(StoreProduct $product)
@@ -157,10 +158,13 @@ class InstructorCourseController extends Controller
             ->get(['id', 'completed_at', 'starts_at', 'expires_at']);
 
         $now = now();
-        $activeCount = $enrollments->filter(fn ($enrollment) =>
-            $enrollment->starts_at->lte($now) && (! $enrollment->expires_at || $enrollment->expires_at->gt($now))
-        )->count();
-        $completedCount = $enrollments->whereNotNull('completed_at')->count();
+        $activeCount = StoreCourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->where('starts_at', '<=', $now)
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', $now))
+            ->whereHas('libraryItem', fn ($query) => $query->whereNull('revoked_at'))
+            ->count();
+        $completedCount = $enrollments->filter(fn ($enrollment) => $enrollment->completed_at !== null)->count();
         $averageProgress = $totalLessons > 0
             ? (int) round($enrollments->avg(fn ($enrollment) => min(100, ((int) $enrollment->completed_lessons_count / $totalLessons) * 100)))
             : 0;
@@ -173,6 +177,7 @@ class InstructorCourseController extends Controller
             'average_progress_percent' => $averageProgress,
         ];
 
-        return view('instructor.courses.reports', compact('product', 'course', 'report'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('instructor.courses.reports', compact('product', 'course', 'report', 'routePrefix'));
     }
 }
