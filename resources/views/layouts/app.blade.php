@@ -75,9 +75,9 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 
 @endif
 <main id="app-main" class="{{ $isDashboard ? 'dashboard-shell' : '' }}">
-@if($isDashboard && !$isAdmin && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
+@if($isDashboard && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
 @yield('content')
-@if($isDashboard && !$isAdmin && auth()->check())</div>@endif
+@if($isDashboard && auth()->check())</div>@endif
 </main>
 @if(!$isReader && !$isEditor && !$isAdmin && !$isDashboard && !$isAuthPage)
 <nav class="farast-mobile-dock" aria-label="ناوبری سریع فراست">
