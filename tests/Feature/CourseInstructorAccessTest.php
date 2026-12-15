@@ -228,6 +228,29 @@ class CourseInstructorAccessTest extends TestCase
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.edit', $product))
             ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $this->assertSame(2, DB::table('store_course_instructors')
+            ->where('course_id', $product->course->id)
+            ->where('user_id', $instructor->id)
+            ->count());
+        $this->assertSame(1, DB::table('store_course_instructors')
+            ->where('course_id', $product->course->id)
+            ->where('user_id', $instructor->id)
+            ->whereNotNull('revoked_at')
+            ->count());
+        $this->assertSame(1, DB::table('store_course_instructors')
+            ->where('course_id', $product->course->id)
+            ->where('user_id', $instructor->id)
+            ->whereNull('revoked_at')
+            ->count());
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.edit', $product))
+            ->assertOk();
     }
 
     public function test_user_without_active_instructor_role_cannot_be_assigned_to_a_course(): void
