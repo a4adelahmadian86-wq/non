@@ -317,8 +317,13 @@ class ProductKnowledgeService
             $successful = (int) ($completeness['successful_analysis_batches'] ?? $review['successful_analysis_batches'] ?? 0);
             $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
             $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+            $audioReviewCompleted = in_array('completed', [
+                $providers['provider_broker_transcription'] ?? null,
+                $providers['cloudflare_transcription'] ?? null,
+                $providers['groq_transcription'] ?? null,
+            ], true);
             $transcriptionComplete = $detectedType !== 'audio'
-                || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+                || ($audioReviewCompleted && $transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
             $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
                 && ! (bool) ($inspection['extraction_truncated'] ?? false)
                 && $transcriptionComplete;
