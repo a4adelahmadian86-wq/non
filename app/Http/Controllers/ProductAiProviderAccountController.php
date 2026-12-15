@@ -7,6 +7,7 @@ use App\Models\VoiceProviderAccount;
 use App\Models\SiteSetting;
 use App\Services\AdminConsoleService;
 use App\Services\ProviderRegistry;
+use App\Services\ProductAiAccountBroker;
 use App\Services\AuditLogService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -15,7 +16,7 @@ use Illuminate\Validation\Rule;
 
 class ProductAiProviderAccountController extends Controller
 {
-    public function index(AdminConsoleService $console, ProviderRegistry $providerRegistry)
+    public function index(AdminConsoleService $console, ProviderRegistry $providerRegistry, ProductAiAccountBroker $productAiBroker)
     {
         $selectedProvider = request()->query('provider');
         if (! in_array($selectedProvider, ['cloudflare', 'groq', 'gemini'], true)) {
@@ -99,6 +100,7 @@ class ProductAiProviderAccountController extends Controller
             'canManageVoice' => $canManageVoice,
             'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
             'providers' => $providerCatalog,
+            'productAiReadiness' => $productAiBroker->readinessSummary(),
         ]);
     }
 
