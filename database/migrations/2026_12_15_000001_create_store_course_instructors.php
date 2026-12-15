@@ -15,7 +15,7 @@ return new class extends Migration
         Schema::create('store_course_instructors', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('course_id')->constrained('store_courses')->cascadeOnDelete();
-            $table->foreignId('user_id')->constrained('users')->cascadeOnDelete();
+            $table->foreignId('user_id')->constrained('users')->restrictOnDelete();
             $table->foreignId('assigned_by')->nullable()->constrained('users')->nullOnDelete();
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('revoked_at')->nullable();
