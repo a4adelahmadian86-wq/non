@@ -154,13 +154,13 @@ class WorkspaceDocumentManagementIntegrityTest extends TestCase
         $this->assertStringContainsString('status=draft', $items['editor.drafts']['href']);
         $this->assertStringEndsWith('#editor-documents', $items['workspace.recent']['href']);
         $this->assertStringEndsWith('#workspace-shortcuts', $items['workspace.shortcuts']['href']);
-        $this->assertStringEndsWith('#voice-settings', $items['settings.providers']['href']);
+        $this->assertSame(route('admin.ai-providers.index'), $items['settings.providers']['href']);
         $this->assertArrayNotHasKey('workspace.tasks', $items->all());
         $this->assertArrayNotHasKey('documents.archive', $items->all());
         $this->assertArrayNotHasKey('ai.assistant', $items->all());
     }
 
-    public function test_organization_navigation_is_scoped_and_global_admin_links_are_separate(): void
+    public function test_organization_navigation_uses_delegated_section_permissions_and_keeps_global_access_separate(): void
     {
         $organization = Organization::create(['name' => 'Navigation Scope Org', 'slug' => 'navigation-scope-org', 'status' => 'active']);
         $manager = $this->makeUser(User::ROLE_ORGANIZATION_MANAGER);
@@ -173,7 +173,7 @@ class WorkspaceDocumentManagementIntegrityTest extends TestCase
         $this->assertArrayHasKey('collaboration.teams', $managerItems->all());
         $this->assertArrayHasKey('collaboration.members', $managerItems->all());
         $this->assertArrayHasKey('reports.overview', $managerItems->all());
-        $this->assertArrayNotHasKey('organization.profile', $managerItems->all());
+        $this->assertArrayHasKey('organization.profile', $managerItems->all());
         $this->assertArrayNotHasKey('access.users', $managerItems->all());
 
         $admin = $this->makeUser(User::ROLE_ADMIN);
