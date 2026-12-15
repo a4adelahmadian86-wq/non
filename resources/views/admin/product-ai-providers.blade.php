@@ -268,6 +268,50 @@ async function farastProbe(url, targetId) {
 </section>
 
 <section class="control-card" style="margin-top:18px">
+    <h2>آمادگی واقعی سرویس بررسی فایل و ناظر</h2>
+    <p>این شاخص‌ها مستقیماً از broker عملیاتی خوانده می‌شوند؛ صرف ثبت کلید یا پاسخ‌گویی API به معنی آماده‌بودن موتور نیست.</p>
+    <div class="provider-summary-grid">
+        <div class="provider-summary-card">
+            <small>حساب‌های ثبت‌شده</small>
+            <strong>{{ number_format((int) ($productAiReadiness['account_count'] ?? 0)) }}</strong>
+            <span>حساب دارای اعتبارنامه</span>
+        </div>
+        <div class="provider-summary-card">
+            <small>حساب‌های فعال</small>
+            <strong>{{ number_format((int) ($productAiReadiness['enabled_account_count'] ?? 0)) }}</strong>
+            <span>پس از تست موفق و فعال‌سازی</span>
+        </div>
+        <div class="provider-summary-card">
+            <small>تحلیل متن فایل</small>
+            <strong>{{ ($productAiReadiness['ready_for_file_text'] ?? false) ? 'آماده' : 'آماده نیست' }}</strong>
+            <span>مدل دارای ظرفیت و سهمیه</span>
+        </div>
+        <div class="provider-summary-card">
+            <small>تحلیل تصویر</small>
+            <strong>{{ ($productAiReadiness['ready_for_vision'] ?? false) ? 'آماده' : 'آماده نیست' }}</strong>
+            <span>مدل بینایی با تأیید حریم خصوصی</span>
+        </div>
+        <div class="provider-summary-card">
+            <small>بازبینی مشخصات محصول</small>
+            <strong>{{ ($productAiReadiness['ready_for_product_metadata'] ?? false) ? 'آماده' : 'آماده نیست' }}</strong>
+            <span>ظرفیت مجاز برای بازبینی محصول</span>
+        </div>
+        <div class="provider-summary-card">
+            <small>پردازش صوتِ فایل</small>
+            <strong>{{ ($productAiReadiness['ready_for_audio'] ?? false) ? 'آماده' : 'آماده نیست' }}</strong>
+            <span>مجزا از دستیار صوتی</span>
+        </div>
+    </div>
+    <p><strong>وضعیت کلی بررسی فایل:</strong>
+        @if(($productAiReadiness['ready_for_file_text'] ?? false) && ($productAiReadiness['ready_for_vision'] ?? false))
+            متن و تصویر هر دو ظرفیت عملیاتی دارند.
+        @else
+            هنوز کامل نیست؛ برای راه‌اندازی کامل، هم تحلیل متن فایل و هم تحلیل تصویر باید از حساب‌های تأییدشده ظرفیت داشته باشند.
+        @endif
+    </p>
+</section>
+
+<section class="control-card" style="margin-top:18px">
     <h2>وضعیت یکپارچه اتصال و سلامت ارائه‌دهندگان</h2>
     <p>وضعیت پیکربندی، دسترسی API، تأیید اتصال و آمادگی مدل از کاتالوگ عملیاتی موجود خوانده می‌شود.</p>
     <div style="overflow:auto">
