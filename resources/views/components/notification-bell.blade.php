@@ -11,7 +11,7 @@
             <span class="nf-bell-badge" data-nf-badge @if($unread < 1) hidden @endif>{{ $unread > 99 ? '99+' : $unread }}</span>
         </summary>
         <section class="nf-bell-panel" aria-label="اعلان‌های اخیر">
-            <header><div><strong>اعلان‌های اخیر</strong><small>{{ number_format($unread) }} خوانده‌نشده</small></div><a href="{{ route('platform.notifications') }}">مرکز اعلان‌ها</a></header>
+            <header><div><strong>اعلان‌های اخیر</strong><small>{{ number_format($unread) }} خوانده‌نشده</small></div><a href="{{ route('platform.notifications') }}" aria-label="مرکز اعلان‌ها">مرکز اعلان‌ها</a></header>
             <div class="nf-bell-items" data-nf-items>
                 @forelse($recent as $notification)
                     <a class="nf-bell-item {{ $notification->isRead() ? 'is-read' : 'is-unread' }}" href="{{ route('platform.notifications.visit', $notification->id) }}" aria-label="{{ $notification->title }}">
@@ -23,7 +23,7 @@
                     <div class="nf-bell-empty"><i class="fa-regular fa-bell-slash"></i><span>هنوز اعلانی ندارید.</span></div>
                 @endforelse
             </div>
-            <footer><a href="{{ route('platform.notifications') }}">مشاهده همه اعلان‌ها <i class="fa-solid fa-arrow-left"></i></a></footer>
+            <footer><a href="{{ route('platform.notifications') }}" aria-label="مشاهده همه اعلان‌ها">مشاهده همه اعلان‌ها <i class="fa-solid fa-arrow-left"></i></a></footer>
         </section>
     </details>
 </div>
