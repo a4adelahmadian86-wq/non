@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\StoreProduct;
+use Illuminate\Support\Facades\DB;
 
 class ProductPublicationReadiness
 {
