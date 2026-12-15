@@ -37,6 +37,7 @@ class InstructorCoursePricingController extends Controller
 
         DB::transaction(function () use ($product, $data, $request, $marginPolicy): void {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedProduct->status === 'draft', 409, 'قیمت دوره منتشرشده باید از مسیر پیشنهاد قیمت و تأیید بارگذار تغییر کند.');
             $price = (int) $data['price_rials'];
 
             if ($lockedProduct->cost_price_rials !== null) {
