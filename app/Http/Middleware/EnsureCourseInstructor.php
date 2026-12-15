@@ -1,11 +1,11 @@
 <?php
 
-namespace App\\Http\\Middleware;
+namespace App\Http\Middleware;
 
-use App\\Models\\StoreProduct;
-use App\\Services\\AuthorizationService;
+use App\Models\StoreProduct;
+use App\Services\AuthorizationService;
 use Closure;
-use Illuminate\\Http\\Request;
+use Illuminate\Http\Request;
 
 class EnsureCourseInstructor
 {
