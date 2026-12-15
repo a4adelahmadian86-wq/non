@@ -20,6 +20,8 @@ The route and field shapes were cross-checked against the third-party Swagger co
 
 A separate public uploader implementation also mentions `POST /uploads-new/init` and server-selected modes `single`, `tus`, `s3-single`, and `s3-multipart`, with session completion/abort and signed-part operations. Those paths and mode payloads are not in the available Swagger copy. They are recorded as investigation leads only; this driver does not call them or assume their availability. Before implementing them, verify the official contract, session expiry/recovery, chunk sizing, signed-URL host policy, and whether bearer credentials must be omitted from external storage URLs.
 
+The available Swagger copy declares `deleteForever` as a string, while a separate public Files.ir client sends a JSON boolean for the same field. The adapter follows the client implementation and sends a boolean; this discrepancy must be checked against the live API before production rollout.
+
 Therefore the following still require confirmation against an authenticated non-production Files.ir workspace:
 1. Current API base URL/version and token/workspace permissions.
 2. Actual maximum single-request upload size and provider-side timeout behavior.
