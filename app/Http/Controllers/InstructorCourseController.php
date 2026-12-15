@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\StoreProduct;
-use App\\Services\\AuthorizationService;
-use Illuminate\\Http\\Request;
+use App\Models\StoreProduct;
+use App\Services\AuthorizationService;
+use Illuminate\Http\Request;
 
 class InstructorCourseController extends Controller
 {
