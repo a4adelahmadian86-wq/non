@@ -1,16 +1,16 @@
 <?php
 
-namespace Tests\\Feature;
+namespace Tests\Feature;
 
-use App\\Models\\StoreCategory;
-use App\\Models\\StoreCourse;
-use App\\Models\\StoreCourseSection;
-use App\\Models\\StoreProduct;
-use App\\Models\\User;
-use App\\Services\\AuthorizationService;
-use Illuminate\\Foundation\\Testing\\RefreshDatabase;
-use Illuminate\\Support\\Facades\\DB;
-use Tests\\TestCase;
+use App\Models\StoreCategory;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseSection;
+use App\Models\StoreProduct;
+use App\Models\User;
+use App\Services\AuthorizationService;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
+use Tests\TestCase;
 
 class CourseInstructorAccessTest extends TestCase
 {
