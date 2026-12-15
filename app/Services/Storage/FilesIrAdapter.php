@@ -52,6 +52,78 @@ class FilesIrAdapter
         ]);
     }
 
+    /**
+     * Verify that the configured API key can access the selected workspace.
+     * This is intentionally read-only and suitable for scheduled health checks.
+     */
+    public function probe(StorageVolume $volume): array
+    {
+        $response = $this->request($volume, 'GET', 'me/workspaces');
+        $body = $response->getBody();
+        $payload = json_decode((string) $body, true);
+        $body->close();
+
+        if (! is_array($payload)) {
+            throw new RuntimeException('پاسخ فهرست Workspaceهای Files.ir قابل تفسیر نیست.');
+        }
+
+        $expectedId = $this->workspaceId($volume);
+        $workspace = $payload['workspace'] ?? null;
+        $workspaces = $payload['workspaces'] ?? $payload['data'] ?? [];
+        if (! is_array($workspaces)) $workspaces = [];
+        if (is_array($workspace) && (string) ($workspace['id'] ?? '') === (string) $expectedId) {
+            return ['account_access' => true, 'workspace_access' => true];
+        }
+
+        foreach ($workspaces as $candidate) {
+            if (is_array($candidate) && (string) ($candidate['id'] ?? '') === (string) $expectedId) {
+                return ['account_access' => true, 'workspace_access' => true];
+            }
+        }
+
+        throw new RuntimeException('Workspace انتخاب‌شده در فهرست Workspaceهای قابل دسترس این API Key وجود ندارد.');
+    }
+
+    /**
+     * Explicit admin-only write/read/delete verification. The probe object is
+     * uniquely named and removed through the same managed object ledger.
+     */
+    public function probeWriteAccess(StorageVolume $volume): array
+    {
+        $access = $this->probe($volume);
+        $key = '.farast-health/'.bin2hex(random_bytes(16)).'.txt';
+        $payload = 'farast-storage-probe:'.bin2hex(random_bytes(16));
+        $temporary = tempnam(sys_get_temp_dir(), 'farast-filesir-probe');
+
+        if ($temporary === false) {
+            throw new RuntimeException('ساخت فایل موقت برای آزمون Files.ir ممکن نشد.');
+        }
+
+        try {
+            if (file_put_contents($temporary, $payload, LOCK_EX) === false) {
+                throw new RuntimeException('نوشتن محتوای آزمایشی Files.ir ممکن نشد.');
+            }
+
+            $this->putFile($volume, $key, $temporary);
+            $checksum = hash('sha256', $payload);
+            $this->verifyUploadedObject($volume, $key, $checksum, strlen($payload));
+            $this->delete($volume, $key);
+
+            return $access + ['write' => true, 'read' => true, 'delete' => true];
+        } catch (Throwable $exception) {
+            try {
+                $this->delete($volume, $key);
+            } catch (Throwable $cleanupException) {
+                report($cleanupException);
+                throw new RuntimeException('آزمون Files.ir شکست خورد و پاک‌سازی فایل آزمایشی نیز تأیید نشد.', 0, $exception);
+            }
+
+            throw $exception;
+        } finally {
+            @unlink($temporary);
+        }
+    }
+
     private function workspaceId(StorageVolume $volume): int
     {
         $id = filter_var($volume->bucket, FILTER_VALIDATE_INT);
