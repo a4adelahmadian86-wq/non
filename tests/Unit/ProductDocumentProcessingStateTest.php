@@ -281,4 +281,72 @@ class ProductDocumentProcessingStateTest extends TestCase
         $this->assertFalse($state['completeness']['semantic_review_complete']);
     }
 
+
+    public function test_broker_canonical_text_vision_and_audio_statuses_are_accepted(): void
+    {
+        $state = app(ProductDocumentProcessingState::class)->derive(
+            [
+                'detected_type' => 'pdf',
+                'extraction_truncated' => false,
+                'transcription_truncated' => false,
+                'extracted_characters' => 2400,
+                'embedded_image_count' => 1,
+                'visual_inventory_complete' => true,
+                'visual_review_truncated' => false,
+            ],
+            [
+                'provider_broker_text' => 'completed',
+                'provider_broker_vision' => 'completed',
+                'provider_broker_transcription' => 'not_requested',
+            ],
+            1,
+            1,
+            true,
+            2,
+        );
+
+        $this->assertSame('completed', $state['status']);
+        $this->assertTrue($state['completeness']['semantic_review_complete']);
+        $this->assertTrue($state['reader_ready']);
+    }
+
+
+
+    public function test_broker_audio_transcription_status_is_required_for_complete_audio_review(): void
+    {
+        $base = [
+            'detected_type' => 'audio',
+            'extraction_truncated' => false,
+            'transcription_truncated' => false,
+            'visual_inventory_complete' => true,
+            'extracted_characters' => 1200,
+        ];
+
+        $incomplete = app(ProductDocumentProcessingState::class)->derive(
+            $base,
+            ['provider_broker_text' => 'completed'],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('partial', $incomplete['status']);
+        $this->assertFalse($incomplete['completeness']['transcription_complete']);
+
+        $complete = app(ProductDocumentProcessingState::class)->derive(
+            $base,
+            [
+                'provider_broker_text' => 'completed',
+                'provider_broker_transcription' => 'completed',
+            ],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('completed', $complete['status']);
+        $this->assertTrue($complete['completeness']['transcription_complete']);
+    }
+
+
 }
