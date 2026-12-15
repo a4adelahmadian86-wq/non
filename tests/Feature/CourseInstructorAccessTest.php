@@ -274,6 +274,14 @@ class CourseInstructorAccessTest extends TestCase
 
         $this->assertSame(75000, (int) $product->fresh()->price_rials);
         $this->assertNull($product->fresh()->cost_price_rials);
+
+        DB::table('store_products')->where('id', $product->id)->update([
+            'status' => 'published',
+            'published_at' => now(),
+        ]);
+        $this->actingAs($instructor)
+            ->put(route('instructor.store.course.pricing.update', $product), ['price_rials' => 90000])
+            ->assertStatus(409);
     }
 
     public function test_course_instructor_role_permissions_are_scoped_to_the_course_assignment_not_global_store_management(): void
