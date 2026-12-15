@@ -1,4 +1,6 @@
 /* FARAST PDF reader styles. Kept as a same-origin asset for browser caching and maintainability. */
+@import url('/css/fontawesome.css?v=20261214readericons1');
+@import url('/css/vazirmatn.css?v=20261214readerfont1');
 html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,sans-serif}*,*::before,*::after{box-sizing:border-box}
 .farast-pdf-document{position:relative}.farast-pdf-annotation-layer.annotationLayer{position:absolute;inset:0;z-index:4}
 .farast-reader{--reader-bg:#0b1220;--reader-panel:#111d30;--reader-line:rgba(255,255,255,.09);--reader-text:#e8eef8;--reader-muted:#91a4c1;min-height:calc(100vh - 70px);background:var(--reader-bg);color:var(--reader-text);display:flex;flex-direction:column;font-family:inherit}
@@ -35,13 +37,11 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
 .farast-pdf-password-actions button[type=submit],.farast-pdf-retry{background:#2563eb;border-color:#2563eb;color:#fff}
 .farast-pdf-loading p{margin:0 0 10px}
 
-.farast-reader{min-height:100vh;font-family:Tahoma,Arial,sans-serif}
-.farast-reader i.fa-solid,.farast-reader i.fa-regular{display:none!important}
-.farast-reader .reader-tool[aria-label]:not(.reader-tool-wide)::after{content:attr(aria-label);font-size:.62rem;line-height:1.25;white-space:nowrap}
-.farast-reader .reader-tool[aria-label]:not(.reader-tool-wide){width:auto;min-width:34px;padding-inline:8px}
+.farast-reader{min-height:100vh;font-family:Vazirmatn,Tahoma,Arial,sans-serif}
+/* Toolbar icons are rendered from the bundled same-origin Font Awesome font. */
 .farast-reader .farast-studio-action[aria-label]::after,.farast-reader .farast-audio-play[aria-label]::after,.farast-reader .farast-audio-collapse[aria-label]::after{content:attr(aria-label);font-size:.62rem;white-space:nowrap}
 .farast-reader .farast-audio-play,.farast-reader .farast-audio-collapse{width:auto;min-width:38px;padding-inline:8px;border-radius:9px}
-.farast-reader .farast-reader-heading span{font-family:Tahoma,Arial,sans-serif}
+.farast-reader .farast-reader-heading span{font-family:inherit}
 
 .farast-reader.is-native-pdf-fallback .farast-reader-progress,.farast-reader.is-native-pdf-fallback .farast-reader-sidebar,.farast-reader.is-native-pdf-fallback .farast-reader-advanced-panel,.farast-reader.is-native-pdf-fallback .farast-audio-dock,.farast-reader.is-native-pdf-fallback #reader-prev,.farast-reader.is-native-pdf-fallback #reader-next,.farast-reader.is-native-pdf-fallback .reader-page-input,.farast-reader.is-native-pdf-fallback #reader-resume,.farast-reader.is-native-pdf-fallback #reader-bookmark-toggle,.farast-reader.is-native-pdf-fallback #reader-bookmarks-open,.farast-reader.is-native-pdf-fallback #reader-zoom-out,.farast-reader.is-native-pdf-fallback #reader-zoom-label,.farast-reader.is-native-pdf-fallback #reader-zoom-in,.farast-reader.is-native-pdf-fallback #reader-fit,.farast-reader.is-native-pdf-fallback #reader-fit-page,.farast-reader.is-native-pdf-fallback #reader-rotate,.farast-reader.is-native-pdf-fallback #reader-scroll-mode,.farast-reader.is-native-pdf-fallback .reader-search-group,.farast-reader.is-native-pdf-fallback #reader-thumbs-toggle{display:none!important}
 .farast-reader.is-native-pdf-fallback .farast-reader-workspace{grid-template-columns:minmax(0,1fr)}
@@ -52,19 +52,27 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
 
 
 
-/* Reader intentionally avoids remote icon-font dependencies; keep every wide action readable. */
+/* Keep the existing wide-button label elements visible beside their icons. */
 .farast-reader-toolbar .reader-tool-wide[aria-label]{
   width:auto;
-  min-width:38px;
+  min-width:40px;
   flex:0 1 auto;
-  padding:0 9px;
+  gap:8px;
+  padding:0 11px;
 }
-.farast-reader-toolbar .reader-tool-wide[aria-label]::after{
-  content:attr(aria-label);
-  font-size:.62rem;
-  line-height:1.25;
+.farast-reader-toolbar .reader-tool-wide .reader-tool-label{
+  position:static!important;
+  width:auto;
+  height:auto;
+  padding:0;
+  margin:0;
+  overflow:visible;
+  clip:auto;
   white-space:nowrap;
+  border:0;
+  display:inline!important;
 }
+.farast-reader-toolbar .reader-tool-wide[aria-label]::after{content:none;}
 
 
 /* Accessible, discoverable keyboard shortcut guide. */
@@ -92,3 +100,239 @@ html,body{margin:0;min-height:100%;background:#0b1220;font-family:Tahoma,Arial,s
 @media(prefers-reduced-motion:reduce){.farast-reader-shortcuts-dialog::backdrop{backdrop-filter:none}}
 
 .farast-reader .reader-tool.reader-shortcuts-help::after{content:none!important}
+
+
+/* Incremental PDF Studio refinements: preserve the existing reader and PDF.js pipeline. */
+.farast-reader-toolbar{
+  justify-content:flex-start;
+  gap:8px;
+  padding:10px clamp(10px,2vw,24px);
+  box-shadow:0 8px 24px rgba(2,8,23,.08);
+}
+.farast-reader-toolgroup{
+  flex:0 0 auto;
+  gap:5px;
+  padding:4px;
+  border:1px solid var(--reader-line);
+  border-radius:12px;
+  background:rgba(100,130,170,.055);
+}
+.farast-reader-toolbar .reader-tool{
+  min-width:38px;
+  height:38px;
+  border-radius:10px;
+}
+.farast-reader-toolbar .reader-tool i.fa-solid,
+.farast-reader-toolbar .reader-tool i.fa-regular{
+  display:inline-block!important;
+  font-size:.95rem;
+  line-height:1;
+}
+.farast-reader-workspace{grid-template-columns:220px minmax(0,1fr)}
+.farast-reader-sidebar{
+  position:sticky;
+  top:0;
+  align-self:start;
+  max-height:calc(100vh - 170px);
+  padding:14px;
+}
+.farast-reader-thumbs{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.farast-reader-thumb{
+  min-width:0;
+  min-height:0;
+  flex-direction:column;
+  align-items:stretch;
+  justify-content:flex-start;
+  gap:7px;
+  padding:8px;
+  border-radius:11px;
+}
+.farast-reader-thumb-preview{
+  width:min(100%,64px);
+  height:auto;
+  margin-inline:auto;
+  aspect-ratio:3/4;
+  border-radius:7px;
+  background:#fff;
+}
+.farast-reader-thumb-preview img,
+.farast-reader-thumb-preview canvas{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  max-height:100%;
+  object-fit:contain;
+  background:#fff;
+}
+.farast-reader-thumb>span:last-child{
+  display:block;
+  min-width:0;
+  text-align:center;
+  font-size:.68rem;
+  line-height:1.45;
+}
+.farast-reader-thumb:focus-visible{
+  outline:2px solid #568cf0;
+  outline-offset:2px;
+}
+@media(min-width:761px) and (max-width:1100px){
+  .farast-reader-workspace{grid-template-columns:190px minmax(0,1fr)}
+  .farast-reader-toolbar .reader-tool-wide .reader-tool-label{font-size:.66rem}
+}
+@media(max-width:760px){
+  .farast-reader-toolbar{
+    justify-content:flex-start;
+    gap:7px;
+    padding:8px 10px;
+  }
+  .farast-reader-toolgroup{
+    max-width:100%;
+    padding:3px;
+  }
+  .farast-reader-toolbar .reader-tool-wide .reader-tool-label{
+    display:inline!important;
+    font-size:.66rem;
+  }
+  .farast-reader-sidebar{
+    position:static;
+    max-height:220px;
+    padding:10px;
+  }
+  .farast-reader-thumbs{
+    display:flex;
+    grid-template-columns:none;
+    flex-wrap:nowrap;
+    gap:8px;
+    overflow-x:auto;
+    padding:2px 1px 8px;
+  }
+  .farast-reader-thumb{
+    flex:0 0 88px;
+    padding:6px;
+  }
+  .farast-reader-thumb-preview{
+    width:min(100%,64px);
+    height:auto;
+    margin-inline:auto;
+    aspect-ratio:3/4;
+  }
+  .farast-reader-thumb>span:last-child{font-size:.62rem}
+}
+
+
+/* Persian-first typography and contained toolbar scrolling on mobile/tablet. */
+@media(max-width:920px){
+  .farast-reader-toolbar{
+    align-content:flex-start;
+  }
+  .farast-reader-toolbar > .farast-reader-toolgroup{
+    flex:0 1 auto;
+    min-width:0;
+    max-width:100%;
+    overflow-x:auto;
+    overflow-y:hidden;
+    flex-wrap:nowrap;
+    overscroll-behavior-inline:contain;
+    -webkit-overflow-scrolling:touch;
+    scrollbar-width:thin;
+    scrollbar-color:var(--reader-muted) transparent;
+  }
+  .farast-reader-toolbar > .farast-reader-toolgroup:not(.reader-search-group) > *{
+    flex:0 0 auto;
+  }
+}
+@media(max-width:760px){
+  .farast-reader-toolbar{
+    align-items:stretch;
+  }
+  .farast-reader-toolbar > .reader-search-group{
+    flex:1 1 100%;
+    width:100%;
+    min-width:0;
+    overflow:visible;
+  }
+  .farast-reader-toolbar > .reader-search-group input{
+    flex:1 1 1px;
+    min-width:0;
+    width:auto;
+  }
+}
+
+
+/* PDF sidebar navigation: pages, outline and optional-content layers. */
+.farast-reader-sidebar-tabs{
+  position:sticky;
+  top:0;
+  z-index:3;
+  display:flex;
+  align-items:stretch;
+  gap:4px;
+  margin:0 0 12px;
+  padding:4px;
+  border:1px solid var(--reader-line);
+  border-radius:10px;
+  background:var(--reader-panel);
+}
+.farast-reader-sidebar-tab{
+  min-width:0;
+  flex:1 1 0;
+  min-height:34px;
+  padding:6px 4px;
+  border:0;
+  border-radius:7px;
+  background:transparent;
+  color:var(--reader-muted);
+  font:inherit;
+  font-size:.68rem;
+  font-weight:700;
+  line-height:1.4;
+  cursor:pointer;
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.farast-reader-sidebar-tab[aria-selected="true"]{
+  color:var(--reader-text);
+  background:rgba(76,141,255,.16);
+  box-shadow:inset 0 0 0 1px rgba(76,141,255,.32);
+}
+.farast-reader-sidebar-tab:focus-visible{
+  outline:2px solid #4c8dff;
+  outline-offset:2px;
+}
+.farast-reader-sidebar-tab[hidden],
+.farast-reader-sidebar-panel[hidden]{
+  display:none!important;
+}
+.farast-reader-sidebar-panel{
+  min-width:0;
+  margin-top:0;
+}
+.farast-reader-sidebar .farast-reader-outline.farast-reader-sidebar-panel,
+.farast-reader-sidebar .farast-reader-layers.farast-reader-sidebar-panel{
+  margin:0;
+  padding:4px 2px 2px;
+  border-top:0;
+}
+.farast-reader-sidebar .farast-reader-outline.farast-reader-sidebar-panel strong,
+.farast-reader-sidebar .farast-reader-layers.farast-reader-sidebar-panel strong{
+  display:none;
+}
+@media(max-width:760px){
+  .farast-reader-sidebar-tabs{
+    position:sticky;
+    top:0;
+    margin-bottom:8px;
+  }
+  .farast-reader-sidebar-tab{
+    min-height:32px;
+    font-size:.66rem;
+  }
+  .farast-reader-sidebar .farast-reader-outline button{
+    min-height:38px;
+  }
+}

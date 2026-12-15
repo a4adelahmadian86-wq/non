@@ -58,6 +58,24 @@ class AuthorizationService
     }
 
     /**
+     * Role keys that contribute to dashboard defaults.
+     * Active assignments replace the legacy single-role fallback.
+     */
+    public function dashboardRoleKeys(User $user): array
+    {
+        $assignments = $this->activeAssignments($user);
+        if ($assignments->isNotEmpty()) {
+            return $assignments->pluck('role_key')->filter()->unique()->values()->all();
+        }
+
+        if ($user->access_control_managed) {
+            return [];
+        }
+
+        return $user->role ? [(string) $user->role] : [];
+    }
+
+    /**
      * Explicit organization assignments constrain administrator queries.
      * null means use the actor's legacy organization context; an empty array
      * means an explicit assignment exists but contains no valid organization.
@@ -251,11 +269,39 @@ class AuthorizationService
             }
 
             $permissionId = $this->permissionId($permission);
-
-            return $permissionId !== null && RolePermission::query()
+            if ($permissionId === null || ! RolePermission::query()
                 ->where('role', $user->role)
                 ->where('permission_id', $permissionId)
-                ->exists();
+                ->exists()) {
+                return false;
+            }
+
+            // Legacy roles have one implicit boundary. Do not let a role-level
+            // permission unlock a navigation section broader than that boundary.
+            $legacyScope = $this->legacyScope($user);
+            $rank = ['global' => 0, 'organization' => 1, 'team' => 2, 'own' => 3];
+            if (($rank[$legacyScope] ?? 4) > ($rank[$scope] ?? 4)) {
+                return false;
+            }
+
+            if ($scope === 'global') {
+                return $legacyScope === 'global';
+            }
+
+            if ($scope === 'organization') {
+                return $this->consoleOrganizationIds($user) !== [];
+            }
+
+            if ($scope === 'team') {
+                if ($legacyScope === 'organization') {
+                    $organizationIds = $this->consoleOrganizationIds($user);
+                    return $organizationIds !== [] && Team::query()->whereIn('organization_id', $organizationIds)->exists();
+                }
+
+                return $this->consoleTeamIds($user) !== [];
+            }
+
+            return $scope === 'own';
         }
 
         $permissionId = $this->permissionId($permission);

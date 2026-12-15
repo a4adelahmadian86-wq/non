@@ -6,12 +6,74 @@ use App\Models\StoreProduct;
 
 class ProductPublicationReadiness
 {
+    public function publicationBlockers(StoreProduct $product, bool $allowStructuralOnly = false): array
+    {
+        $blockers = [];
+
+        if (! filled($product->title)) {
+            $blockers[] = 'عنوان محصول ثبت نشده است.';
+        }
+        if (! $product->category || ! $product->category->is_active) {
+            $blockers[] = 'دسته‌بندی فعال برای محصول انتخاب نشده است.';
+        }
+        if ($product->price_rials === null || (int) $product->price_rials < 0) {
+            $blockers[] = 'قیمت معتبر برای محصول ثبت نشده است.';
+        }
+
+        if ($product->type === 'digital_file') {
+            $allowedScanStatuses = $allowStructuralOnly ? ['clean', 'structural'] : ['clean'];
+            $hasPrimary = $product->files()
+                ->where('purpose', 'product_download')
+                ->where('is_active', true)
+                ->where('is_primary', true)
+                ->whereIn('scan_status', $allowedScanStatuses)
+                ->exists();
+
+            if (! $hasPrimary) {
+                $blockers[] = $allowStructuralOnly
+                    ? 'فایل اصلی فعال با بررسی ساختاری معتبر وجود ندارد.'
+                    : 'فایل اصلی فعال با وضعیت پاک آنتی‌ویروس وجود ندارد.';
+            } elseif (($product->download_policy ?? 'signed') === 'reader_only' && ! $this->hasReadyPrimaryReader($product)) {
+                $blockers[] = 'نسخه کامل و آماده خوانشگر برای محصول فقط‌خواندنی موجود نیست.';
+            }
+        } elseif ($product->type === 'course') {
+            $hasPublishableLesson = $product->course()
+                ->whereHas('sections.lessons', fn ($query) => $query->publishable())
+                ->exists();
+
+            if (! $hasPublishableLesson) {
+                $blockers[] = 'دوره هنوز جلسه معتبر و قابل انتشار ندارد.';
+            }
+
+            $allowedResourceScanStatuses = $allowStructuralOnly ? ['clean', 'structural'] : ['clean'];
+            $hasUnverifiedPublishedLessonResource = $product->files()
+                ->where('purpose', 'lesson_resource')
+                ->where('is_active', true)
+                ->whereHas('lesson', fn ($query) => $query->where('is_published', true))
+                ->where(function ($query) use ($allowedResourceScanStatuses) {
+                    $query->whereNull('scan_status')
+                        ->orWhereNotIn('scan_status', $allowedResourceScanStatuses);
+                })
+                ->exists();
+
+            if ($hasUnverifiedPublishedLessonResource) {
+                $blockers[] = $allowStructuralOnly
+                    ? 'منابع فعال جلسات منتشرشده دوره باید دست‌کم بررسی ساختاری معتبر داشته باشند.'
+                    : 'منابع فعال جلسات منتشرشده دوره باید وضعیت پاک آنتی‌ویروس داشته باشند.';
+            }
+        } else {
+            $blockers[] = 'نوع محصول پشتیبانی نمی‌شود.';
+        }
+
+        return $blockers;
+    }
+
     public function hasReadyPrimaryReader(StoreProduct $product): bool
     {
         $isEligible = static fn ($file): bool => $file->purpose === 'product_download'
             && $file->is_active
             && $file->is_primary
-            && $file->scan_status === 'clean';
+            && in_array($file->scan_status, ['clean', 'structural'], true);
 
         $file = $product->relationLoaded('files')
             ? $product->files->first($isEligible)
@@ -19,7 +81,7 @@ class ProductPublicationReadiness
                 ->where('purpose', 'product_download')
                 ->where('is_active', true)
                 ->where('is_primary', true)
-                ->where('scan_status', 'clean')
+                ->whereIn('scan_status', ['clean', 'structural'])
                 ->first();
 
         $document = $file?->document;

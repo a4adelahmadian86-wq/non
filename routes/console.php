@@ -74,7 +74,7 @@ Schedule::command('farast:recover-product-documents --limit=50')
 
 // Process document ingestion and the default queue on cron-only/shared hosting.
 // The worker exits when idle and is protected from overlapping scheduler launches.
-Schedule::command('queue:work --queue=documents,documents-audio,default --stop-when-empty --max-time=900 --timeout=900 --tries=3')
+Schedule::command('queue:work --queue=product-supervisor,documents,documents-audio,default --stop-when-empty --max-time=900 --timeout=900 --tries=3')
     ->everyMinute()
     ->withoutOverlapping(20)
     ->when(fn () => (bool) config('queue.scheduled_worker', true));
@@ -162,6 +162,38 @@ Schedule::command('store:marketing:prune-signals --limit=5000')
     ->dailyAt('03:45')
     ->withoutOverlapping();
 
+
+Artisan::command('storage:verify-arvan-knowledge-volume', function (\App\Services\StorageConnectionService $connections) {
+    $volumes = \App\Models\StorageVolume::query()
+        ->where('drive_key', 'iran_primary')
+        ->where('driver', 's3')
+        ->where('provider', 'arvan')
+        ->where('region', 'ir-central1')
+        ->where('endpoint', 'https://s3.ir-central1.arvanstorage.ir')
+        ->where('bucket', 'farast-knowledge-ir')
+        ->where('is_active', true)
+        ->get()
+        ->filter(function (\App\Models\StorageVolume $volume): bool {
+            $credentials = (array) ($volume->credentials ?? []);
+            return filled($credentials['key'] ?? null) && filled($credentials['secret'] ?? null);
+        });
+
+    $unique = \App\Models\StorageVolume::uniquePhysicalConnections($volumes);
+    if ($unique->count() !== 1) {
+        $this->error('اتصال فعال و یکتای باکت خصوصی دانش آروان پیدا نشد.');
+        return 1;
+    }
+
+    $volume = $unique->first();
+    $result = $connections->verify($volume, true, false, false);
+    if (! ($result['inventory_refreshed'] ?? false) || filled($result['inventory_error'] ?? null)) {
+        $this->error('اتصال برقرار شد اما موجودی اولیهٔ باکت تأیید نشد؛ مجوز ListBucket یا گزارش موجودی آروان را بررسی کن.');
+        return 1;
+    }
+
+    $this->info('اتصال خصوصی و موجودی اولیهٔ باکت آروان با موفقیت تأیید شد؛ هیچ فایلی نوشته یا حذف نشد.');
+    return 0;
+})->purpose('Verify the private Arvan AI knowledge volume and refresh its read-only inventory');
 
 Artisan::command('storage:refresh-arvan-usage-reports {--force}', function (ArvanObjectStorageUsageReports $reports) {
     $volumes = \App\Models\StorageVolume::query()

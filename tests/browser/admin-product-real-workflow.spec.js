@@ -46,54 +46,257 @@ async function advanceProductWizardToReview(page) {
 }
 
 test.describe('Real admin product workflow', () => {
-  test('creates a product through the real UI, exposes validation errors, and persists a private draft', async ({ page }) => {
-    test.setTimeout(120_000);
-    const runId = String(process.env.GITHUB_RUN_ID || 'local').replace(/[^a-zA-Z0-9-]/g, '');
-    const productTitle = `محصول آزمون رابط ${runId}`;
+  test('product editor wizard reveals one step at a time, locks future steps, preserves back navigation, and submits only at the end', async ({ page }) => {
+    await page.setContent(`
+      <main class="product-editor">
+        <nav class="product-workflow" aria-label="مراحل ثبت محصول">
+          <a href="#product-identity"><span>۱</span>مشخصات</a>
+          <a href="#product-pricing"><span>۲</span>قیمت</a>
+          <a href="#product-content"><span>۳</span>محتوا</a>
+          <a href="#product-upload-step"><span>۴</span>فایل اصلی</a>
+          <a href="#product-discovery"><span>۵</span>نمایش</a>
+          <a href="#product-ai-supervisor"><span>۶</span>ناظر</a>
+          <a href="#product-media"><span>رسانه</span></a>
+        </nav>
+        <form id="productEditorForm">
+          <div class="product-editor-heading" id="product-identity"><h2>مشخصات</h2></div>
+          <div class="product-editor-grid">
+            <label>عنوان<input id="wizard-title" name="title" required></label>
+            <label>دسته<select name="category_id" required><option value="">انتخاب</option><option value="1">آزمایشی</option></select></label>
+          </div>
+          <div class="product-editor-subhead" id="product-pricing">قیمت‌گذاری</div>
+          <div class="product-editor-grid"><label>قیمت<input name="price_rials" type="number" min="0" required></label></div>
+          <div class="product-editor-subhead" id="product-content">محتوا</div>
+          <label>توضیح<textarea name="description"></textarea></label>
+          <section id="product-upload-step"><h2>فایل اصلی</h2><p>فایل بررسی شده است.</p></section>
+          <div class="product-editor-subhead" id="product-discovery">نمایش</div>
+          <label>عنوان سئو<input name="seo_title"></label>
+          <section id="product-ai-supervisor"><h2>ناظر هوشمند</h2>
+            <button type="submit" id="productSaveButton">ثبت محصول</button>
+          </section>
+        </form>
+        <section id="product-media"><h2>رسانه محصول</h2></section>
+      </main>`);
+    await page.evaluate(() => {
+      document.querySelector('#productEditorForm').addEventListener('submit', event => {
+        event.preventDefault();
+        window.__wizardSubmitted = true;
+      });
+    });
+    await page.addScriptTag({ path: 'public/js/admin-store-product-wizard.js' });
 
+    const visiblePanels = page.locator('[data-wizard-panel]:visible');
+    await expect(visiblePanels).toHaveCount(1);
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeHidden();
+    await page.locator('.product-workflow a[href="#product-media"]').click();
+    await expect(page).toHaveURL(/#product-media$/);
+    const futureNavigationBlocked = await page.evaluate(() => {
+      const link = document.querySelector('.product-workflow a[href="#product-ai-supervisor"]');
+      const event = new MouseEvent('click', { bubbles: true, cancelable: true });
+      link.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(futureNavigationBlocked).toBe(true);
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page).toHaveURL(/#product-media$/);
+
+    const blockedSubmit = await page.evaluate(() => {
+      const form = document.querySelector('#productEditorForm');
+      const event = new SubmitEvent('submit', { bubbles: true, cancelable: true });
+      form.dispatchEvent(event);
+      return event.defaultPrevented;
+    });
+    expect(blockedSubmit).toBe(true);
+    await page.evaluate(() => { window.__wizardSubmitted = false; });
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+
+    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await page.locator('#wizard-title').fill('محصول آزمایشی');
+    await page.locator('[name="category_id"]').selectOption('1');
+    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await expect(visiblePanels).toHaveCount(1);
+
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await page.locator('[name="price_rials"]').fill('125000');
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="2"]')).toBeVisible();
+
+    await page.locator('[data-wizard-panel="2"] .product-wizard-back').click();
+    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await expect(page.locator('[name="price_rials"]')).toHaveValue('125000');
+    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
+
+    for (const step of [2, 3, 4]) {
+      await expect(page.locator(`[data-wizard-panel="${step}"]`)).toBeVisible();
+      await expect(visiblePanels).toHaveCount(1);
+      await page.locator(`[data-wizard-panel="${step}"] .product-wizard-next`).click();
+    }
+    await expect(page.locator('[data-wizard-panel="5"]')).toBeVisible();
+    await expect(visiblePanels).toHaveCount(1);
+    await page.locator('#productSaveButton').click();
+    await expect.poll(() => page.evaluate(() => window.__wizardSubmitted === true)).toBe(true);
+  });
+
+  test('submits the reviewed intake and mounts the product editor without a page navigation', async ({ page }) => {
+    await page.goto('/login');
+    await page.route('**/admin/store/intakes/session-123/submit', async route => {
+      expect(route.request().headers()['accept']).toContain('application/json');
+      await route.fulfill({
+        status: 201,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          success: true,
+          created: true,
+          product_id: 321,
+          product_type: 'digital_file',
+          edit_url: '/admin/store/321/edit',
+          course_url: null,
+        }),
+      });
+    });
+    await page.route('**/admin/store/321/edit', async route => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: `<!doctype html><html><head></head><body>
+          <div class="product-editor" data-edit-state="mounted">
+            <div class="store-section-head"><h1>ویرایش محصول ثبت‌شده</h1></div>
+            <form id="productEditorForm" method="post" action="/admin/store/321">
+              <input name="title" value="محصول ثبت‌شده">
+            </form>
+            <section id="product-media">
+              <form action="/admin/store/321/cover" method="post" enctype="multipart/form-data">
+                <input type="file" name="cover">
+              </form>
+              <form action="/admin/store/321/previews" method="post" enctype="multipart/form-data">
+                <input type="file" name="preview">
+              </form>
+            </section>
+          </div>
+        </body></html>`,
+      });
+    });
+
+    await page.setContent(`
+      <meta name="csrf-token" content="test-token">
+      <main class="product-editor">
+        <div class="store-section-head"><h1>افزودن محصول</h1></div>
+        <form id="productEditorForm" method="post" action="/admin/store/intakes/session-123/submit">
+          <button type="submit" id="productSaveButton">ثبت محصول</button>
+          <div data-product-intake data-embedded="1" data-session-id=""
+            data-product-type="digital_file"
+            data-progress-url-template="/admin/store/intakes/__SESSION__"
+            data-preflight-url-template="/admin/store/intakes/__SESSION__/files/preflight"
+            data-confirm-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__/confirm"
+            data-cancel-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__"
+            data-retry-url-template="/admin/store/intakes/__SESSION__/files/__INGESTION__/retry-review">
+            <p data-intake-message role="status"></p>
+            <div data-intake-drop-overlay hidden></div>
+            <section data-intake-upload hidden>
+              <span data-intake-type-label></span>
+              <input type="file" data-intake-file-picker>
+              <input type="file" data-intake-folder-picker>
+              <div data-stat-files></div><div data-stat-folders></div>
+              <div data-stat-archives></div><div data-stat-size></div>
+              <div data-intake-file-list></div>
+              <button type="button" data-intake-process></button>
+              <button type="button" data-intake-clear></button>
+            </section>
+            <section data-intake-review hidden>
+              <div data-progress-uploaded></div><div data-progress-reviewed></div>
+              <div data-progress-pending></div><div data-progress-attention></div>
+              <div data-intake-review-list></div>
+              <div data-intake-attention hidden></div>
+            </section>
+            <section data-intake-next hidden><p data-intake-editor-status></p></section>
+          </div>
+        </form>
+      </main>
+      <div data-intake-file-modal>
+        <h3 data-intake-file-title></h3>
+        <div data-intake-file-report></div>
+        <button type="button" data-intake-file-confirm></button>
+        <button type="button" data-intake-file-reject></button>
+      </div>`);
+    const form = page.locator('#productEditorForm');
+    await form.evaluate(node => {
+      node.dataset.intakeSessionId = 'session-123';
+      node.dataset.intakeFilesReviewed = '1';
+    });
+    await page.addScriptTag({ path: 'public/js/product-intake-session.js' });
+
+    const submitResponse = page.waitForResponse(response =>
+      response.url().endsWith('/admin/store/intakes/session-123/submit') &&
+      response.request().method() === 'POST'
+    );
+    await page.locator('#productSaveButton').click();
+    expect((await submitResponse).status()).toBe(201);
+    await expect(page.locator('.product-editor[data-edit-state="mounted"]')).toBeVisible();
+    await expect(page.locator('#product-media')).toBeVisible();
+    await expect(page.locator('#product-media input[name="cover"]')).toBeVisible();
+    await expect(page.locator('#product-media input[name="preview"]')).toBeVisible();
+    await expect(page.locator('h1', { hasText: 'ویرایش محصول ثبت‌شده' })).toBeVisible();
+    await expect(page).toHaveURL(/\/admin\/store\/321\/edit$/);
+    await expect(page.locator('[data-product-workspace-status]')).toContainText('رسانه‌ها و فایل‌ها');
+  });
+
+  test('creates the private intake session after step one and places file selection only in step four', async ({ page }) => {
+    test.setTimeout(60_000);
     await signInAsSeededAdmin(page);
+    await page.goto('/admin/store/create');
 
-    // The E2E database is populated with the repository's canonical demo category.
-    // Category creation has no current form in this editor, so the test does not invent one.
-    const categorySelect = page.locator('select[name="category_id"]');
-    await categorySelect.selectOption({ label: 'آزمایشی' });
-    const categoryId = await categorySelect.inputValue();
-    expect(categoryId).not.toBe('');
+    const form = page.locator('#productEditorForm');
+    await expect(form).toBeVisible();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
+    await form.locator('input[name="title"]').fill('دوره آزمایشی مرحله‌ای');
+    await form.locator('select[name="type"]').selectOption('course');
+    await form.locator('select[name="category_id"]').selectOption({ index: 1 });
 
-    await page.locator('input[name="title"]').fill(productTitle);
-    await page.locator('select[name="type"]').selectOption('digital_file');
-    await categorySelect.selectOption(categoryId);
+    const startResponse = page.waitForResponse(response =>
+      response.url().includes('/store/intakes') &&
+      response.request().method() === 'POST'
+    );
     await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
+    const started = await startResponse;
+    expect(started.status()).toBe(201);
+    const sessionPayload = await started.json();
+    expect(sessionPayload.success).toBe(true);
+    expect(sessionPayload.product_type).toBe('course');
     await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
+    await expect(form).toHaveAttribute('action', new RegExp('/store/intakes/.+/submit$'));
 
-    await page.locator('input[name="price_rials"]').fill('125000');
-    await page.locator('input[name="compare_at_price_rials"]').fill('100000');
+    await form.locator('input[name="price_rials"]').fill('125000');
     await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
-    await advanceProductWizardToReview(page);
-    await page.locator('#productSaveButton').click();
+    await expect(page.locator('[data-wizard-panel="2"]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeHidden();
+    await form.locator('textarea[name="description"]').fill('توضیح آزمایشی برای محصول دوره‌ای.');
 
+    await page.locator('[data-wizard-panel="2"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="3"]')).toBeVisible();
+    await expect(page.locator('[data-intake-upload]')).toBeVisible();
+    await expect(page.locator('[data-intake-file-picker]')).toBeVisible();
+
+    await page.locator('[data-intake-file-picker]').setInputFiles({
+      name: 'course-outline.txt',
+      mimeType: 'text/plain',
+      buffer: Buffer.from('A small course outline used to verify local file selection.'),
+    });
+    await expect(page.locator('[data-intake-file-list]')).toContainText('course-outline.txt');
+    await expect(page.locator('[data-intake-process]')).toBeEnabled();
+    await expect(page.locator('[data-stat-files]')).toHaveText('1');
+
+    // The next step stays locked until private inspection and supervisor review finish.
+    await page.locator('[data-wizard-panel="3"] .product-wizard-next').click();
+    await expect(page.locator('[data-wizard-panel="3"]')).toBeVisible();
+    await expect(page.locator('[data-wizard-panel="4"]')).toBeHidden();
+    await expect(page.locator('[data-intake-message]')).toContainText('تا تکمیل بازرسی');
     await expect(page).toHaveURL(/\/admin\/store\/create(?:[?#].*)?$/);
-    await expect(page.locator('[role="alert"]')).toBeVisible();
-    await expect(page.locator('input[name="compare_at_price_rials"]')).toHaveValue('100000');
-
-    await page.locator('[data-wizard-panel="0"] .product-wizard-next').click();
-    await expect(page.locator('[data-wizard-panel="1"]')).toBeVisible();
-    await page.locator('input[name="compare_at_price_rials"]').fill('150000');
-    await page.locator('[data-wizard-panel="1"] .product-wizard-next').click();
-    await advanceProductWizardToReview(page);
-    await page.locator('#productSaveButton').click();
-
-    await expect(page).toHaveURL(/\/admin\/store\/\d+\/edit#product-files$/);
-    await expect(page.locator('.store-alert.success')).toContainText('پیش‌نویس ایجاد شد');
-    await expect(page.locator('input[name="title"]')).toHaveValue(productTitle);
-    await expect(page.locator('select[name="category_id"]')).toHaveValue(categoryId);
-    await expect(page.locator('input[name="price_rials"]')).toHaveValue('125000');
-    await expect(page.locator('input[name="compare_at_price_rials"]')).toHaveValue('150000');
-    await expect(page.locator('select[name="status"]')).toHaveValue('draft');
-    await expect(page.locator('#product-files')).toBeVisible();
-
-    await page.goto('/admin/store?q=' + encodeURIComponent(productTitle));
-    await expect(page.getByText(productTitle, { exact: true })).toBeVisible();
   });
 
   test('creates, replies to, closes, and rates a real support ticket', async ({ page }) => {
@@ -298,7 +501,7 @@ test.describe('Real admin product workflow', () => {
   test('admin sidebar destinations render without client-visible server errors', async ({ page }) => {
     await signInAsSeededAdmin(page);
     await page.goto('/admin');
-    const sidebar = page.locator('aside.farast-admin-nav');
+    const sidebar = page.locator('aside.farast-dashboard-nav');
     await expect(sidebar).toBeVisible();
     await expect(sidebar).toHaveAttribute('aria-label', 'ناوبری مرکز عملیات');
 
@@ -444,10 +647,10 @@ test.describe('Real admin product workflow', () => {
     }
   });
 
-  test('mobile product editor fits the viewport and its primary fields are keyboard reachable', async ({ page }) => {
+  test('mobile product intake fits the viewport and its primary controls are keyboard reachable', async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
 
-    await page.goto('/admin/store');
+    await page.goto('/admin/store/create');
     await expect(page).toHaveURL(/\/login/);
 
     await signInAsSeededAdmin(page);
@@ -457,11 +660,12 @@ test.describe('Real admin product workflow', () => {
     }));
     expect(dimensions.document).toBeLessThanOrEqual(dimensions.viewport + 1);
 
-    const title = page.locator('input[name="title"]');
+    const title = page.locator('#productEditorForm input[name="title"]');
+    const productType = page.locator('#productEditorForm select[name="type"]');
     await title.focus();
+    await expect(title).toBeFocused();
     await page.keyboard.press('Tab');
-    await expect(page.locator('select[name="type"]')).toBeFocused();
-    await page.keyboard.press('Tab');
-    await expect(page.locator('select[name="category_id"]')).toBeFocused();
+    await expect(productType).toBeFocused();
+    await expect(page.locator('[data-wizard-panel="0"]')).toBeVisible();
   });
 });

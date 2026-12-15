@@ -51,7 +51,12 @@ class DashboardWorkbenchService
     /** کاربران غیر از مشتری عادی امکان شخصی‌سازی دارند. */
     public function canPersonalize(User $user): bool
     {
-        return $user->isAdmin() || ($user->role !== null && $user->role !== 'user');
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return collect(app(AuthorizationService::class)->dashboardRoleKeys($user))
+            ->contains(fn (string $role): bool => $role !== 'user');
     }
 
     /**
@@ -107,6 +112,42 @@ class DashboardWorkbenchService
         ];
     }
 
+    /**
+     * Combine defaults from every active role assignment.
+     * An unconfigured role retains the system default (all authorized items),
+     * while mandatory items from every assigned role are unioned.
+     */
+    public function profileForUser(User $user): array
+    {
+        if ($user->isAdmin()) {
+            return ['enabled' => null, 'mandatory' => []];
+        }
+
+        $roles = app(AuthorizationService::class)->dashboardRoleKeys($user);
+        if ($roles === []) {
+            return ['enabled' => null, 'mandatory' => []];
+        }
+
+        $profiles = array_map(fn (string $role) => $this->roleProfile($role), $roles);
+        $enabled = [];
+        $hasUnrestrictedRole = false;
+        $mandatory = [];
+
+        foreach ($profiles as $profile) {
+            if ($profile['enabled'] === null) {
+                $hasUnrestrictedRole = true;
+            } else {
+                $enabled = array_merge($enabled, $profile['enabled']);
+            }
+            $mandatory = array_merge($mandatory, $profile['mandatory']);
+        }
+
+        return [
+            'enabled' => $hasUnrestrictedRole ? null : array_values(array_unique($enabled)),
+            'mandatory' => array_values(array_unique($mandatory)),
+        ];
+    }
+
     public function userProfile(User $user): array
     {
         if (isset($this->userCache[$user->id])) {
@@ -131,8 +172,7 @@ class DashboardWorkbenchService
             return $authorizedKeys;
         }
 
-        $role = $user->isAdmin() ? User::ROLE_ADMIN : (string) ($user->role ?: 'user');
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile($role);
+        $roleProfile = $this->profileForUser($user);
 
         $base = $roleProfile['enabled'] === null
             ? $authorizedKeys
@@ -232,7 +272,7 @@ class DashboardWorkbenchService
             abort(403);
         }
 
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile((string) ($user->role ?: 'user'));
+        $roleProfile = $this->profileForUser($user);
         $mandatory = array_values(array_intersect($authorizedKeys, $roleProfile['mandatory']));
         $selected = array_values(array_intersect($authorizedKeys, $selected));
 
@@ -251,6 +291,10 @@ class DashboardWorkbenchService
 
     public function resetUserPreferences(User $user): void
     {
+        if (! $this->canPersonalize($user)) {
+            abort(403);
+        }
+
         if ($this->ready()) {
             DB::table(self::TABLE)->where('scope_type', 'user')->where('scope_key', (string) $user->id)->delete();
         }

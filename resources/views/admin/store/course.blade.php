@@ -5,7 +5,7 @@
   <div class="store-container course-admin">
     <div class="store-section-head">
       <div><span class="eyebrow">مرکز مدیریت دوره</span><h1>ساختار و محتوای دوره</h1><p>{{ $product->title }} · مدیریت حرفه‌ای فصل‌ها، جلسات و منابع</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}" data-product-workspace-url="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a></div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
@@ -33,6 +33,34 @@
       </div>
       <button class="store-primary-btn" type="submit">ذخیره تنظیمات دوره</button>
     </form>
+
+    @if($courseLevelResources->isNotEmpty())
+      <section class="store-panel course-resources" aria-labelledby="course-unassigned-assets-title">
+        <div class="course-panel-title"><div><span>دارایی‌های اولیه دوره</span><h2 id="course-unassigned-assets-title">فایل‌های ذخیره‌شده در سطح دوره</h2></div><span class="course-pill">{{ $courseLevelResources->count() }} فایل</span></div>
+        <p>این فایل‌ها در مرحله ثبت اولیه دوره و بدون ساخت جلسه بارگذاری شده‌اند. برای استفاده آموزشی، هر فایل را به جلسه مناسب متصل کنید؛ فایل دوباره بارگذاری یا کپی نمی‌شود.</p>
+        @foreach($courseLevelResources as $resource)
+          <div class="course-resource-row">
+            <span><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB · {{ $resource->scan_status === 'clean' ? 'آنتی‌ویروس تأیید کرده' : ($resource->scan_status === 'warning' ? 'نیازمند بازبینی امنیتی' : 'بررسی ساختاری تکمیل شده') }}</small></span>
+            @if($course->sections->sum(fn($section) => $section->lessons->count()) > 0)
+              <form method="post" action="#" data-intake-resource-attach data-action-template="{{ route('admin.store.course.resources.attach-intake', [$product, '__LESSON__', $resource]) }}" class="course-resource-upload">
+                @csrf
+                <select name="lesson_id" required>
+                  <option value="">انتخاب فصل و جلسه</option>
+                  @foreach($course->sections as $section)
+                    @foreach($section->lessons as $lesson)
+                      <option value="{{ $lesson->id }}">{{ $section->title }} / {{ $lesson->title }}</option>
+                    @endforeach
+                  @endforeach
+                </select>
+                <button type="submit" class="store-outline-btn">اتصال به جلسه</button>
+              </form>
+            @else
+              <small>پس از ساخت اولین فصل و جلسه، امکان تخصیص این فایل فعال می‌شود.</small>
+            @endif
+          </div>
+        @endforeach
+      </section>
+    @endif
 
     <div class="course-curriculum-head"><div><span class="eyebrow">CURRICULUM BUILDER</span><h2>برنامه آموزشی</h2><p>هر فصل می‌تواند چندین جلسه و هر جلسه منابع مستقل داشته باشد.</p></div><div class="course-counts"><b>{{ $course->sections->count() }}</b><span>فصل</span><b>{{ $course->sections->sum(fn($s)=>$s->lessons->count()) }}</b><span>جلسه</span></div></div>
 
@@ -63,6 +91,7 @@
             <details class="course-lesson" @if($errors->any()) open @endif>
               <summary><span class="course-lesson-icon"><i class="fa-solid fa-{{ $lesson->lesson_type==='video'?'play':($lesson->lesson_type==='article'?'file-lines':'paperclip') }}"></i></span><span class="course-lesson-title">{{ $lesson->title }}</span><span class="course-lesson-meta">{{ $lesson->lesson_type }} · {{ $lesson->is_published?'منتشر':'پیش‌نویس' }} @if($lesson->is_preview) · نمونه رایگان @endif</span><i class="fa-solid fa-chevron-down"></i></summary>
               <div class="course-lesson-body">
+                <p><a class="store-outline-btn" href="{{ route('admin.store.course.labs.edit',[$product,$lesson]) }}">مدیریت تمرین عملی مرورگری</a></p>
                 <form method="post" action="{{ route('admin.store.course.lessons.update',[$product,$lesson]) }}" class="course-lesson-form">
                   @csrf @method('PUT')
                   <label>عنوان جلسه<input name="title" required maxlength="180" value="{{ $lesson->title }}"></label>
@@ -89,8 +118,8 @@
                       <form method="post" action="{{ route('admin.store.course.resources.delete',[$product,$lesson,$resource]) }}" onsubmit="return confirm('منبع حذف شود؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف</button></form>
                     </div>
                   @empty <p>هنوز منبعی برای این جلسه ثبت نشده است.</p> @endforelse
-                  <form method="post" action="{{ route('admin.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.jpg,.jpeg,.png,.webp,.mp4,.webm,.mp3,.m4a,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt"><button type="submit" class="store-outline-btn">بارگذاری منبع امن</button></form>
-                  <small>حداکثر بارگذاری ۲۵۶ مگابایت؛ بررسی هوشمند هر منبع تا ۲۵ مگابایت. فایل پس از اسکن اصلی در فضای خصوصی ثبت می‌شود.</small>
+                  <form method="post" action="{{ route('admin.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.tar,.gz,.bz2,.docx,.xlsx,.pptx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mov"><button type="submit" class="store-outline-btn">بارگذاری منبع</button></form>
+                  <small>حداکثر بارگذاری ۲۵۶ مگابایت؛ بررسی ساختاری داخلی پیش از ثبت انجام می‌شود و بررسی هوشمند هر منبع تا ۲۵ مگابایت اجرا می‌شود. بررسی ساختاری به‌معنای پاک‌بودن آنتی‌ویروس نیست.</small>
                 </div>
                 <form method="post" action="{{ route('admin.store.course.lessons.delete',[$product,$lesson]) }}" onsubmit="return confirm('جلسه و تمام منابع آن حذف شوند؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف جلسه</button></form>
               </div>
@@ -116,6 +145,15 @@
     @endforelse
   </div>
 </section>
+<script data-product-editor-script>
+document.querySelectorAll('[data-intake-resource-attach]').forEach((form) => {
+  form.addEventListener('submit', () => {
+    const lessonId = form.querySelector('[name="lesson_id"]')?.value;
+    if (!lessonId) return;
+    form.action = form.dataset.actionTemplate.replace('__LESSON__', encodeURIComponent(lessonId));
+  });
+});
+</script>
 @endsection
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107course1">

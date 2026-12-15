@@ -175,7 +175,7 @@ class AdminConsoleScopeIntegrityTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
         $this->actingAs($admin)
-            ->get(route('admin.integrations'))
+            ->get(route('admin.ai-providers.index'))
             ->assertOk()
             ->assertSee('هنوز ثبت نشده')
             ->assertSee('Gemini');

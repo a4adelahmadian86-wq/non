@@ -7,6 +7,7 @@ use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseAssessmentService;
+use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use RuntimeException;
@@ -17,13 +18,12 @@ class StoreCourseAssessmentController extends Controller
     {
         abort_unless($product->type === 'course' && $product->course, 404);
 
-        return StoreCourseEnrollment::query()
-            ->where('product_id', $product->id)
-            ->where('user_id', $request->user()->id)
-            ->where('starts_at', '<=', now())
-            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
-            ->latest('id')
-            ->firstOrFail();
+        $enrollment = app(StoreCourseEnrollmentService::class)
+            ->activeEnrollmentFor($request->user(), $product);
+
+        abort_unless($enrollment, 404);
+
+        return $enrollment;
     }
 
     private function assessment(StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseEnrollment $enrollment): StoreCourseAssessment
@@ -59,7 +59,7 @@ class StoreCourseAssessmentController extends Controller
         $assessment = $this->assessment($product, $assessment, $enrollment);
 
         try {
-            $attempt = $service->start($assessment, $enrollment);
+            $service->start($assessment, $enrollment);
         } catch (RuntimeException $exception) {
             return back()->withErrors(['assessment' => $this->message($exception->getMessage())]);
         }

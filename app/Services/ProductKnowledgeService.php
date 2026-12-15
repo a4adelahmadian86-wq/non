@@ -25,8 +25,28 @@ class ProductKnowledgeService
         $includeProductMetadata = $forReview || $metadataReview['approved'];
 
         $maxCharacters = max(1000, min(120000, $maxCharacters));
+        $knowledgeApproval = null;
+        if (! $forReview && $useKnowledgeBundle) {
+            $knowledgeApproval = $this->metadataReviewGate->checkKnowledge($product);
+            if (! ($knowledgeApproval['approved'] ?? false)) {
+                return [
+                    'product_id' => (int) $product->id,
+                    'product_title' => $includeProductMetadata ? (string) $product->title : null,
+                    'product_type' => (string) $product->type,
+                    'download_policy' => $includeProductMetadata ? (string) $product->download_policy : null,
+                    'knowledge_status' => 'not_available',
+                    'source_count' => 0,
+                    'remaining_character_budget' => $maxCharacters,
+                    'access_scope' => $sampleOnly ? 'public_sample_only' : 'purchased_full_document',
+                    'product_metadata_status' => $includeProductMetadata ? 'approved' : 'not_approved',
+                    'sources' => [],
+                    'grounding_instruction' => 'Use only reviewer-approved knowledge bundles from the private knowledge drive. If the bundle is missing, stale, or unavailable, state that the information is unknown.',
+                ];
+            }
+        }
+
         $product->loadMissing(['files.document.artifacts']);
-        $this->hydrateProductDocuments($product, $useKnowledgeBundle);
+        $this->hydrateProductDocuments($product, $useKnowledgeBundle, $forReview, $knowledgeApproval);
 
         $sources = [];
         $remaining = $maxCharacters;
@@ -34,6 +54,9 @@ class ProductKnowledgeService
         foreach ($product->files->where('is_active', true)->sortByDesc('is_primary') as $file) {
             $document = $file->document;
             if (! $document || ! in_array($document->processing_status, ['completed', 'extracted', 'partial'], true)) {
+                continue;
+            }
+            if (! $forReview && $useKnowledgeBundle && ! (bool) $document->getAttribute('_private_knowledge_bundle_available')) {
                 continue;
             }
             if (! hash_equals((string) $file->sha256, (string) $document->source_sha256)) {
@@ -111,9 +134,20 @@ class ProductKnowledgeService
             $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
             $expectedBatches = (int) ($completeness['analysis_batch_count'] ?? $review['analysis_batch_count'] ?? 0);
             $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $review['successful_analysis_batches'] ?? 0);
+            $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+            $audioReviewCompleted = in_array('completed', [
+                $providers['provider_broker_transcription'] ?? null,
+                $providers['cloudflare_transcription'] ?? null,
+                $providers['groq_transcription'] ?? null,
+            ], true);
+            $transcriptionComplete = $detectedType !== 'audio'
+                || ($audioReviewCompleted && $transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+            $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
+                && ! (bool) ($inspection['extraction_truncated'] ?? false)
+                && $transcriptionComplete;
             $visionReviewCompleted = in_array(
                 'completed',
-                [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
+                [$providers['provider_broker_vision'] ?? null, $providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
                 true
             );
             $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
@@ -135,7 +169,7 @@ class ProductKnowledgeService
                 && $successfulBatches >= $expectedBatches
                 && in_array(
                     'completed',
-                    [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
+                    [$providers['provider_broker_text'] ?? null, $providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
                     true
                 )
                 && (bool) ($completeness['analysis_batches_complete'] ?? false);
@@ -144,6 +178,7 @@ class ProductKnowledgeService
                 && $visualReviewComplete
                 && (int) ($inspection['extracted_characters'] ?? 0) === 0;
             $semanticReviewComplete = $visualInventoryComplete
+                && $transcriptionComplete
                 && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
 
             $sources[] = [
@@ -153,7 +188,7 @@ class ProductKnowledgeService
                 'source_type' => (string) ($document->detected_type ?: $file->mime),
                 'processing_status' => (string) $document->processing_status,
                 'semantic_review_complete' => $semanticReviewComplete,
-                'extraction_complete' => (bool) ($completeness['extraction_complete'] ?? false),
+                'extraction_complete' => $extractionComplete,
                 'analysis_batch_count' => (int) ($completeness['analysis_batch_count'] ?? data_get($review, 'analysis_batch_count', 0)),
                 'successful_analysis_batches' => (int) ($completeness['successful_analysis_batches'] ?? data_get($review, 'successful_analysis_batches', 0)),
                 'page_count' => $document->page_count,
@@ -161,6 +196,8 @@ class ProductKnowledgeService
                 'character_count' => $document->character_count,
                 'summary' => $sampleOnly ? null : data_get($review, 'summary'),
                 'findings' => $sampleOnly ? [] : data_get($review, 'findings', []),
+                'warnings' => $sampleOnly ? [] : (array) data_get($review, 'warnings', []),
+                'media_reports' => $sampleOnly ? [] : (array) data_get($review, 'media_reports', []),
                 'facts' => $facts,
                 'fact_count' => count($facts),
                 'chunks' => $chunks,
@@ -292,8 +329,13 @@ class ProductKnowledgeService
             $successful = (int) ($completeness['successful_analysis_batches'] ?? $review['successful_analysis_batches'] ?? 0);
             $detectedType = (string) ($inspection['detected_type'] ?? $document->detected_type ?? '');
             $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+            $audioReviewCompleted = in_array('completed', [
+                $providers['provider_broker_transcription'] ?? null,
+                $providers['cloudflare_transcription'] ?? null,
+                $providers['groq_transcription'] ?? null,
+            ], true);
             $transcriptionComplete = $detectedType !== 'audio'
-                || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+                || ($audioReviewCompleted && $transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
             $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
                 && ! (bool) ($inspection['extraction_truncated'] ?? false)
                 && $transcriptionComplete;
@@ -306,7 +348,7 @@ class ProductKnowledgeService
                     && ! ($detectedType === 'audio' && ! $transcriptionKnown));
             $visionReviewCompleted = in_array(
                 'completed',
-                [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
+                [$providers['provider_broker_vision'] ?? null, $providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
                 true
             );
             if ($detectedType === 'image' && $visionReviewCompleted) {
@@ -325,7 +367,7 @@ class ProductKnowledgeService
                 && $successful >= $expected
                 && in_array(
                     'completed',
-                    [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
+                    [$providers['provider_broker_text'] ?? null, $providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
                     true
                 )
                 && (bool) ($completeness['analysis_batches_complete'] ?? false);
@@ -525,8 +567,12 @@ class ProductKnowledgeService
         ];
     }
 
-    private function hydrateProductDocuments(StoreProduct $product, bool $useKnowledgeBundle = true): void
-    {
+    private function hydrateProductDocuments(
+        StoreProduct $product,
+        bool $useKnowledgeBundle = true,
+        bool $forReview = false,
+        ?array $validatedApproval = null
+    ): void {
         if (! $useKnowledgeBundle) {
             return;
         }
@@ -553,15 +599,53 @@ class ProductKnowledgeService
             return;
         }
 
-        // Recompute the SQL-backed approval snapshot once, then reuse it for every
-        // document bundle instead of rebuilding the entire product snapshot per file.
-        $approval = $this->metadataReviewGate->checkKnowledge($product, false);
-        if (! ($approval['approved'] ?? false)) {
-            return;
+        if (! $forReview) {
+            $validatedApproval ??= $this->metadataReviewGate->checkKnowledge($product);
+            if (! ($validatedApproval['approved'] ?? false)) {
+                foreach ($documents as $document) {
+                    $this->clearUnpublishedKnowledgeFromMemory($document);
+                }
+                return;
+            }
         }
 
         foreach ($documents as $document) {
-            $this->bundleReader->hydrateDocument($document, $approval);
+            if ($forReview) {
+                // The supervisor may inspect historical approved bundles even when a
+                // newer metadata change makes their approval stale. New SQL staging is
+                // used only until its first verified private-bundle publication.
+                $document->setAttribute('_private_knowledge_bundle_available', $this->bundleReader->hydrateDocument($document, null, true));
+                continue;
+            }
+
+            $hydrated = $this->bundleReader->hydrateDocument($document, $validatedApproval);
+            $document->setAttribute('_private_knowledge_bundle_available', $hydrated);
+            if (! $hydrated) {
+                // Never let an AI consumer fall back to document text that is still in
+                // SQL staging or to a bundle that failed checksum/approval validation.
+                $document->setRelation('chunks', collect());
+                $document->setRelation('facts', collect());
+                $document->setRelation('pages', collect());
+                $structure = (array) ($document->structure_json ?? []);
+                $review = (array) data_get($structure, 'ai_review', []);
+                unset($review['summary'], $review['findings'], $review['warnings'], $review['media_reports']);
+                $structure['ai_review'] = $review;
+                $document->setAttribute('structure_json', $structure);
+            }
         }
+    }
+
+    private function clearUnpublishedKnowledgeFromMemory(\App\Models\StoreProductDocument $document): void
+    {
+        $document->setRelation('chunks', collect());
+        $document->setRelation('facts', collect());
+        $document->setRelation('pages', collect());
+        $document->setAttribute('_private_knowledge_bundle_available', false);
+
+        $structure = (array) ($document->structure_json ?? []);
+        $review = (array) data_get($structure, 'ai_review', []);
+        unset($review['summary'], $review['findings'], $review['warnings'], $review['media_reports']);
+        $structure['ai_review'] = $review;
+        $document->setAttribute('structure_json', $structure);
     }
 }

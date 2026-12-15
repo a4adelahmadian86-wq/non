@@ -163,7 +163,7 @@
             @endforelse
           </div>
         @endif
-        @include('shared.discussions', ['context' => 'product', 'targetKey' => (string) $product->id, 'entries' => $discussions, 'counts' => $discussionCounts, 'averageRating' => $averageRating, 'ratingBreakdown' => $ratingBreakdown])
+        @include('shared.discussions', ['context' => 'product', 'targetKey' => (string) $product->id, 'entries' => $discussions, 'counts' => $discussionCounts, 'averageRating' => $averageRating, 'ratingBreakdown' => $ratingBreakdown, 'canReview' => $canReview, 'isCourse' => $product->type === 'course', 'courseLessons' => $courseLessons])
       </section>
 
       <aside class="store-buy-card" id="store-buy-card">

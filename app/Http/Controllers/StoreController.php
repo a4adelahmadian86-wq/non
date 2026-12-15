@@ -13,6 +13,7 @@ use App\Models\StoreLibraryItem;
 use App\Models\StoreWishlist;
 use App\Models\StoreCouponAssignment;
 use App\Services\MarketingSignalService;
+use App\Services\StoreCourseEnrollmentService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -97,7 +98,7 @@ class StoreController extends Controller
             'files' => fn ($query) => $query
                 ->where('purpose', 'product_download')
                 ->where('is_active', true)
-                ->whereIn('scan_status', ['clean', 'legacy'])
+                ->whereIn('scan_status', ['clean', 'legacy', 'structural'])
                 ->orderByDesc('is_primary')
                 ->orderByDesc('id')
                 ->select(['id', 'product_id', 'original_name', 'mime', 'size_bytes', 'version', 'is_primary', 'scan_status']),
@@ -184,9 +185,16 @@ class StoreController extends Controller
             ->values();
         $hasPreview = $showPreviews->isNotEmpty();
         $title = $product->seo_title ?: $product->title;
+        // Course ratings require the same active enrollment used by the learner area.
+        // Asking a question remains available to every authenticated site member.
+        $canReview = $product->type !== 'course'
+            || ($request->user() && app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(), $product) !== null);
+        $courseLessons = $product->type === 'course'
+            ? ($product->course?->sections?->flatMap(fn ($section) => $section->lessons)->filter(fn ($lesson) => $lesson->is_published)->values() ?? collect())
+            : collect();
         $discussionSort = in_array(request()->query('discussion_sort'), ['helpful','newest','oldest','highest_rated','most_replied'], true) ? request()->query('discussion_sort') : 'newest';
         if (Schema::hasTable('content_discussions')) {
-            $discussions = ContentDiscussion::query()->where('target_type', 'product')->where('target_key', (string) $product->id)->whereNull('parent_id')->where('status', 'approved')->withExists(['user as is_verified_purchase' => fn ($q) => $q->whereHas('orders', fn ($orders) => $orders->where('status', 'paid')->whereNotNull('paid_at')->whereHas('storeItems', fn ($items) => $items->where('product_id', $product->id)))])->withExists(['subscriptions as is_following' => fn ($q) => $q->where('user_id', auth()->id() ?? 0)])->withCount(['subscriptions as followers_count', 'replies as replies_count' => fn ($q) => $q->where('status', 'approved'), 'reactions as likes_count' => fn ($q) => $q->where('type', 'like'), 'reactions as dislikes_count' => fn ($q) => $q->where('type', 'dislike')])->with(['user', 'reactions' => fn ($q) => $q->where('user_id', auth()->id()), 'replies' => fn ($q) => $q->where('status', 'approved')->withCount(['reactions as likes_count' => fn ($r) => $r->where('type', 'like'), 'reactions as dislikes_count' => fn ($r) => $r->where('type', 'dislike')])->with(['user', 'reactions' => fn ($r) => $r->where('user_id', auth()->id())])->oldest()])->when($discussionSort==='helpful', fn($q)=>$q->orderByRaw("(SELECT COUNT(*) FROM discussion_reactions dr WHERE dr.discussion_id = content_discussions.id AND dr.type = 'like') - (SELECT COUNT(*) FROM discussion_reactions dr2 WHERE dr2.discussion_id = content_discussions.id AND dr2.type = 'dislike') DESC"))
+            $discussions = ContentDiscussion::query()->where('target_type', 'product')->where('target_key', (string) $product->id)->whereNull('parent_id')->where('status', 'approved')->withExists(['user as is_verified_purchase' => fn ($q) => $q->whereHas('orders', fn ($orders) => $orders->where('status', 'paid')->whereNotNull('paid_at')->whereHas('storeItems', fn ($items) => $items->where('product_id', $product->id)))])->withExists(['subscriptions as is_following' => fn ($q) => $q->where('user_id', auth()->id() ?? 0)])->withCount(['subscriptions as followers_count', 'replies as replies_count' => fn ($q) => $q->where('status', 'approved'), 'reactions as likes_count' => fn ($q) => $q->where('type', 'like'), 'reactions as dislikes_count' => fn ($q) => $q->where('type', 'dislike')])->with(['user', 'courseLesson', 'reactions' => fn ($q) => $q->where('user_id', auth()->id()), 'replies' => fn ($q) => $q->where('status', 'approved')->withCount(['reactions as likes_count' => fn ($r) => $r->where('type', 'like'), 'reactions as dislikes_count' => fn ($r) => $r->where('type', 'dislike')])->with(['user', 'reactions' => fn ($r) => $r->where('user_id', auth()->id())])->oldest()])->when($discussionSort==='helpful', fn($q)=>$q->orderByRaw("(SELECT COUNT(*) FROM discussion_reactions dr WHERE dr.discussion_id = content_discussions.id AND dr.type = 'like') - (SELECT COUNT(*) FROM discussion_reactions dr2 WHERE dr2.discussion_id = content_discussions.id AND dr2.type = 'dislike') DESC"))
                 ->when($discussionSort==='oldest', fn($q)=>$q->oldest())
                 ->when($discussionSort==='most_replied', fn($q)=>$q->orderByDesc('replies_count')->orderByDesc('created_at'))
                 ->when($discussionSort==='highest_rated', fn($q)=>$q->orderByDesc('rating')->orderByDesc('created_at'))
@@ -205,7 +213,7 @@ class StoreController extends Controller
             $ratingBreakdown = [];
         }
 
-        return view('store.product', compact('product', 'related', 'alsoViewed', 'inWishlist', 'inLater', 'smartOffer', 'hasPreview', 'showPreviews', 'title', 'discussions', 'discussionCounts', 'averageRating', 'ratingBreakdown', 'discussionSort'));
+        return view('store.product', compact('product', 'related', 'alsoViewed', 'inWishlist', 'inLater', 'smartOffer', 'hasPreview', 'showPreviews', 'title', 'discussions', 'discussionCounts', 'averageRating', 'ratingBreakdown', 'discussionSort', 'canReview', 'courseLessons'));
     }
 
     public function trackSmartOfferInteraction(Request $request, StoreCouponAssignment $assignment, MarketingSignalService $signals)
@@ -497,7 +505,7 @@ class StoreController extends Controller
         $product = StoreProduct::with([
             'previews' => fn ($query) => $query->where('is_active', true)->orderBy('sort_order'),
             'files' => fn ($query) => $query->where('purpose', 'product_download')
-                ->where('is_primary', true)->where('is_active', true)->where('scan_status', 'clean')->orderByDesc('id'),
+                ->where('is_primary', true)->where('is_active', true)->whereIn('scan_status', ['clean', 'structural'])->orderByDesc('id'),
         ])->published()->where('slug', $slug)->firstOrFail();
 
         $user = request()->user();
@@ -520,17 +528,35 @@ class StoreController extends Controller
             $document = $primaryFile?->document;
             if ($document) {
                 $document->loadMissing(['artifacts']);
-                $bundleReader->hydrateDocument($document);
+                $bundleReader->hydrateDocument($document, null, true);
                 $structure = (array) ($document->structure_json ?? []);
                 $sourceMatches = (int) $document->product_id === (int) $product->id
                     && (int) $document->product_file_id === (int) $primaryFile->id
                     && filled($primaryFile->sha256)
                     && hash_equals((string) $primaryFile->sha256, (string) $document->source_sha256);
+                $sourceExtension = strtolower(pathinfo((string) $primaryFile->original_name, PATHINFO_EXTENSION));
+                $isOriginalPdf = $document->detected_type === 'pdf'
+                    || $sourceExtension === 'pdf'
+                    || strtolower((string) $primaryFile->mime) === 'application/pdf';
+                $readerPages = $document->pages;
                 $readerReady = $sourceMatches
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
                     && (bool) data_get($structure, 'reader.ready', false);
 
-                if ($readerReady && $document->pages->isNotEmpty()) {
+                if ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty()) {
+                    // Full page data is unavailable from both the private bundle and SQL.
+                    // Never show a sample as if it were the purchased document.
+                    return response()
+                        ->view('store.reader-unavailable', [
+                            'product' => $product,
+                            'unavailableReason' => 'document_bundle_unavailable',
+                        ], 503)
+                        ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+                }
+
+                // A PDF's original, access-controlled source remains readable even when
+                // its optional encrypted extraction bundle cannot be hydrated.
+                if ($readerReady && ($readerPages->isNotEmpty() || $isOriginalPdf)) {
                     $readerDocument = $document;
                     $readerMode = 'document';
                     // Artifact locations may be managed remote volumes; never probe them via a Laravel disk directly.
@@ -588,11 +614,6 @@ class StoreController extends Controller
                         $readerAudioPollUrl = route('store.reader.audio', [$product, $document]).'?version=3';
                     }
 
-                    $sourceExtension = strtolower(pathinfo((string) $primaryFile->original_name, PATHINFO_EXTENSION));
-                    $isOriginalPdf = $document->detected_type === 'pdf'
-                        || $sourceExtension === 'pdf'
-                        || strtolower((string) $primaryFile->mime) === 'application/pdf';
-
                     if ($isOriginalPdf) {
                         // The original PDF is the visual source. Extracted page text remains
                         // available for search/accessibility, never as a replacement for the PDF page.
@@ -606,7 +627,7 @@ class StoreController extends Controller
                             'reader_pdf_url' => route('store.reader.pdf', $product),
                         ]]);
                     } else {
-                        $previews = $document->pages->map(function ($page) use ($product) {
+                        $previews = $readerPages->map(function ($page) use ($product) {
                             $label = match ($page->page_kind) {
                                 'pdf_page' => 'صفحه '.$page->page_number,
                                 'slide' => 'اسلاید '.$page->page_number,
@@ -805,7 +826,7 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->where('scan_status', 'clean')
+            ->whereIn('scan_status', ['clean', 'structural'])
             ->firstOrFail();
         $document = $file->document()->first();
         abort_unless(
@@ -927,11 +948,11 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->where('scan_status', 'clean')
+            ->whereIn('scan_status', ['clean', 'structural'])
             ->firstOrFail();
         $document = $file->document;
         if ($document) {
-            $bundleReader->hydrateDocument($document);
+            $bundleReader->hydrateDocument($document, null, true);
         }
         abort_unless(
             $document
@@ -1023,7 +1044,7 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->where('scan_status', 'clean')
+            ->whereIn('scan_status', ['clean', 'structural'])
             ->firstOrFail();
         abort_unless(
             (int) $document->product_id === (int) $product->id

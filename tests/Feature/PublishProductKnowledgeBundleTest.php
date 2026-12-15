@@ -91,14 +91,19 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'product_file_id' => $file->id,
             'source_sha256' => $sourceHash,
             'processing_status' => 'completed',
-            'detected_type' => 'txt',
+            'detected_type' => 'pdf',
             'structure_json' => [
                 'ai_review' => [
                     'summary' => 'A reviewed factual summary',
                     'findings' => ['A source-grounded finding'],
+                    'warnings' => ['No unsupported claims detected.'],
+                    'media_reports' => ['visual' => 'A verified visual report.'],
                     'analysis_batch_count' => 1,
                     'successful_analysis_batches' => 1,
-                    'provider_status' => ['gemini' => 'completed'],
+                    'provider_status' => [
+                        'provider_broker_text' => 'completed',
+                        'provider_broker_vision' => 'completed',
+                    ],
                 ],
                 'completeness' => [
                     'extraction_complete' => true,
@@ -107,8 +112,11 @@ class PublishProductKnowledgeBundleTest extends TestCase
                     'successful_analysis_batches' => 1,
                 ],
                 'inspection' => [
-                    'detected_type' => 'txt',
+                    'detected_type' => 'pdf',
                     'extracted_characters' => 40,
+                    'embedded_image_count' => 1,
+                    'visual_inventory_complete' => true,
+                    'visual_review_truncated' => false,
                     'extraction_truncated' => false,
                 ],
             ],
@@ -123,6 +131,27 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'content_text' => $chunkText,
             'content_sha256' => hash('sha256', $chunkText),
             'metadata_json' => [],
+        ]);
+        $document->facts()->create([
+            'source_sha256' => $sourceHash,
+            'fact_type' => 'specification',
+            'fact_key' => 'reviewed_value',
+            'fact_value' => 'verified',
+            'evidence_text' => $chunkText,
+            'locator_json' => ['page' => 1],
+            'verification_status' => 'evidence_backed',
+        ]);
+        $document->pages()->create([
+            'page_number' => 1,
+            'page_kind' => 'pdf_page',
+            'locator_key' => 'page:1',
+            'locator_json' => ['page' => 1, 'reader_page' => 1, 'content_blocks' => [
+                ['type' => 'paragraph', 'text' => 'Page evidence.'],
+            ]],
+            'content_text' => 'Page evidence.',
+            'content_html' => '<section><p>Page evidence.</p></section>',
+            'content_sha256' => hash('sha256', 'Page evidence.'),
+            'has_extracted_text' => true,
         ]);
 
         $job = new PublishProductKnowledgeBundle((int) $document->id);
@@ -181,6 +210,9 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertNull(data_get($document->fresh()->structure_json, 'knowledge_bundle'));
 
         $this->approveKnowledgeSnapshot($product);
+        $stagedContext = app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh());
+        $this->assertSame([], $stagedContext['sources'], 'AI consumers must not read SQL staging before a verified private bundle exists.');
+        $this->assertSame(1, $document->chunks()->count(), 'The reviewer staging remains available until the bundle is published.');
         $currentApproval = $metadataReviewGate->checkKnowledge($product->fresh());
         $this->assertTrue($currentApproval['approved'], json_encode($currentApproval));
         $chunkText = $staleChunkText;
@@ -235,12 +267,60 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $this->assertSame('Knowledge test product', $bundlePayload['product_metadata']['title']);
         $this->assertSame('test-review-'.$product->id, $bundlePayload['review']['product_supervisor_review_id']);
         $this->assertMatchesRegularExpression('/^[a-f0-9]{64}$/', $bundlePayload['review']['product_supervisor_snapshot_sha256']);
+        $this->assertSame('A verified visual report.', $bundlePayload['review']['media_reports']['visual']);
+        $this->assertSame('No unsupported claims detected.', $bundlePayload['review']['warnings'][0]);
         $this->assertSame($chunkText, $bundlePayload['chunks'][0]['content']);
+        $this->assertSame('verified', $bundlePayload['facts'][0]['value']);
+        $this->assertSame('Page evidence.', $bundlePayload['pages'][0]['content']);
+        $this->assertSame(0, $document->chunks()->count());
+        $this->assertSame(0, $document->facts()->count());
+        $this->assertSame(0, $document->pages()->count());
+        $this->assertTrue((bool) data_get($document->fresh()->structure_json, 'knowledge_bundle.sql_staging_cleared'));
+        $persistedReview = (array) data_get($document->fresh()->structure_json, 'ai_review', []);
+        $this->assertArrayNotHasKey('summary', $persistedReview);
+        $this->assertArrayNotHasKey('findings', $persistedReview);
+        $this->assertArrayNotHasKey('media_reports', $persistedReview);
+        $approvedContext = app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh());
+        $this->assertSame($chunkText, data_get($approvedContext, 'sources.0.chunks.0.content'));
+        $this->assertSame('A verified visual report.', data_get($approvedContext, 'sources.0.media_reports.visual'));
         $this->assertSame(1, (int) data_get(StorageManagedFile::findOrFail($bundleReference['managed_file_id'])->metadata, 'knowledge_bundle_encryption_version'));
         $hydratedDocument = $document->fresh(['file', 'product']);
         $bundleReader = app(ProductKnowledgeBundleReader::class);
         $this->assertTrue($bundleReader->hydrateDocument($hydratedDocument));
         $this->assertSame($chunkText, $hydratedDocument->chunks->first()->content_text);
+
+        // If an optional bundle helper is unavailable, the AI reader fails closed.
+        // SQL staging has already been pruned, so it must not become a fallback source.
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleLocalCache::class, function (): never {
+            throw new \RuntimeException('Optional knowledge cache is unavailable.');
+        });
+        $fallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($fallbackDocument, $currentApproval));
+        $this->assertFalse($fallbackDocument->relationLoaded('chunks'));
+        $this->assertSame(0, $fallbackDocument->chunks()->count());
+        $this->assertSame([], app(\App\Services\ProductKnowledgeService::class)->contextForProduct($product->fresh())['sources']);
+        $this->app->instance(
+            \App\Services\Storage\KnowledgeBundleLocalCache::class,
+            new \App\Services\Storage\KnowledgeBundleLocalCache()
+        );
+
+        $this->app->bind(\App\Services\Storage\KnowledgeBundleCipher::class, function (): never {
+            throw new \Illuminate\Contracts\Container\BindingResolutionException(
+                'Target class [App\Services\Storage\KnowledgeBundleCipher] does not exist.'
+            );
+        });
+        $cipherFallbackDocument = $document->fresh(['file', 'product']);
+        $this->assertFalse($bundleReader->hydrateDocument($cipherFallbackDocument, $currentApproval));
+        $this->assertFalse($cipherFallbackDocument->relationLoaded('chunks'));
+        $this->assertSame(0, $cipherFallbackDocument->chunks()->count());
+        $this->app->instance(
+            \App\Services\Storage\KnowledgeBundleCipher::class,
+            new \App\Services\Storage\KnowledgeBundleCipher()
+        );
+
+        $this->assertSame('verified', $hydratedDocument->facts->first()->fact_value);
+        $this->assertSame('Page evidence.', $hydratedDocument->pages->first()->content_text);
+        $this->assertSame('A verified visual report.', data_get($hydratedDocument->structure_json, 'ai_review.media_reports.visual'));
 
         // A second read must use the checksum-verified encrypted local cache,
         // not fetch the same object again from the authoritative storage volume.
@@ -260,6 +340,26 @@ class PublishProductKnowledgeBundleTest extends TestCase
         $firstVersion = (int) $bundleReference['version'];
         $firstFingerprint = (string) $bundleReference['content_sha256'];
 
+        // Re-review after metadata changes must read the old approved bundle from Arvan,
+        // not depend on the SQL staging rows that were pruned after publication.
+        $product->update(['description' => 'Updated product description requiring a fresh review.']);
+        $this->assertFalse($metadataReviewGate->checkKnowledge($product->fresh())['approved']);
+        $reviewSettings = (array) data_get($product->fresh()->metadata, 'ai_supervisor', []);
+        $reReviewSnapshot = app(ProductSupervisorSnapshotBuilder::class)->buildReviewSnapshot($product->fresh(), $reviewSettings);
+        $this->assertSame($chunkText, data_get($reReviewSnapshot, 'document_knowledge.sources.0.chunks.0.content'));
+        $this->approveKnowledgeSnapshot($product);
+        $this->assertTrue($metadataReviewGate->checkKnowledge($product->fresh())['approved']);
+        $job->handle(app(StorageManager::class), $metadataReviewGate);
+        $document->refresh();
+        $bundleReference = (array) data_get($document->structure_json, 'knowledge_bundle', []);
+        $this->assertGreaterThan($firstVersion, (int) $bundleReference['version']);
+        $this->assertSame(0, $document->chunks()->count());
+        $this->assertSame(0, $document->facts()->count());
+        $this->assertSame(0, $document->pages()->count());
+        $firstManagedId = (int) $bundleReference['managed_file_id'];
+        $firstVersion = (int) $bundleReference['version'];
+        $firstFingerprint = (string) $bundleReference['content_sha256'];
+
         // A retry hours later must reuse the same immutable bundle despite the
         // document's updated_at changing when its pointer was written.
         \Illuminate\Support\Carbon::setTestNow(now()->addHours(6));
@@ -267,7 +367,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
 
         $document->refresh();
         $retryPointer = (array) data_get($document->structure_json, 'knowledge_bundle', []);
-        $this->assertSame(1, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
+        $this->assertSame(2, StorageManagedFile::query()->where('source_module', 'ai-knowledge-bundle')->count());
         $this->assertSame($firstManagedId, (int) $retryPointer['managed_file_id']);
         $this->assertSame($firstVersion, (int) $retryPointer['version']);
         $this->assertSame($firstFingerprint, (string) $retryPointer['content_sha256']);

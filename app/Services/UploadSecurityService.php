@@ -24,7 +24,7 @@ class UploadSecurityService
         'jpg','jpeg','png','webp','gif','mp3','wav','ogg','flac','m4a','mp4','webm','mov',
     ];
 
-    public function inspect(string $path, ?string $expectedMime = null, ?int $maxBytes = null, ?array $allowedMimes = null): array
+    public function inspect(string $path, ?string $expectedMime = null, ?int $maxBytes = null, ?array $allowedMimes = null, bool $runAntivirus = true): array
     {
         $disk = Storage::disk('private');
         if (! $disk->exists($path)) {
@@ -146,9 +146,27 @@ class UploadSecurityService
             $inspection['metadata_notes'][] = 'تعداد صفحات سند آفیس تا زمان تبدیل کنترل‌شده به PDF قطعی نیست.';
         }
 
+        $antivirus = $runAntivirus
+            ? app(ClamAvScanner::class)->scan($absolutePath)
+            : ['status' => 'not_requested', 'engine' => null, 'scanned_at' => null, 'error_code' => null];
+
+        $inspection['antivirus_status'] = (string) ($antivirus['status'] ?? 'error');
+        $inspection['antivirus_engine'] = $antivirus['engine'] ?? null;
+        $inspection['antivirus_scanned_at'] = $antivirus['scanned_at'] ?? null;
+        $inspection['antivirus_error_code'] = $antivirus['error_code'] ?? null;
+        if ($inspection['antivirus_status'] === 'infected') {
+            $inspection['risk_level'] = 'blocked';
+            $inspection['findings'][] = 'antivirus_malware_detected';
+        }
+        if ($inspection['antivirus_status'] === 'clean') {
+            $inspection['scan_label'] = 'بررسی ایستای داخلی فراست + آنتی‌ویروس ClamAV';
+            $inspection['security_notice'] = 'فایل از بررسی ایستای داخلی و اسکن ClamAV عبور کرده است؛ هیچ اسکن ضدبدافزاری تضمین کشف همه تهدیدها را نمی‌دهد.';
+        } else {
+            $inspection['security_notice'] = 'این نتیجه بررسی ایستای داخلی است و تضمین کشف همه بدافزارهای ناشناخته نیست. تا تأیید آنتی‌ویروس، فایل قابل تحویل به فراگیر یا خریدار نیست.';
+        }
+
         $inspection['safe'] = $inspection['risk_level'] !== 'blocked';
         $inspection['sandbox_required'] = true;
-        $inspection['security_notice'] = 'این نتیجه بررسی ایستای داخلی است و تضمین کشف همه بدافزارهای ناشناخته نیست. فایل هرگز اجرا نمی‌شود.';
 
         return $inspection;
     }

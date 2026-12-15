@@ -75,9 +75,9 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 
 @endif
 <main id="app-main" class="{{ $isDashboard ? 'dashboard-shell' : '' }}">
-@if($isDashboard && !$isAdmin && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
+@if($isDashboard && auth()->check())<div class="dashboard-shell-inner">@include('components.dashboard-navigation')@endif
 @yield('content')
-@if($isDashboard && !$isAdmin && auth()->check())</div>@endif
+@if($isDashboard && auth()->check())</div>@endif
 </main>
 @if(!$isReader && !$isEditor && !$isAdmin && !$isDashboard && !$isAuthPage)
 <nav class="farast-mobile-dock" aria-label="ناوبری سریع فراست">
@@ -143,53 +143,6 @@ if(!$isReader&&!$isEditor&&!$isAdmin&&!$isDashboard){if(\Illuminate\Support\Faca
 @endif
 @if($isEditor)<script src="/js/editor-layout.js?v=20261014a"></script><script src="/js/editor-core.js?v=20261014g"></script><script src="/js/editor-agent.js?v=20261010a"></script><script src="/js/farast-voice.js?v=20261031serveronly5"></script>@endif
 @stack('scripts')@if(!$isReader)<script>
-(() => {
-  const shell = document.querySelector('.farast-admin');
-  const sidebar = shell?.querySelector('.farast-admin-nav');
-  const nav = sidebar?.querySelector('nav');
-  if (!shell || !sidebar || !nav) return;
-
-  nav.id = nav.id || 'farast-admin-sidebar-links';
-  const toggle = document.createElement('button');
-  toggle.type = 'button';
-  toggle.className = 'farast-admin-nav-toggle';
-  toggle.setAttribute('aria-controls', nav.id);
-  toggle.innerHTML = '<i class="fa-solid fa-angles-right" aria-hidden="true"></i><span></span>';
-  sidebar.insertBefore(toggle, nav);
-
-  const storageKey = 'farast-admin-sidebar-state-v1';
-  const readPreference = () => {
-    try { return window.localStorage.getItem(storageKey); } catch (_) { return null; }
-  };
-  const savePreference = value => {
-    try { window.localStorage.setItem(storageKey, value); } catch (_) {}
-  };
-  const applyState = expanded => {
-    shell.classList.toggle('is-nav-expanded', expanded);
-    shell.classList.toggle('is-nav-collapsed', !expanded);
-    toggle.setAttribute('aria-expanded', String(expanded));
-    toggle.setAttribute('aria-label', expanded ? 'جمع کردن منوی مدیریت' : 'باز کردن منوی مدیریت');
-    toggle.title = expanded ? 'جمع کردن منوی مدیریت' : 'باز کردن منوی مدیریت';
-    toggle.querySelector('i').className = expanded
-      ? 'fa-solid fa-angles-right' : 'fa-solid fa-angles-left';
-    toggle.querySelector('span').textContent = expanded ? 'جمع کردن منو' : 'باز کردن منو';
-  };
-
-  const preference = readPreference();
-  const initiallyExpanded = preference === 'expanded'
-    ? true
-    : preference === 'collapsed'
-      ? false
-      : !window.matchMedia('(max-width: 1200px)').matches;
-  applyState(initiallyExpanded);
-
-  toggle.addEventListener('click', () => {
-    const expanded = !shell.classList.contains('is-nav-expanded');
-    applyState(expanded);
-    savePreference(expanded ? 'expanded' : 'collapsed');
-  });
-})();
-</script><script>
 (() => {
   const toggle = document.querySelector('[data-mobile-nav-toggle]');
   const nav = document.getElementById('primaryNavigation');

@@ -43,7 +43,7 @@ class GeminiProviderHealthProbeTest extends TestCase
             && ! str_contains($request->url(), 'test-gemini-secret')
         );
 
-        $this->get(route('admin.integrations'))
+        $this->get(route('admin.ai-providers.index'))
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $gemini = collect($providers)->firstWhere('provider', 'gemini');
@@ -86,7 +86,7 @@ class GeminiProviderHealthProbeTest extends TestCase
             ->assertJsonPath('ok', false)
             ->assertJsonMissingPath('error');
 
-        $this->get(route('admin.integrations'))
+        $this->get(route('admin.ai-providers.index'))
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $gemini = collect($providers)->firstWhere('provider', 'gemini');
@@ -124,8 +124,8 @@ class GeminiProviderHealthProbeTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
         $this->actingAs($admin)
-            ->get(route('admin.integrations'))
+            ->get(route('admin.ai-providers.index'))
             ->assertOk()
-            ->assertSee('تست اتصال Gemini');
+            ->assertSee('تست اتصال');
     }
 }

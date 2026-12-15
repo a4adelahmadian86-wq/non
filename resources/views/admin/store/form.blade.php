@@ -1,11 +1,17 @@
 @extends('layouts.admin')
 @section('admin-content')
 @php($isEdit = $product->exists)
+@php($intakeMode = $intakeMode ?? false)
+@php($intakeSession = $intakeSession ?? null)
+@php($publicationWorkflow = (array) data_get($product->metadata, 'publication_workflow', []))
+@php($primaryProductFileForStatus = $isEdit ? $product->files->first(fn ($file) => $file->purpose === 'product_download' && $file->is_active && $file->is_primary) : null)
+@php($hasStructuralCourseResourceForStatus = $isEdit && $product->files->contains(fn ($file) => $file->purpose === 'lesson_resource' && $file->is_active && $file->scan_status === 'structural' && $file->lesson?->is_published))
+@php($hasStructuralPublicationFileForStatus = $primaryProductFileForStatus?->scan_status === 'structural' || $hasStructuralCourseResourceForStatus)
 <section class="store-page" dir="rtl">
   <div class="store-container product-editor">
     <div class="store-section-head">
-      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : 'ایجاد محصول جدید' }}</h1><p>اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a><a class="store-outline-btn" href="{{ route('admin.store.course.prerequisites.index',$product) }}">پیش‌نیاز جلسات</a>@endif @endif</div>
+      <div><span class="eyebrow">مرکز مدیریت محصولات</span><h1>{{ $isEdit ? 'ویرایش محصول' : 'ایجاد محصول جدید' }}</h1><p>{{ $intakeMode ? 'محصول را به‌ترتیب تکمیل کنید؛ فایل اصلی در گام چهارم در قرنطینه خصوصی بازرسی و ذخیره می‌شود.' : 'اطلاعات فروش، محتوا و نوع دسترسی را از یک نقطه مدیریت کنید.' }}</p></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.index') }}">فهرست محصولات</a>@if($isEdit)<a class="store-outline-btn" href="{{ route('store.product',$product->slug) }}" target="_blank" rel="noopener">پیش‌نمایش فروشگاه</a>@if($product->type === 'course')<a class="store-outline-btn" href="{{ route('admin.store.course.edit',$product) }}" data-course-workspace-url="{{ route('admin.store.course.edit',$product) }}">مدیریت دوره</a><a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها</a><a class="store-outline-btn" href="{{ route('admin.store.course.prerequisites.index',$product) }}">پیش‌نیاز جلسات</a>@endif @endif</div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
@@ -27,17 +33,43 @@
         <p>این بررسی وضعیت واقعی اطلاعات ذخیره‌شده را نشان می‌دهد. کنترل نهایی انتشار همچنان در سرور انجام می‌شود.</p>
       </section>
     @endif
+    @if($isEdit && in_array($publicationWorkflow['status'] ?? null, ['awaiting_admin_approval', 'awaiting_manual_approval'], true))
+      <section class="store-panel product-publication-review" aria-labelledby="publication-review-title">
+        <div class="product-editor-heading"><div><span>دروازه انتشار</span><h2 id="publication-review-title">تصمیم ناظر و تأیید مدیر</h2></div><span class="product-editor-step">{{ ($publicationWorkflow['status'] ?? '') === 'awaiting_manual_approval' ? 'نیازمند بررسی انسانی' : 'تأیید نهایی مدیر' }}</span></div>
+        <p>{{ ($publicationWorkflow['status'] ?? '') === 'awaiting_manual_approval' ? 'نتیجه ناظر یا یکی از کنترل‌های فنی، انتشار خودکار را متوقف کرده است. مدیر مجاز می‌تواند پس از بررسی انسانی همه موارد و ثبت دلیل، تصمیم نهایی بگیرد.' : 'ناظر هوشمند محصول را تأیید کرده است؛ با این حال انتشار خودکار برای ارسال‌کننده مجاز نبوده و تأیید مدیر لازم است.' }}</p>
+        @if(filled($publicationWorkflow['review_summary'] ?? null))<blockquote>{{ $publicationWorkflow['review_summary'] }}</blockquote>@endif
+        @if(!empty($publicationWorkflow['review_findings']))
+          <ul>@foreach($publicationWorkflow['review_findings'] as $finding)<li>{{ is_array($finding) ? ($finding['message'] ?? $finding['title'] ?? json_encode($finding, JSON_UNESCAPED_UNICODE)) : $finding }}</li>@endforeach</ul>
+        @endif
+        @if(!empty($publicationWorkflow['publication_blockers']))
+          <div class="store-alert error"><strong>موانع انتشار خودکار:</strong> {{ implode(' · ', $publicationWorkflow['publication_blockers']) }}</div>
+        @endif
+        @if($hasStructuralPublicationFileForStatus)
+          <div class="store-alert warning">فایل اصلی یا منابع جلسات منتشرشده فقط بررسی ساختاری شده‌اند و وضعیت پاک آنتی‌ویروس برای آن‌ها ثبت نشده است. تأیید دستی با ثبت دلیل، مجوز انسانیِ جداگانه است و وضعیت فایل‌ها را به «پاک آنتی‌ویروس» تبدیل نمی‌کند.</div>
+        @endif
+        @if($canPublishProducts ?? false)
+          <form method="post" action="{{ route('admin.store.publication.manual-approve', $product) }}" class="product-file-upload" onsubmit="return confirm('تأیید انسانی شما ثبت و محصول منتشر می‌شود. آیا بررسی کامل انجام شده است؟')">
+            @csrf
+            <label class="product-field product-field-wide">دلیل و مستند تأیید انسانی *<textarea name="reason" required minlength="10" maxlength="1000" rows="3" placeholder="یادداشت کنید چه مواردی را بررسی کردید و چرا تصمیم به انتشار گرفته‌اید."></textarea></label>
+            <button type="submit" class="store-primary-btn">ثبت تأیید انسانی و انتشار</button>
+          </form>
+        @else
+          <p class="product-help">حساب فعلی مجوز انتشار دستی ندارد؛ درخواست باید به مدیر دارای مجوز ارجاع شود.</p>
+        @endif
+      </section>
+    @endif
 
     <div class="product-workflow {{ $isEdit ? 'has-media' : 'has-upload' }}" aria-label="مراحل آماده‌سازی محصول">
       <a href="#product-identity"><span>۱</span><b>مشخصات</b><small>هویت و دسته‌بندی</small></a>
       <a href="#product-pricing"><span>۲</span><b>قیمت‌گذاری</b><small>قیمت و انتشار</small></a>
       <a href="#product-content"><span>۳</span><b>محتوا</b><small>معرفی و توضیحات</small></a>
       @if($isEdit)<a href="#product-media"><span>۴</span><b>رسانه</b><small>کاور و تصاویر</small></a>
+      @elseif($intakeMode)<a href="#product-upload-step"><span>۴</span><b>فایل اصلی</b><small>انتخاب و بازرسی</small></a>
       @else<a href="#product-upload-step" data-product-upload-nav><span>۴</span><b>فایل اصلی</b><small>آپلود امن محصول</small></a>@endif
       <a href="#product-discovery"><span>{{ $isEdit ? '۵' : '۵' }}</span><b>نمایش</b><small>سئو و فروشگاه</small></a>
       <a href="#product-ai-supervisor"><span>۶</span><b>ناظر هوشمند</b><small>کنترل کیفیت محصول</small></a>
     </div>
-    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : route('admin.store.store') }}" class="store-panel product-editor-form" id="productEditorForm">
+    <form method="post" action="{{ $isEdit ? route('admin.store.update',$product) : ($intakeMode ? ($intakeSession ? route('admin.store.intakes.submit',$intakeSession) : route('admin.store.create')) : route('admin.store.store')) }}" class="store-panel product-editor-form" id="productEditorForm">
       @csrf @if($isEdit) @method('PUT') @endif
       @if($isEdit)
         <input type="hidden" name="ai_content_source_fingerprints" data-ai-content-provenance>
@@ -50,26 +82,36 @@
       <div class="product-editor-heading" id="product-identity"><div><span>گام اول · هویت محصول</span><h2>مشخصات و دسته‌بندی</h2></div><span class="product-editor-step">اطلاعات ضروری</span></div>
       <div class="product-editor-grid">
         <label class="product-field product-field-wide">نام محصول / دوره *<input name="title" data-product-title value="{{ old('title',$product->title) }}" required maxlength="220" placeholder="عنوان دقیق و قابل فهم برای مشتری"></label>
-        <label class="product-field">نوع محصول *@if($isEdit)<input type="hidden" name="type" value="{{ $product->type }}">@endif<select name="type" data-product-type required @disabled($isEdit)><option value="digital_file" @selected(old('type',$product->type)==='digital_file')>محصول فایل دانلودی</option><option value="course" @selected(old('type',$product->type)==='course')>دوره آموزشی</option></select><small>{{ $isEdit ? 'نوع محصول پس از ایجاد ثابت است تا سوابق و دسترسی‌ها مخلوط نشوند.' : 'نوع محصول تعیین می‌کند چه ابزارهایی در مرحله بعد نمایش داده شود.' }}</small></label>
+        <label class="product-field">نوع محصول *@if($isEdit || $intakeSession)<input type="hidden" name="type" value="{{ $product->type }}">@endif<select name="type" data-product-type required @disabled($isEdit || $intakeSession)><option value="digital_file" @selected(old('type',$product->type)==='digital_file')>محصول فایل دانلودی</option><option value="course" @selected(old('type',$product->type)==='course')>دوره آموزشی</option></select><small>{{ ($isEdit || $intakeSession) ? 'نوع محصول در نشست فایل ثبت شده و برای جلوگیری از اختلاط فایل‌ها و ساختار دوره قابل تغییر نیست.' : 'نوع محصول تعیین می‌کند چه ابزارهایی در مرحله بعد نمایش داده شود.' }}</small></label>
         <label class="product-field">دسته‌بندی *<select name="category_id" required><option value="">انتخاب دسته</option>@foreach($categories as $category)<option value="{{ $category->id }}" @selected(old('category_id',$product->category_id)==$category->id)>{{ $category->name }}</option>@endforeach</select></label>
-        <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+              </div>
+      <div class="product-editor-subhead" id="product-pricing"><span>گام دوم</span><strong>قیمت‌گذاری و وضعیت فروش</strong><small>قیمت‌ها در پایگاه داده به ریال ذخیره می‌شوند.</small></div>
+        <div class="product-editor-grid">
         <label class="product-field">قیمت فروش (ریال) *<input type="number" name="price_rials" value="{{ old('price_rials',$product->price_rials ?? 0) }}" min="0" max="999999999999" required inputmode="numeric"><small class="product-price-preview" data-price-preview>معادل ۰ تومان</small></label>
         <label class="product-field">بهای تمام‌شده محصول (ریال)<input type="number" name="cost_price_rials" value="{{ old('cost_price_rials',$product->cost_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای صدور خودکار تخفیف باید بهای تمام‌شده واقعی را ثبت کنید؛ در صورت خالی بودن، موتور تخفیف صادر نمی‌کند.</small></label>
         <label class="product-field">حداقل سود محفوظ پس از تخفیف (ریال)<input type="number" name="marketing_min_margin_rials" value="{{ old('marketing_min_margin_rials',$product->marketing_min_margin_rials ?? 0) }}" min="0" max="999999999999" inputmode="numeric"><small>موتور تخفیف هیچ پیشنهادی نمی‌دهد که قیمت نهایی را از بهای تمام‌شده به‌علاوه این مبلغ پایین‌تر ببرد.</small></label>
         <label class="product-field">قیمت قبل از تخفیف (ریال)<input type="number" name="compare_at_price_rials" value="{{ old('compare_at_price_rials',$product->compare_at_price_rials) }}" min="0" max="999999999999" inputmode="numeric"><small>برای نمایش تخفیف، باید از قیمت فروش بیشتر باشد.</small></label>
-        <label class="product-field" data-download-policy-field>روش تحویل پس از خرید
-          <select name="download_policy" data-download-policy>
-            <option value="signed" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'signed')>دانلود فایل اصلی پس از خرید</option>
-            <option value="reader_only" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'reader_only')>فقط مطالعه آنلاین؛ بدون دانلود مستقیم</option>
-          </select>
-          <small>حالت مطالعه آنلاین فقط وقتی قابل انتشار است که استخراج کامل، صفحات خوانشگر و نسخه کامل خصوصی آماده باشند.</small>
-        </label>
+        @if($isEdit)
+          <label class="product-field" data-download-policy-field>روش تحویل پس از خرید
+            <select name="download_policy" data-download-policy>
+              <option value="signed" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'signed')>دانلود فایل اصلی پس از خرید</option>
+              <option value="reader_only" @selected(old('download_policy',$product->download_policy ?? 'signed') === 'reader_only')>فقط مطالعه آنلاین؛ بدون دانلود مستقیم</option>
+            </select>
+            <small>حالت مطالعه آنلاین فقط وقتی قابل انتشار است که استخراج کامل، صفحات خوانشگر و نسخه کامل خصوصی آماده باشند.</small>
+          </label>
+        @endif
         @if($isEdit)
           @php($statusOptions = ['draft'=>'پیش‌نویس','archived'=>'بایگانی'])
-          @if($product->status === 'published' || ($canPublish ?? false))
+          @if($product->status === 'published' || ($canPublishProducts ?? false))
             @php($statusOptions = ['draft'=>'پیش‌نویس','published'=>'منتشرشده','archived'=>'بایگانی'])
           @endif
           <label class="product-field">وضعیت انتشار *<select name="status" required>@foreach($statusOptions as $value=>$label)<option value="{{ $value }}" @selected(old('status',$product->status)===$value)>{{ $label }}</option>@endforeach</select><small>انتشار نیازمند مجوز مستقل، تکمیل الزامات محصول و بررسی فایل اصلی یا جلسات دوره است.</small></label>
+          @if($hasStructuralPublicationFileForStatus)
+            <div class="store-alert warning">فایل اصلی یا منابع جلسات منتشرشده فقط بررسی ساختاری شده‌اند؛ این وضعیت معادل پاک‌بودن آنتی‌ویروس نیست. انتشار دستی نیازمند دلیل ثبت‌شده و مجوز انتشار است.</div>
+            @if($product->status !== 'published' && ($canPublishProducts ?? false))
+              <label class="product-field">دلیل انتشار دستی بدون تأیید آنتی‌ویروس<input name="manual_publication_reason" value="{{ old('manual_publication_reason') }}" maxlength="1000" placeholder="دلیل تصمیم مدیر را ثبت کنید."><small>اگر وضعیت را «منتشرشده» انتخاب کنید، ثبت این دلیل الزامی است.</small></label>
+            @endif
+          @endif
         @else
           <input type="hidden" name="status" value="draft"><div class="product-draft-note"><i class="fa-solid fa-shield-halved"></i><span><b>شروع امن با پیش‌نویس</b><small>محصول ابتدا خصوصی ساخته می‌شود؛ پس از بارگذاری محتوا و بررسی نهایی می‌توانید آن را منتشر کنید.</small></span></div>
         @endif
@@ -129,10 +171,8 @@
               <label class="product-field product-field-wide"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="description" checked> توضیحات کامل</span><textarea rows="10" data-ai-content-field="description"></textarea></label>
               <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="seo_title" checked> عنوان سئو</span><textarea rows="2" data-ai-content-field="seo_title"></textarea></label>
               <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="seo_description" checked> توضیحات سئو</span><textarea rows="3" data-ai-content-field="seo_description"></textarea></label>
-              <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="slug" checked> نشانی پیشنهادی (Slug)</span><input data-ai-content-field="slug"></label>
               <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="focus_keyword" checked> کلیدواژه کانونی</span><input data-ai-content-field="focus_keyword"></label>
               <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="version" checked> نسخه محصول</span><input data-ai-content-field="version" maxlength="60" placeholder="فقط در صورت وجود شاهد"></label>
-              <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="license_type" checked> نوع مجوز استفاده</span><input data-ai-content-field="license_type" maxlength="60" placeholder="فقط در صورت وجود شاهد"></label>
               <label class="product-field"><span class="product-ai-content-field-title"><input type="checkbox" data-ai-content-accept="secondary_keywords" checked> کلیدواژه‌های فرعی</span><textarea rows="2" data-ai-content-field="secondary_keywords"></textarea></label>
             </div>
             <div class="product-ai-content-suggestions">
@@ -167,8 +207,62 @@
       <label class="product-field product-field-wide">معرفی کوتاه<textarea name="short_description" data-product-short-description rows="2" maxlength="2000" placeholder="در یک یا دو جمله بگویید این محصول چه ارزشی برای مشتری ایجاد می‌کند.">{{ old('short_description',$product->short_description) }}</textarea></label>
       <label class="product-field product-field-wide">توضیحات کامل<textarea name="description" rows="6" maxlength="20000" placeholder="شرح کامل محتوا، کاربردها، پیش‌نیازها و آنچه خریدار دریافت می‌کند.">{{ old('description',$product->description) }}</textarea></label>
 
+      @if(($intakeMode || $isEdit) && $product->type === 'digital_file')
+        <section class="store-panel product-marketing-details" data-product-marketing-details aria-labelledby="product-marketing-details-title">
+          <div class="product-editor-heading">
+            <div><span>مشخصات تکمیلی در همین فرایند</span><h2 id="product-marketing-details-title">پرسش‌های متداول و مخاطبان</h2><p>این اطلاعات همراه محصول و فایل‌های بررسی‌شده، در یک تراکنش ذخیره و به ناظر محصول ارسال می‌شوند.</p></div>
+          </div>
+          <div class="product-editor-subhead"><strong>پرسش‌های متداول</strong><small>پاسخ‌های دقیق و مبتنی بر محتوای واقعی محصول وارد کنید.</small></div>
+          <input type="hidden" name="faqs_present" value="1">
+          <input type="hidden" name="audiences_present" value="1">
+          <div data-faq-rows>
+            @foreach(old('faqs', $product->faqs->toArray()) as $index => $faq)
+              <div class="product-editor-grid" data-marketing-row>
+                <label class="product-field">پرسش<input name="faqs[{{ $index }}][question]" value="{{ $faq['question'] ?? '' }}" maxlength="500" required></label>
+                <label class="product-field product-field-wide">پاسخ<textarea name="faqs[{{ $index }}][answer]" rows="2" maxlength="10000" required>{{ $faq['answer'] ?? '' }}</textarea></label>
+                @if(!empty($faq['id']))<input type="hidden" name="faqs[{{ $index }}][id]" value="{{ $faq['id'] }}">@endif
+                <input type="hidden" name="faqs[{{ $index }}][sort_order]" value="{{ $faq['sort_order'] ?? $index }}">
+                <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این پرسش</button>
+              </div>
+            @endforeach
+          </div>
+          <button type="button" class="store-outline-btn" data-add-faq>افزودن پرسش متداول</button>
+          <div class="product-editor-subhead"><strong>مخاطبان هدف</strong><small>گروه‌هایی که این محصول برای نیازهایشان طراحی شده است.</small></div>
+          <div data-audience-rows>
+            @foreach(old('audiences', $product->audiences->toArray()) as $index => $audience)
+              <div class="product-editor-grid" data-marketing-row>
+                <label class="product-field">نام گروه مخاطب<input name="audiences[{{ $index }}][name]" value="{{ $audience['name'] ?? '' }}" maxlength="160" required></label>
+                <label class="product-field product-field-wide">توضیح<textarea name="audiences[{{ $index }}][description]" rows="2" maxlength="2000">{{ $audience['description'] ?? '' }}</textarea></label>
+                @if(!empty($audience['id']))<input type="hidden" name="audiences[{{ $index }}][id]" value="{{ $audience['id'] }}">@endif
+                <input type="hidden" name="audiences[{{ $index }}][sort_order]" value="{{ $audience['sort_order'] ?? $index }}">
+                <button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این مخاطب</button>
+              </div>
+            @endforeach
+          </div>
+          <button type="button" class="store-outline-btn" data-add-audience>افزودن گروه مخاطب</button>
+        </section>
+      @endif
 
-      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
+
+
+      @if($intakeMode)
+        <section class="product-upload-next-step" id="product-upload-step" aria-labelledby="product-upload-step-title">
+          <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">انتخاب، بازرسی و ذخیره فایل محصول</h2></div><span class="product-editor-step" data-intake-step-status>{{ $intakeSession ? 'بازرسی تکمیل شده' : 'پس از تکمیل سه گام نخست' }}</span></div>
+          @if($intakeSession)
+            <p>فایل‌های این جلسه قبلاً در قرنطینه خصوصی بررسی و ذخیره شده‌اند.</p>
+            <div class="product-ingestion-queue">
+              @foreach($intakeSession->ingestions()->where('status', 'uploaded')->get() as $ingestion)
+                <div><span><strong>{{ $ingestion->original_name }}</strong><small>{{ number_format($ingestion->size_bytes) }} بایت · {{ $ingestion->is_primary ? 'فایل اصلی' : 'فایل همراه' }}</small></span><span>{{ $ingestion->supervisor_status === 'completed' ? 'بررسی تکمیل شده' : 'در انتظار بررسی' }}</span></div>
+              @endforeach
+            </div>
+            <input type="hidden" name="intake_session_id" value="{{ $intakeSession->id }}">
+          @else
+            @include('admin.store.partials.intake-upload')
+          @endif
+        </section>
+      @endif
+
+      <div class="product-editor-subhead" id="product-discovery"><span>گام {{ $isEdit || $intakeMode ? "پنجم" : "چهارم" }}</span><strong>نمایش در فروشگاه و موتورهای جست‌وجو</strong><small>در صورت خالی بودن، عنوان و توضیحات اصلی می‌توانند مبنای نمایش قرار گیرند.</small></div>
       <label class="product-field product-field-wide">عنوان سئو<input name="seo_title" data-seo-title value="{{ old('seo_title',$product->seo_title) }}" maxlength="220" placeholder="عنوان مناسب برای موتورهای جستجو"></label>
       <label class="product-field product-field-wide">توضیحات سئو<textarea name="seo_description" data-seo-description rows="2" maxlength="320" placeholder="خلاصه جذاب و دقیق برای نتیجه جستجو">{{ old('seo_description',$product->seo_description) }}</textarea></label>
       <label class="product-field">کلیدواژه کانونی سئو<input name="seo_focus_keyword" value="{{ old('seo_focus_keyword', data_get($product->metadata, 'seo.focus_keyword')) }}" maxlength="120" placeholder="عبارت اصلی جستجو"></label>
@@ -205,7 +299,7 @@
       <section class="product-ai-supervisor" id="product-ai-supervisor" aria-labelledby="product-ai-supervisor-title">
         <div class="product-ai-supervisor-head">
           <div class="product-ai-mark"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i></div>
-          <div><span>گام {{ $isEdit ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
+          <div><span>گام {{ $isEdit || $intakeMode ? "ششم" : "پنجم" }} · کنترل کیفیت هوشمند</span><h2 id="product-ai-supervisor-title">هوش مصنوعی ناظر محصول</h2><p>برای هر محصول، سیاست نظارت مستقل تعریف کنید؛ تنظیمات در کنار خود محصول ذخیره می‌شوند.</p></div>
           <label class="product-ai-switch"><input type="checkbox" name="ai_supervisor[enabled]" value="1" @checked(old('ai_supervisor.enabled', data_get($product->metadata, 'ai_supervisor.enabled', false)))><span></span><b>فعال‌سازی ناظر</b></label>
         </div>
         <div class="product-ai-supervisor-body">
@@ -271,9 +365,9 @@
         </div>
       </section>
 
-      <div class="product-editor-actions"><button type="submit" class="store-primary-btn" id="productSaveButton">{{ $isEdit ? 'ذخیره اطلاعات محصول' : 'ذخیره پیش‌نویس و رفتن به مرحله آپلود فایل' }}</button><span>{{ $isEdit ? 'اطلاعات ذخیره‌شده در تمام بخش‌های فروشگاه و دوره استفاده می‌شود.' : 'پس از ذخیره پیش‌نویس، فضای آپلود امن برای انتخاب و بررسی فایل باز می‌شود.' }}</span></div>
+      <div class="product-editor-actions"><button type="submit" class="store-primary-btn" id="productSaveButton">{{ $isEdit ? 'ذخیره اطلاعات محصول' : ($intakeMode ? 'ثبت محصول و ارسال به صف بررسی' : 'ذخیره پیش‌نویس و رفتن به مرحله آپلود فایل') }}</button><span>{{ $isEdit ? 'اطلاعات ذخیره‌شده در تمام بخش‌های فروشگاه و دوره استفاده می‌شود.' : ($intakeMode ? 'محصول ابتدا خصوصی ثبت می‌شود و تا پایان بررسی ناظر و تأیید مجاز منتشر نخواهد شد.' : 'پس از ذخیره پیش‌نویس، فضای آپلود امن برای انتخاب و بررسی فایل باز می‌شود.') }}</span></div>
     </form>
-    @if(!$isEdit && $product->type !== 'course')
+    @if(!$isEdit && !$intakeMode && $product->type !== 'course')
       <section class="store-panel product-upload-next-step" id="product-upload-step" data-product-upload-step aria-labelledby="product-upload-step-title">
         <div class="product-editor-heading"><div><span>گام چهارم · فایل اصلی</span><h2 id="product-upload-step-title">انتخاب و بارگذاری فایل محصول</h2></div><span class="product-editor-step">مرحله بعد از ذخیره</span></div>
         <p>برای اینکه فایل به همین محصول متصل شود و در فضای خصوصی قرنطینه، بررسی و پردازش شود، ابتدا پیش‌نویس محصول را ذخیره کنید. بلافاصله پس از ذخیره، به همین بخش در صفحه محصول منتقل می‌شوید و می‌توانید یک یا چند فایل را انتخاب کنید.</p>
@@ -293,7 +387,7 @@
         @if($product->cover_path)<img src="{{ asset($product->cover_path) }}" alt="کاور {{ $product->title }}" style="display:block;width:min(320px,100%);aspect-ratio:16/9;object-fit:cover;border-radius:12px;margin:12px 0">@else<p>هنوز کاوری ثبت نشده است.</p>@endif
         <form method="post" action="{{ route('admin.store.cover.upload',$product) }}" enctype="multipart/form-data" class="product-file-upload" data-upload-form>@csrf<input type="file" name="cover" accept=".jpg,.jpeg,.png,.webp" required><button type="submit" class="store-outline-btn">بارگذاری کاور و اسکن امنیتی</button><small class="product-selected-file" data-file-name>فایلی انتخاب نشده است.</small></form>
         @if($product->cover_path)
-          <form method="post" action="{{ route('admin.store.ai-supervisor.cover.review',$product) }}" class="product-file-upload">@csrf<button type="submit" class="store-outline-btn" @disabled(!data_get($product->metadata,'ai_supervisor.enabled',false) || !config('services.product_supervisor.url') || !config('services.product_supervisor.token'))>تحلیل هوشمند تصویر کاور</button></form>
+          <form method="post" action="{{ route('admin.store.ai-supervisor.cover.review',$product) }}" class="product-file-upload">@csrf<button type="submit" class="store-outline-btn" @disabled(!data_get($product->metadata,'ai_supervisor.enabled',false))>تحلیل هوشمند تصویر کاور</button></form>
           @include('admin.store.partials.asset-review', ['assetReview' => $assetReviews['cover'] ?? null, 'label' => 'گزارش ناظر کاور'])
         @endif
         <small class="product-help">فرمت‌های JPG، PNG و WebP · حداکثر ۸ مگابایت</small>
@@ -327,7 +421,7 @@
     @endif
 
     @if($isEdit && $product->type==='course')
-      <div class="store-panel product-next-step"><div><strong>مرحله بعد: طراحی برنامه آموزشی</strong><p>فصل‌ها، جلسات، ویدئوها، فایل‌های ضمیمه و تنظیمات گواهی را مدیریت کنید.</p></div><a class="store-primary-btn" href="{{ route('admin.store.course.edit',$product) }}">ورود به مدیریت دوره <i class="fa-solid fa-arrow-left"></i></a></div>
+      <div class="store-panel product-next-step"><div><strong>مرحله بعد: طراحی برنامه آموزشی</strong><p>فصل‌ها، جلسات، ویدئوها، فایل‌های ضمیمه و تنظیمات گواهی را مدیریت کنید.</p></div><a class="store-primary-btn" href="{{ route('admin.store.course.edit',$product) }}" data-course-workspace-url="{{ route('admin.store.course.edit',$product) }}">ورود به مدیریت دوره <i class="fa-solid fa-arrow-left"></i></a></div>
     @elseif($isEdit)
       <div class="store-panel product-files-panel" id="product-files">
         <div class="product-editor-heading"><div><span>محتوای قابل دریافت</span><h2>فایل‌های محصول</h2></div><span class="product-editor-step">اسکن امنیتی الزامی</span></div>
@@ -399,7 +493,14 @@
       </div>
       <div class="store-panel product-files-panel">
         <h2>پیش‌نمایش عمومی محصول</h2><p>تصاویر یا صفحات نمونه برای آشنایی خریدار؛ فایل‌ها پیش از ذخیره اسکن می‌شوند. برای همراهی صوتی، روی هر پیش‌نمایش فایل صوتی ازپیش‌ساخته و JSON زمان‌بندی کلمات همان بخش را ثبت کنید.</p>
-        <div class="store-preview-grid">@forelse($product->previews as $preview)<div>@if($preview->kind==='pdf')<div class="store-preview-pdf">PDF · {{ $preview->page_number }}@if($preview->included_page_count) · نمونه {{ $preview->included_page_count }} از {{ $preview->source_page_count }} صفحه@endif</div>@else<img src="{{ route('store.preview',$preview) }}" alt="" loading="lazy">@endif<form method="post" action="{{ route('admin.store.previews.delete',[$product,$preview]) }}">@csrf @method('DELETE')<button class="product-danger" type="submit">حذف</button></form><form method="post" action="{{ route('admin.store.previews.audio.upload',[$product,$preview]) }}" enctype="multipart/form-data" class="product-file-upload" style="margin-top:8px">@csrf<label>صوت همراهی (MP3/M4A/WAV/OGG)<input type="file" name="audio" accept=".mp3,.m4a,.wav,.ogg,.webm" required></label><label>فایل زمان‌بندی JSON<input type="file" name="timings" accept=".json,.txt,application/json" required></label><small class="product-help">{{ $preview->audio_path ? 'برای این بخش صوت ثبت شده است؛ بارگذاری مجدد جایگزین می‌کند.' : 'هر ردیف JSON شامل text، start، end و page اختیاری است.' }}</small><button type="submit" class="store-outline-btn">ثبت صوت و زمان‌بندی</button></form></div>@empty<div class="course-empty">هنوز پیش‌نمایشی اضافه نشده است.</div>@endforelse</div>
+        <div class="store-preview-grid">@forelse($product->previews as $preview)<div>@if($preview->kind==='pdf')<div class="store-preview-pdf">PDF · {{ $preview->page_number }}@if($preview->included_page_count) · نمونه {{ $preview->included_page_count }} از {{ $preview->source_page_count }} صفحه@endif</div>@else<img src="{{ route('store.preview',$preview) }}" alt="" loading="lazy">@endif
+@if($preview->access_level === 'sample')
+  <form method="post" action="{{ route('admin.store.ai-supervisor.previews.review',[$product,$preview]) }}" class="product-file-upload">@csrf<button type="submit" class="store-outline-btn" @disabled(!data_get($product->metadata,'ai_supervisor.enabled',false) || !config('services.product_supervisor.url') || !config('services.product_supervisor.token'))>تحلیل هوشمند نمونه</button></form>
+  @if(!empty($assetReviews['preview:'.$preview->id]))
+    @include('admin.store.partials.asset-review', ['assetReview' => $assetReviews['preview:'.$preview->id], 'label' => 'گزارش ناظر نمونه'])
+  @endif
+@endif
+<form method="post" action="{{ route('admin.store.previews.delete',[$product,$preview]) }}">@csrf @method('DELETE')<button class="product-danger" type="submit">حذف</button></form><form method="post" action="{{ route('admin.store.previews.audio.upload',[$product,$preview]) }}" enctype="multipart/form-data" class="product-file-upload" style="margin-top:8px">@csrf<label>صوت همراهی (MP3/M4A/WAV/OGG)<input type="file" name="audio" accept=".mp3,.m4a,.wav,.ogg,.webm" required></label><label>فایل زمان‌بندی JSON<input type="file" name="timings" accept=".json,.txt,application/json" required></label><small class="product-help">{{ $preview->audio_path ? 'برای این بخش صوت ثبت شده است؛ بارگذاری مجدد جایگزین می‌کند.' : 'هر ردیف JSON شامل text، start، end و page اختیاری است.' }}</small><button type="submit" class="store-outline-btn">ثبت صوت و زمان‌بندی</button></form></div>@empty<div class="course-empty">هنوز پیش‌نمایشی اضافه نشده است.</div>@endforelse</div>
 <form method="post" action="{{ route('admin.store.previews.upload',$product) }}" enctype="multipart/form-data" class="product-file-upload" data-upload-form>@csrf
           <input type="file" name="preview" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.docx,.xlsx" required>
           <small class="product-selected-file" data-file-name>فایلی انتخاب نشده است.</small>
@@ -417,9 +518,9 @@
 </section>
 @endsection
 @push('scripts')
-<script src="{{ asset('js/product-ingestion.js') }}" defer></script>
-<script src="{{ asset('js/admin-store-product-wizard.js') }}" defer></script>
-@if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer></script>@endif
+<script src="{{ asset('js/product-ingestion.js') }}" defer data-product-editor-asset></script>
+<script src="{{ asset('js/admin-store-product-wizard.js').'?v=20261212-sequential6' }}" defer data-product-editor-asset></script>
+@if($isEdit)<script src="{{ asset('js/admin-store-product-ai.js') }}" defer data-product-editor-asset></script>@endif
 @endpush
 @push('styles')
 <style>
@@ -581,6 +682,8 @@
 .product-wizard-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-top:14px;border-top:1px solid var(--st-line)}
 .product-wizard-actions button{border:0;border-radius:10px;padding:11px 18px;font:inherit;font-size:.76rem;font-weight:800;cursor:pointer}
 .product-wizard-next{background:var(--st-blue);color:#fff}.product-wizard-back{background:#eef2f7;color:#43566f}
+.product-workflow a[aria-disabled=true]{opacity:.48;pointer-events:none;cursor:not-allowed}
+.product-workflow a.is-complete>span{background:#e8f6ee;color:#18764a}
 .product-workflow a[aria-current=step]{border-color:var(--st-blue);background:#edf5ff;color:var(--st-blue)}
 .product-related-auto{padding:14px;border:1px solid var(--st-line);border-radius:12px;background:#fbfcfe}
 .product-related-auto>strong{font-size:.78rem}.product-related-auto>small{display:block;margin-top:8px;color:var(--st-muted);font-size:.66rem;line-height:1.8}
@@ -593,7 +696,7 @@
 @endpush
 
 @push('scripts')
-<script>
+<script data-product-editor-script>
 (() => {
   const form = document.getElementById('productEditorForm');
   if (!form) return;
@@ -715,6 +818,42 @@
       button.setAttribute('aria-busy', 'true');
       button.textContent = 'در حال ذخیره اطلاعات…';
     }
+  });
+})();
+</script>
+
+<script data-product-editor-script>
+(() => {
+  const root = document.querySelector('[data-product-marketing-details]');
+  if (!root || root.dataset.initialized === '1') return;
+  root.dataset.initialized = '1';
+  const faqRows = root.querySelector('[data-faq-rows]');
+  const audienceRows = root.querySelector('[data-audience-rows]');
+  const nextIndex = container => Math.max(-1, ...Array.from(container.querySelectorAll('input[name],textarea[name]'))
+    .map(field => Number((field.name.match(/\[(\d+)\]/) || [])[1] ?? -1))) + 1;
+  const addRow = (container, kind) => {
+    const index = nextIndex(container);
+    const row = document.createElement('div');
+    row.className = 'product-editor-grid';
+    row.dataset.marketingRow = '';
+    if (kind === 'faq') {
+      row.innerHTML = '<label class="product-field">پرسش<input name="faqs[' + index + '][question]" maxlength="500" required></label>' +
+        '<label class="product-field product-field-wide">پاسخ<textarea name="faqs[' + index + '][answer]" rows="2" maxlength="10000" required></textarea></label>' +
+        '<input type="hidden" name="faqs[' + index + '][sort_order]" value="' + index + '">' +
+        '<button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این پرسش</button>';
+    } else {
+      row.innerHTML = '<label class="product-field">نام گروه مخاطب<input name="audiences[' + index + '][name]" maxlength="160" required></label>' +
+        '<label class="product-field product-field-wide">توضیح<textarea name="audiences[' + index + '][description]" rows="2" maxlength="2000"></textarea></label>' +
+        '<input type="hidden" name="audiences[' + index + '][sort_order]" value="' + index + '">' +
+        '<button type="button" class="store-outline-btn" data-remove-marketing-row>حذف این مخاطب</button>';
+    }
+    container.appendChild(row);
+  };
+  root.querySelector('[data-add-faq]')?.addEventListener('click', () => addRow(faqRows, 'faq'));
+  root.querySelector('[data-add-audience]')?.addEventListener('click', () => addRow(audienceRows, 'audience'));
+  root.addEventListener('click', event => {
+    const remove = event.target.closest('[data-remove-marketing-row]');
+    if (remove) remove.closest('[data-marketing-row]')?.remove();
   });
 })();
 </script>

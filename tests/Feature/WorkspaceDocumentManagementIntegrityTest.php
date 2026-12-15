@@ -3,6 +3,8 @@
 namespace Tests\Feature;
 
 use App\Models\FarastDocument;
+use App\Models\Organization;
+use App\Models\Team;
 use App\Models\User;
 use App\Models\UserCapability;
 use App\Models\TypingDocument;
@@ -152,15 +154,18 @@ class WorkspaceDocumentManagementIntegrityTest extends TestCase
         $this->assertStringContainsString('status=draft', $items['editor.drafts']['href']);
         $this->assertStringEndsWith('#editor-documents', $items['workspace.recent']['href']);
         $this->assertStringEndsWith('#workspace-shortcuts', $items['workspace.shortcuts']['href']);
-        $this->assertStringEndsWith('#voice-settings', $items['settings.providers']['href']);
+        $this->assertSame(route('admin.ai-providers.index'), $items['settings.providers']['href']);
         $this->assertArrayNotHasKey('workspace.tasks', $items->all());
         $this->assertArrayNotHasKey('documents.archive', $items->all());
         $this->assertArrayNotHasKey('ai.assistant', $items->all());
     }
 
-    public function test_organization_navigation_is_scoped_and_global_admin_links_are_separate(): void
+    public function test_organization_navigation_uses_delegated_section_permissions_and_keeps_global_access_separate(): void
     {
+        $organization = Organization::create(['name' => 'Navigation Scope Org', 'slug' => 'navigation-scope-org', 'status' => 'active']);
         $manager = $this->makeUser(User::ROLE_ORGANIZATION_MANAGER);
+        $manager->update(['organization_id' => $organization->id]);
+        Team::create(['organization_id' => $organization->id, 'name' => 'Navigation Scope Team', 'slug' => 'navigation-scope-team']);
         $managerItems = collect(app(DashboardNavigationService::class)->forUser($manager))
             ->flatMap(fn (array $group) => $group['items'])
             ->keyBy('key');

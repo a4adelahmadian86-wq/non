@@ -8,6 +8,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreProductPreview;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductDocument;
+use App\Services\ProductKnowledgeBundleReader;
 use App\Models\StorageVolume;
 use App\Models\StoreLibraryItem;
 use App\Models\Order;
@@ -1220,6 +1221,105 @@ class StoreReaderAccessTest extends TestCase
             ->assertStatus(503)
             ->assertSee('هیچ پیش‌نمایش عمومی ثبت نشده است')
             ->assertSee('محصول فایل نمونه قابل نمایش ندارد');
+    }
+
+
+    private function makeEntitledReaderDocumentWithoutPageRows(string $extension): array
+    {
+        [$product, $sample] = $this->makePreviewFixture();
+        $product->update(['download_policy' => 'reader_only']);
+        $user = $this->makeReaderUser();
+
+        $order = Order::create([
+            'user_id' => $user->id,
+            'subtotal_rials' => 100,
+            'total_rials' => 100,
+            'status' => 'paid',
+            'paid_at' => now(),
+        ]);
+        StoreLibraryItem::create([
+            'user_id' => $user->id,
+            'product_id' => $product->id,
+            'order_id' => $order->id,
+            'granted_at' => now(),
+        ]);
+
+        $sourceBytes = $extension === 'pdf' ? '%PDF-1.4 reader fallback source' : 'docx-source-placeholder';
+        $path = 'store/products/'.$product->id.'/source.'.$extension;
+        Storage::disk('private')->put($path, $sourceBytes);
+        $mime = $extension === 'pdf'
+            ? 'application/pdf'
+            : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'purpose' => 'product_download',
+            'version' => '1.0',
+            'disk' => 'private',
+            'path' => $path,
+            'original_name' => 'source.'.$extension,
+            'mime' => $mime,
+            'size_bytes' => strlen($sourceBytes),
+            'sha256' => hash('sha256', $sourceBytes),
+            'is_primary' => true,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'farast_static_v1',
+            'scanned_at' => now(),
+        ]);
+
+        $document = StoreProductDocument::create([
+            'product_id' => $product->id,
+            'product_file_id' => $file->id,
+            'source_sha256' => $file->sha256,
+            'processing_status' => 'completed',
+            'detected_type' => $extension,
+            'page_count' => 3,
+            'structure_json' => [
+                'reader' => ['ready' => true, 'page_count' => 3],
+                'audio' => ['status' => 'unavailable'],
+                'knowledge_bundle' => ['sql_staging_cleared' => true],
+            ],
+        ]);
+
+        return [$product, $sample, $user, $file, $document];
+    }
+
+    public function test_paid_original_pdf_remains_readable_when_extraction_bundle_cannot_be_hydrated(): void
+    {
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('pdf');
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $response = $this->actingAs($user)->get(route('store.reader', $product->slug));
+        $response->assertOk()
+            ->assertSee('data-reader-mode="document"', false)
+            ->assertSee('data-pdf-url="'.route('store.reader.pdf', $product).'"', false)
+            ->assertSee('3 صفحه')
+            ->assertDontSee(route('store.preview', $sample), false);
+
+        $pdf = $this->actingAs($user)->get(route('store.reader.pdf', $product));
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame('%PDF-1.4 reader fallback source', $pdf->streamedContent());
+    }
+
+    public function test_paid_non_pdf_does_not_silently_fall_back_to_sample_when_bundle_pages_are_unavailable(): void
+    {
+        [$product, $sample, $user] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $this->actingAs($user)
+            ->get(route('store.reader', $product->slug))
+            ->assertStatus(503)
+            ->assertSee('محتوای کامل آن در خوانشگر بازیابی نشد')
+            ->assertSee('صفحات استخراج‌شده در پایگاه‌داده موجود نیستند')
+            ->assertSee('READER_CONTENT_UNAVAILABLE')
+            ->assertDontSee(route('store.preview', $sample), false);
     }
 
 }

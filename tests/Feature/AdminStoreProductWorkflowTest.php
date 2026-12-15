@@ -75,7 +75,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertDontSee('نوع مجوز استفاده')
             ->assertSee('admin-store-product-wizard.js')
             ->assertSee('product-upload-step')
-            ->assertSee('ورود به انتخاب فایل');
+            ->assertSee('انتخاب، بازرسی و ذخیره فایل محصول');
         $this->assertStringNotContainsString('name="related_product_ids[]"', (string) file_get_contents(resource_path('views/admin/store/form.blade.php')));
 
         $response = $this->actingAs($admin)->post(route('admin.store.store'), [
@@ -749,7 +749,7 @@ class AdminStoreProductWorkflowTest extends TestCase
             ->assertHeader('Cache-Control', 'no-store, private');
     }
 
-    public function test_product_knowledge_uses_only_hash_matched_evidence_backed_facts_and_respects_sample_pages(): void
+    public function test_public_product_knowledge_requires_approved_bundle_while_review_context_uses_hash_matched_facts_and_sample_pages(): void
     {
         $category = $this->category();
         $product = StoreProduct::create([
@@ -836,8 +836,15 @@ class AdminStoreProductWorkflowTest extends TestCase
         ]);
 
         $service = app(ProductKnowledgeService::class);
-        $full = $service->contextForProduct($product);
-        $sample = $service->contextForProduct($product, 12000, true);
+        $publicContext = $service->contextForProduct($product);
+        $this->assertSame('not_available', $publicContext['knowledge_status']);
+        $this->assertSame(0, $publicContext['source_count']);
+        $this->assertSame([], $publicContext['sources']);
+
+        // SQL rows are staging only. The supervisor's internal review context may
+        // inspect them before publication, but ordinary AI consumers may not.
+        $full = $service->contextForProduct($product, 12000, false, true);
+        $sample = $service->contextForProduct($product, 12000, true, true);
 
         $this->assertCount(2, $full['sources'][0]['facts']);
         $this->assertSame('available', $full['knowledge_status']);
@@ -957,8 +964,8 @@ class AdminStoreProductWorkflowTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.store.create'))
             ->assertOk()
-            ->assertSee('name="download_policy"', false)
-            ->assertSee('فقط مطالعه آنلاین');
+            ->assertDontSee('name="download_policy"', false)
+            ->assertSee('data-product-intake', false);
 
         $this->actingAs($admin)->post(route('admin.store.store'), $this->payload($category, [
             'title' => 'محصول سیاست تحویل',
@@ -966,11 +973,13 @@ class AdminStoreProductWorkflowTest extends TestCase
             'download_policy' => 'reader_only',
         ]))->assertRedirect();
 
-        $this->assertDatabaseHas('store_products', [
-            'sku' => 'DELIVERY-POLICY-001',
-            'download_policy' => 'reader_only',
-            'status' => 'draft',
-        ]);
+        $deliveryProduct = StoreProduct::query()->where('sku', 'DELIVERY-POLICY-001')->firstOrFail();
+        $this->actingAs($admin)
+            ->get(route('admin.store.edit', $deliveryProduct))
+            ->assertOk()
+            ->assertSee('name="download_policy"', false)
+            ->assertSee('فقط مطالعه آنلاین');
+        $this->assertSame('reader_only', $deliveryProduct->download_policy);
 
         $product = StoreProduct::create([
             'category_id' => $category->id,
@@ -1113,6 +1122,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'scan' => 'test-clean',
                 'detected_type' => 'pdf',
                 'page_count' => 1,
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 
@@ -1324,6 +1336,9 @@ class AdminStoreProductWorkflowTest extends TestCase
                 'size' => 1024,
                 'checksum' => $checksum,
                 'scan' => 'test-clean',
+                'antivirus_status' => 'clean',
+                'antivirus_engine' => 'clamav',
+                'antivirus_scanned_at' => now()->toISOString(),
             ]);
         });
 

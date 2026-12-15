@@ -86,7 +86,8 @@ class ProductMetadataReviewGate
             return trim((string) ($source['summary'] ?? '')) !== ''
                 || (array) ($source['findings'] ?? []) !== []
                 || (array) ($source['facts'] ?? []) !== []
-                || (array) ($source['chunks'] ?? []) !== [];
+                || (array) ($source['chunks'] ?? []) !== []
+                || (array) ($source['media_reports'] ?? []) !== [];
         });
         if (($documentKnowledge['knowledge_status'] ?? null) !== 'available'
             || (int) ($documentKnowledge['source_count'] ?? 0) < 1

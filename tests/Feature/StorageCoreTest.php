@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Http\Controllers\ManagedStoragePublicController;
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StorageManagedFile;
 use App\Models\StorageBackupRun;
 use App\Models\StorageVolume;
@@ -21,6 +22,7 @@ use App\Services\Storage\StorageTransferService;
 use App\Services\StorageConnectionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Bus;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -51,6 +53,11 @@ class StorageCoreTest extends TestCase
         ]);
         $foreign = StorageVolume::create([
             'drive_key' => 'foreign_primary', 'name' => 'Foreign', 'driver' => 'local',
+            'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
+            'status' => 'healthy', 'is_active' => true, 'priority' => 1,
+        ]);
+        $iranProduct = StorageVolume::create([
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -156,8 +163,8 @@ class StorageCoreTest extends TestCase
             (int) $product->id,
             'private'
         );
-        $this->assertSame($foreign->id, $spoofed['volume_id']);
-        $this->assertSame('foreign_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
+        $this->assertSame($iranProduct->id, $spoofed['volume_id']);
+        $this->assertSame('iran_product_primary', StorageManagedFile::findOrFail($spoofed['managed_file_id'])->drive_key);
         app(StorageManager::class)->delete($spoofed['disk'], $spoofed['path']);
 
         $legacyProductAsset = StorageManagedFile::create([
@@ -206,10 +213,10 @@ class StorageCoreTest extends TestCase
         $this->assertSame($bundle, app(KnowledgeBundleCipher::class)->decrypt(app(StorageManager::class)->get($stored['disk'], $stored['path'])));
     }
 
-    public function test_product_assets_are_routed_to_foreign_even_when_critical_is_requested(): void
+    public function test_product_assets_are_routed_to_iran_product_storage_even_when_critical_is_requested(): void
     {
         $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign product assets', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -229,7 +236,7 @@ class StorageCoreTest extends TestCase
 
         foreach ($cases as [$sourceModule, $sourceType]) {
             $stored = app(StorageManager::class)->storeUploadedFile(
-                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-foreign'),
+                UploadedFile::fake()->createWithContent('product-asset.bin', 'must-stay-on-iran-product-drive'),
                 StorageManager::CRITICAL,
                 $sourceModule,
                 $sourceType,
@@ -240,19 +247,19 @@ class StorageCoreTest extends TestCase
             $this->assertSame($foreign->id, $stored['volume_id']);
             $this->assertDatabaseHas('storage_managed_files', [
                 'id' => $stored['managed_file_id'],
-                'drive_key' => 'foreign_primary',
+                'drive_key' => 'iran_product_primary',
                 'product_id' => 42,
-                'classification' => 'non_critical',
+                'classification' => 'critical',
             ]);
         }
 
         $this->assertSame(0, $iran->fresh()->object_count);
     }
 
-    public function test_public_product_assets_are_served_from_foreign_managed_storage(): void
+    public function test_public_product_assets_are_served_from_iran_product_managed_storage(): void
     {
         StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign public product assets', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran public product assets', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -275,7 +282,7 @@ class StorageCoreTest extends TestCase
 
         $this->assertSame(200, $response->getStatusCode());
         $this->assertSame($bytes, $response->getContent());
-        $this->assertSame('foreign_primary', $file->drive_key);
+        $this->assertSame('iran_product_primary', $file->drive_key);
     }
 
     public function test_active_legacy_product_image_in_local_private_storage_remains_publicly_available(): void
@@ -629,10 +636,10 @@ class StorageCoreTest extends TestCase
         $this->assertTrue(app(StorageManager::class)->exists($managed->metadata['disk'], $managed->file_key));
     }
 
-    public function test_legacy_staged_product_asset_targeted_to_iran_is_redirected_to_foreign_volume(): void
+    public function test_legacy_staged_product_asset_targeted_to_knowledge_drive_is_redirected_to_iran_product_volume(): void
     {
         $foreign = StorageVolume::create([
-            'drive_key' => 'foreign_primary', 'name' => 'Foreign product asset target', 'driver' => 'local',
+            'drive_key' => 'iran_product_primary', 'name' => 'Iran product asset target', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
             'status' => 'healthy', 'is_active' => true, 'priority' => 1,
         ]);
@@ -666,9 +673,9 @@ class StorageCoreTest extends TestCase
         $managed->refresh();
         $foreign->refresh();
 
-        $this->assertSame('foreign_primary', $managed->drive_key);
-        $this->assertSame('non_critical', $managed->classification);
-        $this->assertSame('foreign_primary', data_get($managed->metadata, 'target_drive'));
+        $this->assertSame('iran_product_primary', $managed->drive_key);
+        $this->assertSame('critical', $managed->classification);
+        $this->assertSame('iran_product_primary', data_get($managed->metadata, 'target_drive'));
         $this->assertSame($foreign->id, $managed->storage_volume_id);
         $this->assertSame('active', $managed->status);
         $this->assertSame($contents, app(StorageManager::class)->get($managed->metadata['disk'], $managed->file_key));
@@ -677,6 +684,7 @@ class StorageCoreTest extends TestCase
 
     public function test_validated_staged_knowledge_bundle_with_product_id_transfers_to_iran_not_foreign(): void
     {
+        Bus::fake();
         $foreign = StorageVolume::create([
             'drive_key' => 'foreign_primary', 'name' => 'Foreign product target', 'driver' => 'local',
             'capacity_bytes' => 10485760, 'used_bytes' => 0, 'object_count' => 0,
@@ -846,6 +854,8 @@ class StorageCoreTest extends TestCase
         // Restoring the exact reviewed snapshot permits the same staged bundle to retry.
         $document->update(['structure_json' => $restoredStructure]);
         $this->assertSame(1, app(StorageTransferService::class)->transferPending());
+        Bus::assertDispatchedTimes(PublishProductKnowledgeBundle::class, 1);
+        Bus::assertDispatched(PublishProductKnowledgeBundle::class, fn ($job) => $job->documentId === $document->id);
         $managed->refresh();
         $iran->refresh();
         $foreign->refresh();
@@ -1073,7 +1083,7 @@ class StorageCoreTest extends TestCase
     public function test_generated_contents_are_registered_in_the_managed_storage_inventory(): void
     {
         $volume = StorageVolume::create([
-            'drive_key' => 'foreign_primary',
+            'drive_key' => 'iran_product_primary',
             'name' => 'Generated artifact volume',
             'driver' => 'local',
             'capacity_bytes' => 10485760,
@@ -1422,7 +1432,7 @@ class StorageCoreTest extends TestCase
 
 
 
-    public function test_storage_dashboard_shows_registered_s3_buckets_not_local_staging_volumes(): void
+    public function test_storage_dashboard_shows_registered_remote_hosts_not_local_staging_volumes(): void
     {
         $admin = User::factory()->create([
             'role' => User::ROLE_ADMIN,
@@ -1515,7 +1525,7 @@ class StorageCoreTest extends TestCase
         $this->actingAs($admin)
             ->get(route('admin.storage.index'))
             ->assertOk()
-            ->assertSee('2 اتصال S3 ثبت‌شده')
+            ->assertSee('2 اتصال ثبت‌شده')
             ->assertSee('farast-knowledge-ir')
             ->assertSee('مصرف همین باکت در ماه جاری: 4 درخواست')
             ->assertSee('مصرف همین باکت در ماه جاری: 2 درخواست')

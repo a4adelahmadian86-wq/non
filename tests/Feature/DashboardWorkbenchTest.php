@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
 class DashboardWorkbenchTest extends TestCase
@@ -109,6 +110,54 @@ class DashboardWorkbenchTest extends TestCase
         $this->actingAs($admin)->get(route('dashboard.workbench'))->assertOk()->assertSee('میزکار پیش‌فرض نقش‌ها');
     }
 
+    public function test_regular_customer_cannot_reset_personalization_preferences(): void
+    {
+        $customer = User::factory()->create(['role' => 'user']);
+
+        DB::table('dashboard_workbench_profiles')->insert([
+            'scope_type' => 'user',
+            'scope_key' => (string) $customer->id,
+            'extra_items' => json_encode(['workspace.overview']),
+            'hidden_items' => json_encode([]),
+            'updated_by' => $customer->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($customer)
+            ->delete(route('dashboard.workbench.reset'))
+            ->assertForbidden();
+
+        $this->assertDatabaseHas('dashboard_workbench_profiles', [
+            'scope_type' => 'user',
+            'scope_key' => (string) $customer->id,
+        ]);
+    }
+
+    public function test_eligible_employee_can_reset_own_personalization_preferences(): void
+    {
+        $employee = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+
+        DB::table('dashboard_workbench_profiles')->insert([
+            'scope_type' => 'user',
+            'scope_key' => (string) $employee->id,
+            'extra_items' => json_encode(['workspace.overview']),
+            'hidden_items' => json_encode([]),
+            'updated_by' => $employee->id,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($employee)
+            ->delete(route('dashboard.workbench.reset'))
+            ->assertRedirect(route('dashboard.workbench'));
+
+        $this->assertDatabaseMissing('dashboard_workbench_profiles', [
+            'scope_type' => 'user',
+            'scope_key' => (string) $employee->id,
+        ]);
+    }
+
     public function test_admin_navigation_is_never_restricted_by_role_defaults(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
@@ -118,4 +167,41 @@ class DashboardWorkbenchTest extends TestCase
 
         $this->assertSame($before, $this->navKeys($admin->fresh()));
     }
+    public function test_active_role_defaults_are_composed_for_multi_role_users(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $employee = User::factory()->create(['role' => 'user', 'access_control_managed' => true]);
+
+        $employeeRole = DB::table('roles')->where('key', User::ROLE_EMPLOYEE)->firstOrFail();
+        $observerRole = DB::table('roles')->where('key', User::ROLE_OBSERVER)->firstOrFail();
+
+        DB::table('role_assignments')->insert([
+            ['user_id' => $employee->id, 'role_id' => $employeeRole->id, 'scope' => 'own', 'assigned_by' => $admin->id, 'created_at' => now(), 'updated_at' => now()],
+            ['user_id' => $employee->id, 'role_id' => $observerRole->id, 'scope' => 'own', 'assigned_by' => $admin->id, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $workbench = app(DashboardWorkbenchService::class);
+        $workbench->saveRoleDefaults($admin, User::ROLE_EMPLOYEE, ['workspace.overview'], ['workspace.overview']);
+        $workbench->saveRoleDefaults($admin, User::ROLE_OBSERVER, ['notifications.inbox'], ['notifications.inbox']);
+
+        $authorized = ['workspace.overview', 'notifications.inbox', 'workspace.shortcuts'];
+        $this->assertSame(['workspace.overview', 'notifications.inbox'], $workbench->visibleKeys($employee->fresh(), $authorized));
+
+        $workbench->saveUserPreferences($employee->fresh(), $authorized, $authorized);
+        $this->assertSame($authorized, $workbench->visibleKeys($employee->fresh(), $authorized));
+    }
+
+    public function test_admin_routes_render_the_same_dashboard_navigation_shell_without_legacy_sidebar(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.index'))
+            ->assertOk()
+            ->assertSee('farast-dashboard-nav')
+            ->assertDontSee('class="farast-admin-nav"')
+            ->assertSee(route('admin.storage.index'))
+            ->assertSee(route('admin.crm.projects.index'));
+    }
+
 }

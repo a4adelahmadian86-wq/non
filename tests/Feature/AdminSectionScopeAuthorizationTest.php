@@ -147,6 +147,10 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $dashboard = $this->actingAs($manager)->get('/admin')->assertOk();
+        $dashboard->assertSee('farast-dashboard-nav')
+            ->assertDontSee('class="farast-admin-nav"')
+            ->assertSee(route('admin.analytics'))
+            ->assertDontSee(route('admin.access'));
         $dashboard->assertViewHas('stats', function (array $stats): bool {
             return $stats['users'] === 2
                 && $stats['organizations'] === 1
@@ -183,6 +187,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
             'role' => User::ROLE_ORGANIZATION_MANAGER,
             'permission_id' => $financePermission->id,
         ]);
+        $this->get('/admin')->assertOk()->assertSee(route('admin.finance'));
         $finance = $this->get('/admin/finance')->assertOk();
         $finance->assertViewHas('financeStats', fn (array $stats): bool => $stats['total'] === 1000);
         $finance->assertViewHas('walletTotal', 300);
@@ -1045,6 +1050,30 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $supportReportRoute = Route::getRoutes()->getByName('admin.support.report');
         $this->assertNotNull($supportReportRoute);
         $this->assertContains('admin.section:support_admin', $supportReportRoute->gatherMiddleware());
+    }
+
+
+    public function test_legacy_role_permission_does_not_unlock_navigation_beyond_its_effective_scope(): void
+    {
+        $employee = $this->makeUser('09123457991', User::ROLE_EMPLOYEE);
+        $permission = Permission::query()->where('key', 'organization.manage')->firstOrFail();
+
+        RolePermission::firstOrCreate([
+            'role' => User::ROLE_EMPLOYEE,
+            'permission_id' => $permission->id,
+        ]);
+
+        $authorization = app(AuthorizationService::class);
+
+        $this->assertTrue($authorization->allows($employee, 'organization.manage'));
+        $this->assertFalse($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'organization'));
+        $this->assertTrue($authorization->allowsWithinEffectiveScope($employee, 'organization.manage', 'own'));
+
+        $navigationKeys = collect(app(\App\Services\DashboardNavigationService::class)->authorizedFor($employee))
+            ->flatMap(fn ($group) => collect($group['items'])->pluck('key'))
+            ->all();
+
+        $this->assertNotContains('collaboration.teams', $navigationKeys);
     }
 
 }

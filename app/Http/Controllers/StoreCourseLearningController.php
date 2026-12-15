@@ -6,6 +6,8 @@ use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
 use App\Models\StoreCourseLessonAnnotation;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
@@ -20,29 +22,20 @@ class StoreCourseLearningController extends Controller
     private function enrollment(Request $request, StoreProduct $product): StoreCourseEnrollment
     {
         abort_unless($product->type === 'course' && $product->course, 404);
-        $libraryItems = StoreLibraryItem::query()
+
+        $hasActiveLibraryEntitlement = StoreLibraryItem::query()
             ->where('user_id', $request->user()->id)
             ->where('product_id', $product->id)
             ->whereNull('revoked_at')
-            ->orderByDesc('granted_at')
-            ->get();
+            ->exists();
+        abort_unless($hasActiveLibraryEntitlement, 404);
 
-        abort_if($libraryItems->isEmpty(), 404);
-        foreach ($libraryItems as $libraryItem) {
-            try {
-                $enrollment = app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-            } catch (\RuntimeException $exception) {
-                report($exception);
+        $enrollment = app(StoreCourseEnrollmentService::class)
+            ->activeEnrollmentFor($request->user(), $product);
 
-                continue;
-            }
-            if ($enrollment && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())) {
-                abort_unless($enrollment->user_id === $request->user()->id, 404);
-                return $enrollment;
-            }
-        }
+        abort_if(! $enrollment, 403, 'ثبت‌نام معتبر و فعال برای این دوره پیدا نشد.');
 
-        abort(403, 'مدت دسترسی این دوره به پایان رسیده است.');
+        return $enrollment;
     }
 
     public function show(Request $request, StoreProduct $product, StoreCourseProgressService $courseProgress)
@@ -82,6 +75,11 @@ class StoreCourseLearningController extends Controller
         abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
         abort_unless($courseProgress->lessonAvailable($enrollment, $lesson), 403, 'این جلسه طبق برنامه انتشار تدریجی هنوز در دسترس نیست.');
         $lesson->load(['resources' => fn ($query) => $query->where('is_active', true)->where('scan_status', 'clean')]);
+        $labActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->where('is_active', true)->first();
+        $labVersion = $labActivity?->currentVersionRecord();
+        $labSubmissions = $labActivity
+            ? StoreCourseLabSubmission::query()->where('activity_id', $labActivity->id)->where('enrollment_id', $enrollment->id)->orderByDesc('revision')->limit(10)->get()
+            : collect();
         $progress = StoreCourseLessonProgress::firstOrNew([
             'enrollment_id' => $enrollment->id,
             'lesson_id' => $lesson->id,
@@ -91,7 +89,7 @@ class StoreCourseLearningController extends Controller
             ->where('lesson_id', $lesson->id)
             ->first();
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)

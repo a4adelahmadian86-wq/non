@@ -75,7 +75,7 @@ class ProviderConnectionConfigTest extends TestCase
             ->assertOk()
             ->assertJsonPath('ready', true);
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $groq = collect($providers)->firstWhere('provider', 'groq');
@@ -88,7 +88,7 @@ class ProviderConnectionConfigTest extends TestCase
 
         config(['services.groq.key' => 'rotated-groq-secret']);
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $groq = collect($providers)->firstWhere('provider', 'groq');
@@ -131,7 +131,7 @@ class ProviderConnectionConfigTest extends TestCase
             ->assertJsonPath('chat_model_available', false)
             ->assertJsonPath('speech_model_available', true);
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $groq = collect($providers)->firstWhere('provider', 'groq');
@@ -169,7 +169,7 @@ class ProviderConnectionConfigTest extends TestCase
             ->assertJsonPath('chat_model_available', true)
             ->assertJsonPath('speech_model_available', false);
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $groq = collect($providers)->firstWhere('provider', 'groq');
@@ -206,7 +206,7 @@ class ProviderConnectionConfigTest extends TestCase
             ->assertJsonPath('api_reachable', true)
             ->assertJsonPath('connection_verified', false);
 
-        $this->get('/admin/integrations')
+        $this->get('/admin/ai-providers')
             ->assertOk()
             ->assertViewHas('providers', function ($providers): bool {
                 $groq = collect($providers)->firstWhere('provider', 'groq');

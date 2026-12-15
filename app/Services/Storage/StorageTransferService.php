@@ -2,6 +2,7 @@
 
 namespace App\Services\Storage;
 
+use App\Jobs\PublishProductKnowledgeBundle;
 use App\Models\StorageManagedFile;
 use App\Models\FarastStorageObject;
 use App\Models\StorageBackupRun;
@@ -22,9 +23,17 @@ class StorageTransferService
 {
     private readonly StorageManager $storage;
 
-    public function __construct(private readonly S3CompatibleAdapter $s3, ?StorageManager $storage = null)
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        ?StorageManager $storage = null,
+        private readonly ?FilesIrAdapter $filesIr = null
+    ) {
+        $this->storage = $storage ?? new StorageManager($s3, $this->filesIr);
+    }
+
+    private function filesIr(): FilesIrAdapter
     {
-        $this->storage = $storage ?? new StorageManager($s3);
+        return $this->filesIr ?? app(FilesIrAdapter::class);
     }
 
     private function isKnowledgeBundleCandidate(StorageManagedFile $file): bool
@@ -482,6 +491,12 @@ class StorageTransferService
                         (int) $file->size_bytes
                     );
                     $destinationHash = (string) $file->checksum;
+                } elseif ($target->driver === 'filesir') {
+                    $writeAttempted = true;
+                    $this->filesIr()->putFile($target, $objectKey, $temp);
+                    $uploaded = true;
+                    $this->filesIr()->verifyUploadedObject($target, $objectKey, (string) $file->checksum, (int) $file->size_bytes);
+                    $destinationHash = (string) $file->checksum;
                 } elseif ($target->driver === 'local') {
                     $destination = StoragePath::localVolumePath($target, $objectKey);
                     if (! is_dir(dirname($destination)) && ! mkdir(dirname($destination), 0750, true) && ! is_dir(dirname($destination))) {
@@ -563,6 +578,8 @@ class StorageTransferService
                     try {
                         if ($target->driver === 's3') {
                             $this->s3->delete($target, $objectKey);
+                        } elseif ($target->driver === 'filesir') {
+                            $this->filesIr()->delete($target, $objectKey);
                         } elseif ($target->driver === 'local') {
                             $destination = StoragePath::localVolumePath($target, $objectKey);
                             if (is_file($destination) && ! @unlink($destination)) {
@@ -621,6 +638,18 @@ class StorageTransferService
                 }
 
                 $this->cleanupOrphanedSource($file->fresh());
+
+                // This follow-up is best-effort: a synchronous queue failure must
+                // never roll back an already committed remote object.
+                try {
+                    $committedFile = $file->fresh();
+                    if ($committedFile && $this->isKnowledgeBundleCandidate($committedFile)) {
+                        PublishProductKnowledgeBundle::dispatch((int) $committedFile->source_id);
+                    }
+                } catch (\Throwable $dispatchException) {
+                    report($dispatchException);
+                }
+
                 $moved++;
             } catch (\Throwable $exception) {
                 if ($uploaded || $writeAttempted) {
@@ -694,6 +723,8 @@ class StorageTransferService
                 if (is_file($path) && ! @unlink($path)) {
                     throw new RuntimeException('حذف نسخه قدیمی فایل بازیابی‌شده از فضای محلی ناموفق بود.');
                 }
+            } elseif ($volume->driver === 'filesir') {
+                $this->filesIr()->delete($volume, $key);
             } elseif ($volume->driver === 's3') {
                 $this->s3->delete($volume, $key);
             } else {
