@@ -19,13 +19,17 @@
       @else
         <p>با داده فعلی، قیمت کمپین امنی از موتور پیشنهاد قیمت به دست نیامده است.</p>
       @endif
-      <form method="post" action="{{ route($routePrefix.'.store.course.pricing.update', $product) }}" style="display:grid;gap:12px">
-        @csrf @method('PUT')
-        <label>قیمت پایه (ریال)
-          <input type="number" name="price_rials" min="0" max="999999999999" step="1" value="{{ old('price_rials', $product->price_rials) }}" required>
-        </label>
-        <button class="store-primary-btn" type="submit">ذخیره قیمت پایه</button>
-      </form>
+      @if($product->status === 'draft')
+        <form method="post" action="{{ route($routePrefix.'.store.course.pricing.update', $product) }}" style="display:grid;gap:12px">
+          @csrf @method('PUT')
+          <label>قیمت پایه (ریال)
+            <input type="number" name="price_rials" min="0" max="999999999999" step="1" value="{{ old('price_rials', $product->price_rials) }}" required>
+          </label>
+          <button class="store-primary-btn" type="submit">ذخیره قیمت پایه پیش‌نویس</button>
+        </form>
+      @else
+        <p class="store-alert">این دوره منتشر شده است؛ تغییر قیمت زنده فقط از مسیر پیشنهاد قیمت و تأیید بارگذار انجام می‌شود.</p>
+      @endif
       @if($preview['can_propose'])
         <form method="post" action="{{ route($routePrefix.'.store.price-proposals.create', $product) }}">
           @csrf
