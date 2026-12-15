@@ -1,6 +1,6 @@
 @php
     $navigation = app(\App\Services\DashboardNavigationService::class)->forUser(auth()->user());
-    $isAdminNavigation = auth()->user()?->isAdmin() === true;
+    $isAdminNavigation = auth()->user()?->isAdmin() === true || request()->is('admin*');
 @endphp
 
 <aside class="farast-dashboard-nav" aria-label="ناوبری فضای کاری" data-dashboard-nav>
