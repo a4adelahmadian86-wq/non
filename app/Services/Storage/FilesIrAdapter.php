@@ -201,6 +201,7 @@ class FilesIrAdapter
             $responseBody->close();
             if (! is_array($entries)) return null;
 
+            $matches = [];
             foreach ($entries as $entry) {
                 if (! is_array($entry)
                     || ! is_numeric($entry['id'] ?? null)
@@ -209,8 +210,22 @@ class FilesIrAdapter
                     continue;
                 }
 
-                return $entry;
+                // Some API responses expose a relative path. When present, it
+                // must agree with the requested key; basename + size alone is
+                // not sufficient to distinguish files in different folders.
+                $remotePath = $entry['relativePath'] ?? $entry['relative_path'] ?? $entry['path'] ?? null;
+                if (is_string($remotePath) && trim($remotePath) !== ''
+                    && trim($remotePath, '/') !== ltrim($key, '/')) {
+                    continue;
+                }
+
+                $matches[] = $entry;
             }
+
+            // A timed-out upload can be reconciled only when the listing yields
+            // exactly one candidate. Never bind a managed key to an arbitrary
+            // same-name, same-size object from another directory.
+            return count($matches) === 1 ? $matches[0] : null;
         } catch (Throwable $exception) {
             report($exception);
         }
