@@ -13,7 +13,7 @@
 - Regression tests cover upload reconciliation, mapping, integrity, download/range fallback, deletion, quota snapshots, encrypted credentials, product quarantine adoption and safe volume deletion.
 
 ## Current verification boundary
-CI for the current PR head is pending. The tests use mocked HTTP responses; they do not prove compatibility with a live Files.ir account. No real API key or production workspace has been used in this change. The driver is opt-in and does not become active until an administrator registers a Files.ir volume and its connection/write probe succeeds.
+The merged commit passed the post-merge FARAST CI workflow, including the full PHP test suite, MySQL integrity tests, admin product end-to-end tests, Product Supervisor contracts, voice/document smoke tests, and Reader browser regression. The tests use mocked Files.ir HTTP responses; they do not prove compatibility with a live Files.ir account. No real API key or production workspace was used. The driver remains opt-in and does not become active until an administrator registers a Files.ir volume and its connection/write probe succeeds.
 
 ## API contract evidence and limits
 The route and field shapes were cross-checked against the third-party Swagger copy at [SaeedFard/Files.ir-Wordpress-Backup](https://github.com/SaeedFard/Files.ir-Wordpress-Backup/blob/main/swagger.yaml). This is not an official Files.ir publication and may be stale. The official Files.ir API docs supplied for the project did not expose a machine-readable contract during this implementation.
