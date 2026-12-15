@@ -281,4 +281,34 @@ class ProductDocumentProcessingStateTest extends TestCase
         $this->assertFalse($state['completeness']['semantic_review_complete']);
     }
 
+
+    public function test_broker_canonical_text_vision_and_audio_statuses_are_accepted(): void
+    {
+        $state = app(ProductDocumentProcessingState::class)->derive(
+            [
+                'detected_type' => 'pdf',
+                'extraction_truncated' => false,
+                'transcription_truncated' => false,
+                'extracted_characters' => 2400,
+                'embedded_image_count' => 1,
+                'visual_inventory_complete' => true,
+                'visual_review_truncated' => false,
+            ],
+            [
+                'provider_broker_text' => 'completed',
+                'provider_broker_vision' => 'completed',
+                'provider_broker_transcription' => 'not_requested',
+            ],
+            1,
+            1,
+            true,
+            2,
+        );
+
+        $this->assertSame('completed', $state['status']);
+        $this->assertTrue($state['completeness']['semantic_review_complete']);
+        $this->assertTrue($state['reader_ready']);
+    }
+
+
 }
