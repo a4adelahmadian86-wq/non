@@ -58,7 +58,8 @@
 
     @if($routePrefix === 'admin')
       <section class="store-panel course-instructor-assignments" aria-labelledby="course-instructors-title">
-        <div class="course-panel-title"><div><span>مسئولیت آموزشی</span><h2 id="course-instructors-title">مدرسان مسئول دوره</h2></div><span class="course-pill">{{ $course->instructors->count() }} مدرس فعال</span></div>
+        @php($activeAuthorizedInstructorCount = $course->instructors->filter(fn($instructor) => $courseAuthorization->hasActiveRole($instructor, 'course_instructor') && $courseAuthorization->allows($instructor, 'courses.manage_assigned'))->count())
+        <div class="course-panel-title"><div><span>مسئولیت آموزشی</span><h2 id="course-instructors-title">مدرسان مسئول دوره</h2></div><span class="course-pill">{{ $activeAuthorizedInstructorCount }} مدرس دارای نقش و انتساب فعال</span></div>
         <p>مالک دوره و مسئولیت آموزشی مدرس دو مفهوم مستقل‌اند. مالک دوره باید توسط مدیریت تعیین شود؛ مدرس فقط از طریق نقش فعال و انتساب همین دوره به محتوای آموزشی آن دسترسی می‌گیرد.</p>
         <p><strong>مالک فعلی دوره:</strong> {{ $course->owner?->name ?? 'هنوز تعیین نشده است؛ انتشار دوره تا تعیین مالک مسدود می‌ماند.' }}</p>
         <form method="post" action="{{ route('admin.store.course.owner.update', $product) }}" class="course-inline-fields">
@@ -86,7 +87,7 @@
         <div class="course-resources">
           @forelse($course->instructors as $instructor)
             <div class="course-resource-row">
-              <span><strong>{{ $instructor->name }}</strong> <small>{{ $instructor->mobile }} · انتساب فعال</small></span>
+              <span><strong>{{ $instructor->name }}</strong> <small>{{ $instructor->mobile }} · @if($courseAuthorization->hasActiveRole($instructor, 'course_instructor') && $courseAuthorization->allows($instructor, 'courses.manage_assigned')) نقش و انتساب فعال @else انتساب ثبت شده، اما نقش یا مجوز مدرس فعال نیست @endif</small></span>
               <form method="post" action="{{ route('admin.store.course.instructors.destroy', [$product, $instructor]) }}" onsubmit="return confirm('مسئولیت این مدرس از دوره برداشته شود؟')">
                 @csrf @method('DELETE')
                 <button type="submit" class="course-danger-link">لغو انتساب</button>
