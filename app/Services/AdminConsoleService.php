@@ -45,7 +45,12 @@ class AdminConsoleService
             return false;
         }
 
-        $scope = request()->attributes->get('farast.scope') ?? self::scopeOf($user);
+        // Middleware scope belongs only to the authenticated request actor.
+        // When this service inspects another user, never reuse stale request scope.
+        $scopeUserId = request()->attributes->get('farast.scope_user_id');
+        $scope = $scopeUserId !== null && (int) $scopeUserId === (int) $user->id
+            ? (request()->attributes->get('farast.scope') ?? self::scopeOf($user))
+            : ResolveAdminScope::scopeWithConfiguredOverride($user);
         $def = config("farast_admin.sections.$section");
         if (! is_array($def)) {
             return $user->isAdmin() && $scope === self::SCOPE_GLOBAL;
@@ -105,9 +110,9 @@ class AdminConsoleService
             return null;
         }
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $organizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
+            // Explicit organization assignments define the boundary for any
+            // staff identity; legacy organization_id is only the fallback.
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
             if ($organizationIds === null) {
                 $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
             }
@@ -151,9 +156,9 @@ class AdminConsoleService
             return null;
         }
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $organizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
+            // Explicit organization assignments define the boundary for any
+            // staff identity; legacy organization_id is only the fallback.
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
             if ($organizationIds === null) {
                 $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
             }

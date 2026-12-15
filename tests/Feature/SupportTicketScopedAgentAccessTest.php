@@ -19,9 +19,9 @@ class SupportTicketScopedAgentAccessTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function supportAgent(): User
+    private function makeScopedSupportAgent(): User
     {
-        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $root = $this->mainAdmin();
         $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $permission = Permission::firstOrCreate(
             ['key' => 'support.manage'],
@@ -53,7 +53,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_global_support_agent_can_manage_tickets_and_read_internal_notes_without_admin_role(): void
     {
         config(['farast_admin.multi_role_console' => true]);
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
@@ -90,7 +90,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
         $organization = Organization::create(['name' => 'Assignee Scope Org', 'slug' => 'assignee-scope-org', 'status' => 'active']);
         $otherOrganization = Organization::create(['name' => 'Other Assignee Org', 'slug' => 'other-assignee-org', 'status' => 'active']);
         $admin = User::factory()->create([
-            'role' => User::ROLE_ADMIN,
+            'role' => User::ROLE_ORGANIZATION_MANAGER,
             'organization_id' => $organization->id,
             'is_blocked' => false,
         ]);
@@ -123,8 +123,8 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_admin_assignee_uses_its_own_team_scope_not_the_acting_admin_request_scope(): void
     {
         config(['farast_admin.multi_role_console' => true, 'farast_admin.scope_override_key' => '']);
-        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $candidate = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $root = $this->mainAdmin();
+        $candidate = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $customer = User::factory()->create();
         $outsideCustomer = User::factory()->create();
         $organization = Organization::create(['name' => 'Admin Assignee Org', 'slug' => 'admin-assignee-org', 'status' => 'active']);
@@ -134,6 +134,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
             'slug' => 'admin-assignee-team',
             'supervisor_id' => $root->id,
         ]);
+        $team->members()->attach($candidate->id, ['team_role' => 'manager']);
         $team->members()->attach($customer->id, ['team_role' => 'employee']);
 
         $permission = Permission::firstOrCreate(
@@ -156,18 +157,14 @@ class SupportTicketScopedAgentAccessTest extends TestCase
             'access_control_managed' => true,
             'updated_at' => now(),
         ]);
-        DB::table('role_assignments')->insert([
-            'user_id' => $candidate->id,
-            'role_id' => $roleId,
-            'scope' => 'team',
-            'organization_id' => $organization->id,
-            'team_id' => $team->id,
-            'assigned_by' => $root->id,
-            'starts_at' => now()->subMinute(),
-            'expires_at' => null,
-            'created_at' => now(),
-            'updated_at' => now(),
-        ]);
+        app(AuthorizationService::class)->assignRole(
+            $root,
+            $candidate,
+            'admin_team_support_operator',
+            'team',
+            $organization->id,
+            $team->id,
+        );
 
         $insideTicket = Ticket::create([
             'user_id' => $customer->id,
@@ -195,7 +192,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_global_support_operator_communication_center_can_search_internal_notes(): void
     {
         config(['farast_admin.multi_role_console' => true]);
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
@@ -220,7 +217,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     }
     public function test_support_agent_can_view_ticket_but_cannot_submit_customer_csat(): void
     {
-        $agent = $this->supportAgent();
+        $agent = $this->makeScopedSupportAgent();
         $customer = User::factory()->create();
         $ticket = Ticket::create([
             'user_id' => $customer->id,
@@ -241,7 +238,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
         $organization = Organization::create(['name' => 'Scoped Admin Org', 'slug' => 'scoped-admin-org', 'status' => 'active']);
         $otherOrganization = Organization::create(['name' => 'Foreign Admin Org', 'slug' => 'foreign-admin-org', 'status' => 'active']);
         $admin = User::factory()->create([
-            'role' => User::ROLE_ADMIN,
+            'role' => User::ROLE_ORGANIZATION_MANAGER,
             'organization_id' => $organization->id,
             'is_blocked' => false,
         ]);
@@ -286,9 +283,9 @@ class SupportTicketScopedAgentAccessTest extends TestCase
         config(['farast_admin.scope_override_key' => 'dashboard_scope_override']);
         $organization = Organization::create(['name' => 'Audit Scope Org', 'slug' => 'audit-scope-org', 'status' => 'active']);
         $otherOrganization = Organization::create(['name' => 'Other Audit Org', 'slug' => 'other-audit-org', 'status' => 'active']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'organization_id' => $organization->id, 'is_blocked' => false]);
+        $admin = User::factory()->create(['role' => User::ROLE_ORGANIZATION_MANAGER, 'organization_id' => $organization->id, 'is_blocked' => false]);
         $customer = User::factory()->create(['organization_id' => $organization->id, 'is_blocked' => false]);
-        $outsideAgent = User::factory()->create(['role' => User::ROLE_ADMIN, 'organization_id' => $otherOrganization->id, 'name' => 'Outside Scope Agent Secret', 'is_blocked' => false]);
+        $outsideAgent = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'organization_id' => $otherOrganization->id, 'name' => 'Outside Scope Agent Secret', 'is_blocked' => false]);
         SiteSetting::write('dashboard_scope_override', 'organization');
 
         $ticket = Ticket::create([
@@ -318,7 +315,9 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     public function test_own_scope_admin_can_view_own_ticket_but_cannot_read_internal_notes_or_attachments(): void
     {
         config(['farast_admin.scope_override_key' => 'dashboard_scope_override']);
-        $admin = User::factory()->create(['role' => User::ROLE_ADMIN, 'is_blocked' => false]);
+        $admin = User::factory()->create(['role' => User::ROLE_EMPLOYEE, 'is_blocked' => false]);
+        $root = $this->mainAdmin();
+        app(AuthorizationService::class)->grantDirectPermission($root, $admin, 'support.manage', 'allow', 'own');
         SiteSetting::write('dashboard_scope_override', 'own');
         $ticket = Ticket::create([
             'user_id' => $admin->id,
@@ -447,7 +446,7 @@ class SupportTicketScopedAgentAccessTest extends TestCase
     {
         config(['farast_admin.multi_role_console' => true]);
 
-        $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $root = $this->mainAdmin();
         $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
         $customer = User::factory()->create();
         $outsideCustomer = User::factory()->create();

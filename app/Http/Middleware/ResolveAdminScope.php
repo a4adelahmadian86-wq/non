@@ -52,25 +52,45 @@ class ResolveAdminScope
 
         // Without an effective organization boundary, an organization-scoped actor fails closed to own.
         if ($scope === self::SCOPE_ORGANIZATION) {
-            $assignedOrganizationIds = $user->isAdmin()
-                ? $this->authorization->effectiveOrganizationIds($user)
-                : null;
-            $hasOrganizationBoundary = $user->isAdmin()
-                ? ($assignedOrganizationIds === null ? (bool) $user->organization_id : $assignedOrganizationIds !== [])
+            // An explicit organization-scoped role assignment is a valid
+            // boundary for any staff member, even when legacy organization_id
+            // is intentionally empty. Fall back to the legacy field only when
+            // no assignment defines an organization scope.
+            $assignedOrganizationIds = $this->authorization->effectiveOrganizationIds($user);
+            $hasOrganizationBoundary = $assignedOrganizationIds !== null
+                ? $assignedOrganizationIds !== []
                 : (bool) $user->organization_id;
 
             if (! $hasOrganizationBoundary) {
                 $scope = self::SCOPE_OWN;
             }
         }
-        if ($scope === self::SCOPE_TEAM && ! $this->hasManagedTeams($user)) {
-            $scope = self::SCOPE_OWN;
+        if ($scope === self::SCOPE_TEAM) {
+            $teamIds = $this->authorization->effectiveTeamIds($user);
+            $organizationIds = $this->authorization->effectiveOrganizationIds($user);
+            $hasManagedTeams = $this->hasManagedTeams($user);
+            $teamAssignmentsStayInsideOrganization = true;
+
+            if ($teamIds !== null && $organizationIds !== null) {
+                $validAssignedTeamCount = $teamIds === []
+                    ? 0
+                    : Team::query()
+                        ->whereIn('id', $teamIds)
+                        ->whereIn('organization_id', $organizationIds)
+                        ->count();
+                $teamAssignmentsStayInsideOrganization = $validAssignedTeamCount === count($teamIds);
+            }
+
+            if (! $hasManagedTeams || ! $teamAssignmentsStayInsideOrganization) {
+                $scope = self::SCOPE_OWN;
+            }
         }
 
         // دامنهٔ قابل‌ویرایش: ادمین می‌تواند دامنهٔ مؤثر را محدودتر کند.
         $scope = self::scopeWithConfiguredOverride($user, $scope);
 
         $request->attributes->set('farast.scope', $scope);
+        $request->attributes->set('farast.scope_user_id', (int) $user->id);
         view()->share('farastScope', $scope);
         view()->share('farastScopeUser', $user);
 
@@ -173,9 +193,9 @@ class ResolveAdminScope
 
     private static function organizationUserIds(User $user): array
     {
-        $organizationIds = $user->isAdmin()
-            ? app(AuthorizationService::class)->effectiveOrganizationIds($user)
-            : null;
+        // Explicit organization assignments define the boundary for all
+        // staff identities, not only the canonical root administrator.
+        $organizationIds = app(AuthorizationService::class)->effectiveOrganizationIds($user);
 
         if ($organizationIds === null) {
             $organizationIds = $user->organization_id ? [(int) $user->organization_id] : [];
@@ -185,11 +205,13 @@ class ResolveAdminScope
             return [$user->id];
         }
 
-        return User::query()
-            ->whereIn('organization_id', $organizationIds)
-            ->where('role', '!=', User::ROLE_ADMIN)
-            ->pluck('id')
-            ->all();
+        $query = User::query()->whereIn('organization_id', $organizationIds);
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        if ($masterMobile !== '') {
+            $query->where('mobile', '!=', $masterMobile);
+        }
+
+        return $query->pluck('id')->all();
     }
 
     private static function teamUserIds(User $user): array
@@ -212,12 +234,14 @@ class ResolveAdminScope
             return [$user->id];
         }
 
-        $memberIds = DB::table('team_user')
+        $memberQuery = DB::table('team_user')
             ->join('users', 'users.id', '=', 'team_user.user_id')
-            ->whereIn('team_user.team_id', $teamIds)
-            ->where('users.role', '!=', User::ROLE_ADMIN)
-            ->pluck('team_user.user_id')
-            ->all();
+            ->whereIn('team_user.team_id', $teamIds);
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        if ($masterMobile !== '') {
+            $memberQuery->where('users.mobile', '!=', $masterMobile);
+        }
+        $memberIds = $memberQuery->pluck('team_user.user_id')->all();
 
         return collect([$user->id])->merge($memberIds)->unique()->values()->all();
     }

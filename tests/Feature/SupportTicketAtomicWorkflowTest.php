@@ -30,7 +30,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_repeating_same_status_does_not_create_duplicate_system_notes(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
         $ticket = Ticket::create([
             'subject' => 'Idempotent status transition',
             'status' => 'open',
@@ -72,7 +72,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_staff_reply_and_explicit_transition_share_reopen_timestamp_semantics(): void
     {
-        $staff = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $staff = $this->mainAdmin();
         $closedAt = now()->subHour();
         $replyTicket = Ticket::create([
             'subject' => 'Reopen through staff reply',
@@ -110,7 +110,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_staff_reply_without_status_change_preserves_original_close_timestamps(): void
     {
-        $staff = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $staff = $this->supportAgent();
         $closedAt = now()->subHours(3);
         $ticket = Ticket::create([
             'subject' => 'Preserve original close timestamp',
@@ -252,7 +252,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_staff_cannot_forge_the_customer_owned_user_replied_status(): void
     {
-        $staff = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $staff = $this->supportAgent();
         $ticket = Ticket::create([
             'subject' => 'Staff cannot forge customer reply state',
             'status' => 'open',
@@ -277,7 +277,7 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_explicit_status_transition_cannot_forge_customer_reply_state(): void
     {
-        $staff = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $staff = $this->supportAgent();
         $ticket = Ticket::create([
             'subject' => 'Explicit transition cannot forge customer reply state',
             'status' => 'open',
@@ -293,9 +293,9 @@ class SupportTicketAtomicWorkflowTest extends TestCase
 
     public function test_reassignment_notifies_the_previous_and_new_assignee_once(): void
     {
-        $actor = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $formerAgent = User::factory()->create(['role' => User::ROLE_ADMIN]);
-        $nextAgent = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $actor = $this->mainAdmin();
+        $formerAgent = $this->supportAgent();
+        $nextAgent = $this->supportAgent();
         $ticket = Ticket::create([
             'assigned_to' => $formerAgent->id,
             'subject' => 'Assignment handoff',

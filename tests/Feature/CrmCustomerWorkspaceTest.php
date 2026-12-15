@@ -24,11 +24,18 @@ class CrmCustomerWorkspaceTest extends TestCase
 {
     use RefreshDatabase;
 
+    private int $organizationId;
+
     protected function setUp(): void
     {
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
+        $this->organizationId = \App\Models\Organization::create([
+            'name' => 'CrmCustomerWorkspaceTest Test Organization',
+            'slug' => 'crmcustomerworkspacetest-test-organization',
+            'status' => 'active',
+        ])->id;
     }
 
     private function makeUser(string $mobile, string $role = User::ROLE_EMPLOYEE): User
@@ -39,12 +46,13 @@ class CrmCustomerWorkspaceTest extends TestCase
             'mobile' => $mobile,
             'password' => 'secret',
             'role' => $role,
+            'organization_id' => $this->organizationId,
         ]);
     }
 
     public function test_admin_can_view_customer_360_and_create_internal_note_and_follow_up(): void
     {
-        $admin = $this->makeUser('09120000001', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09120000001', User::ROLE_ORGANIZATION_MANAGER);
         $customer = $this->makeUser('09120000002');
 
         $order = Order::create([
@@ -229,7 +237,7 @@ class CrmCustomerWorkspaceTest extends TestCase
     {
         $organizationA = \App\Models\Organization::create(['name' => 'CRM A', 'slug' => 'crm-a', 'status' => 'active']);
         $organizationB = \App\Models\Organization::create(['name' => 'CRM B', 'slug' => 'crm-b', 'status' => 'active']);
-        $admin = $this->makeUser('09120000005', User::ROLE_ADMIN);
+        $admin = $this->makeUser('09120000005', User::ROLE_ORGANIZATION_MANAGER);
         $admin->organization_id = $organizationA->id;
         $admin->save();
         $inside = $this->makeUser('09120000006');

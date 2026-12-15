@@ -28,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
 {
     public function register(): void
     {
+        // Authorization decisions are memoized per request. A scoped binding
+        // shares one decision cache across controllers/services in that request,
+        // while preventing stale grants from leaking across long-lived workers.
+        $this->app->scoped(\App\Services\AuthorizationService::class);
         $this->app->singleton(SupportTicketService::class);
         $this->app->singleton(FarastTraceContext::class);
     }

@@ -28,7 +28,7 @@ class DashboardWorkbenchController extends Controller
         $visible = $this->workbench->visibleKeys($user, $authorizedKeys);
 
         $roleProfile = $user->isAdmin() ? $this->workbench->roleProfile($selectedRole) : ['enabled' => null, 'mandatory' => []];
-        $ownRoleProfile = $this->workbench->roleProfile((string) ($user->role ?: 'user'));
+        $ownRoleProfile = $this->workbench->combinedRoleProfile($user, $authorizedKeys);
 
         return view('dashboard.workbench', [
             'isAdmin' => $user->isAdmin(),
@@ -90,7 +90,11 @@ class DashboardWorkbenchController extends Controller
             'items' => array_map(fn ($i) => ['key' => $i['key'], 'label' => $i['label'], 'icon' => $i['icon']], array_values(array_filter($g['items'], fn ($i) => ! empty($i['key'])))),
         ], $this->navigation->authorizedFor($user));
 
-        $widgets = array_map(fn ($w) => ['key' => $w['key'], 'label' => $w['label'], 'icon' => $w['icon'] ?? 'fa-circle'], (array) config('dashboard.widgets', []));
+        $authorizedWidgetKeys = $this->workbench->widgetKeysFor($user);
+        $widgets = array_map(
+            fn ($w) => ['key' => $w['key'], 'label' => $w['label'], 'icon' => $w['icon'] ?? 'fa-circle'],
+            array_values(array_filter((array) config('dashboard.widgets', []), fn ($w) => in_array($w['key'], $authorizedWidgetKeys, true)))
+        );
         if ($widgets !== []) {
             $groups[] = ['key' => 'widgets', 'label' => 'ویجت‌های صفحه میزکار', 'icon' => 'fa-table-cells-large', 'items' => $widgets];
         }

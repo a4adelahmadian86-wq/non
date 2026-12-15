@@ -57,11 +57,15 @@ class AdminAccessController extends Controller
     public function storeRole(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'key' => ['required', 'string', 'max:100'],
+            'key' => ['required', 'string', 'max:100', 'regex:/^[a-z][a-z0-9_.-]{2,99}$/', 'unique:roles,key', 'not_in:admin,user,employee,organization_manager,team_supervisor,observer,guest,responsibility,unassigned'],
             'name' => ['required', 'string', 'max:160'],
             'permissions' => ['sometimes', 'array'],
             'permissions.*' => ['string', 'exists:permissions,key'],
         ]);
+
+        if ($this->governance->requiresApproval($request->user())) {
+            return $this->proposalResponse($request, 'create_role', null, $data);
+        }
 
         $role = $this->authorization->createRole(
             $request->user(),
@@ -90,6 +94,19 @@ class AdminAccessController extends Controller
                 ->where('role_permissions.role', $roleKey)
                 ->pluck('permissions.key')
                 ->all();
+
+        if ($this->governance->requiresApproval($request->user())) {
+            $targetRole = DB::table('roles')->where('key', $roleKey)->first();
+            abort_unless($targetRole, 404);
+            abort_if((bool) $targetRole->is_system, 403, 'نقش سیستمی قابل ویرایش نیست.');
+
+            return $this->proposalResponse($request, 'update_role', null, [
+                'role_key' => $roleKey,
+                'name' => $data['name'],
+                'permissions' => $permissions,
+                'is_active' => array_key_exists('is_active', $data) ? (bool) $data['is_active'] : (bool) $targetRole->is_active,
+            ]);
+        }
 
         $role = $this->authorization->updateRole(
             $request->user(),

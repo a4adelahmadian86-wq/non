@@ -28,7 +28,7 @@ class SupportTicketWorkflowIntegrityTest extends TestCase
         );
     }
 
-    private function supportAgent(): User
+    private function makeWorkflowIntegritySupportAgent(): User
     {
         $root = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $agent = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
@@ -117,7 +117,7 @@ class SupportTicketWorkflowIntegrityTest extends TestCase
 
     public function test_custom_rbac_support_agent_is_eligible_for_assignment_without_admin_role(): void
     {
-        $agent = $this->supportAgent();
+        $agent = $this->makeWorkflowIntegritySupportAgent();
         $ticket = Ticket::create([
             'subject' => 'Scoped assignment',
             'status' => 'open',

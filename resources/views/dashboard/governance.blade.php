@@ -43,6 +43,41 @@
         @endforelse
     </section>
 
+
+    @if(!$isAdmin && $isSenior)
+    <section class="user-dashboard__panel">
+        <div class="user-dashboard__panel-head"><div><span class="user-dashboard__kicker">درخواست اختیار</span><h2>پیشنهاد تغییر نقش یا مجوز</h2>
+            <p>این درخواست هیچ دسترسی‌ای را فوراً تغییر نمی‌دهد؛ فقط پس از بررسی و تأیید مدیر اصلی اجرا خواهد شد.</p></div></div>
+        <form method="post" action="{{ route('governance.access.propose') }}" class="workbench__item workbench__item--role">
+            @csrf
+            <input type="hidden" name="action" value="assign_role">
+            <input type="text" name="mobile" placeholder="موبایل کاربر هدف" required>
+            <select name="role_key" required><option value="">نقش پیشنهادی</option>@foreach($proposalRoles as $role)<option value="{{ $role->key }}">{{ $role->name }}</option>@endforeach</select>
+            <select name="scope" required><option value="own">شخصی</option><option value="team">تیم</option><option value="organization">سازمان</option><option value="global">سراسری</option></select>
+            <input type="number" name="organization_id" min="1" placeholder="شناسه سازمان (در صورت نیاز)">
+            <input type="number" name="team_id" min="1" placeholder="شناسه تیم (در صورت نیاز)">
+            <input type="datetime-local" name="starts_at" aria-label="زمان شروع (اختیاری)">
+            <input type="datetime-local" name="expires_at" aria-label="زمان پایان (اختیاری)">
+            <input type="text" name="note" maxlength="500" placeholder="دلیل/توضیح برای مدیر اصلی">
+            <button type="submit" class="user-dashboard__button user-dashboard__button--primary">ثبت پیشنهاد نقش</button>
+        </form>
+        <form method="post" action="{{ route('governance.access.propose') }}" class="workbench__item workbench__item--role">
+            @csrf
+            <input type="hidden" name="action" value="grant_permission">
+            <input type="text" name="mobile" placeholder="موبایل کاربر هدف" required>
+            <select name="permission" required><option value="">مجوز پیشنهادی</option>@foreach($proposalPermissions as $permission)<option value="{{ $permission->key }}">{{ $permission->label }} ({{ $permission->key }})</option>@endforeach</select>
+            <select name="effect" required><option value="allow">اعطا</option><option value="deny">محدودسازی</option></select>
+            <select name="scope" required><option value="own">شخصی</option><option value="team">تیم</option><option value="organization">سازمان</option><option value="global">سراسری</option></select>
+            <input type="number" name="organization_id" min="1" placeholder="شناسه سازمان (در صورت نیاز)">
+            <input type="number" name="team_id" min="1" placeholder="شناسه تیم (در صورت نیاز)">
+            <input type="datetime-local" name="starts_at" aria-label="زمان شروع (اختیاری)">
+            <input type="datetime-local" name="expires_at" aria-label="زمان پایان (اختیاری)">
+            <input type="text" name="note" maxlength="500" placeholder="دلیل/توضیح برای مدیر اصلی">
+            <button type="submit" class="user-dashboard__button user-dashboard__button--primary">ثبت پیشنهاد مجوز</button>
+        </form>
+    </section>
+    @endif
+
     <section class="user-dashboard__panel">
         <div class="user-dashboard__panel-head"><div><span class="user-dashboard__kicker">ساختار سازمانی</span><h2>دپارتمان‌ها</h2></div></div>
         @foreach($pendingDepartments as $d)

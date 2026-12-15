@@ -260,6 +260,10 @@ class WorkspaceDocumentManagementIntegrityTest extends TestCase
 
     private function makeUser(string $role): User
     {
+        if ($role === User::ROLE_ADMIN) {
+            return $this->mainAdmin(['name' => 'Workspace Test Main Admin']);
+        }
+
         return User::create([
             'name' => 'Workspace Test User',
             'email' => 'workspace-'.Str::uuid().'@example.test',

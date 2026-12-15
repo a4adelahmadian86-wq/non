@@ -56,6 +56,7 @@ Route::middleware(['auth', 'single.editor'])->group(function () {
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [EditorController::class, 'dashboard'])->name('dashboard');
     Route::get('/governance', [\App\Http\Controllers\GovernanceController::class, 'show'])->name('governance.show');
+    Route::post('/governance/access-proposals', [\App\Http\Controllers\GovernanceController::class, 'proposeAccessChange'])->middleware('throttle:30,1')->name('governance.access.propose');
     Route::post('/governance/proposals/{id}/decide', [\App\Http\Controllers\GovernanceController::class, 'decideProposal'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.proposals.decide');
     Route::post('/governance/departments', [\App\Http\Controllers\GovernanceController::class, 'storeDepartment'])->middleware('throttle:30,1')->name('governance.departments.store');
     Route::post('/governance/departments/{id}/decide', [\App\Http\Controllers\GovernanceController::class, 'decideDepartment'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.departments.decide');

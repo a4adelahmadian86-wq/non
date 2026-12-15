@@ -7,6 +7,8 @@ use App\Models\Order;
 use App\Models\StoreCategory;
 use App\Models\StoreCouponAssignment;
 use App\Models\StoreProduct;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\AuthorizationService;
 use App\Services\CrmAudienceService;
@@ -18,14 +20,23 @@ class CrmMarketingCampaignTest extends TestCase
 {
     use RefreshDatabase;
 
+    private int $organizationId;
+
     protected function setUp(): void
     {
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
+        $this->organizationId = \App\Models\Organization::create([
+            'name' => 'Marketing Default Organization',
+            'slug' => 'marketing-default-organization',
+            'status' => 'active',
+        ])->id;
+        $permission = Permission::query()->where('key', 'marketing.manage')->firstOrFail();
+        RolePermission::firstOrCreate(['role' => User::ROLE_ORGANIZATION_MANAGER, 'permission_id' => $permission->id]);
     }
 
-    private function user(string $mobile, string $role = User::ROLE_ADMIN): User
+    private function user(string $mobile, string $role = User::ROLE_ORGANIZATION_MANAGER): User
     {
         return User::create([
             'name' => 'Marketing '.$mobile,
@@ -33,6 +44,7 @@ class CrmMarketingCampaignTest extends TestCase
             'mobile' => $mobile,
             'password' => 'secret',
             'role' => $role,
+            'organization_id' => $this->organizationId,
         ]);
     }
 

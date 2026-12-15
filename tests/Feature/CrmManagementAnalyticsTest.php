@@ -4,6 +4,8 @@ namespace Tests\Feature;
 
 use App\Models\Order;
 use App\Models\Payment;
+use App\Models\Permission;
+use App\Models\RolePermission;
 use App\Models\User;
 use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -19,6 +21,8 @@ class CrmManagementAnalyticsTest extends TestCase
         parent::setUp();
         config(['farast_admin.multi_role_console' => true]);
         app(AuthorizationService::class)->syncDefaults();
+        $permission = Permission::query()->where('key', 'marketing.manage')->firstOrFail();
+        RolePermission::firstOrCreate(['role' => User::ROLE_ORGANIZATION_MANAGER, 'permission_id' => $permission->id]);
     }
 
     private function user(string $mobile, string $role = User::ROLE_EMPLOYEE): User
@@ -36,7 +40,7 @@ class CrmManagementAnalyticsTest extends TestCase
     {
         $orgA = \App\Models\Organization::create(['name' => 'Analytics A', 'slug' => 'analytics-a', 'status' => 'active']);
         $orgB = \App\Models\Organization::create(['name' => 'Analytics B', 'slug' => 'analytics-b', 'status' => 'active']);
-        $admin = $this->user('09153330001', User::ROLE_ADMIN);
+        $admin = $this->user('09153330001', User::ROLE_ORGANIZATION_MANAGER);
         $admin->organization_id = $orgA->id;
         $admin->save();
         $inside = $this->user('09153330002');

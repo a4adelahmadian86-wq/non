@@ -20,9 +20,11 @@
                     <i class="fa-solid fa-plus"></i> پروژه جدید
                 </a>
             @endif
+            @if($canViewDocuments)
             <a class="user-dashboard__button user-dashboard__button--quiet" href="{{ route('platform.documents') }}">
                 <i class="fa-solid fa-folder-open"></i> مدیریت اسناد
             </a>
+            @endif
             <a class="user-dashboard__button user-dashboard__button--quiet" href="{{ route('dashboard.workbench') }}">
                 <i class="fa-solid fa-sliders"></i> {{ auth()->user()->isAdmin() ? 'مدیریت میزکارها' : 'میزکار من' }}
             </a>
@@ -31,11 +33,13 @@
 
 @if($workbench->widgetVisible('widget.metrics'))
     <section class="user-dashboard__metrics" aria-label="خلاصه فضای کاری">
+        @if($canViewDocuments)
         <article class="user-dashboard__metric">
             <span class="user-dashboard__metric-icon"><i class="fa-solid fa-file-lines"></i></span>
             <div><strong>{{ number_format($documentTotal) }}</strong><span>کل اسناد فعال</span></div>
             <a href="{{ route('platform.documents') }}" aria-label="مشاهده اسناد"><i class="fa-solid fa-arrow-up-left-from-circle"></i></a>
         </article>
+        @endif
         <article class="user-dashboard__metric">
             <span class="user-dashboard__metric-icon"><i class="fa-solid fa-diagram-project"></i></span>
             <div><strong>{{ number_format($projectTotal) }}</strong><span>پروژه‌ها</span></div>
@@ -51,16 +55,18 @@
             <div><strong>{{ number_format($unreadNotificationCount) }}</strong><span>اعلان خوانده‌نشده</span></div>
             <a href="{{ route('platform.notifications') }}" aria-label="مشاهده اعلان‌ها"><i class="fa-solid fa-arrow-up-left-from-circle"></i></a>
         </article>
+        @if($capabilities['can_support'])
         <article class="user-dashboard__metric">
             <span class="user-dashboard__metric-icon"><i class="fa-solid fa-headset"></i></span>
             <div><strong>{{ number_format($openTicketCount) }}</strong><span>درخواست پشتیبانی باز</span></div>
-            @if($capabilities['can_support'])<a href="{{ route('support') }}" aria-label="مشاهده پشتیبانی"><i class="fa-solid fa-arrow-up-left-from-circle"></i></a>@endif
+            <a href="{{ route('support') }}" aria-label="مشاهده پشتیبانی"><i class="fa-solid fa-arrow-up-left-from-circle"></i></a>
         </article>
+        @endif
     </section>
 @endif
 
     <div class="user-dashboard__columns">
-@if($workbench->widgetVisible('widget.documents'))
+@if($canViewDocuments && $workbench->widgetVisible('widget.documents'))
         <section id="editor-documents" class="user-dashboard__panel user-dashboard__panel--wide">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">ویرایشگر</span><h2>{{ $documentStatusFilter ? 'پیش‌نویس‌های من' : 'اسناد اخیر' }}</h2><p>{{ $documentStatusFilter ? 'فقط پیش‌نویس‌های ذخیره‌شده نمایش داده می‌شوند.' : ($canEditDocuments ? 'با انتخاب هر سند، همان سند در ویرایشگر باز می‌شود.' : 'اسناد خود را به صورت فقط‌خواندنی مشاهده کنید.') }}</p></div>
@@ -115,7 +121,7 @@
 
     <div class="user-dashboard__columns user-dashboard__columns--bottom">
         @if(!$documentStatusFilter)
-@if($workbench->widgetVisible('widget.library'))
+@if($canViewDocuments && $workbench->widgetVisible('widget.library'))
         <section class="user-dashboard__panel">
             <div class="user-dashboard__panel-head">
                 <div><span class="user-dashboard__kicker">کتابخانه</span><h2>اسناد فضای کاری</h2><p>اسناد اصلی ذخیره‌شده در کتابخانه یکپارچه</p></div>

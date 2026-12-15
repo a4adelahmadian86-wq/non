@@ -8,6 +8,7 @@ use App\Models\Team;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Http\Request;
 
 /**
@@ -20,6 +21,7 @@ use Illuminate\Http\Request;
 class AuthorizationService
 {
     public const SCOPES = ['global', 'organization', 'team', 'own'];
+    public const ROOT_ONLY_PERMISSION = 'store.products.publish';
 
     private array $permissionIds = [];
     private array $decisionCache = [];
@@ -29,7 +31,7 @@ class AuthorizationService
         'documents.view','documents.create','documents.edit','documents.delete','documents.export',
         'projects.create','ai.use','ai.manage','ai.view','ocr.use','voice.use','voice.manage',
         'billing.view','billing.manage','finance.view','finance.manage','support.manage',
-        'settings.manage','integrations.manage','audit.view','access.manage','organization.manage',
+        'settings.manage','integrations.manage','audit.view','access.manage','organization.manage','marketing.manage',
         'team.view','team.manage','workflows.view','workflows.manage','reports.view','reports.users',
         'reports.team','reports.documents','reports.workflows','reports.ai','reports.resources',
         'system.audit','documents.share','store.manage','store.products.publish',
@@ -91,8 +93,10 @@ class AuthorizationService
             return null;
         }
 
-        $organizationIds = $user->isAdmin() ? $this->effectiveOrganizationIds($user) : null;
-        if ($user->isAdmin() && $organizationIds === []) {
+        // Explicit organization assignments constrain team assignments for every
+        // staff identity, not only the canonical root administrator.
+        $organizationIds = $this->effectiveOrganizationIds($user);
+        if ($organizationIds === []) {
             return [];
         }
 
@@ -106,7 +110,7 @@ class AuthorizationService
             if ($assignment->organization_id !== null) {
                 $teamQuery->where('organization_id', (int) $assignment->organization_id);
             }
-            if ($user->isAdmin() && $organizationIds !== null) {
+            if ($organizationIds !== null) {
                 $teamQuery->whereIn('organization_id', $organizationIds);
             } elseif (! $user->isAdmin() && $user->organization_id !== null) {
                 $teamQuery->where('organization_id', (int) $user->organization_id);
@@ -116,19 +120,104 @@ class AuthorizationService
                 return null;
             }
 
-            // An explicit scoped assignment is the authority for an administrator;
-            // unlike an employee, the administrator need not be a team member.
-            if (! $user->isAdmin() && ! $this->userHasTeamAccess($user, $teamId)) {
-                return null;
-            }
-
+            // An explicit active team responsibility is itself the authority
+            // for that team; legacy membership checks apply only without one.
             return $teamId;
         })->filter()->unique()->values()->all();
+    }
+
+    /**
+     * Permission decisions are cached per user for the current service lifetime.
+     * Every role/grant mutation must invalidate the affected user's decisions
+     * immediately so revocations take effect in the same request.
+     */
+    public function invalidateUserDecisions(int $userId): void
+    {
+        $prefix = $userId.':';
+        foreach (array_keys($this->decisionCache) as $cacheKey) {
+            if (str_starts_with($cacheKey, $prefix)) {
+                unset($this->decisionCache[$cacheKey]);
+            }
+        }
+    }
+
+    public function invalidateAllDecisions(): void
+    {
+        $this->decisionCache = [];
+    }
+
+    /**
+     * A legacy customer is upgraded only when a non-reserved primary role
+     * assignment exists. Secondary assignments alone never change customer status.
+     */
+    public function primaryRoleKeyFor(User $user): ?string
+    {
+        $primary = $this->activeAssignments($user)
+            ->first(fn ($assignment) => (bool) $assignment->is_primary);
+
+        return $primary?->role_key;
+    }
+
+    /**
+     * Single source of truth for senior-manager restrictions across governance
+     * and direct personnel-management entry points.
+     */
+    public function isSeniorManager(User $user): bool
+    {
+        if ($user->isAdmin()) {
+            return false;
+        }
+
+        $seniorRoles = (array) config('governance.senior_roles', []);
+        if (in_array((string) $user->role, $seniorRoles, true)) {
+            return true;
+        }
+
+        $normalize = static fn (string $value): string => preg_replace('/[\\s\\x{200c}]+/u', '', trim($value)) ?? trim($value);
+
+        // A primary responsibility may be designated senior by its assigned title.
+        // A secondary post qualifies only when its approved role definition is senior;
+        // a free-form secondary title cannot elevate an ordinary employee.
+        return $this->activeAssignments($user)->contains(fn (object $assignment): bool =>
+            in_array((string) $assignment->role_key, $seniorRoles, true)
+            || (
+                (bool) $assignment->is_primary
+                && str_starts_with($normalize((string) ($assignment->title ?? '')), $normalize('مدیر ارشد'))
+            )
+            || (
+                ! (bool) $assignment->is_primary
+                && str_starts_with($normalize((string) ($assignment->role_name ?? '')), $normalize('مدیر ارشد'))
+            )
+        );
+    }
+
+    public function isOrdinaryCustomer(User $user): bool
+    {
+        if ($user->role !== User::ROLE_USER) {
+            return false;
+        }
+
+        $primaryRoleKey = $this->primaryRoleKeyFor($user);
+
+        return $primaryRoleKey === null
+            || in_array($primaryRoleKey, [User::ROLE_USER, 'unassigned', 'responsibility'], true);
     }
 
     public function allows(?User $user, string $permission): bool
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
+            return false;
+        }
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            return $user->isAdmin();
+        }
+        // A legacy admin label is not a root identity; only the configured mobile is.
+        if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
+            return false;
+        }
+        // Senior managers may submit governance proposals, but never exercise
+        // access-management permissions directly through legacy/admin routes.
+        if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
             return false;
         }
 
@@ -246,7 +335,7 @@ class AuthorizationService
                 return false;
             }
 
-            if ($user->role === User::ROLE_ADMIN) {
+            if ($user->isAdmin()) {
                 return true;
             }
 
@@ -309,8 +398,7 @@ class AuthorizationService
                     // A scoped admin may be downgraded to an own-only view when
                     // an additional team assignment is outside its organization boundary.
                     // The valid organization assignment still grants the own-only section.
-                    return $user->isAdmin()
-                        && in_array((int) $assignment->organization_id, $this->consoleOrganizationIds($user), true);
+                    return in_array((int) $assignment->organization_id, $this->consoleOrganizationIds($user), true);
                 }
 
                 return $assignment->scope === 'own';
@@ -400,7 +488,7 @@ class AuthorizationService
         }
 
         // Compatibility for users not yet migrated to scoped access control.
-        if ($user->role === User::ROLE_ADMIN) {
+        if ($user->isAdmin()) {
             return true;
         }
 
@@ -417,6 +505,16 @@ class AuthorizationService
     public function allowsRecord(?User $user, string $permission, Model $record): bool
     {
         if (! $this->activeUser($user) || trim($permission) === '') {
+            return false;
+        }
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            return $user->isAdmin();
+        }
+        // Record-level checks must enforce the same canonical-root identity as allows().
+        if ($user->role === User::ROLE_ADMIN && ! $user->isAdmin()) {
+            return false;
+        }
+        if ($permission === 'access.manage' && $this->isSeniorManager($user)) {
             return false;
         }
 
@@ -442,7 +540,7 @@ class AuthorizationService
             return false;
         }
 
-        if ($user->role === User::ROLE_ADMIN) {
+        if ($user->isAdmin()) {
             return true;
         }
 
@@ -462,10 +560,11 @@ class AuthorizationService
         $name = trim($name);
         abort_unless((bool) preg_match('/^[a-z][a-z0-9_.-]{2,99}$/', $key), 422, 'کلید نقش معتبر نیست.');
         abort_unless($name !== '' && mb_strlen($name) <= 160, 422, 'نام نقش معتبر نیست.');
-        abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
+        $this->assertPermissionKeysAssignable($permissionKeys);
+        abort_if(in_array($key, ['admin', 'user', 'employee', 'organization_manager', 'senior_manager', 'responsibility', 'unassigned', 'team_supervisor', 'observer', 'guest'], true), 422, 'این کلید برای نقش سیستمی رزرو شده است.');
 
         return DB::transaction(function () use ($actor, $key, $name, $permissionKeys, $request): object {
-            $roleId = DB::table('roles')->insertGetId([
+            $inserted = DB::table('roles')->insertOrIgnore([
                 'key' => $key,
                 'name' => $name,
                 'is_system' => false,
@@ -473,6 +572,13 @@ class AuthorizationService
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
+            if ($inserted !== 1) {
+                throw ValidationException::withMessages(['key' => 'این کلید نقش قبلاً ثبت شده است.']);
+            }
+            $roleId = (int) DB::table('roles')->where('key', $key)->value('id');
+            if ($roleId <= 0) {
+                throw ValidationException::withMessages(['key' => 'ثبت نقش جدید ناموفق بود.']);
+            }
 
             foreach (array_values(array_unique($permissionKeys)) as $permissionKey) {
                 $permissionId = $this->permissionId((string) $permissionKey);
@@ -498,6 +604,7 @@ class AuthorizationService
         abort_unless($role, 404);
         $isActive ??= (bool) $role->is_active;
         abort_if((bool) $role->is_system, 403, 'نقش سیستمی قابل ویرایش نیست.');
+        $this->assertPermissionKeysAssignable($permissionKeys);
         $name = trim($name);
         abort_unless($name !== '' && mb_strlen($name) <= 160, 422, 'نام نقش معتبر نیست.');
 
@@ -514,7 +621,7 @@ class AuthorizationService
             $permissionIds[] = $permissionId;
         }
 
-        return DB::transaction(function () use ($actor, $role, $key, $name, $permissionIds, $permissionKeys, $previousPermissionKeys, $isActive, $request): object {
+        $result = DB::transaction(function () use ($actor, $role, $key, $name, $permissionIds, $permissionKeys, $previousPermissionKeys, $isActive, $request): object {
             DB::table('roles')->where('id', $role->id)->update([
                 'name' => $name,
                 'is_active' => $isActive,
@@ -535,12 +642,15 @@ class AuthorizationService
 
             return DB::table('roles')->where('id', $role->id)->first();
         });
+        $this->invalidateAllDecisions();
+        return $result;
     }
 
     public function updateRolePermissions(User $actor, string $role, array $permissionKeys, ?Request $request = null): void
     {
         abort_unless($this->canManageScope($actor, $actor, 'global', null, null), 403);
         abort_unless(in_array($role, User::DASHBOARD_ROLES, true) && $role !== User::ROLE_ADMIN, 422);
+        $this->assertPermissionKeysAssignable($permissionKeys);
 
         $permissionKeys = array_values(array_unique($permissionKeys));
         $permissionIds = [];
@@ -568,6 +678,7 @@ class AuthorizationService
                 'permissions' => $permissionKeys,
             ], $request);
         });
+        $this->invalidateAllDecisions();
     }
 
     public function assignRole(
@@ -584,16 +695,50 @@ class AuthorizationService
         abort_unless(in_array($scope, self::SCOPES, true), 422, 'محدوده دسترسی معتبر نیست.');
         abort_unless($this->validScopeContext($scope, $organizationId, $teamId), 422, 'پارامترهای محدوده دسترسی کامل یا سازگار نیستند.');
         abort_unless($this->canManageScope($actor, $subject, $scope, $organizationId, $teamId), 403);
+        abort_if($subject->isAdmin(), 422, 'حساب مدیر اصلی یک هویت سیستمی محافظت‌شده است و نقش دیگری نمی‌پذیرد.');
+        if ($this->isOrdinaryCustomer($subject)) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['role' => 'مشتری عادی باید ابتدا مسئولیت اصلی پرسنلی دریافت کند؛ انتساب نقش فرعی مجاز نیست.']);
+        }
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
 
-        return DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+        $assignment = DB::transaction(function () use ($actor, $subject, $roleKey, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
+            User::query()->whereKey($subject->id)->lockForUpdate()->firstOrFail();
             $role = DB::table('roles')->where('key', $roleKey)->where('is_active', true)->first();
             abort_unless($role, 404, 'نقش فعال پیدا نشد.');
 
-            DB::table('users')->where('id', $subject->id)->update([
-                'access_control_managed' => true,
-                'updated_at' => now(),
-            ]);
+            abort_if(in_array($roleKey, ['admin', 'user', 'unassigned', 'responsibility'], true), 422, 'این نقش سیستمی از مسیر انتساب عادی قابل واگذاری نیست.');
+
+            $hasPrimary = DB::table('role_assignments')
+                ->where('user_id', $subject->id)
+                ->where('is_primary', true)
+                ->whereNull('ended_at')
+                ->exists();
+            $windowIsCurrent = (! $startsAt || $startsAt <= now()) && (! $expiresAt || $expiresAt > now());
+            abort_if(! $hasPrimary && ! $windowIsCurrent, 422, 'برای انتساب زمان‌بندی‌شده ابتدا باید مسئولیت اصلی فعال تعیین شود.');
+            $isPrimary = ! $subject->isAdmin() && ! $hasPrimary && $windowIsCurrent;
+
+            if ($scope === 'team' && $teamId !== null && DB::getSchemaBuilder()->hasTable('team_user')) {
+                DB::table('team_user')->insertOrIgnore([
+                    'team_id' => $teamId,
+                    'user_id' => $subject->id,
+                    'team_role' => $roleKey === User::ROLE_TEAM_SUPERVISOR ? 'supervisor' : 'employee',
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                if ($roleKey === User::ROLE_TEAM_SUPERVISOR) {
+                    DB::table('teams')->where('id', $teamId)->whereNull('supervisor_id')->update([
+                        'supervisor_id' => $subject->id,
+                        'updated_at' => now(),
+                    ]);
+                }
+            }
+
+            $userUpdates = ['access_control_managed' => true, 'updated_at' => now()];
+            if ($isPrimary && in_array($roleKey, ['user', 'employee', 'organization_manager', 'team_supervisor', 'observer', 'guest'], true)) {
+                $userUpdates['role'] = $roleKey;
+                $subject->setAttribute('role', $roleKey);
+            }
+            DB::table('users')->where('id', $subject->id)->update($userUpdates);
             $subject->setAttribute('access_control_managed', true);
 
             $id = DB::table('role_assignments')->insertGetId([
@@ -605,6 +750,9 @@ class AuthorizationService
                 'assigned_by' => $actor->id,
                 'starts_at' => $startsAt,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
+                'active_primary_user_id' => $isPrimary ? $subject->id : null,
+                'title' => $role->name,
                 'created_at' => now(),
                 'updated_at' => now(),
             ]);
@@ -615,10 +763,13 @@ class AuthorizationService
                 'organization_id' => $organizationId,
                 'team_id' => $teamId,
                 'expires_at' => $expiresAt,
+                'is_primary' => $isPrimary,
             ], $request);
 
             return DB::table('role_assignments')->where('id', $id)->first();
         });
+        $this->invalidateUserDecisions((int) $subject->id);
+        return $assignment;
     }
 
     public function grantDirectPermission(
@@ -640,15 +791,15 @@ class AuthorizationService
         abort_if($expiresAt && $startsAt && $expiresAt <= $startsAt, 422, 'زمان انقضا باید بعد از زمان شروع باشد.');
         $permissionId = $this->permissionId($permission);
         abort_unless($permissionId !== null, 404, 'مجوز پیدا نشد.');
+        $this->assertPermissionNotAssignable($permission, 'permission');
+        if ($effect === 'allow' && $permission === 'access.manage' && $this->isOrdinaryCustomer($subject)) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'permission' => 'مشتری عادی پیش از دریافت مسئولیت اصلی پرسنلی نمی‌تواند مجوز مدیریت دسترسی بگیرد.',
+            ]);
+        }
+        abort_if($subject->isAdmin(), 422, 'مدیر اصلی به مجوز مستقیم نیاز ندارد و هویت سیستمی او قابل محدودسازی نیست.');
 
-        return DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
-            if ($subject->role === User::ROLE_ADMIN) {
-                DB::table('users')->where('id', $subject->id)->update([
-                    'access_control_managed' => true,
-                    'updated_at' => now(),
-                ]);
-                $subject->setAttribute('access_control_managed', true);
-            }
+        $grant = DB::transaction(function () use ($actor, $subject, $permission, $permissionId, $effect, $scope, $organizationId, $teamId, $startsAt, $expiresAt, $request): object {
 
             $id = DB::table('user_permission_grants')->insertGetId([
                 'user_id' => $subject->id,
@@ -674,22 +825,32 @@ class AuthorizationService
 
             return DB::table('user_permission_grants')->where('id', $id)->first();
         });
+        $this->invalidateUserDecisions((int) $subject->id);
+        return $grant;
     }
 
     public function revokeRoleAssignment(User $actor, int $assignmentId, ?Request $request = null): void
     {
-        $assignment = DB::table('role_assignments')->where('id', $assignmentId)->first();
-        abort_unless($assignment, 404);
-        $subject = User::query()->findOrFail($assignment->user_id);
-        abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
+        DB::transaction(function () use ($actor, $assignmentId, $request): void {
+            $preview = DB::table('role_assignments')->where('id', $assignmentId)->first();
+            abort_unless($preview, 404);
+            $subject = User::query()->whereKey($preview->user_id)->lockForUpdate()->firstOrFail();
+            $assignment = DB::table('role_assignments')->where('id', $assignmentId)->lockForUpdate()->first();
+            abort_unless($assignment, 404);
+            abort_if((bool) $assignment->is_primary && $assignment->ended_at === null, 422, 'مسئولیت اصلی را نمی‌توان از مسیر لغو نقش پایان داد؛ آن را با مسئولیت اصلی دیگری جایگزین کنید.');
+            abort_unless($this->canManageScope($actor, $subject, $assignment->scope, $assignment->organization_id, $assignment->team_id), 403);
 
-        DB::transaction(function () use ($actor, $subject, $assignment, $request): void {
-            DB::table('role_assignments')->where('id', $assignment->id)->update(['expires_at' => now(), 'updated_at' => now()]);
+            DB::table('role_assignments')->where('id', $assignment->id)->update([
+                'expires_at' => now(),
+                'ended_at' => now(),
+                'updated_at' => now(),
+            ]);
             $this->audit('role.assignment.revoked', $actor, $subject, null, [
                 'assignment_id' => $assignment->id,
                 'role_id' => $assignment->role_id,
             ], $request);
-        });
+            $this->invalidateUserDecisions((int) $subject->id);
+        }, 3);
     }
 
     public function revokeDirectPermission(User $actor, int $grantId, ?Request $request = null): void
@@ -710,6 +871,7 @@ class AuthorizationService
                 'effect' => $grant->effect,
             ], $request);
         });
+        $this->invalidateUserDecisions((int) $subject->id);
     }
 
     private function validScopeContext(string $scope, ?int $organizationId, ?int $teamId): bool
@@ -724,6 +886,10 @@ class AuthorizationService
 
     private function canManageScope(User $actor, User $subject, string $scope, ?int $organizationId, ?int $teamId): bool
     {
+        if ($actor->isAdmin()) {
+            return true;
+        }
+
         if (! $this->allows($actor, 'access.manage')) {
             return false;
         }
@@ -969,7 +1135,7 @@ class AuthorizationService
             'ai.use'=>'استفاده از AI','ai.manage'=>'مدیریت AI','ai.view'=>'گزارش AI','ocr.use'=>'OCR',
             'voice.use'=>'تایپ صوتی','voice.manage'=>'مدیریت صوت','billing.view'=>'مشاهده صورتحساب',
             'billing.manage'=>'مدیریت صورتحساب','finance.view'=>'گزارش مالی','finance.manage'=>'مدیریت مالی',
-            'support.manage'=>'مدیریت پشتیبانی','settings.manage'=>'مدیریت تنظیمات',
+            'support.manage'=>'مدیریت پشتیبانی','marketing.manage'=>'مدیریت بازاریابی و کمپین‌ها','settings.manage'=>'مدیریت تنظیمات',
             'integrations.manage'=>'مدیریت یکپارچه‌سازی','audit.view'=>'مشاهده ممیزی',
             'access.manage'=>'مدیریت دسترسی','organization.manage'=>'مدیریت سازمان',
             'team.view'=>'مشاهده تیم','team.manage'=>'مدیریت تیم','workflows.view'=>'مشاهده گردش‌کار',
@@ -1015,6 +1181,20 @@ class AuthorizationService
                 ]);
             }
         }
+
+        // Senior manager is a first-class, non-privileged designation role.
+        // Its governance access is derived from this role key, while operational
+        // permissions remain explicitly assigned through the unified engine.
+        if (DB::getSchemaBuilder()->hasTable('roles')) {
+            DB::table('roles')->insertOrIgnore([
+                'key' => 'senior_manager',
+                'name' => 'مدیر ارشد',
+                'is_system' => true,
+                'is_active' => true,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        }
         $this->permissionIds = [];
         $this->decisionCache = [];
     }
@@ -1022,6 +1202,22 @@ class AuthorizationService
     private function activeUser(?User $user): bool
     {
         return $user !== null && ! (bool) $user->is_blocked;
+    }
+
+    private function assertPermissionKeysAssignable(array $permissionKeys): void
+    {
+        foreach ($permissionKeys as $permissionKey) {
+            $this->assertPermissionNotAssignable((string) $permissionKey, 'permissions');
+        }
+    }
+
+    private function assertPermissionNotAssignable(string $permission, string $field): void
+    {
+        if ($permission === self::ROOT_ONLY_PERMISSION) {
+            throw ValidationException::withMessages([
+                $field => 'انتشار نهایی محصول و دوره فقط از اختیار مدیر اصلی است و قابل واگذاری به نقش یا حساب دیگر نیست.',
+            ]);
+        }
     }
 
     private function permissionId(string $permission): ?int
@@ -1059,14 +1255,32 @@ class AuthorizationService
             return collect();
         }
 
-        return DB::table('role_assignments')
+        $assignments = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $user->id)
             ->where('roles.is_active', true)
+            ->whereNull('role_assignments.ended_at')
             ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
-            ->select('role_assignments.*', 'roles.key as role_key')
+            ->select('role_assignments.*', 'roles.key as role_key', 'roles.name as role_name')
             ->get();
+
+        // A non-canonical legacy admin assignment is never a root grant.
+        if (! $user->isAdmin()) {
+            $assignments = $assignments->reject(fn ($assignment) => $assignment->role_key === User::ROLE_ADMIN);
+        }
+
+        // A customer remains a customer while their primary responsibility is
+        // the customer role (or no primary exists). Legacy secondary assignments
+        // must never grant staff permissions or broaden their data scope.
+        if ($user->role === User::ROLE_USER) {
+            $primary = $assignments->first(fn ($assignment) => (bool) $assignment->is_primary);
+            if (! $primary || in_array($primary->role_key, [User::ROLE_USER, 'unassigned', 'responsibility'], true)) {
+                return $primary ? collect([$primary]) : collect();
+            }
+        }
+
+        return $assignments;
     }
 
     private function assignedRoleAllows($assignments, string $permission): bool
@@ -1088,8 +1302,11 @@ class AuthorizationService
 
     private function legacyScope(User $user): string
     {
+        if ($user->isAdmin()) {
+            return 'global';
+        }
+
         return match ($user->role) {
-            User::ROLE_ADMIN => 'global',
             User::ROLE_ORGANIZATION_MANAGER => 'organization',
             User::ROLE_TEAM_SUPERVISOR => 'team',
             default => 'own',
@@ -1133,10 +1350,9 @@ class AuthorizationService
             }
 
             if (! $isDeny) {
-                if ($user->isAdmin()) {
-                    $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
-                    if ($effectiveOrganizationIds !== null
-                        && ! in_array((int) $organizationId, $effectiveOrganizationIds, true)) {
+                $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
+                if ($effectiveOrganizationIds !== null) {
+                    if (! in_array((int) $organizationId, $effectiveOrganizationIds, true)) {
                         return false;
                     }
                 } elseif ($user->organization_id === null
@@ -1168,20 +1384,20 @@ class AuthorizationService
             }
 
             if (! $isDeny) {
-                if ($user->isAdmin()) {
-                    $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
-                    if ($effectiveOrganizationIds !== null
-                        && ! in_array((int) $team->organization_id, $effectiveOrganizationIds, true)) {
+                $effectiveOrganizationIds = $this->effectiveOrganizationIds($user);
+                if ($effectiveOrganizationIds !== null
+                    && ! in_array((int) $team->organization_id, $effectiveOrganizationIds, true)) {
+                    return false;
+                }
+
+                $effectiveTeamIds = $this->effectiveTeamIds($user);
+                if ($effectiveTeamIds !== null) {
+                    if (! in_array((int) $teamId, $effectiveTeamIds, true)) {
                         return false;
                     }
                 } elseif (($user->organization_id !== null
                     && (int) $team->organization_id !== (int) $user->organization_id)
                     || ! $this->userHasTeamAccess($user, (int) $teamId)) {
-                    return false;
-                }
-
-                $effectiveTeamIds = $this->effectiveTeamIds($user);
-                if ($effectiveTeamIds !== null && ! in_array((int) $teamId, $effectiveTeamIds, true)) {
                     return false;
                 }
             }

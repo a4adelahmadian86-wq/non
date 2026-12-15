@@ -34,6 +34,9 @@ class EditorController extends Controller
     public function dashboard(CapabilityService $capabilities)
     {
         $user = request()->user();
+        $authorization = app(\App\Services\AuthorizationService::class);
+        $canViewDocuments = $authorization->allows($user, 'documents.view');
+        $capabilityData = $capabilities->forUser($user);
 
         // The dashboard reads both document stores, but keeps their actions explicit:
         // legacy typing documents open in the editor; canonical workspace documents
@@ -44,29 +47,35 @@ class EditorController extends Controller
             $documentQuery->where('status', 'draft');
         }
 
+        if (! $canViewDocuments) {
+            $documentQuery->whereRaw('1 = 0');
+        }
+
         $documents = $documentQuery
             ->orderByDesc('updated_at')
             ->orderByDesc('id')
             ->paginate(8)
             ->withQueryString();
 
-        $linkedDocumentIds = $user->documents()
-            ->whereNotNull('farast_document_id')
-            ->select('farast_document_id');
+        $linkedDocumentIds = $canViewDocuments
+            ? $user->documents()->whereNotNull('farast_document_id')->select('farast_document_id')
+            : collect();
 
         $workspaceDocumentQuery = FarastDocument::query()
             ->where('user_id', $user->id)
             ->where('status', 'active')
             ->whereNull('trashed_at');
 
-        $workspaceDocuments = (clone $workspaceDocumentQuery)
-            ->whereNotIn('id', $linkedDocumentIds)
-            ->orderByDesc('updated_at')
-            ->limit(6)
-            ->get(['id', 'title', 'updated_at', 'is_favorite']);
+        $workspaceDocuments = $canViewDocuments
+            ? (clone $workspaceDocumentQuery)
+                ->whereNotIn('id', $linkedDocumentIds)
+                ->orderByDesc('updated_at')
+                ->limit(6)
+                ->get(['id', 'title', 'updated_at', 'is_favorite'])
+            : collect();
 
-        $workspaceDocumentCount = (clone $workspaceDocumentQuery)->count();
-        $legacyOnlyDocumentCount = $user->documents()->whereNull('farast_document_id')->count();
+        $workspaceDocumentCount = $canViewDocuments ? (clone $workspaceDocumentQuery)->count() : 0;
+        $legacyOnlyDocumentCount = $canViewDocuments ? $user->documents()->whereNull('farast_document_id')->count() : 0;
 
         return view('dashboard', [
             'documents' => $documents,
@@ -78,14 +87,15 @@ class EditorController extends Controller
                 ->limit(4)
                 ->get(['id', 'name', 'status', 'updated_at', 'estimated_pages', 'used_pages']),
             'projectTotal' => $user->projects()->count(),
-            'canCreateProjects' => app(\App\Services\AuthorizationService::class)->allows($user, 'projects.create'),
-            'canEditDocuments' => app(\App\Services\AuthorizationService::class)->allows($user, 'documents.edit'),
-            'openTicketCount' => $user->tickets()
+            'canCreateProjects' => $authorization->allows($user, 'projects.create'),
+            'canViewDocuments' => $canViewDocuments,
+            'canEditDocuments' => $authorization->allows($user, 'documents.edit'),
+            'openTicketCount' => ! empty($capabilityData['can_support']) ? $user->tickets()
                 ->whereIn('status', ['open', 'pending', 'user_replied'])
-                ->count(),
+                ->count() : 0,
             'walletBalance' => (int) ($user->wallet()->value('balance_rials') ?? 0),
             'unreadNotificationCount' => app(\App\Services\NotificationService::class)->unreadCount($user->id),
-            'capabilities' => $capabilities->forUser($user),
+            'capabilities' => $capabilityData,
             'workbench' => app(\App\Services\DashboardWorkbenchService::class)->state($user),
         ]);
     }

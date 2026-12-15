@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -13,6 +14,7 @@ class User extends Authenticatable
     use Notifiable, HasFactory;
 
     public const ROLE_ADMIN = 'admin';
+    public const ROLE_USER = 'user';
     public const ROLE_ORGANIZATION_MANAGER = 'organization_manager';
     public const ROLE_TEAM_SUPERVISOR = 'team_supervisor';
     public const ROLE_EMPLOYEE = 'employee';
@@ -31,6 +33,7 @@ class User extends Authenticatable
 
     public const DASHBOARD_ROLES = [
         self::ROLE_ADMIN,
+        self::ROLE_USER,
         self::ROLE_ORGANIZATION_MANAGER,
         self::ROLE_TEAM_SUPERVISOR,
         self::ROLE_EMPLOYEE,
@@ -57,13 +60,36 @@ class User extends Authenticatable
     public function teams(): \Illuminate\Database\Eloquent\Relations\BelongsToMany { return $this->belongsToMany(Team::class)->withPivot('team_role')->withTimestamps(); }
     public function canvaConnection(): \Illuminate\Database\Eloquent\Relations\HasOne { return $this->hasOne(CanvaConnection::class); }
 
+    public function roleAssignments(): HasMany { return $this->hasMany(RoleAssignment::class); }
+    public function primaryResponsibility(): HasOne
+    {
+        return $this->hasOne(RoleAssignment::class)
+            ->where('is_primary', true)
+            ->whereNull('ended_at')
+            ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
+            ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()));
+    }
+    public function departments(): BelongsToMany
+    {
+        return $this->belongsToMany(Department::class, 'department_user')
+            ->withPivot(['added_by', 'joined_at', 'left_at'])
+            ->withTimestamps()
+            ->wherePivotNull('left_at');
+    }
+
     public function isAdmin(): bool
     {
-        return $this->role === self::ROLE_ADMIN;
+        $masterMobile = trim((string) config('farast_admin.master_admin_mobile', ''));
+        $mobile = trim((string) $this->mobile);
+
+        return $masterMobile !== ''
+            && $mobile !== ''
+            && $this->role === self::ROLE_ADMIN
+            && hash_equals($masterMobile, $mobile);
     }
 
     public function hasDashboardRole(string $role): bool
     {
-        return $this->role === $role;
+        return $role === self::ROLE_ADMIN ? $this->isAdmin() : $this->role === $role;
     }
 }

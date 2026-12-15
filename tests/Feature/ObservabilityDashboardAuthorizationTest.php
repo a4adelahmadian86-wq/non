@@ -13,6 +13,10 @@ class ObservabilityDashboardAuthorizationTest extends TestCase
 
     private function user(string $mobile, string $role): User
     {
+        if ($role === User::ROLE_ADMIN) {
+            return $this->mainAdmin(['name' => 'Observability '.$role]);
+        }
+
         return User::create([
             'name' => 'Observability '.$role,
             'mobile' => $mobile,

@@ -19,12 +19,7 @@ class AdminProductOperationsTest extends TestCase
 
     private function admin(): User
     {
-        return User::create([
-            'name' => 'Operations Admin',
-            'mobile' => '09123456789',
-            'password' => 'secret',
-            'role' => User::ROLE_ADMIN,
-        ]);
+        return $this->mainAdmin(['name' => 'Operations Admin']);
     }
 
     private function document(string $status = 'failed', string $contents = 'immutable product source'): StoreProductDocument

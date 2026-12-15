@@ -24,11 +24,70 @@ class DashboardNavigationService
     /** همه موارد مجاز کاربر، بدون اعمال میزکار (مبنای صفحه شخصی‌سازی). */
     public function authorizedFor(?User $user): array
     {
-        return collect(config('dashboard.navigation', []))
+        // Navigation is a security boundary: do not render links from a stale
+        // per-request decision cache after a grant/revocation in the same request.
+        if ($user) {
+            $this->authorization->invalidateUserDecisions((int) $user->id);
+        }
+
+        $navigation = collect(config('dashboard.navigation', []))
             ->map(fn (array $group) => $this->filterGroup($group, $user))
             ->filter()
             ->values()
             ->all();
+
+        // Keep the legacy store destination available to the main admin whenever
+        // the canonical store section gate and route both exist. This fallback
+        // is still subject to the same section authorization check.
+        if ($user && $user->isAdmin() && app(AdminConsoleService::class)->sectionAllowed($user, 'store')) {
+            $storeGroup = collect(config('dashboard.navigation', []))->firstWhere('key', 'store_operations');
+            if (is_array($storeGroup)) {
+                $existingKeys = collect($navigation)
+                    ->flatMap(fn (array $group) => collect($group['items'] ?? [])->pluck('key'))
+                    ->all();
+                $missingItems = collect($storeGroup['items'] ?? [])
+                    ->filter(fn (array $item): bool => ($item['admin_section'] ?? null) === 'store'
+                        && is_string($item['route'] ?? null)
+                        && Route::has($item['route'])
+                        && ! in_array($item['key'] ?? null, $existingKeys, true))
+                    ->map(function (array $item) use ($user): array {
+                        $routeName = (string) $item['route'];
+                        return [
+                            'key' => $item['key'] ?? null,
+                            'label' => $item['label'],
+                            'icon' => $item['icon'],
+                            'href' => route($routeName),
+                            'active' => request()->routeIs($routeName),
+                            'disabled' => false,
+                            'planned' => false,
+                            'permission' => null,
+                            'scope' => null,
+                            'badge' => $this->itemBadge($item['key'] ?? null, $user),
+                        ];
+                    })
+                    ->values()
+                    ->all();
+
+                if ($missingItems !== []) {
+                    $storeGroupIndex = collect($navigation)->search(fn (array $group): bool => ($group['key'] ?? null) === 'store_operations');
+                    if ($storeGroupIndex === false) {
+                        $navigation[] = [
+                            'key' => 'store_operations',
+                            'label' => $storeGroup['label'],
+                            'icon' => $storeGroup['icon'],
+                            'items' => $missingItems,
+                        ];
+                    } else {
+                        $navigation[$storeGroupIndex]['items'] = array_values(array_merge(
+                            $navigation[$storeGroupIndex]['items'] ?? [],
+                            $missingItems
+                        ));
+                    }
+                }
+            }
+        }
+
+        return $navigation;
     }
 
     private function filterGroup(array $group, ?User $user): ?array
@@ -115,7 +174,11 @@ class DashboardNavigationService
 
     private function authorized(array $definition, ?User $user): bool
     {
-        if (! $user) {
+        if (! $user || $user->is_blocked) {
+            return false;
+        }
+
+        if (($definition['governance_panel'] ?? false) && ! app(\App\Services\GovernanceService::class)->canAccessPanel($user)) {
             return false;
         }
 
@@ -124,6 +187,11 @@ class DashboardNavigationService
         }
         if (($definition['exclude_admin'] ?? false) && $user->isAdmin()) {
             return false;
+        }
+
+        $adminSection = $definition['admin_section'] ?? null;
+        if (is_string($adminSection) && $adminSection !== '') {
+            return app(AdminConsoleService::class)->sectionAllowed($user, $adminSection);
         }
 
         $permission = $definition['permission'] ?? null;
@@ -178,10 +246,18 @@ class DashboardNavigationService
 
     private function allows(User $user, string $permission, string $scope): bool
     {
-        if ($user->isAdmin()) return true;
+        // Document sub-actions never expose navigation without the parent view grant.
+        // A deny on documents.view must also hide share/delete links that reuse the
+        // same workspace document endpoint.
+        if (in_array($permission, ['documents.share', 'documents.delete', 'documents.edit'], true)
+            && ! $this->authorization->allowsWithinEffectiveScope($user, 'documents.view', $scope)) {
+            return false;
+        }
 
         if (in_array($permission, AuthorizationService::PERMISSIONS, true)) {
-            return $this->authorization->allows($user, $permission);
+            // Menu visibility must respect the same effective scope as the target
+            // section; a narrow grant must not expose an organization/global link.
+            return $this->authorization->allowsWithinEffectiveScope($user, $permission, $scope);
         }
 
         $capability = match ($permission) {
@@ -196,7 +272,7 @@ class DashboardNavigationService
             return app(MessengerAccessService::class)->canUse($user);
         }
 
-        if ($capability === null) return $permission === 'documents.view';
+        if ($capability === null) return false;
         return $this->capabilities->allowed($user, $capability);
     }
 }
