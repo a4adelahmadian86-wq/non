@@ -7,6 +7,7 @@ use App\Http\Controllers\AdminCourseLabController;
 use App\Http\Controllers\AdminCourseLiveSessionController;
 use App\Http\Controllers\AdminCoursePrerequisiteController;
 use App\Http\Controllers\InstructorCourseController;
+use App\Http\Controllers\InstructorCoursePricingController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth', 'admin', 'admin.section:store'])
