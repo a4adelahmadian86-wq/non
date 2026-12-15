@@ -78,7 +78,7 @@ class CourseInstructorAccessTest extends TestCase
             ->where('course_id', $course->id)
             ->update(['revoked_at' => now(), 'revoked_by' => $admin->id]);
 
-        $blockers = app(\\App\\Services\\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
+        $blockers = app(\App\Services\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
         $this->assertContains('مالک دوره تعیین نشده است.', $blockers);
         $this->assertContains('حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.', $blockers);
 
@@ -94,7 +94,7 @@ class CourseInstructorAccessTest extends TestCase
             ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
             ->assertRedirect();
 
-        $readyBlockers = app(\\App\\Services\\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
+        $readyBlockers = app(\App\Services\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
         $this->assertNotContains('مالک دوره تعیین نشده است.', $readyBlockers);
         $this->assertNotContains('حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.', $readyBlockers);
     }
