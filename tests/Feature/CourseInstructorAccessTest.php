@@ -289,6 +289,7 @@ class CourseInstructorAccessTest extends TestCase
 
         $orderId = DB::table('orders')->insertGetId([
             'user_id' => $learner->id,
+            'idempotency_key' => 'course-instructor-certificate-'.$learner->id,
             'subtotal_rials' => 50000,
             'discount_rials' => 0,
             'tax_rials' => 0,
