@@ -26,7 +26,46 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertNotNull($iran);
         $this->assertSame('مخزن پایگاه دانش هوش مصنوعی', $iran['title']);
         $this->assertStringContainsString('فایل اصلی محصول', $iran['purpose']);
-        $this->assertStringContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
+        $productDrive = $driveOptions->firstWhere('key', 'iran_product_primary');
+        $this->assertNotNull($productDrive);
+        $this->assertStringContainsString('فایل اصلی محصولات', $productDrive['purpose']);
+        $this->assertStringNotContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
+    }
+
+    public function test_filesir_dashboard_uses_provider_quota_as_effective_capacity(): void
+    {
+        StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir quota display',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_snapshot_used_bytes' => 200,
+                'inventory_snapshot_object_count' => 0,
+                'provider_total_bytes' => 1000,
+                'provider_remaining_bytes' => 800,
+                'inventory_source' => 'filesir_account_usage_managed_index',
+            ],
+            'capacity_bytes' => null,
+            'used_bytes' => 200,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        $view = app(AdminStorageController::class)->index();
+        $drive = $view->getData()['drives']->firstWhere('key', 'iran_product_primary');
+
+        $this->assertNotNull($drive);
+        $this->assertSame(1000, (int) $drive['internal_cap']);
+        $this->assertSame(200, (int) $drive['used']);
+        $this->assertSame('مصرف کل حساب Files.ir', $drive['usage_label']);
+        $this->assertSame('فایل‌های ثبت‌شده در FARAST', $drive['objects_label']);
     }
 
     public function test_arvan_is_rejected_for_operational_and_backup_drives(): void
@@ -34,7 +73,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldNotReceive('verify');
 
-        foreach (['foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
+        foreach (['iran_product_primary', 'foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
             $request = Request::create('/admin/storage', 'POST', [
                 'drive_key' => $drive,
                 'connection_json' => json_encode([
@@ -180,7 +219,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections->shouldReceive('verify')
             ->once()
             ->with(Mockery::type(StorageVolume::class), false, true, true)
-            ->andReturnNull();
+            ->andReturn(['inventory_refreshed' => true]);
 
         $request = Request::create('/admin/storage', 'POST', [
             'drive_key' => 'iran_primary',
@@ -683,5 +722,115 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertArrayNotHasKey('last_checked_at', (array) $volume->fresh()->metadata);
     }
 
+
+
+    public function test_filesir_is_registered_only_on_the_product_drive_with_encrypted_api_key(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->andReturnNull();
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_product_primary',
+            'driver' => 'filesir',
+            'workspace_id' => 123,
+            'password' => 'test-filesir-api-key',
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $volume = StorageVolume::query()->where('driver', 'filesir')->firstOrFail();
+        $this->assertSame('iran_product_primary', $volume->drive_key);
+        $this->assertSame('123', $volume->bucket);
+        $this->assertSame('files.ir', $volume->provider);
+        $this->assertSame(60, (int) data_get($volume->metadata, 'health_check_interval_minutes'));
+        $this->assertSame('test-filesir-api-key', data_get($volume->credentials, 'api_key'));
+
+        $rawCredentials = (string) \Illuminate\Support\Facades\DB::table('storage_volumes')
+            ->where('id', $volume->id)
+            ->value('credentials');
+        $this->assertStringNotContainsString('test-filesir-api-key', $rawCredentials);
+    }
+
+    public function test_filesir_admin_form_persists_manual_capacity_and_file_limits(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->andReturn(['inventory_refreshed' => true]);
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_product_primary',
+            'driver' => 'filesir',
+            'workspace_id' => 123,
+            'password' => 'test-filesir-api-key',
+            'capacity_bytes' => 1000000,
+            'max_file_bytes' => 250000,
+            'file_limit' => 500,
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $volume = StorageVolume::query()->where('driver', 'filesir')->firstOrFail();
+        $this->assertSame(1000000, (int) $volume->capacity_bytes);
+        $this->assertSame(250000, (int) $volume->max_file_bytes);
+        $this->assertSame(500, (int) $volume->file_limit);
+    }
+
+    public function test_filesir_cannot_be_misclassified_as_the_ai_knowledge_or_foreign_backup_drive(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach (['iran_primary', 'foreign_backup', 'foreign_primary'] as $drive) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => $drive,
+                'driver' => 'filesir',
+                'workspace_id' => 123,
+                'password' => 'test-filesir-api-key-'.$drive,
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
+
+
+    public function test_filesir_volume_cannot_be_deleted_while_account_usage_is_nonzero(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir account with unindexed objects',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => [
+                'inventory_checked_at' => now()->toIso8601String(),
+                'inventory_snapshot_used_bytes' => 1024,
+                'inventory_snapshot_object_count' => 0,
+                'inventory_source' => 'filesir_account_usage_managed_index',
+            ],
+            'used_bytes' => 1024,
+            'object_count' => 0,
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+
+        try {
+            app(AdminStorageController::class)->destroy($volume);
+            $this->fail('A Files.ir account with provider-side usage must not be deleted.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertDatabaseHas('storage_volumes', ['id' => $volume->id]);
+    }
 
 }

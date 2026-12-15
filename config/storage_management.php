@@ -38,6 +38,10 @@ return [
         // Keep only the newest verified full snapshot per destination/type by default.
         'keep_latest' => max(1, min(10, (int) env('FARAST_BACKUP_KEEP_LATEST', 1))),
     ],
+    'filesir' => [
+        'upload_timeout' => max(60, min(3600, (int) env('FARAST_FILESIR_UPLOAD_TIMEOUT', 1800))),
+        'transfer_timeout' => max(60, min(3600, (int) env('FARAST_FILESIR_TRANSFER_TIMEOUT', 1800))),
+    ],
     'health' => [
         'connect_timeout' => (int) env('FARAST_STORAGE_CONNECT_TIMEOUT', 8),
         'request_timeout' => (int) env('FARAST_STORAGE_REQUEST_TIMEOUT', 300),

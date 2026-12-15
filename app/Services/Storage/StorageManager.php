@@ -18,7 +18,15 @@ class StorageManager
 
     private const DEFAULT_ARVAN_KNOWLEDGE_CAPACITY_BYTES = 4_500_000_000;
 
-    public function __construct(private readonly S3CompatibleAdapter $s3) {}
+    public function __construct(
+        private readonly S3CompatibleAdapter $s3,
+        private readonly ?FilesIrAdapter $filesIr = null
+    ) {}
+
+    private function filesIr(): FilesIrAdapter
+    {
+        return $this->filesIr ?? app(FilesIrAdapter::class);
+    }
 
     public function storeUploadedFile(
         UploadedFile $file,
@@ -66,19 +74,6 @@ class StorageManager
             $file->getClientMimeType(),
             $validatedKnowledgeBundle
         );
-        if ($drive === 'foreign_primary' && $classification === self::CRITICAL
-            && ($productId !== null
-                || str_contains(strtolower($sourceModule), 'product')
-                || in_array($sourceType, [
-                    \App\Models\StoreProduct::class,
-                    \App\Models\StoreProductFile::class,
-                    \App\Models\StoreProductDocumentArtifact::class,
-                    \App\Models\StoreProductImage::class,
-                    \App\Models\StoreProductPreview::class,
-                ], true)
-                || $visibility === 'public')) {
-            $classification = self::NON_CRITICAL;
-        }
         $key = trim($sourceModule, '/').'/'.now()->format('Y/m').'/'.Str::uuid().'-'.Str::slug(pathinfo($file->getClientOriginalName(), PATHINFO_FILENAME)).'.'.strtolower($file->getClientOriginalExtension());
         $checksum = hash_file('sha256', $file->getRealPath());
         $volumes = $drive === 'local_private' ? collect() : $this->selectVolumes($drive, (int) $file->getSize());
@@ -506,9 +501,9 @@ class StorageManager
             $path = StoragePath::normalizeObjectKey($path);
             $volume = StorageVolume::find((int) substr($disk, 15));
             if (! $volume) return false;
-            return $volume->driver === 'local'
-                ? is_file($this->localVolumePath($volume, $path))
-                : $this->s3->exists($volume, $path);
+            if ($volume->driver === 'local') return is_file($this->localVolumePath($volume, $path));
+            if ($volume->driver === 'filesir') return $this->filesIr()->exists($volume, $path);
+            return $this->s3->exists($volume, $path);
         }
         return Storage::disk($disk ?: 'private')->exists($path);
     }
@@ -523,7 +518,9 @@ class StorageManager
                 if ($contents === false) throw new RuntimeException('فایل در فضای ذخیره‌سازی موجود نیست.');
                 return $contents;
             }
-            return $this->s3->getContents($volume, $path);
+            return $volume->driver === 'filesir'
+                ? $this->filesIr()->getContents($volume, $path)
+                : $this->s3->getContents($volume, $path);
         }
         return Storage::disk($disk ?: 'private')->get($path);
     }
@@ -559,6 +556,8 @@ class StorageManager
                     if (is_file($localPath) && ! @unlink($localPath)) {
                         throw new RuntimeException('حذف فایل از فضای محلی ناموفق بود.');
                     }
+                } elseif ($volume->driver === 'filesir') {
+                    $this->filesIr()->delete($volume, $path);
                 } else {
                     $this->s3->delete($volume, $path);
                 }
@@ -606,7 +605,11 @@ class StorageManager
                 if (! is_file($source) || ! copy($source, $target)) throw new RuntimeException('دریافت فایل از فضای محلی ناموفق بود.');
                 return;
             }
-            $this->s3->downloadTo($volume, $path, $target);
+            if ($volume->driver === 'filesir') {
+                $this->filesIr()->downloadTo($volume, $path, $target);
+            } else {
+                $this->s3->downloadTo($volume, $path, $target);
+            }
             return;
         }
 
@@ -631,7 +634,9 @@ class StorageManager
                 if (! is_int($size) || $size < 0) throw new RuntimeException('اندازه فایل در فضای محلی دریافت نشد.');
                 return $size;
             }
-            return $this->s3->size($volume, $path);
+            return $volume->driver === 'filesir'
+                ? $this->filesIr()->size($volume, $path)
+                : $this->s3->size($volume, $path);
         }
         return (int) Storage::disk($disk ?: 'private')->size($path);
     }
@@ -645,6 +650,10 @@ class StorageManager
         if (str_starts_with($disk, 'storage_volume:')) {
             $path = StoragePath::normalizeObjectKey($path);
             $volume = StorageVolume::findOrFail((int) substr($disk, 15));
+            if ($volume->driver === 'filesir') {
+                $this->filesIr()->streamRange($volume, $path, $start, $length, $output);
+                return;
+            }
             if ($volume->driver !== 'local') {
                 $this->s3->streamRange($volume, $path, $start, $length, $output);
                 return;
@@ -701,7 +710,10 @@ class StorageManager
         if ($classification === self::CRITICAL && $validatedKnowledgeBundle) {
             return 'iran_primary';
         }
-        if ($productAsset || $classification === self::NON_CRITICAL) {
+        if ($productAsset) {
+            return 'iran_product_primary';
+        }
+        if ($classification === self::NON_CRITICAL) {
             return 'foreign_primary';
         }
 
@@ -794,6 +806,10 @@ class StorageManager
 
     public function verifyBackupUpload(StorageVolume $volume, string $key, string $checksum, int $bytes): void
     {
+        if ($volume->driver === 'filesir') {
+            $this->filesIr()->verifyUploadedObject($volume, StoragePath::normalizeObjectKey($key), $checksum, $bytes);
+            return;
+        }
         if ($volume->driver === 's3') {
             $this->s3->verifyUploadedObject($volume, StoragePath::normalizeObjectKey($key), $checksum, $bytes);
             return;
@@ -828,6 +844,19 @@ class StorageManager
     private function effectiveCapacityLimit(StorageVolume $volume): ?int
     {
         $configured = $volume->capacity_bytes === null ? null : max(0, (int) $volume->capacity_bytes);
+        if ($volume->driver === 'filesir') {
+            $providerCapacity = data_get($volume->metadata, 'provider_total_bytes');
+            $providerCapacity = is_numeric($providerCapacity) ? max(0, (int) $providerCapacity) : null;
+            if ($providerCapacity === null) {
+                $providerRemaining = data_get($volume->metadata, 'provider_remaining_bytes');
+                if (is_numeric($providerRemaining)) {
+                    $providerCapacity = max(0, (int) $volume->used_bytes) + max(0, (int) $providerRemaining);
+                }
+            }
+            if ($configured === null) return $providerCapacity;
+            if ($providerCapacity === null) return $configured;
+            return min($configured, $providerCapacity);
+        }
         $isArvanKnowledge = $volume->drive_key === 'iran_primary'
             && $volume->driver === 's3'
             && strtolower((string) $volume->provider) === 'arvan'
@@ -873,9 +902,29 @@ class StorageManager
         return DB::transaction(function () use ($candidate, $key, $bytes, $purpose, $expectedDrive): ?string {
             $volume = StorageVolume::query()->lockForUpdate()->find($candidate->id);
             if (! $volume || ! $volume->is_active || $volume->status !== 'healthy'
-                || ! in_array($volume->driver, ['s3', 'local'], true)
+                || ! in_array($volume->driver, ['s3', 'filesir', 'local'], true)
                 || ($expectedDrive !== null && $volume->drive_key !== $expectedDrive)) {
                 return null;
+            }
+
+            // A Files.ir account-usage failure makes its quota unknown. Keep the last snapshot for display,
+            // but do not reserve new writes until a later health check refreshes it successfully.
+            if ($volume->driver === 'filesir') {
+                if (filled(data_get($volume->metadata, 'inventory_error'))) {
+                    return null;
+                }
+
+                try {
+                    $quotaCheckedAt = data_get($volume->metadata, 'inventory_checked_at');
+                    $quotaCheckedAt = $quotaCheckedAt ? \Illuminate\Support\Carbon::parse($quotaCheckedAt) : null;
+                } catch (\Throwable) {
+                    $quotaCheckedAt = null;
+                }
+                $configuredInterval = data_get($volume->metadata, 'health_check_interval_minutes', $volume->health_check_interval_minutes);
+                $quotaMaxAgeMinutes = max(15, (int) ($configuredInterval ?: 60) * 2);
+                if (! $quotaCheckedAt || $quotaCheckedAt->lt(now()->subMinutes($quotaMaxAgeMinutes))) {
+                    return null;
+                }
             }
 
             // The Iran knowledge bucket must have a verified starting inventory
@@ -919,6 +968,10 @@ class StorageManager
             $reservedObjects = (int) (clone $reserved)->sum('objects');
 
             $capacityLimit = $this->effectiveCapacityLimit($volume);
+            // Never treat an unknown Files.ir account quota as unlimited capacity.
+            if ($volume->driver === 'filesir' && $capacityLimit === null) {
+                return null;
+            }
             if ($capacityLimit !== null
                 && ((int) $volume->used_bytes + $reservedBytes + $bytes) > $capacityLimit) {
                 return null;
@@ -1044,6 +1097,8 @@ class StorageManager
                 if (is_file($localPath) && ! @unlink($localPath)) {
                     throw new RuntimeException('حذف فایل ناقص از فضای محلی ناموفق بود.');
                 }
+            } elseif ($volume->driver === 'filesir') {
+                $this->filesIr()->delete($volume, $key);
             } elseif ($volume->driver === 's3') {
                 $this->s3->delete($volume, $key);
             } else {
@@ -1132,6 +1187,8 @@ class StorageManager
                     if (is_file($localPath) && ! @unlink($localPath)) {
                         throw new RuntimeException('حذف فایل رزرو منقضی‌شده از فضای محلی ناموفق بود.');
                     }
+                } elseif ($volume->driver === 'filesir') {
+                    $this->filesIr()->delete($volume, $reservation->object_key);
                 } elseif ($volume->driver === 's3') {
                     $this->s3->delete($volume, $reservation->object_key);
                 } else {
@@ -1202,12 +1259,20 @@ class StorageManager
             }
             return;
         }
+        if ($volume->driver === 'filesir') {
+            $this->filesIr()->putFile($volume, $key, $localPath);
+            return;
+        }
         if ($volume->driver !== 's3') throw new RuntimeException('آداپتور این نوع سرویس هنوز نصب نشده است.');
         $this->s3->putFile($volume, $key, $localPath);
     }
 
     private function verifyWrittenObject(StorageVolume $volume, string $key, string $expectedChecksum, int $expectedSize): void
     {
+        if ($volume->driver === 'filesir') {
+            $this->filesIr()->verifyUploadedObject($volume, $key, $expectedChecksum, $expectedSize);
+            return;
+        }
         if ($volume->driver === 's3') {
             $this->s3->verifyUploadedObject($volume, $key, $expectedChecksum, $expectedSize);
             return;
