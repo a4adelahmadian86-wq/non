@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('store_courses', function (Blueprint $table): void {
-            $table->foreignId('owner_user_id')->nullable()->after('product_id')->constrained('users')->nullOnDelete();
+            $table->foreignId('owner_user_id')->nullable()->after('product_id')->constrained('users')->restrictOnDelete();
             $table->index(['owner_user_id', 'product_id'], 'store_courses_owner_product_idx');
         });
     }
