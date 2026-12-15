@@ -29,6 +29,7 @@ class AdminCourseInstructorController extends Controller
 
         $assignment = DB::transaction(function () use ($product, $instructor, $request): StoreCourseInstructor {
             $course = StoreCourse::query()->where('product_id', $product->id)->lockForUpdate()->firstOrFail();
+            $this->stabilizeCourseLockForSqlite($course);
             $assignment = StoreCourseInstructor::query()
                 ->where('course_id', $course->id)
                 ->where('user_id', $instructor->id)
@@ -70,6 +71,7 @@ class AdminCourseInstructorController extends Controller
 
         $course = DB::transaction(function () use ($product, $owner): StoreCourse {
             $course = StoreCourse::query()->where('product_id', $product->id)->lockForUpdate()->firstOrFail();
+            $this->stabilizeCourseLockForSqlite($course);
             $previousOwnerId = $course->owner_user_id;
             $course->update(['owner_user_id' => $owner->id]);
             $course->setAttribute('previous_owner_user_id', $previousOwnerId);
@@ -89,6 +91,15 @@ class AdminCourseInstructorController extends Controller
         return back()->with('status', 'مالک دوره ثبت شد؛ مالکیت تجاری محصول و مسئولیت مدرس‌ها همچنان مستقل باقی می‌مانند.');
     }
 
+    private function stabilizeCourseLockForSqlite(StoreCourse $course): void
+    {
+        if (DB::connection()->getDriverName() === 'sqlite') {
+            DB::table('store_courses')
+                ->where('id', $course->id)
+                ->update(['updated_at' => DB::raw('updated_at')]);
+        }
+    }
+
     public function destroy(Request $request, StoreProduct $product, User $instructor)
     {
         abort_unless($product->type === 'course', 404);
@@ -99,6 +110,7 @@ class AdminCourseInstructorController extends Controller
                 ->where('product_id', $lockedProduct->id)
                 ->lockForUpdate()
                 ->firstOrFail();
+            $this->stabilizeCourseLockForSqlite($course);
 
             $locked = StoreCourseInstructor::query()
                 ->where('course_id', $course->id)
