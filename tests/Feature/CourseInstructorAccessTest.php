@@ -202,6 +202,47 @@ class CourseInstructorAccessTest extends TestCase
         ]);
     }
 
+    public function test_course_pricing_requires_a_separate_explicit_permission_and_uses_the_central_margin_policy(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'pricing-permission-course');
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.pricing.edit', $product))
+            ->assertForbidden();
+
+        app(AuthorizationService::class)->grantDirectPermission(
+            $admin,
+            $instructor,
+            'courses.pricing.manage',
+            'allow',
+            'own'
+        );
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.pricing.edit', $product))
+            ->assertOk()
+            ->assertSee('قیمت پایه دوره');
+
+        $this->actingAs($instructor)
+            ->put(route('instructor.store.course.pricing.update', $product), [
+                'price_rials' => 75000,
+                'cost_price_rials' => 1,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(75000, (int) $product->fresh()->price_rials);
+        $this->assertNull($product->fresh()->cost_price_rials);
+    }
+
     public function test_course_instructor_role_permissions_are_scoped_to_the_course_assignment_not_global_store_management(): void
     {
         app(AuthorizationService::class)->syncDefaults();
@@ -214,6 +255,7 @@ class CourseInstructorAccessTest extends TestCase
         $this->assertTrue(app(AuthorizationService::class)->allows($instructor, 'courses.manage_assigned'));
         $this->assertFalse(app(AuthorizationService::class)->allows($instructor, 'store.manage'));
         $this->assertFalse(app(AuthorizationService::class)->allows($instructor, 'store.products.publish'));
+        $this->assertFalse(app(AuthorizationService::class)->allows($instructor, 'courses.pricing.manage'));
 
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.edit', $product))
