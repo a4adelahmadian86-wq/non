@@ -136,7 +136,7 @@ class ProductKnowledgeService
             $successfulBatches = (int) ($completeness['successful_analysis_batches'] ?? $review['successful_analysis_batches'] ?? 0);
             $visionReviewCompleted = in_array(
                 'completed',
-                [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
+                [$providers['provider_broker_vision'] ?? null, $providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
                 true
             );
             $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
@@ -158,7 +158,7 @@ class ProductKnowledgeService
                 && $successfulBatches >= $expectedBatches
                 && in_array(
                     'completed',
-                    [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
+                    [$providers['provider_broker_text'] ?? null, $providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
                     true
                 )
                 && (bool) ($completeness['analysis_batches_complete'] ?? false);
@@ -331,7 +331,7 @@ class ProductKnowledgeService
                     && ! ($detectedType === 'audio' && ! $transcriptionKnown));
             $visionReviewCompleted = in_array(
                 'completed',
-                [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
+                [$providers['provider_broker_vision'] ?? null, $providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null],
                 true
             );
             if ($detectedType === 'image' && $visionReviewCompleted) {
@@ -350,7 +350,7 @@ class ProductKnowledgeService
                 && $successful >= $expected
                 && in_array(
                     'completed',
-                    [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
+                    [$providers['provider_broker_text'] ?? null, $providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null],
                     true
                 )
                 && (bool) ($completeness['analysis_batches_complete'] ?? false);
