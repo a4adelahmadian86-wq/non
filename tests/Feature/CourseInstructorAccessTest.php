@@ -202,6 +202,100 @@ class CourseInstructorAccessTest extends TestCase
         ]);
     }
 
+    public function test_assigned_instructor_can_review_and_issue_only_their_course_certificates(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $unassignedInstructor = User::factory()->create();
+        $learner = User::factory()->create();
+        $product = $this->makeCourse($admin, 'certificate-approval-course');
+        $this->assignInstructorRole($admin, $instructor);
+        $this->assignInstructorRole($admin, $unassignedInstructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $orderId = DB::table('orders')->insertGetId([
+            'user_id' => $learner->id,
+            'subtotal_rials' => 50000,
+            'discount_rials' => 0,
+            'tax_rials' => 0,
+            'total_rials' => 50000,
+            'status' => 'paid',
+            'pricing_snapshot' => json_encode(['kind' => 'store']),
+            'paid_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $orderItemId = DB::table('store_order_items')->insertGetId([
+            'order_id' => $orderId,
+            'product_id' => $product->id,
+            'title_snapshot' => $product->title,
+            'sku_snapshot' => $product->sku,
+            'quantity' => 1,
+            'unit_price_rials' => 50000,
+            'discount_rials' => 0,
+            'tax_rials' => 0,
+            'total_rials' => 50000,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $libraryItemId = DB::table('store_library_items')->insertGetId([
+            'user_id' => $learner->id,
+            'product_id' => $product->id,
+            'order_id' => $orderId,
+            'order_item_id' => $orderItemId,
+            'granted_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $enrollmentId = DB::table('store_course_enrollments')->insertGetId([
+            'course_id' => $product->course->id,
+            'product_id' => $product->id,
+            'user_id' => $learner->id,
+            'library_item_id' => $libraryItemId,
+            'starts_at' => now(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+        $certificateId = DB::table('store_course_certificates')->insertGetId([
+            'course_id' => $product->course->id,
+            'enrollment_id' => $enrollmentId,
+            'user_id' => $learner->id,
+            'status' => 'pending_approval',
+            'issued_to_name' => $learner->name,
+            'course_title' => $product->title,
+            'issuer_name' => 'FARAST',
+            'completion_percent' => 100,
+            'assessment_snapshot' => json_encode([]),
+            'approval_required' => true,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.certificates.pending', $product))
+            ->assertOk()
+            ->assertSee($learner->name);
+
+        $this->actingAs($unassignedInstructor)
+            ->post(route('instructor.store.course.certificates.approve', [$product, $certificateId]))
+            ->assertForbidden();
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.store.course.certificates.approve', [$product, $certificateId]))
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_course_certificates', [
+            'id' => $certificateId,
+            'status' => 'issued',
+            'approved_by' => $instructor->id,
+        ]);
+    }
+
     public function test_assigned_instructor_can_open_only_their_course_learner_and_reporting_views(): void
     {
         app(AuthorizationService::class)->syncDefaults();
