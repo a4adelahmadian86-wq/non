@@ -90,7 +90,7 @@ def local_app_base(app_url: str) -> str:
 def ai_capability_readiness(payload: dict[str, object]) -> dict[str, bool]:
     """Only verified broker capacity counts as AI readiness; a reachable broker alone is insufficient."""
     return {
-        "text": payload.get("ready_for_text") is True,
+        "file_text": payload.get("ready_for_file_text") is True,
         "vision": payload.get("ready_for_vision") is True,
         "audio": payload.get("ready_for_audio") is True,
     }
@@ -113,6 +113,7 @@ def verify_local_broker(base_url: str, token: str) -> dict[str, object]:
                 or payload.get("configured") is not True
                 or not isinstance(payload.get("account_count"), int)
                 or not isinstance(payload.get("ready_for_text"), bool)
+                or not isinstance(payload.get("ready_for_file_text"), bool)
                 or not isinstance(payload.get("ready_for_vision"), bool)
                 or not isinstance(payload.get("ready_for_audio"), bool)
                 or not isinstance(payload.get("ready_for_product_metadata"), bool)
@@ -199,7 +200,7 @@ def run_supervisor(
                             readiness = json.load(readiness_response)
                         broker = (readiness.get("providers") or {}).get("product_ai_broker") or {}
                         ai_capacity_ready = (
-                            broker.get("ready_for_text") is True
+                            broker.get("ready_for_file_text") is True
                             and broker.get("ready_for_vision") is True
                         )
                         if (
@@ -351,7 +352,7 @@ def main() -> int:
     print("۶/۸ بررسی واقعی آمادگی موتورهای هوش مصنوعی...")
     broker_readiness = verify_local_broker(base_url, broker_token)
     capabilities = ai_capability_readiness(broker_readiness)
-    ai_ready = capabilities["text"] and capabilities["vision"]
+    ai_ready = capabilities["file_text"] and capabilities["vision"]
     offline_mode = not ai_ready
 
     write_env(
@@ -369,8 +370,8 @@ def main() -> int:
         print("آمادگی واقعی AI برای متن و تصویر تأیید شد؛ پردازش معنایی فعال می‌شود.")
     else:
         missing = []
-        if not capabilities["text"]:
-            missing.append("تحلیل متن")
+        if not capabilities["file_text"]:
+            missing.append("تحلیل متن فایل")
         if not capabilities["vision"]:
             missing.append("تحلیل تصویر")
         print("هشدار: اتصال broker برقرار است اما ظرفیت AI کامل نیست: " + "، ".join(missing))
