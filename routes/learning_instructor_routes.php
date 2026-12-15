@@ -20,6 +20,10 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.learners.index');
         Route::get('/store/{product}/course/reports', [InstructorCourseController::class, 'reports'])
             ->name('store.course.reports');
+        Route::get('/store/{product}/course/pricing', [InstructorCoursePricingController::class, 'edit'])
+            ->name('store.course.pricing.edit');
+        Route::put('/store/{product}/course/pricing', [InstructorCoursePricingController::class, 'update'])
+            ->name('store.course.pricing.update');
 
     });
 
@@ -60,6 +64,14 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
 
     Route::middleware('course.instructor:courses.reports.view')->group(function (): void {
         Route::get('/courses/{product}/course/reports', [InstructorCourseController::class, 'reports'])->name('store.course.reports');
+    });
+
+    Route::middleware('course.instructor:courses.pricing.manage')->group(function (): void {
+        Route::get('/courses/{product}/course/pricing', [InstructorCoursePricingController::class, 'edit'])->name('store.course.pricing.edit');
+        Route::put('/courses/{product}/course/pricing', [InstructorCoursePricingController::class, 'update'])->name('store.course.pricing.update');
+        Route::post('/courses/{product}/price-proposal', [\App\Http\Controllers\StorePriceProposalController::class, 'create'])
+            ->middleware('throttle:20,10')
+            ->name('store.price-proposals.create');
     });
 
     Route::middleware('course.instructor:courses.assess')->group(function (): void {
