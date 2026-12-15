@@ -1,5 +1,8 @@
 @php
     $isProduct = $context === 'product';
+    $isCourse = (bool) ($isCourse ?? false);
+    $canReview = (bool) ($canReview ?? true);
+    $courseLessons = $courseLessons ?? collect();
     $primaryCount = $isProduct ? (int) ($counts['reviews'] ?? 0) : (int) ($counts['comments'] ?? 0);
     $questionCount = (int) ($counts['questions'] ?? 0);
     $ratingTotal = max(1, $primaryCount);
@@ -9,8 +12,8 @@
     <header class="discussion-hero">
         <div class="discussion-hero-copy">
             <span class="discussion-eyebrow"><i class="fa-regular fa-comments" aria-hidden="true"></i> تجربه‌ها و گفت‌وگوها</span>
-            <h2 id="discussion-heading">{{ $isProduct ? 'تجربه کاربران و پاسخ به پرسش‌ها' : 'دیدگاه خوانندگان و گفت‌وگوی تخصصی' }}</h2><a class="discussion-community-link" href="{{ route('community.index') }}">اعضای جامعه فراست <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
-            <p>{{ $isProduct ? 'پیش از انتخاب، تجربه‌های ثبت‌شده را بخوانید یا پرسش خود را مطرح کنید.' : 'نظر و پرسش خود را درباره محتوای این مقاله با دیگر خوانندگان به اشتراک بگذارید.' }}</p>
+            <h2 id="discussion-heading">{{ $isProduct ? ($isCourse ? 'تجربه فراگیران و پرسش‌وپاسخ دوره' : 'تجربه کاربران و پاسخ به پرسش‌ها') : 'دیدگاه خوانندگان و گفت‌وگوی تخصصی' }}</h2><a class="discussion-community-link" href="{{ route('community.index') }}">اعضای جامعه فراست <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></a>
+            <p>{{ $isProduct ? ($isCourse ? 'تجربه فراگیران را بخوانید یا درباره این دوره پرسش خود را مطرح کنید.' : 'پیش از انتخاب، تجربه‌های ثبت‌شده را بخوانید یا پرسش خود را مطرح کنید.') : 'نظر و پرسش خود را درباره محتوای این مقاله با دیگر خوانندگان به اشتراک بگذارید.' }}</p>
             <div class="discussion-hero-stats">
                 <span><i class="fa-regular fa-message" aria-hidden="true"></i>{{ number_format($primaryCount) }} {{ $isProduct ? 'دیدگاه' : 'نظر' }}</span>
                 <span><i class="fa-regular fa-circle-question" aria-hidden="true"></i>{{ number_format($questionCount) }} پرسش</span>
@@ -70,6 +73,7 @@
                 </div>
                 @if($entry->title)<h3>{{ $entry->title }}</h3>@endif
                 <p class="discussion-body">{{ $entry->body }}</p>
+                @if($entry->courseLesson)<small class="discussion-lesson-context">مرتبط با درس: {{ $entry->courseLesson->title }}</small>@endif
                 @include('shared.discussion-reactions', ['discussionItem' => $entry])
                 @include('shared.discussion-report', ['discussionItem' => $entry])
                 <a class="discussion-permalink" href="{{ url()->current() }}#discussion-{{ $entry->id }}" aria-label="پیوند مستقیم به این گفت‌وگو"><i class="fa-solid fa-link" aria-hidden="true"></i> پیوند مستقیم</a>
@@ -121,20 +125,33 @@
     <div class="discussion-compose" id="discussion-compose">
         <div class="discussion-compose-heading"><div><span class="discussion-eyebrow">مشارکت شما</span><h3>{{ $isProduct ? 'در انتخاب بهتر به دیگران کمک کنید' : 'به گفت‌وگوی این مقاله بپیوندید' }}</h3></div><span class="discussion-compose-note"><i class="fa-solid fa-lock" aria-hidden="true"></i> ثبت با حساب کاربری</span></div>
         @auth
-            <p class="discussion-compose-intro">{{ $isProduct ? 'تجربه واقعی شما درباره کیفیت، کاربرد یا روند استفاده می‌تواند برای دیگران راهگشا باشد.' : 'دیدگاه خود را محترمانه و مرتبط با موضوع مقاله بنویسید.' }}</p>
+            <p class="discussion-compose-intro">{{ $isProduct ? ($isCourse && ! $canReview ? 'پرسش درباره این دوره برای همه کاربران واردشده آزاد است؛ برای ثبت نقد و امتیاز باید ثبت‌نام معتبر و فعال در همین دوره داشته باشید.' : ($isCourse ? 'اگر در این دوره ثبت‌نام فعال دارید، تجربه آموزشی خود را ثبت کنید یا پرسش خود را مطرح کنید.' : 'تجربه واقعی شما درباره کیفیت، کاربرد یا روند استفاده می‌تواند برای دیگران راهگشا باشد.')) : 'دیدگاه خود را محترمانه و مرتبط با موضوع مقاله بنویسید.' }}</p>
             <div class="discussion-form-grid">
                 @if($isProduct)
+                    @if($canReview)
                     <form method="post" action="{{ route('discussions.store') }}" class="discussion-form">
                         @csrf<input type="hidden" name="target_type" value="product"><input type="hidden" name="target_key" value="{{ $targetKey }}"><input type="hidden" name="kind" value="review">
-                        <div class="discussion-form-title"><span class="discussion-form-icon"><i class="fa-regular fa-star" aria-hidden="true"></i></span><div><h4>ثبت تجربه و امتیاز</h4><small>برای ارزیابی این محصول</small></div></div>
+                        <div class="discussion-form-title"><span class="discussion-form-icon"><i class="fa-regular fa-star" aria-hidden="true"></i></span><div><h4>{{ $isCourse ? 'ثبت نقد و امتیاز دوره' : 'ثبت تجربه و امتیاز' }}</h4><small>{{ $isCourse ? 'ویژه فراگیران دارای ثبت‌نام فعال' : 'برای ارزیابی این محصول' }}</small></div></div>
                         <label for="discussion-rating">امتیاز شما</label><select id="discussion-rating" name="rating" required><option value="">انتخاب امتیاز</option>@for($i=5;$i>=1;$i--)<option value="{{ $i }}" @selected((string) old('rating') === (string) $i)>{{ $i }} از ۵ {{ $i >= 4 ? '— عالی' : ($i === 3 ? '— متوسط' : '— نیازمند بهبود') }}</option>@endfor</select>
                         <label for="discussion-review-title">عنوان تجربه <span>اختیاری</span></label><input id="discussion-review-title" name="title" maxlength="180" value="{{ old('title') }}" placeholder="خلاصه تجربه شما">
                         <label for="discussion-review-body">متن تجربه</label><textarea id="discussion-review-body" name="body" rows="4" minlength="10" maxlength="5000" required placeholder="از تجربه استفاده، نقاط قوت یا موارد قابل بهبود بنویسید...">{{ old('body') }}</textarea>
                         <div class="discussion-form-foot"><small>۱۰ تا ۵۰۰۰ نویسه</small><button type="submit">ثبت تجربه <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button></div>
                     </form>
+                    @else
+                        <div class="discussion-moderation-note">برای ثبت نقد و امتیاز این دوره، ابتدا باید ثبت‌نام معتبر و فعال در همین دوره داشته باشید. امکان ارسال پرسش برای همه کاربران واردشده آزاد است.</div>
+                    @endif
                     <form method="post" action="{{ route('discussions.store') }}" class="discussion-form">
                         @csrf<input type="hidden" name="target_type" value="product"><input type="hidden" name="target_key" value="{{ $targetKey }}"><input type="hidden" name="kind" value="question">
-                        <div class="discussion-form-title"><span class="discussion-form-icon question"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></span><div><h4>پرسش درباره محصول</h4><small>پیش از خرید ابهام خود را برطرف کنید</small></div></div>
+                        <div class="discussion-form-title"><span class="discussion-form-icon question"><i class="fa-regular fa-circle-question" aria-hidden="true"></i></span><div><h4>{{ $isCourse ? 'پرسش درباره دوره' : 'پرسش درباره محصول' }}</h4><small>{{ $isCourse ? 'برای همه کاربران واردشده، بدون نیاز به ثبت‌نام دوره' : 'پیش از خرید ابهام خود را برطرف کنید' }}</small></div></div>
+                        @if($isCourse && $courseLessons->isNotEmpty())
+                            <label for="discussion-course-lesson">درس مرتبط <span>اختیاری</span></label>
+                            <select id="discussion-course-lesson" name="course_lesson_id">
+                                <option value="">پرسش درباره کل دوره</option>
+                                @foreach($courseLessons as $courseLesson)
+                                    <option value="{{ $courseLesson->id }}" @selected((string) old('course_lesson_id') === (string) $courseLesson->id)>{{ $courseLesson->title }}</option>
+                                @endforeach
+                            </select>
+                        @endif
                         <label for="discussion-product-question-title">موضوع پرسش <span>اختیاری</span></label><input id="discussion-product-question-title" name="title" maxlength="180" value="{{ old('title') }}" placeholder="مثلاً سازگاری یا نحوه استفاده">
                         <label for="discussion-product-question-body">متن پرسش</label><textarea id="discussion-product-question-body" name="body" rows="4" minlength="10" maxlength="5000" required placeholder="پرسش خود را دقیق و روشن مطرح کنید...">{{ old('body') }}</textarea>
                         <div class="discussion-form-foot"><small>۱۰ تا ۵۰۰۰ نویسه</small><button type="submit">ارسال پرسش <i class="fa-solid fa-arrow-left" aria-hidden="true"></i></button></div>

@@ -9,6 +9,7 @@ use App\Models\StoreCourseEnrollment;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -122,4 +123,44 @@ class StoreCourseEnrollmentService
             ]);
         }, 3);
     }
+    /**
+     * Resolve the user's canonical, currently active enrollment for a course.
+     * The same entitlement validation and enrollment issuance path is used by
+     * the learner area and course discussions; no parallel purchase check is introduced.
+     */
+    public function activeEnrollmentFor(User $user, StoreProduct $product): ?StoreCourseEnrollment
+    {
+        if ($product->type !== 'course') {
+            return null;
+        }
+
+        $libraryItems = StoreLibraryItem::query()
+            ->where('user_id', $user->id)
+            ->where('product_id', $product->id)
+            ->whereNull('revoked_at')
+            ->orderByDesc('granted_at')
+            ->get();
+
+        foreach ($libraryItems as $libraryItem) {
+            try {
+                $enrollment = $this->grant($libraryItem, $product);
+            } catch (RuntimeException $exception) {
+                report($exception);
+
+                continue;
+            }
+
+            if (
+                $enrollment
+                && (int) $enrollment->user_id === (int) $user->id
+                && (! $enrollment->starts_at || $enrollment->starts_at->lte(now()))
+                && (! $enrollment->expires_at || $enrollment->expires_at->isFuture())
+            ) {
+                return $enrollment;
+            }
+        }
+
+        return null;
+    }
+
 }
