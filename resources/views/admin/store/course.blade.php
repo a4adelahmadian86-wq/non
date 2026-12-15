@@ -11,7 +11,11 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
-    <p><a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a></p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
+    </div>
 
     <form method="post" action="{{ route($routePrefix.'.store.course.update',$product) }}" class="store-panel course-settings">
       @csrf @method('PUT')
