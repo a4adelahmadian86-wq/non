@@ -122,14 +122,15 @@ class CourseInstructorAccessTest extends TestCase
             'language' => 'fa',
         ]);
 
-        $product = StoreProduct::query()->where('seller_id', $instructor->id)->where('title', 'دوره پیش‌نویس مدرس')->firstOrFail();
+        $product = StoreProduct::query()->whereNull('seller_id')->where('title', 'دوره پیش‌نویس مدرس')->firstOrFail();
 
         $response->assertRedirect(route('instructor.store.course.edit', $product));
         $this->assertSame('course', $product->type);
         $this->assertSame('draft', $product->status);
         $this->assertNull($product->published_at);
         $this->assertSame(0, (int) $product->price_rials);
-        $this->assertSame((int) $instructor->id, (int) $product->seller_id);
+        $this->assertNull($product->seller_id);
+        $this->assertNull($product->course->owner_user_id);
         $this->assertDatabaseHas('store_course_instructors', [
             'course_id' => $product->course->id,
             'user_id' => $instructor->id,
