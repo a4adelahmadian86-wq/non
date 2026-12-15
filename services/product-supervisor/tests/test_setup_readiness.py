@@ -17,7 +17,8 @@ class ProductSupervisorSetupReadinessTests(unittest.TestCase):
         result = SETUP.ai_capability_readiness({
             "configured": True,
             "account_count": 0,
-            "ready_for_text": False,
+            "ready_for_text": true,
+            "ready_for_file_text": False,
             "ready_for_vision": False,
             "ready_for_audio": False,
         })
@@ -29,7 +30,8 @@ class ProductSupervisorSetupReadinessTests(unittest.TestCase):
         result = SETUP.ai_capability_readiness({
             "configured": True,
             "account_count": 2,
-            "ready_for_text": True,
+            "ready_for_text": true,
+            "ready_for_file_text": True,
             "ready_for_vision": True,
             "ready_for_audio": False,
         })
@@ -41,7 +43,8 @@ class ProductSupervisorSetupReadinessTests(unittest.TestCase):
         result = SETUP.ai_capability_readiness({
             "configured": True,
             "account_count": 1,
-            "ready_for_text": True,
+            "ready_for_text": true,
+            "ready_for_file_text": True,
             "ready_for_vision": False,
             "ready_for_audio": True,
         })
