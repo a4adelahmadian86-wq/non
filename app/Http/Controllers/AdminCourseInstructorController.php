@@ -94,8 +94,9 @@ class AdminCourseInstructorController extends Controller
         abort_unless($product->type === 'course', 404);
 
         $assignment = DB::transaction(function () use ($product, $instructor, $request): StoreCourseInstructor {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $course = StoreCourse::query()
-                ->where('product_id', $product->id)
+                ->where('product_id', $lockedProduct->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -105,6 +106,14 @@ class AdminCourseInstructorController extends Controller
                 ->whereNull('revoked_at')
                 ->lockForUpdate()
                 ->firstOrFail();
+
+            if ($lockedProduct->status === 'published') {
+                $activeInstructorCount = StoreCourseInstructor::query()
+                    ->where('course_id', $course->id)
+                    ->whereNull('revoked_at')
+                    ->count();
+                abort_if($activeInstructorCount <= 1, 409, 'برای حفظ مسئولیت آموزشی دوره منتشرشده، ابتدا مدرس جایگزین را منتسب کنید.');
+            }
 
             $locked->update([
                 'revoked_at' => now(),
