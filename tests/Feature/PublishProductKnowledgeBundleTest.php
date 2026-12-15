@@ -91,7 +91,7 @@ class PublishProductKnowledgeBundleTest extends TestCase
             'product_file_id' => $file->id,
             'source_sha256' => $sourceHash,
             'processing_status' => 'completed',
-            'detected_type' => 'txt',
+            'detected_type' => 'pdf',
             'structure_json' => [
                 'ai_review' => [
                     'summary' => 'A reviewed factual summary',
@@ -100,7 +100,10 @@ class PublishProductKnowledgeBundleTest extends TestCase
                     'media_reports' => ['visual' => 'A verified visual report.'],
                     'analysis_batch_count' => 1,
                     'successful_analysis_batches' => 1,
-                    'provider_status' => ['gemini' => 'completed'],
+                    'provider_status' => [
+                        'provider_broker_text' => 'completed',
+                        'provider_broker_vision' => 'completed',
+                    ],
                 ],
                 'completeness' => [
                     'extraction_complete' => true,
@@ -109,8 +112,11 @@ class PublishProductKnowledgeBundleTest extends TestCase
                     'successful_analysis_batches' => 1,
                 ],
                 'inspection' => [
-                    'detected_type' => 'txt',
+                    'detected_type' => 'pdf',
                     'extracted_characters' => 40,
+                    'embedded_image_count' => 1,
+                    'visual_inventory_complete' => true,
+                    'visual_review_truncated' => false,
                     'extraction_truncated' => false,
                 ],
             ],
