@@ -251,6 +251,12 @@ class CourseInstructorAccessTest extends TestCase
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.edit', $product))
             ->assertOk();
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.edit', $product))
+            ->assertOk()
+            ->assertSee('سوابق انتساب و لغو مدرس‌ها')
+            ->assertSee($instructor->name);
     }
 
     public function test_published_course_cannot_lose_its_last_active_instructor(): void
