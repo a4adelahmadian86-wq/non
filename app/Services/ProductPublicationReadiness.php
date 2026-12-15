@@ -41,7 +41,7 @@ class ProductPublicationReadiness
             if (! $course || ! $course->owner_user_id) {
                 $blockers[] = 'مالک دوره تعیین نشده است.';
             }
-            if (! $course || ! $course->instructors()->exists()) {
+            if (! $course || ! $this->hasActiveInstructor($course->id)) {
                 $blockers[] = 'حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.';
             }
 
@@ -74,6 +74,29 @@ class ProductPublicationReadiness
         }
 
         return $blockers;
+    }
+
+    private function hasActiveInstructor(int $courseId): bool
+    {
+        return DB::table('store_course_instructors as assignments')
+            ->join('users', 'users.id', '=', 'assignments.user_id')
+            ->where('assignments.course_id', $courseId)
+            ->whereNull('assignments.revoked_at')
+            ->where('users.is_blocked', false)
+            ->where(function ($query): void {
+                $query->where('users.role', 'admin')
+                    ->orWhereExists(function ($subquery): void {
+                        $subquery->selectRaw('1')
+                            ->from('role_assignments')
+                            ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                            ->whereColumn('role_assignments.user_id', 'users.id')
+                            ->where('roles.key', 'course_instructor')
+                            ->where('roles.is_active', true)
+                            ->where(fn ($active) => $active->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+                            ->where(fn ($active) => $active->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()));
+                    });
+            })
+            ->exists();
     }
 
     public function hasReadyPrimaryReader(StoreProduct $product): bool
