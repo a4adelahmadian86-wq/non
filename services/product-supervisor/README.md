@@ -4,7 +4,9 @@ An isolated, stateless product-quality review service. It is separate from the e
 
 ## Provider routing and account pools
 
-All Product Supervisor provider credentials are managed in Laravel, not in this worker's environment. The admin page is `/admin/product-ai-providers` (Integrations → Product AI). It supports an unbounded number of account/key records with pagination, encrypted secrets, model/capability selection, explicit privacy and free-tier acknowledgements, per-account tests, enable/disable, and retirement.
+All Product Supervisor provider credentials are managed in Laravel, not in this worker's environment. The admin page is `/admin/ai-providers`. It supports an unbounded number of account/key records with pagination, encrypted secrets, model/capability selection, explicit privacy and free-tier acknowledgements, per-account tests, enable/disable, and retirement.
+
+The canonical management page is `/admin/ai-providers`; the former `/admin/product-ai-providers` URL redirects there. The Windows setup helper does not treat a reachable broker as proof that an AI model is ready: it enables semantic AI only when both file-text and vision capacity are verified. If either is missing, it starts in explicit structural/offline mode and prints the missing capability; audio readiness is reported separately. Add and test the provider accounts in the central admin page, then rerun the helper to activate the capabilities.
 
 The worker obtains a short-lived account lease from Laravel for each model request. The broker:
 - chooses only a recently verified, enabled account whose provider terms, free-tier and privacy confirmations are present;
@@ -64,7 +66,7 @@ When a host is eventually chosen, configure only:
 - `PRODUCT_AI_BROKER_URL`: HTTPS URL ending in `/api/internal/product-ai` on the deployed FARAST Laravel site.
 - `PRODUCT_AI_BROKER_TOKEN`: the same long random secret as Laravel's `PRODUCT_AI_BROKER_TOKEN`.
 
-Provider keys, model identifiers, free-tier/privacy confirmations and quota caps stay in Laravel at `/admin/product-ai-providers`; never add them to the host environment or Git. After the host is selected and configured, verify `/health` and authenticated `/v1/ready`, test each account in the admin panel, then run a test product and a test file before enabling production traffic.
+Provider keys, model identifiers, free-tier/privacy confirmations and quota caps stay in Laravel at `/admin/ai-providers`; never add them to the host environment or Git. After the host is selected and configured, verify `/health` and authenticated `/v1/ready`, test each account in the admin panel, then run a test product and a test file before enabling production traffic.
 
 ### Queue recovery after offline processing
 
@@ -109,7 +111,7 @@ Official Runflare documentation:
 
 ## Provider secrets
 
-The service never needs a frontend key. Provider API keys are encrypted in Laravel's AI account pool and are entered only through `/admin/product-ai-providers`; they are never placed in the supervisor environment. For local Windows operation, the dedicated supervisor token and broker token are written only to Laravel's `.env` and `%LOCALAPPDATA%\\FARAST\\product-supervisor.env`, outside Git. Never commit secrets, place them in frontend code, or send them through chat.
+The service never needs a frontend key. Provider API keys are encrypted in Laravel's AI account pool and are entered only through `/admin/ai-providers`; they are never placed in the supervisor environment. For local Windows operation, the dedicated supervisor token and broker token are written only to Laravel's `.env` and `%LOCALAPPDATA%\\FARAST\\product-supervisor.env`, outside Git. Never commit secrets, place them in frontend code, or send them through chat.
 
 ## API
 
@@ -130,7 +132,7 @@ For the current local FARAST development environment, run `setup-product-supervi
 - verifies Arvan's read-only bucket inventory and the 4.5 GB no-overage safety ceiling, then performs a tiny encrypted write/read/decrypt/checksum/delete test against the exact private bucket `farast-knowledge-ir` on `iran_primary`;
 - starts the supervisor bound to 127.0.0.1 only, verifies its health plus authenticated `/v1/ready` and the live Laravel broker connection, then starts/restarts the Laravel document queue worker when `QUEUE_CONNECTION=database` (no separate worker is needed for `sync`); every 30 minutes it runs only `farast:retry-offline-product-documents` so files waiting for a free quota can resume, without starting Laravel's unrelated scheduled tasks; keep this console window open while using the local site.
 
-The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/product-ai-providers`. Save each provider account first (new records remain disabled), use its **Test connection** action, and enable it only after the test succeeds. A failed test must not be bypassed by manually assuming the key is valid. For extra keys, reuse the same real provider account/organization quota group; separate accounts must not be used to multiply free quotas. The service remains local-only and no public hosting provider is selected by this setup.
+The helper never asks for, reads, prints, or stores Cloudflare/Groq/Gemini provider keys. Those are entered only in the Laravel admin panel at `/admin/ai-providers`. Save each provider account first (new records remain disabled), use its **Test connection** action, and enable it only after the test succeeds. A failed test must not be bypassed by manually assuming the key is valid. For extra keys, reuse the same real provider account/organization quota group; separate accounts must not be used to multiply free quotas. The service remains local-only and no public hosting provider is selected by this setup.
 
 If the helper reports that APP_URL is not a loopback address, do not force it: the public deployment requires a separate reviewed HTTPS configuration and exact broker hostname allowlist.
 

@@ -87,7 +87,16 @@ def local_app_base(app_url: str) -> str:
     return urlunsplit(("http", netloc, "", "", "")).rstrip("/")
 
 
-def verify_local_broker(base_url: str, token: str) -> None:
+def ai_capability_readiness(payload: dict[str, object]) -> dict[str, bool]:
+    """Only verified broker capacity counts as AI readiness; a reachable broker alone is insufficient."""
+    return {
+        "file_text": payload.get("ready_for_file_text") is True,
+        "vision": payload.get("ready_for_vision") is True,
+        "audio": payload.get("ready_for_audio") is True,
+    }
+
+
+def verify_local_broker(base_url: str, token: str) -> dict[str, object]:
     url = base_url.rstrip("/") + "/api/internal/product-ai/status"
     request = Request(
         url,
@@ -104,9 +113,13 @@ def verify_local_broker(base_url: str, token: str) -> None:
                 or payload.get("configured") is not True
                 or not isinstance(payload.get("account_count"), int)
                 or not isinstance(payload.get("ready_for_text"), bool)
+                or not isinstance(payload.get("ready_for_file_text"), bool)
+                or not isinstance(payload.get("ready_for_vision"), bool)
+                or not isinstance(payload.get("ready_for_audio"), bool)
                 or not isinstance(payload.get("ready_for_product_metadata"), bool)
             ):
                 raise RuntimeError("پاسخ مسیر داخلی Laravel قالب سلامت Product AI مورد انتظار را ندارد.")
+            return payload
     except HTTPError as exception:
         raise RuntimeError(
             f"مسیر داخلی Product AI در APP_URL پاسخ HTTP {exception.code} داد؛ نشانی محلی و تنظیمات Laravel را بررسی کن."
@@ -122,6 +135,7 @@ def run_supervisor(
     environment: dict[str, str],
     php: str,
     queue_connection: str,
+    require_ai: bool = False,
 ) -> int:
     command = [
         str(venv_python), "-m", "uvicorn", "main:app",
@@ -185,12 +199,20 @@ def run_supervisor(
                         with opener.open(readiness_request, timeout=12) as readiness_response:
                             readiness = json.load(readiness_response)
                         broker = (readiness.get("providers") or {}).get("product_ai_broker") or {}
+                        ai_capacity_ready = (
+                            broker.get("ready_for_file_text") is True
+                            and broker.get("ready_for_vision") is True
+                        )
                         if (
                             readiness_response.status == 200
                             and readiness.get("authenticated") is True
                             and broker.get("configured") is True
+                            and (not require_ai or ai_capacity_ready)
                         ):
-                            print("سلامت سرویس ناظر، احراز هویت داخلی و اتصال broker به Laravel تأیید شد.")
+                            if require_ai:
+                                print("سلامت سرویس ناظر، احراز هویت داخلی و ظرفیت واقعی AI متن/تصویر تأیید شد.")
+                            else:
+                                print("سلامت سرویس ناظر و احراز هویت داخلی تأیید شد؛ سرویس عمداً در حالت ساختاری/آفلاین است.")
                             break
             except (HTTPError, URLError, TimeoutError, OSError, ValueError):
                 time.sleep(0.5)
@@ -310,18 +332,6 @@ def main() -> int:
             "FARAST_PRODUCT_SUPERVISOR_LOCAL_ONLY": "true",
         },
     )
-    write_env(
-        worker_env_path,
-        [],
-        {
-            "SUPERVISOR_API_TOKEN": supervisor_token,
-            "SUPERVISOR_OFFLINE_MODE": "false",
-            "PRODUCT_AI_BROKER_URL": base_url + "/api/internal/product-ai",
-            "PRODUCT_AI_BROKER_ALLOWED_HOSTS": "",
-            "PRODUCT_AI_BROKER_TOKEN": broker_token,
-        },
-    )
-
     php = find_php()
     print("۱/۸ بررسی پیکربندی Laravel انجام شد؛ هیچ کلید ارائه‌دهنده‌ای دریافت یا چاپ نشد.")
     subprocess.run([php, "artisan", "config:clear"], cwd=ROOT, check=True)
@@ -339,8 +349,35 @@ def main() -> int:
     subprocess.run([php, "artisan", "farast:configure-knowledge-encryption-key"], cwd=ROOT, check=True)
     print("۵/۸ آزمون واقعی نوشتن، خواندن، رمزگشایی، checksum و حذف در باکت خصوصی Arvan...")
     subprocess.run([php, "artisan", "farast:verify-knowledge-storage-roundtrip"], cwd=ROOT, check=True)
-    print("۶/۸ تأیید مسیر امن ارتباط سرویس ناظر با Laravel...")
-    verify_local_broker(base_url, broker_token)
+    print("۶/۸ بررسی واقعی آمادگی موتورهای هوش مصنوعی...")
+    broker_readiness = verify_local_broker(base_url, broker_token)
+    capabilities = ai_capability_readiness(broker_readiness)
+    ai_ready = capabilities["file_text"] and capabilities["vision"]
+    offline_mode = not ai_ready
+
+    write_env(
+        worker_env_path,
+        [],
+        {
+            "SUPERVISOR_API_TOKEN": supervisor_token,
+            "SUPERVISOR_OFFLINE_MODE": "true" if offline_mode else "false",
+            "PRODUCT_AI_BROKER_URL": base_url + "/api/internal/product-ai",
+            "PRODUCT_AI_BROKER_ALLOWED_HOSTS": "",
+            "PRODUCT_AI_BROKER_TOKEN": broker_token,
+        },
+    )
+    if ai_ready:
+        print("آمادگی واقعی AI برای متن و تصویر تأیید شد؛ پردازش معنایی فعال می‌شود.")
+    else:
+        missing = []
+        if not capabilities["file_text"]:
+            missing.append("تحلیل متن فایل")
+        if not capabilities["vision"]:
+            missing.append("تحلیل تصویر")
+        print("هشدار: اتصال broker برقرار است اما ظرفیت AI کامل نیست: " + "، ".join(missing))
+        print("سرویس فقط در حالت ساختاری/آفلاین اجرا می‌شود؛ هیچ بررسی هوشمند کامل یا تأیید AI گزارش نخواهد شد.")
+    if not capabilities["audio"]:
+        print("قابلیت صوت هنوز آماده نیست؛ فایل‌های دارای صوت تا افزودن حساب مجاز در صف/وضعیت قابل‌بازیابی می‌مانند.")
 
     venv = WORKER / ".venv-farast312"
     venv_python = venv / "Scripts" / "python.exe"
@@ -356,7 +393,7 @@ def main() -> int:
 
     worker_values = {
         "SUPERVISOR_API_TOKEN": supervisor_token,
-        "SUPERVISOR_OFFLINE_MODE": "false",
+        "SUPERVISOR_OFFLINE_MODE": "true" if offline_mode else "false",
         "PRODUCT_AI_BROKER_URL": base_url + "/api/internal/product-ai",
         "PRODUCT_AI_BROKER_ALLOWED_HOSTS": "",
         "PRODUCT_AI_BROKER_TOKEN": broker_token,
@@ -366,7 +403,7 @@ def main() -> int:
     print("۸/۸ سرویس ناظر محلی روی http://127.0.0.1:8091 اجرا می‌شود.")
     print("این پنجره را تا پایان استفاده از سایت باز نگه دار. برای توقف Ctrl+C را بزن.")
     queue_connection = current.get("QUEUE_CONNECTION", "database").strip().lower() or "database"
-    run_supervisor(venv_python, environment, php, queue_connection)
+    run_supervisor(venv_python, environment, php, queue_connection, require_ai=ai_ready)
     return 0
 
 
