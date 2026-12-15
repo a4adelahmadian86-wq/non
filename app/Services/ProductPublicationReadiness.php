@@ -37,6 +37,14 @@ class ProductPublicationReadiness
                 $blockers[] = 'نسخه کامل و آماده خوانشگر برای محصول فقط‌خواندنی موجود نیست.';
             }
         } elseif ($product->type === 'course') {
+            $course = $product->course()->first();
+            if (! $course || ! $course->owner_user_id) {
+                $blockers[] = 'مالک دوره تعیین نشده است.';
+            }
+            if (! $course || ! $course->instructors()->exists()) {
+                $blockers[] = 'حداقل یک مدرس مسئول و دارای انتساب فعال برای دوره تعیین نشده است.';
+            }
+
             $hasPublishableLesson = $product->course()
                 ->whereHas('sections.lessons', fn ($query) => $query->publishable())
                 ->exists();
