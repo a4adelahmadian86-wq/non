@@ -267,6 +267,39 @@ class FilesIrStorageAdapterTest extends TestCase
         }
     }
 
+    public function test_filesir_upload_does_not_reconcile_when_multiple_workspace_files_share_name_and_size(): void
+    {
+        $volume = $this->volume();
+        $contents = 'ambiguous-reconcile-upload';
+        $source = tempnam(sys_get_temp_dir(), 'farast-filesir-ambiguous');
+        file_put_contents($source, $contents);
+        $key = 'products/77/shared-name.pdf';
+
+        try {
+            $adapter = $this->adapter([
+                new Response(500, [], json_encode(['message' => 'upstream timeout after accepting upload'])),
+                new Response(200, [], json_encode([
+                    ['id' => 91, 'name' => basename($key), 'file_size' => strlen($contents), 'relativePath' => 'products/76/shared-name.pdf'],
+                    ['id' => 92, 'name' => basename($key), 'file_size' => strlen($contents), 'relativePath' => 'products/78/shared-name.pdf'],
+                ])),
+            ]);
+
+            try {
+                $adapter->putFile($volume, $key, $source);
+                $this->fail('An ambiguous remote upload must not be attached to a managed object key.');
+            } catch (\\RuntimeException $exception) {
+                $this->assertStringContainsString('HTTP 500', $exception->getMessage());
+            }
+
+            $this->assertDatabaseMissing('storage_volume_objects', [
+                'storage_volume_id' => $volume->id,
+                'object_key' => $key,
+            ]);
+        } finally {
+            @unlink($source);
+        }
+    }
+
     public function test_filesir_quota_refresh_failure_preserves_last_snapshot_and_records_error(): void
     {
         $volume = $this->volume();
