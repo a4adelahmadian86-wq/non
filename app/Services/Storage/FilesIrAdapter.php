@@ -219,9 +219,9 @@ class FilesIrAdapter
             ]);
         } catch (Throwable $exception) {
             try {
-                $trashResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => false]]);
+                $trashResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'false']]);
                 $trashResponse->getBody()->close();
-                $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => true]]);
+                $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', ['json' => ['entryIds' => [(string) $entryId], 'deleteForever' => 'true']]);
                 $deleteResponse->getBody()->close();
             } catch (Throwable $cleanupException) {
                 report($cleanupException);
@@ -435,11 +435,11 @@ class FilesIrAdapter
         // API contract says permanent deletion only works after an item is in trash.
         try {
             $trashResponse = $this->request($volume, 'POST', 'file-entries/delete', [
-                'json' => ['entryIds' => [$entryId], 'deleteForever' => false],
+                'json' => ['entryIds' => [$entryId], 'deleteForever' => 'false'],
             ]);
             $trashResponse->getBody()->close();
             $deleteResponse = $this->request($volume, 'POST', 'file-entries/delete', [
-                'json' => ['entryIds' => [$entryId], 'deleteForever' => true],
+                'json' => ['entryIds' => [$entryId], 'deleteForever' => 'true'],
             ]);
             $deleteResponse->getBody()->close();
         } catch (RuntimeException $exception) {
