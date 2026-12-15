@@ -43,6 +43,7 @@ return new class extends Migration
                 'courses.assess',
                 'courses.live.manage',
                 'courses.reports.view',
+                'courses.certificates.approve',
             ])
             ->pluck('id', 'key');
 
