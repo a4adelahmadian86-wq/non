@@ -20,7 +20,7 @@ return [
                 ['key' => 'workspace.action', 'label' => 'موارد نیازمند اقدام', 'icon' => 'fa-bell-exclamation', 'planned' => true],
                 ['key' => 'workspace.shortcuts', 'label' => 'میانبرهای سریع', 'icon' => 'fa-bolt', 'route' => 'dashboard', 'fragment' => '#workspace-shortcuts'],
                 ['key' => 'workspace.billing', 'label' => 'پلن و سهمیه', 'icon' => 'fa-crown', 'route' => 'platform.billing', 'permission' => 'billing.view', 'scope' => 'own'],
-                ['key' => 'workspace.status', 'label' => 'وضعیت سیستم', 'icon' => 'fa-heart-pulse' 'route' => 'admin.index', 'fragment' => '#operations', 'admin_section' => 'overview'],
+                ['key' => 'workspace.status', 'label' => 'وضعیت سیستم', 'icon' => 'fa-heart-pulse', 'route' => 'admin.index', 'fragment' => '#operations', 'admin_section' => 'overview'],
             ],
         ],
         [
@@ -28,7 +28,7 @@ return [
             'items' => [
                 ['key' => 'support.my', 'label' => 'گفتگوهای من', 'icon' => 'fa-comments', 'route' => 'support', 'permission' => 'support.use', 'scope' => 'own'],
                 ['key' => 'support.new', 'label' => 'تیکت جدید', 'icon' => 'fa-plus', 'route' => 'support.create.form', 'permission' => 'support.use', 'scope' => 'own'],
-                ['key' => 'support.manage', 'label' => 'میز پشتیبانی (تیکت‌ها)', 'icon' => 'fa-inbox' 'route' => 'admin.support.management', 'admin_section' => 'support_inbox'],
+                ['key' => 'support.manage', 'label' => 'میز پشتیبانی (تیکت‌ها)', 'icon' => 'fa-inbox', 'route' => 'admin.support.management', 'admin_section' => 'support_inbox'],
                 ['key' => 'support.report', 'label' => 'گزارش پشتیبانی / SLA', 'icon' => 'fa-chart-line', 'route' => 'admin.support.report', 'admin_only' => true],
                 ['key' => 'support.sms', 'label' => 'تنظیمات پیامک پشتیبانی', 'icon' => 'fa-comment-sms', 'route' => 'admin.support.sms', 'admin_only' => true],
                 ['key' => 'support.announcements', 'label' => 'اعلانات داشبورد', 'icon' => 'fa-bullhorn', 'planned' => true, 'admin_only' => true],
@@ -89,9 +89,9 @@ return [
         [
             'key' => 'reports', 'label' => 'گزارش‌ها و تحلیل‌ها', 'icon' => 'fa-chart-line',
             'items' => [
-                ['key' => 'reports.overview', 'label' => 'نمای گزارش‌ها', 'icon' => 'fa-chart-pie' 'route' => 'admin.analytics', 'admin_section' => 'analytics'],
+                ['key' => 'reports.overview', 'label' => 'نمای گزارش‌ها', 'icon' => 'fa-chart-pie', 'route' => 'admin.analytics', 'admin_section' => 'analytics'],
                 ['key' => 'reports.usage', 'label' => 'مصرف منابع', 'icon' => 'fa-gauge-high', 'planned' => true, 'permission' => 'reports.team', 'scope' => 'team'],
-                ['key' => 'reports.finance', 'label' => 'گزارش مالی', 'icon' => 'fa-coins' 'route' => 'admin.finance', 'admin_section' => 'finance'],
+                ['key' => 'reports.finance', 'label' => 'گزارش مالی', 'icon' => 'fa-coins', 'route' => 'admin.finance', 'admin_section' => 'finance'],
                 ['key' => 'reports.exports', 'label' => 'خروجی‌ها', 'icon' => 'fa-file-export', 'planned' => true, 'permission' => 'reports.team', 'scope' => 'team'],
             ],
         ],
@@ -101,29 +101,29 @@ return [
                 ['key' => 'notifications.center', 'label' => 'مرکز ارتباطات', 'icon' => 'fa-tower-broadcast', 'route' => 'platform.communications'],
                 ['key' => 'notifications.inbox', 'label' => 'صندوق اعلان‌ها', 'icon' => 'fa-bell', 'route' => 'platform.notifications'],
                 ['key' => 'notifications.alerts', 'label' => 'اعلانات سرویس', 'icon' => 'fa-bullhorn', 'route' => 'announcements'],
-                ['key' => 'notifications.manage', 'label' => 'مدیریت اعلان‌ها', 'icon' => 'fa-sliders' 'route' => 'admin.announcements.index', 'admin_section' => 'announcements'],
+                ['key' => 'notifications.manage', 'label' => 'مدیریت اعلان‌ها', 'icon' => 'fa-sliders', 'route' => 'admin.announcements.index', 'admin_section' => 'announcements'],
             ],
         ],
         [
             'key' => 'access', 'label' => 'مدیریت کاربران و دسترسی‌ها', 'icon' => 'fa-user-lock',
             'items' => [
-                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users' 'route' => 'admin.users', 'admin_section' => 'users'],
-                ['key' => 'access.roles', 'label' => 'نقش‌ها و مجوزها', 'icon' => 'fa-key' 'route' => 'admin.access', 'admin_section' => 'access'],
+                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users', 'route' => 'admin.users', 'admin_section' => 'users'],
+                ['key' => 'access.roles', 'label' => 'نقش‌ها و مجوزها', 'icon' => 'fa-key', 'route' => 'admin.access', 'admin_section' => 'access'],
                 ['key' => 'access.sessions', 'label' => 'نشست‌های فعال', 'icon' => 'fa-desktop', 'planned' => true, 'admin_only' => true, 'permission' => 'audit.view', 'scope' => 'global'],
             ],
         ],
         [
             'key' => 'organization', 'label' => 'مدیریت سازمان', 'icon' => 'fa-building',
             'items' => [
-                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card' 'route' => 'admin.organizations', 'admin_section' => 'organizations'],
+                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card', 'route' => 'admin.organizations', 'admin_section' => 'organizations'],
                 ['key' => 'organization.billing', 'label' => 'صورتحساب سازمان', 'icon' => 'fa-file-invoice-dollar', 'planned' => true, 'admin_only' => true, 'permission' => 'finance.view', 'scope' => 'organization'],
-                ['key' => 'organization.plans', 'label' => 'پلن‌ها', 'icon' => 'fa-crown' 'route' => 'admin.plans', 'admin_section' => 'plans'],
+                ['key' => 'organization.plans', 'label' => 'پلن‌ها', 'icon' => 'fa-crown', 'route' => 'admin.plans', 'admin_section' => 'plans'],
             ],
         ],
         [
             'key' => 'security', 'label' => 'امنیت و نظارت', 'icon' => 'fa-shield-halved',
             'items' => [
-                ['key' => 'security.audit', 'label' => 'گزارش ممیزی', 'icon' => 'fa-clipboard-list' 'route' => 'admin.audit', 'admin_section' => 'audit'],
+                ['key' => 'security.audit', 'label' => 'گزارش ممیزی', 'icon' => 'fa-clipboard-list', 'route' => 'admin.audit', 'admin_section' => 'audit'],
                 ['key' => 'security.logs', 'label' => 'لاگ‌ها', 'icon' => 'fa-list-ul', 'planned' => true, 'admin_only' => true, 'permission' => 'audit.view', 'scope' => 'global'],
                 ['key' => 'security.alerts', 'label' => 'هشدارهای امنیتی', 'icon' => 'fa-triangle-exclamation', 'planned' => true, 'admin_only' => true, 'permission' => 'audit.view', 'scope' => 'global'],
             ],
@@ -134,10 +134,10 @@ return [
                 ['key' => 'settings.account', 'label' => 'تنظیمات حساب', 'icon' => 'fa-user-gear', 'planned' => true],
                 ['key' => 'settings.preferences', 'label' => 'ترجیحات', 'icon' => 'fa-sliders', 'planned' => true],
                 ['key' => 'settings.finance', 'label' => 'مالی', 'icon' => 'fa-wallet', 'planned' => true, 'admin_only' => true, 'permission' => 'finance.view', 'scope' => 'organization'],
-                ['key' => 'settings.email', 'label' => 'ایمیل', 'icon' => 'fa-envelope' 'route' => 'admin.emails', 'admin_section' => 'emails'],
-                ['key' => 'settings.integrations', 'label' => 'یکپارچه‌سازی‌ها', 'icon' => 'fa-plug' 'route' => 'admin.integrations', 'admin_section' => 'integrations'],
-                ['key' => 'settings.providers', 'label' => 'ارائه‌دهندگان', 'icon' => 'fa-server''route' => 'admin.ai-providers.index', 'admin_section' => 'ai_providers'],
-                ['key' => 'settings.cms', 'label' => 'مدیریت محتوا', 'icon' => 'fa-newspaper' 'route' => 'admin.cms', 'admin_section' => 'cms'],
+                ['key' => 'settings.email', 'label' => 'ایمیل', 'icon' => 'fa-envelope', 'route' => 'admin.emails', 'admin_section' => 'emails'],
+                ['key' => 'settings.integrations', 'label' => 'یکپارچه‌سازی‌ها', 'icon' => 'fa-plug', 'route' => 'admin.integrations', 'admin_section' => 'integrations'],
+                ['key' => 'settings.providers', 'label' => 'ارائه‌دهندگان', 'icon' => 'fa-server', 'route' => 'admin.ai-providers.index', 'admin_section' => 'ai_providers'],
+                ['key' => 'settings.cms', 'label' => 'مدیریت محتوا', 'icon' => 'fa-newspaper', 'route' => 'admin.cms', 'admin_section' => 'cms'],
             ],
         ],
 
