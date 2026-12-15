@@ -147,6 +147,10 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         ]);
 
         $dashboard = $this->actingAs($manager)->get('/admin')->assertOk();
+        $dashboard->assertSee('farast-dashboard-nav')
+            ->assertDontSee('class="farast-admin-nav"')
+            ->assertSee(route('admin.analytics'))
+            ->assertDontSee(route('admin.access'));
         $dashboard->assertViewHas('stats', function (array $stats): bool {
             return $stats['users'] === 2
                 && $stats['organizations'] === 1
@@ -183,6 +187,7 @@ class AdminSectionScopeAuthorizationTest extends TestCase
             'role' => User::ROLE_ORGANIZATION_MANAGER,
             'permission_id' => $financePermission->id,
         ]);
+        $this->get('/admin')->assertOk()->assertSee(route('admin.finance'));
         $finance = $this->get('/admin/finance')->assertOk();
         $finance->assertViewHas('financeStats', fn (array $stats): bool => $stats['total'] === 1000);
         $finance->assertViewHas('walletTotal', 300);
