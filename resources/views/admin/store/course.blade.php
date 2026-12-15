@@ -96,6 +96,27 @@
             <p>هنوز مدرسی به این دوره منتسب نشده است.</p>
           @endforelse
         </div>
+        @php($revokedInstructorAssignments = $course->instructorAssignments->whereNotNull('revoked_at'))
+        @if($revokedInstructorAssignments->isNotEmpty())
+          <details class="course-instructor-history">
+            <summary>مشاهده سوابق انتساب و لغو مدرس‌ها ({{ $revokedInstructorAssignments->count() }})</summary>
+            <div class="course-resources">
+              @foreach($revokedInstructorAssignments->sortByDesc('revoked_at') as $assignment)
+                <div class="course-resource-row">
+                  <span>
+                    <strong>{{ $assignment->instructor?->name ?? 'حساب مدرس حذف‌شده' }}</strong>
+                    <small>
+                      انتساب: {{ $assignment->created_at?->format('Y-m-d H:i') ?? 'نامشخص' }}
+                      · لغو: {{ $assignment->revoked_at?->format('Y-m-d H:i') ?? 'نامشخص' }}
+                      · ثبت‌کننده: {{ $assignment->assigner?->name ?? 'نامشخص' }}
+                      · لغوکننده: {{ $assignment->revoker?->name ?? 'نامشخص' }}
+                    </small>
+                  </span>
+                </div>
+              @endforeach
+            </div>
+          </details>
+        @endif
       </section>
     @endif
 
