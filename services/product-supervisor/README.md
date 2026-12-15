@@ -6,7 +6,7 @@ An isolated, stateless product-quality review service. It is separate from the e
 
 All Product Supervisor provider credentials are managed in Laravel, not in this worker's environment. The admin page is `/admin/ai-providers`. It supports an unbounded number of account/key records with pagination, encrypted secrets, model/capability selection, explicit privacy and free-tier acknowledgements, per-account tests, enable/disable, and retirement.
 
-The canonical management page is `/admin/ai-providers`; the former `/admin/product-ai-providers` URL redirects there. The Windows setup helper does not treat a reachable broker as proof that an AI model is ready: it enables semantic AI only when both text and vision capacity are verified. If either is missing, it starts in explicit structural/offline mode and prints the missing capability; audio readiness is reported separately. Add and test the provider accounts in the central admin page, then rerun the helper to activate the capabilities.
+The canonical management page is `/admin/ai-providers`; the former `/admin/product-ai-providers` URL redirects there. The Windows setup helper does not treat a reachable broker as proof that an AI model is ready: it enables semantic AI only when both file-text and vision capacity are verified. If either is missing, it starts in explicit structural/offline mode and prints the missing capability; audio readiness is reported separately. Add and test the provider accounts in the central admin page, then rerun the helper to activate the capabilities.
 
 The worker obtains a short-lived account lease from Laravel for each model request. The broker:
 - chooses only a recently verified, enabled account whose provider terms, free-tier and privacy confirmations are present;
