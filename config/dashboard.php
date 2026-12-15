@@ -107,7 +107,7 @@ return [
         [
             'key' => 'access', 'label' => 'مدیریت کاربران و دسترسی‌ها', 'icon' => 'fa-user-lock',
             'items' => [
-                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users', 'route' => 'admin.users', 'admin_only' => true, 'admin_section' => 'users'],
+                ['key' => 'access.users', 'label' => 'کاربران', 'icon' => 'fa-users', 'route' => 'admin.users', 'admin_section' => 'users'],
                 ['key' => 'access.roles', 'label' => 'نقش‌ها و مجوزها', 'icon' => 'fa-key', 'route' => 'admin.access', 'admin_section' => 'access'],
                 ['key' => 'access.sessions', 'label' => 'نشست‌های فعال', 'icon' => 'fa-desktop', 'planned' => true, 'admin_only' => true, 'permission' => 'audit.view', 'scope' => 'global'],
             ],
@@ -115,7 +115,7 @@ return [
         [
             'key' => 'organization', 'label' => 'مدیریت سازمان', 'icon' => 'fa-building',
             'items' => [
-                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card', 'route' => 'admin.organizations', 'admin_only' => true, 'admin_section' => 'organizations'],
+                ['key' => 'organization.profile', 'label' => 'مدیریت سازمان‌ها', 'icon' => 'fa-id-card', 'route' => 'admin.organizations', 'admin_section' => 'organizations'],
                 ['key' => 'organization.billing', 'label' => 'صورتحساب سازمان', 'icon' => 'fa-file-invoice-dollar', 'planned' => true, 'admin_only' => true, 'permission' => 'finance.view', 'scope' => 'organization'],
                 ['key' => 'organization.plans', 'label' => 'پلن‌ها', 'icon' => 'fa-crown', 'route' => 'admin.plans', 'admin_section' => 'plans'],
             ],
