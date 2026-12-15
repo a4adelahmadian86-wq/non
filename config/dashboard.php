@@ -150,6 +150,7 @@ return [
                 ['key' => 'admin.crm.followups', 'label' => 'پیگیری‌ها', 'icon' => 'fa-calendar-check', 'route' => 'admin.crm.followups.index', 'admin_section' => 'users'],
                 ['key' => 'admin.crm.marketing', 'label' => 'کمپین‌های بازاریابی', 'icon' => 'fa-bullseye', 'route' => 'admin.crm.marketing.index', 'admin_section' => 'marketing'],
                 ['key' => 'admin.store.coupons', 'label' => 'کدهای تخفیف و پیشنهاد هوشمند', 'icon' => 'fa-ticket', 'route' => 'admin.store-coupons.index', 'admin_section' => 'marketing'],
+                ['key' => 'admin.store.products', 'label' => 'محصولات و دوره‌ها', 'icon' => 'fa-boxes-stacked', 'route' => 'admin.store.index', 'admin_section' => 'store'],
                 ['key' => 'admin.store.operations', 'label' => 'عملیات و پردازش محصولات', 'icon' => 'fa-gears', 'route' => 'admin.store.operations', 'admin_section' => 'store'],
                 ['key' => 'admin.store.discussions', 'label' => 'نظرات و پرسش‌ها', 'icon' => 'fa-comments', 'route' => 'admin.discussions.index', 'admin_section' => 'store'],
                 ['key' => 'admin.store.reports', 'label' => 'گزارش‌های جامعه', 'icon' => 'fa-flag', 'route' => 'admin.discussion-reports.index', 'admin_section' => 'store'],
