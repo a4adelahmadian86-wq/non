@@ -100,13 +100,25 @@ class ProductPublicationReadiness
             ->pluck('user_id');
 
         foreach ($instructorIds as $instructorId) {
+            $hasActiveInstructorRole = DB::table('role_assignments')
+                ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                ->where('role_assignments.user_id', $instructorId)
+                ->where('roles.key', 'course_instructor')
+                ->where('roles.is_active', true)
+                ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+                ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
+                ->exists();
+
+            if (! $hasActiveInstructorRole) {
+                continue;
+            }
+
             $instructor = User::query()
                 ->whereKey($instructorId)
                 ->where('is_blocked', false)
                 ->first();
 
-            if ($instructor && ($instructor->isAdmin()
-                || app(AuthorizationService::class)->allows($instructor, 'courses.manage_assigned'))) {
+            if ($instructor && app(AuthorizationService::class)->allows($instructor, 'courses.manage_assigned')) {
                 return true;
             }
         }
