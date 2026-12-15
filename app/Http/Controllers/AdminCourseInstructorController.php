@@ -81,7 +81,7 @@ class AdminCourseInstructorController extends Controller
             return $course;
         }, 3);
 
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.owner_assigned',
             $request->user()->id,
             null,
