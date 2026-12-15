@@ -107,6 +107,42 @@ class DashboardWorkbenchService
         ];
     }
 
+    /**
+     * Combine defaults from every active role assignment.
+     * An unconfigured role retains the system default (all authorized items),
+     * while mandatory items from every assigned role are unioned.
+     */
+    public function profileForUser(User $user): array
+    {
+        if ($user->isAdmin()) {
+            return ['enabled' => null, 'mandatory' => []];
+        }
+
+        $roles = app(AuthorizationService::class)->dashboardRoleKeys($user);
+        if ($roles === []) {
+            return ['enabled' => [], 'mandatory' => []];
+        }
+
+        $profiles = array_map(fn (string $role) => $this->roleProfile($role), $roles);
+        $enabled = [];
+        $hasUnrestrictedRole = false;
+        $mandatory = [];
+
+        foreach ($profiles as $profile) {
+            if ($profile['enabled'] === null) {
+                $hasUnrestrictedRole = true;
+            } else {
+                $enabled = array_merge($enabled, $profile['enabled']);
+            }
+            $mandatory = array_merge($mandatory, $profile['mandatory']);
+        }
+
+        return [
+            'enabled' => $hasUnrestrictedRole ? null : array_values(array_unique($enabled)),
+            'mandatory' => array_values(array_unique($mandatory)),
+        ];
+    }
+
     public function userProfile(User $user): array
     {
         if (isset($this->userCache[$user->id])) {
@@ -131,8 +167,7 @@ class DashboardWorkbenchService
             return $authorizedKeys;
         }
 
-        $role = $user->isAdmin() ? User::ROLE_ADMIN : (string) ($user->role ?: 'user');
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile($role);
+        $roleProfile = $this->profileForUser($user);
 
         $base = $roleProfile['enabled'] === null
             ? $authorizedKeys
@@ -232,7 +267,7 @@ class DashboardWorkbenchService
             abort(403);
         }
 
-        $roleProfile = $user->isAdmin() ? ['enabled' => null, 'mandatory' => []] : $this->roleProfile((string) ($user->role ?: 'user'));
+        $roleProfile = $this->profileForUser($user);
         $mandatory = array_values(array_intersect($authorizedKeys, $roleProfile['mandatory']));
         $selected = array_values(array_intersect($authorizedKeys, $selected));
 
