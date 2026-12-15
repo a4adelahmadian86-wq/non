@@ -88,7 +88,7 @@ class StoreCourseCertificateController extends Controller
     private function assertCourseInstructorOrAdmin(Request $request, StoreProduct $product, AuthorizationService $authorization): void
     {
         abort_unless($product->type === 'course' && $product->course, 404);
-        if ($request->user()?->isAdmin()) {
+        if ($request->user()?->isAdmin() || $authorization->allows($request->user(), 'store.manage')) {
             return;
         }
 
