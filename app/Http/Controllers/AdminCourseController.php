@@ -33,10 +33,12 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         $product->loadMissing('seller');
-        $course->load(['sections.lessons.resources', 'instructors']);
+        $course->load(['sections.lessons.resources', 'instructors', 'owner']);
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         $availableInstructors = collect();
+        $availableOwners = collect();
         if ($routePrefix === 'admin') {
+            $availableOwners = User::query()->where('is_blocked', false)->orderBy('name')->get(['id', 'name', 'mobile']);
             $availableInstructors = User::query()
                 ->where('is_blocked', false)
                 ->whereIn('id', DB::table('role_assignments')
@@ -56,7 +58,7 @@ class AdminCourseController extends Controller
             ->orderBy('created_at')
             ->get();
 
-        return view('admin.store.course', compact('product', 'course', 'courseLevelResources', 'routePrefix', 'availableInstructors'));
+        return view('admin.store.course', compact('product', 'course', 'courseLevelResources', 'routePrefix', 'availableInstructors', 'availableOwners'));
     }
 
     public function update(Request $request, StoreProduct $product)
