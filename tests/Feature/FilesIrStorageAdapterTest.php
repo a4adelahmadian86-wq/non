@@ -287,7 +287,7 @@ class FilesIrStorageAdapterTest extends TestCase
             try {
                 $adapter->putFile($volume, $key, $source);
                 $this->fail('An ambiguous remote upload must not be attached to a managed object key.');
-            } catch (\\RuntimeException $exception) {
+            } catch (\RuntimeException $exception) {
                 $this->assertStringContainsString('HTTP 500', $exception->getMessage());
             }
 
