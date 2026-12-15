@@ -2,6 +2,12 @@
 namespace Tests\Feature;
 use App\Models\ContentDiscussion;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Models\StoreCourse;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseSection;
+use App\Models\StoreLibraryItem;
+use App\Services\StoreCourseEnrollmentService;
 use App\Models\StoreOrderItem;
 use App\Models\StoreCategory;
 use App\Models\StoreProduct;
@@ -11,6 +17,23 @@ use Tests\TestCase;
 class ContentDiscussionTest extends TestCase {
  use RefreshDatabase;
  private function product(): StoreProduct {$c=StoreCategory::create(['name'=>'دسته گفت‌وگو','slug'=>'discussion-test-category','is_active'=>true]);return StoreProduct::create(['category_id'=>$c->id,'title'=>'محصول گفت‌وگو','slug'=>'discussion-test-product','sku'=>'DISCUSSION-TEST-001','type'=>'digital_file','price_rials'=>100000,'status'=>'published','published_at'=>now()]);}
+
+ private function courseProduct(int $accessDurationDays=0): StoreProduct {
+  $category=StoreCategory::create(['name'=>'دسته دوره گفت‌وگو','slug'=>'course-discussion-category-'.uniqid(),'is_active'=>true]);
+  $product=StoreProduct::create(['category_id'=>$category->id,'title'=>'دوره گفت‌وگو','slug'=>'course-discussion-'.uniqid(),'sku'=>'COURSE-DISCUSSION-'.strtoupper(bin2hex(random_bytes(3))),'type'=>'course','price_rials'=>100000,'status'=>'published','published_at'=>now()]);
+  $course=StoreCourse::create(['product_id'=>$product->id,'level'=>'beginner','language'=>'fa','access_duration_days'=>$accessDurationDays,'drip_enabled'=>false]);
+  $section=StoreCourseSection::create(['course_id'=>$course->id,'title'=>'فصل اول','sort_order'=>1]);
+  StoreCourseLesson::create(['section_id'=>$section->id,'title'=>'درس اول','slug'=>'course-discussion-lesson-'.uniqid(),'lesson_type'=>'article','content'=>'محتوای عمومی معرفی درس','is_published'=>true,'is_preview'=>true,'sort_order'=>1]);
+  return $product;
+ }
+ private function grantCourseEnrollment(User $user, StoreProduct $product, $grantedAt=null): StoreLibraryItem {
+  $order=Order::create(['user_id'=>$user->id,'document_id'=>null,'subtotal_rials'=>(int)$product->price_rials,'discount_rials'=>0,'tax_rials'=>0,'total_rials'=>(int)$product->price_rials,'status'=>'paid','pricing_snapshot'=>['kind'=>'store'],'paid_at'=>now()]);
+  $orderItem=StoreOrderItem::create(['order_id'=>$order->id,'product_id'=>$product->id,'title_snapshot'=>$product->title,'sku_snapshot'=>$product->sku,'quantity'=>1,'unit_price_rials'=>(int)$order->total_rials,'discount_rials'=>0,'tax_rials'=>0,'total_rials'=>(int)$order->total_rials,'product_snapshot'=>['title'=>$product->title,'sku'=>$product->sku]]);
+  Payment::create(['order_id'=>$order->id,'gateway'=>'test','amount_rials'=>(int)$order->total_rials,'status'=>'paid','transaction_id'=>'TEST-DISCUSSION-COURSE-'.$order->id,'idempotency_key'=>'test-discussion-course-'.$order->id,'paid_at'=>now()]);
+  $item=StoreLibraryItem::create(['user_id'=>$user->id,'product_id'=>$product->id,'order_id'=>$order->id,'order_item_id'=>$orderItem->id,'product_file_id'=>null,'granted_at'=>$grantedAt??now()]);
+  app(StoreCourseEnrollmentService::class)->grant($item,$product);
+  return $item;
+ }
  private function user(string $mobile,string $role='user'): User {return User::create(['name'=>$role==='admin'?'مدیر فراست':'کاربر آزمایشی','mobile'=>$mobile,'password'=>'secret','role'=>$role]);}
  public function test_new_discussions_and_reports_notify_moderators_through_the_central_ledger(): void {
   $product=$this->product();$author=$this->user('09123456901');$admin=$this->user('09123456902','admin');$reporter=$this->user('09123456903');
@@ -401,6 +424,64 @@ class ContentDiscussionTest extends TestCase {
   $this->assertSame((string)$product->id,$reply->target_key);
   $this->actingAs($admin)->patch(route('admin.discussions.moderate',$reply),['status'=>'approved'])->assertRedirect();
   $this->assertDatabaseHas('content_discussions',['id'=>$reply->id,'status'=>'approved']);
+ }
+
+ public function test_course_questions_are_open_to_any_authenticated_user_but_course_reviews_require_enrollment(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456911');
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'question','title'=>'پیش‌نیاز دوره چیست؟','body'=>'برای شرکت در این دوره چه پیش‌نیازهایی لازم است؟'])->assertRedirect(route('store.product',$course->slug).'#store-discussions');
+  $this->assertDatabaseHas('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'user_id'=>$user->id,'kind'=>'question','status'=>'pending']);
+  $payload=['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'review','title'=>'تجربه دوره','body'=>'محتوای این دوره را برای یادگیری بسیار مفید یافتم.','rating'=>5];
+  $this->from(route('store.product',$course->slug))->post(route('discussions.store'),$payload)->assertSessionHasErrors('rating');
+  $this->assertDatabaseMissing('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'user_id'=>$user->id,'kind'=>'review']);
+  $this->get(route('store.product',$course->slug))
+   ->assertOk()
+   ->assertSee('پرسش درباره دوره')
+   ->assertSee('بدون نیاز به ثبت‌نام دوره')
+   ->assertSee('برای ثبت نقد و امتیاز این دوره')
+   ->assertDontSee('ثبت نقد و امتیاز دوره');
+ }
+ public function test_any_authenticated_user_can_ask_a_course_question_about_a_specific_published_lesson(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456916');
+  $lesson=StoreCourseLesson::query()->whereHas('section',fn($q)=>$q->whereHas('course',fn($courseQuery)=>$courseQuery->where('product_id',$course->id)))->firstOrFail();
+  $this->actingAs($user)->get(route('store.product',$course->slug))->assertOk()->assertSee('discussion-course-lesson')->assertSee('درس اول');
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$lesson->id,'kind'=>'question','title'=>'درباره درس اول','body'=>'آیا برای این درس پیش‌نیاز خاصی لازم است؟'])->assertRedirect(route('store.product',$course->slug).'#store-discussions');
+  $this->assertDatabaseHas('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$lesson->id,'user_id'=>$user->id,'kind'=>'question','status'=>'pending']);
+ }
+ public function test_course_question_cannot_reference_a_lesson_from_another_course(): void {
+  $course=$this->courseProduct();$otherCourse=$this->courseProduct();$user=$this->user('09123456917');
+  $otherLesson=StoreCourseLesson::query()->whereHas('section',fn($q)=>$q->whereHas('course',fn($courseQuery)=>$courseQuery->where('product_id',$otherCourse->id)))->firstOrFail();
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'course_lesson_id'=>$otherLesson->id,'kind'=>'question','body'=>'آیا این درس برای دوره موردنظر پیش‌نیاز دارد؟'])->assertNotFound();
+  $this->assertDatabaseCount('content_discussions',0);
+ }
+ public function test_active_enrollment_allows_course_review_and_displays_the_review_form(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456912');
+  $this->grantCourseEnrollment($user,$course);
+  $this->actingAs($user)->get(route('store.product',$course->slug))->assertOk()->assertSee('ثبت نقد و امتیاز دوره');
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'review','title'=>'تجربه فراگیر','body'=>'ساختار آموزشی و تمرین‌های دوره برای من بسیار مفید بودند.','rating'=>5])->assertRedirect();
+  $this->assertDatabaseHas('content_discussions',['target_type'=>'product','target_key'=>(string)$course->id,'user_id'=>$user->id,'kind'=>'review','status'=>'pending','rating'=>5]);
+ }
+ public function test_pending_course_review_cannot_be_edited_after_enrollment_is_revoked(): void {
+  $course=$this->courseProduct();$user=$this->user('09123456915');
+  $libraryItem=$this->grantCourseEnrollment($user,$course);
+  $this->actingAs($user)->post(route('discussions.store'),['target_type'=>'product','target_key'=>(string)$course->id,'kind'=>'review','title'=>'تجربه اولیه','body'=>'محتوای این دوره برای من مفید بوده است.','rating'=>4])->assertRedirect();
+  $review=ContentDiscussion::query()->where('user_id',$user->id)->where('kind','review')->firstOrFail();
+  $libraryItem->forceFill(['revoked_at'=>now()])->save();
+  $this->actingAs($user)->put(route('community.mine.update',$review),['title'=>'تجربه ویرایش‌شده','body'=>'پس از لغو دسترسی نباید امکان ویرایش نقد وجود داشته باشد.','rating'=>5])->assertSessionHasErrors('rating');
+  $this->assertDatabaseHas('content_discussions',['id'=>$review->id,'title'=>'تجربه اولیه','rating'=>4]);
+ }
+ public function test_revoked_and_expired_course_enrollments_cannot_submit_reviews(): void {
+  $revokedCourse=$this->courseProduct();$revokedUser=$this->user('09123456913');
+  $revokedItem=$this->grantCourseEnrollment($revokedUser,$revokedCourse);
+  $revokedItem->forceFill(['revoked_at'=>now()])->save();
+  $payload=['target_type'=>'product','target_key'=>(string)$revokedCourse->id,'kind'=>'review','body'=>'تجربه آموزشی من از این دوره مثبت بوده است.','rating'=>4];
+  $this->actingAs($revokedUser)->from(route('store.product',$revokedCourse->slug))->post(route('discussions.store'),$payload)->assertSessionHasErrors('rating');
+  $this->assertDatabaseMissing('content_discussions',['target_key'=>(string)$revokedCourse->id,'user_id'=>$revokedUser->id,'kind'=>'review']);
+
+  $expiredCourse=$this->courseProduct(1);$expiredUser=$this->user('09123456914');
+  $this->grantCourseEnrollment($expiredUser,$expiredCourse,now()->subDays(3));
+  $expiredPayload=['target_type'=>'product','target_key'=>(string)$expiredCourse->id,'kind'=>'review','body'=>'تجربه آموزشی من از این دوره مثبت بوده است.','rating'=>4];
+  $this->actingAs($expiredUser)->from(route('store.product',$expiredCourse->slug))->post(route('discussions.store'),$expiredPayload)->assertSessionHasErrors('rating');
+  $this->assertDatabaseMissing('content_discussions',['target_key'=>(string)$expiredCourse->id,'user_id'=>$expiredUser->id,'kind'=>'review']);
  }
 
 }
