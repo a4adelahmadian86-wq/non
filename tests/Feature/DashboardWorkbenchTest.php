@@ -204,4 +204,28 @@ class DashboardWorkbenchTest extends TestCase
             ->assertSee(route('admin.crm.projects.index'));
     }
 
+    public function test_private_workspace_pages_share_the_unified_dashboard_shell(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        foreach ([
+            'platform.documents',
+            'platform.workflows',
+            'platform.billing',
+            'announcements',
+            'library',
+            'community.mine',
+            'wishlist',
+            'wallet',
+            'projects.create',
+            'account.marketing-preferences.edit',
+        ] as $routeName) {
+            $response = $this->actingAs($admin)->get(route($routeName));
+
+            $response->assertOk()
+                ->assertSee('farast-dashboard-nav')
+                ->assertDontSee('class="top premium-header"');
+        }
+    }
+
 }
