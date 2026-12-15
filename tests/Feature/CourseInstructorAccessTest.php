@@ -110,7 +110,7 @@ class CourseInstructorAccessTest extends TestCase
             ->get(route('admin.store.course.edit', $product))
             ->assertForbidden();
 
-        $this->assertSame('admin', $product->fresh()->seller_id ? 'admin' : 'admin');
+        $this->assertSame((int) $admin->id, (int) $product->fresh()->seller_id);
         $this->assertSame('نام نمایشی قدیمی', $product->course->fresh()->instructor_name);
     }
 
