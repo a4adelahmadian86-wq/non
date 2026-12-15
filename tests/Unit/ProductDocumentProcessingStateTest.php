@@ -311,4 +311,42 @@ class ProductDocumentProcessingStateTest extends TestCase
     }
 
 
+
+    public function test_broker_audio_transcription_status_is_required_for_complete_audio_review(): void
+    {
+        $base = [
+            'detected_type' => 'audio',
+            'extraction_truncated' => false,
+            'transcription_truncated' => false,
+            'visual_inventory_complete' => true,
+            'extracted_characters' => 1200,
+        ];
+
+        $incomplete = app(ProductDocumentProcessingState::class)->derive(
+            $base,
+            ['provider_broker_text' => 'completed'],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('partial', $incomplete['status']);
+        $this->assertFalse($incomplete['completeness']['transcription_complete']);
+
+        $complete = app(ProductDocumentProcessingState::class)->derive(
+            $base,
+            [
+                'provider_broker_text' => 'completed',
+                'provider_broker_transcription' => 'completed',
+            ],
+            1,
+            1,
+            true,
+            1,
+        );
+        $this->assertSame('completed', $complete['status']);
+        $this->assertTrue($complete['completeness']['transcription_complete']);
+    }
+
+
 }
