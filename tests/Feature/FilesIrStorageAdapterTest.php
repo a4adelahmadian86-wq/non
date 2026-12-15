@@ -1,0 +1,203 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\StorageVolume;
+use App\Services\Storage\FilesIrAdapter;
+use App\Services\StorageConnectionService;
+use App\Services\Storage\S3CompatibleAdapter;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class FilesIrStorageAdapterTest extends TestCase
+{
+    use RefreshDatabase;
+
+    private function volume(): StorageVolume
+    {
+        return StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir test workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-api-key', 'workspace_id' => 123, 'bucket' => '123'],
+            'status' => 'healthy',
+            'is_active' => true,
+            'priority' => 1,
+        ]);
+    }
+
+    private function adapter(array $responses): FilesIrAdapter
+    {
+        $handler = HandlerStack::create(new MockHandler($responses));
+        $client = new Client([
+            'base_uri' => 'https://my.files.ir/api/v1/',
+            'handler' => $handler,
+            'http_errors' => false,
+        ]);
+
+        return new FilesIrAdapter($client);
+    }
+
+    public function test_filesir_upload_is_mapped_verified_downloaded_ranged_and_deleted(): void
+    {
+        $volume = $this->volume();
+        $contents = 'FARAST Files.ir adapter integration contract';
+        $size = strlen($contents);
+        $checksum = hash('sha256', $contents);
+        $source = tempnam(sys_get_temp_dir(), 'farast-filesir-source');
+        $download = tempnam(sys_get_temp_dir(), 'farast-filesir-download');
+        $range = fopen('php://temp', 'w+b');
+
+        file_put_contents($source, $contents);
+
+        try {
+            $adapter = $this->adapter([
+                new Response(200, [], json_encode(['status' => 'success', 'workspace' => ['id' => 123]])),
+                new Response(201, [], json_encode(['status' => 'success', 'fileEntry' => [
+                    'id' => 42, 'name' => 'document.pdf', 'file_size' => $size, 'mime' => 'application/pdf',
+                ]])),
+                new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
+                new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
+                new Response(206, ['Content-Range' => 'bytes 2-6/'.$size], substr($contents, 2, 5)),
+                new Response(200, ['Content-Type' => 'application/octet-stream'], $contents),
+                new Response(200, [], ''),
+                new Response(200, [], json_encode(['status' => 'success'])),
+                new Response(200, [], json_encode(['status' => 'success'])),
+            ]);
+
+            $this->assertTrue($adapter->probe($volume)['workspace_access']);
+            $adapter->putFile($volume, 'products/1/original/document.pdf', $source);
+            $this->assertDatabaseHas('storage_volume_objects', [
+                'storage_volume_id' => $volume->id,
+                'object_key' => 'products/1/original/document.pdf',
+                'remote_entry_id' => '42',
+                'size_bytes' => $size,
+                'checksum' => $checksum,
+            ]);
+
+            $adapter->verifyUploadedObject($volume, 'products/1/original/document.pdf', $checksum, $size);
+            $adapter->downloadTo($volume, 'products/1/original/document.pdf', $download);
+            $this->assertSame($contents, file_get_contents($download));
+
+            $adapter->streamRange($volume, 'products/1/original/document.pdf', 2, 5, $range);
+            rewind($range);
+            $this->assertSame(substr($contents, 2, 5), stream_get_contents($range));
+
+            // The public API contract does not promise Range support. Verify the
+            // streamed full-response fallback still seeks and returns exact bytes.
+            rewind($range);
+            ftruncate($range, 0);
+            $adapter->streamRange($volume, 'products/1/original/document.pdf', 2, 5, $range);
+            rewind($range);
+            $this->assertSame(substr($contents, 2, 5), stream_get_contents($range));
+
+            $this->assertTrue($adapter->exists($volume, 'products/1/original/document.pdf'));
+            $adapter->delete($volume, 'products/1/original/document.pdf');
+            $this->assertDatabaseMissing('storage_volume_objects', [
+                'storage_volume_id' => $volume->id,
+                'object_key' => 'products/1/original/document.pdf',
+            ]);
+        } finally {
+            fclose($range);
+            @unlink($source);
+            @unlink($download);
+        }
+    }
+
+    public function test_filesir_rejects_a_workspace_not_available_to_the_api_key(): void
+    {
+        $volume = $this->volume();
+        $adapter = $this->adapter([
+            new Response(200, [], json_encode(['status' => 'success', 'workspace' => ['id' => 456]])),
+        ]);
+
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('Workspace انتخاب‌شده');
+        $adapter->probe($volume);
+    }
+    public function test_initial_filesir_connection_persists_account_quota_even_when_s3_inventory_is_skipped(): void
+    {
+        $volume = $this->volume();
+        $filesIr = \Mockery::mock(FilesIrAdapter::class);
+        $filesIr->shouldReceive('probeWriteAccess')->once()->with($volume)->andReturn([
+            'account_access' => true, 'workspace_access' => true, 'write' => true, 'read' => true, 'delete' => true,
+        ]);
+        $filesIr->shouldReceive('inventory')->once()->with($volume)->andReturn([
+            'used_bytes' => 500,
+            'provider_total_bytes' => 2000,
+            'provider_remaining_bytes' => 1500,
+            'object_count' => 0,
+            'source' => 'filesir_account_usage_managed_index',
+        ]);
+
+        $service = new StorageConnectionService(\Mockery::mock(S3CompatibleAdapter::class), $filesIr);
+        $service->verify($volume, false, true, true);
+
+        $fresh = $volume->fresh();
+        $this->assertSame('healthy', $fresh->status);
+        $this->assertSame(500, (int) $fresh->used_bytes);
+        $this->assertSame(2000, (int) data_get($fresh->metadata, 'provider_total_bytes'));
+        $this->assertSame(1500, (int) data_get($fresh->metadata, 'provider_remaining_bytes'));
+        $this->assertSame('filesir_account_usage_managed_index', data_get($fresh->metadata, 'inventory_source'));
+    }
+
+    public function test_filesir_upload_reconciles_a_lost_success_response_by_unique_workspace_filename(): void
+    {
+        $volume = $this->volume();
+        $contents = 'reconcile-upload-after-timeout';
+        $source = tempnam(sys_get_temp_dir(), 'farast-filesir-reconcile');
+        file_put_contents($source, $contents);
+        $key = 'products/77/'.bin2hex(random_bytes(8)).'.pdf';
+
+        try {
+            $adapter = $this->adapter([
+                new Response(500, [], json_encode(['message' => 'upstream timeout after accepting upload'])),
+                new Response(200, [], json_encode([[
+                    'id' => 91,
+                    'name' => basename($key),
+                    'file_size' => strlen($contents),
+                ]])),
+            ]);
+
+            $adapter->putFile($volume, $key, $source);
+
+            $this->assertDatabaseHas('storage_volume_objects', [
+                'storage_volume_id' => $volume->id,
+                'object_key' => $key,
+                'remote_entry_id' => '91',
+                'size_bytes' => strlen($contents),
+            ]);
+        } finally {
+            @unlink($source);
+        }
+    }
+
+    public function test_filesir_quota_refresh_failure_preserves_last_snapshot_and_records_error(): void
+    {
+        $volume = $this->volume();
+        $volume->forceFill(['metadata' => ['provider_total_bytes' => 2000]])->save();
+
+        $filesIr = \Mockery::mock(FilesIrAdapter::class);
+        $filesIr->shouldReceive('probe')->once()->with($volume)->andReturn([
+            'account_access' => true, 'workspace_access' => true, 'read' => true,
+        ]);
+        $filesIr->shouldReceive('inventory')->once()->with($volume)
+            ->andThrow(new \RuntimeException('Files.ir quota endpoint unavailable'));
+
+        $service = new StorageConnectionService(\Mockery::mock(S3CompatibleAdapter::class), $filesIr);
+        $service->verify($volume, false, true, false);
+
+        $fresh = $volume->fresh();
+        $this->assertSame('healthy', $fresh->status);
+        $this->assertSame(2000, (int) data_get($fresh->metadata, 'provider_total_bytes'));
+        $this->assertSame('Files.ir quota endpoint unavailable', data_get($fresh->metadata, 'inventory_error'));
+    }
+
+}

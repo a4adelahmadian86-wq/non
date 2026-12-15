@@ -26,7 +26,10 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertNotNull($iran);
         $this->assertSame('مخزن پایگاه دانش هوش مصنوعی', $iran['title']);
         $this->assertStringContainsString('فایل اصلی محصول', $iran['purpose']);
-        $this->assertStringContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
+        $productDrive = $driveOptions->firstWhere('key', 'iran_product_primary');
+        $this->assertNotNull($productDrive);
+        $this->assertStringContainsString('فایل‌های محصول', $productDrive['purpose']);
+        $this->assertStringNotContainsString('فایل‌های محصولات', $driveOptions->firstWhere('key', 'foreign_primary')['purpose']);
     }
 
     public function test_arvan_is_rejected_for_operational_and_backup_drives(): void
@@ -34,7 +37,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections = Mockery::mock(StorageConnectionService::class);
         $connections->shouldNotReceive('verify');
 
-        foreach (['foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
+        foreach (['iran_product_primary', 'foreign_primary', 'iran_backup', 'foreign_backup'] as $drive) {
             $request = Request::create('/admin/storage', 'POST', [
                 'drive_key' => $drive,
                 'connection_json' => json_encode([
@@ -180,7 +183,7 @@ class StorageFreeTierGuardTest extends TestCase
         $connections->shouldReceive('verify')
             ->once()
             ->with(Mockery::type(StorageVolume::class), false, true, true)
-            ->andReturnNull();
+            ->andReturn(['inventory_refreshed' => true]);
 
         $request = Request::create('/admin/storage', 'POST', [
             'drive_key' => 'iran_primary',
@@ -683,5 +686,54 @@ class StorageFreeTierGuardTest extends TestCase
         $this->assertArrayNotHasKey('last_checked_at', (array) $volume->fresh()->metadata);
     }
 
+
+    public function test_filesir_is_registered_only_on_the_product_drive_with_encrypted_api_key(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldReceive('verify')
+            ->once()
+            ->with(Mockery::type(StorageVolume::class), false, true, true)
+            ->andReturnNull();
+
+        $request = Request::create('/admin/storage', 'POST', [
+            'drive_key' => 'iran_product_primary',
+            'driver' => 'filesir',
+            'workspace_id' => 123,
+            'password' => 'test-filesir-api-key',
+        ]);
+
+        app(AdminStorageController::class)->store($request, $connections);
+
+        $volume = StorageVolume::query()->where('driver', 'filesir')->firstOrFail();
+        $this->assertSame('iran_product_primary', $volume->drive_key);
+        $this->assertSame('123', $volume->bucket);
+        $this->assertSame('files.ir', $volume->provider);
+        $this->assertSame(60, (int) $volume->health_check_interval_minutes);
+        $this->assertSame('test-filesir-api-key', data_get($volume->credentials, 'api_key'));
+
+        $rawCredentials = (string) \Illuminate\Support\Facades\DB::table('storage_volumes')
+            ->where('id', $volume->id)
+            ->value('credentials');
+        $this->assertStringNotContainsString('test-filesir-api-key', $rawCredentials);
+    }
+
+    public function test_filesir_cannot_be_misclassified_as_the_ai_knowledge_or_foreign_backup_drive(): void
+    {
+        $connections = Mockery::mock(StorageConnectionService::class);
+        $connections->shouldNotReceive('verify');
+
+        foreach (['iran_primary', 'foreign_backup', 'foreign_primary'] as $drive) {
+            $request = Request::create('/admin/storage', 'POST', [
+                'drive_key' => $drive,
+                'driver' => 'filesir',
+                'workspace_id' => 123,
+                'password' => 'test-filesir-api-key-'.$drive,
+            ]);
+
+            app(AdminStorageController::class)->store($request, $connections);
+        }
+
+        $this->assertDatabaseCount('storage_volumes', 0);
+    }
 
 }

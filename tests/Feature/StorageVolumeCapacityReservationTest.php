@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\StorageManagedFile;
 use App\Models\StorageVolume;
 use App\Services\Storage\S3CompatibleAdapter;
+use App\Services\Storage\FilesIrAdapter;
 use App\Services\Storage\StorageManager;
 use App\Services\Storage\StorageTransferService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -190,6 +191,143 @@ class StorageVolumeCapacityReservationTest extends TestCase
 
         $storage->delete($storage->volumeDisk($volume), $key);
     }
+
+    public function test_filesir_account_quota_limits_product_volume_reservations(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir product workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => ['provider_total_bytes' => 100, 'inventory_checked_at' => now()->toIso8601String()],
+            'capacity_bytes' => null,
+            'used_bytes' => 80,
+            'object_count' => 0,
+            'file_limit' => 10,
+            'max_file_bytes' => 100,
+            'priority' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+        ]);
+        $tooLarge = $this->managedFile('staging/filesir-too-large.bin', 30, 'iran_product_primary');
+        $fits = $this->managedFile('staging/filesir-fits.bin', 20, 'iran_product_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $this->assertNull($storage->reserveManagedFileTransfer($volume, $tooLarge));
+        $reservation = $storage->reserveManagedFileTransfer($volume, $fits);
+
+        $this->assertIsString($reservation);
+        $this->assertDatabaseHas('storage_volume_reservations', [
+            'reservation_key' => $reservation,
+            'storage_volume_id' => $volume->id,
+            'bytes' => 20,
+            'status' => 'active',
+        ]);
+    }
+
+
+    public function test_storage_manager_routes_product_file_writes_reads_and_deletes_through_filesir(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir product workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => ['provider_total_bytes' => 1024, 'inventory_checked_at' => now()->toIso8601String()],
+            'capacity_bytes' => null,
+            'used_bytes' => 0,
+            'object_count' => 0,
+            'file_limit' => 10,
+            'max_file_bytes' => 1024,
+            'priority' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+        ]);
+
+        $filesIr = Mockery::mock(FilesIrAdapter::class);
+        $filesIr->shouldReceive('putFile')->once()->with(
+            Mockery::type(StorageVolume::class),
+            Mockery::type('string'),
+            Mockery::type('string')
+        );
+        $filesIr->shouldReceive('verifyUploadedObject')->once()->with(
+            Mockery::type(StorageVolume::class),
+            Mockery::type('string'),
+            hash('sha256', 'product-file'),
+            strlen('product-file')
+        );
+        $filesIr->shouldReceive('exists')->once()->with(
+            Mockery::type(StorageVolume::class),
+            Mockery::type('string')
+        )->andReturn(true);
+        $filesIr->shouldReceive('delete')->once()->with(
+            Mockery::type(StorageVolume::class),
+            Mockery::type('string')
+        );
+
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class), $filesIr);
+        $stored = $storage->storeContents(
+            'product-file',
+            'manual.pdf',
+            'application/pdf',
+            StorageManager::CRITICAL,
+            'products',
+            null,
+            null,
+            null,
+            'private'
+        );
+
+        $this->assertSame('iran_product_primary', $stored['drive_key']);
+        $this->assertSame($volume->id, $stored['volume_id']);
+        $this->assertSame('active', $stored['status']);
+        $this->assertTrue($storage->exists($storage->volumeDisk($volume), $stored['path']));
+
+        $storage->delete($storage->volumeDisk($volume), $stored['path']);
+        $this->assertSame(0, (int) $volume->fresh()->used_bytes);
+        $this->assertSame(0, (int) $volume->fresh()->object_count);
+    }
+
+
+    public function test_filesir_blocks_new_reservations_when_quota_snapshot_is_stale(): void
+    {
+        $volume = StorageVolume::create([
+            'drive_key' => 'iran_product_primary',
+            'name' => 'Files.ir product workspace',
+            'provider' => 'files.ir',
+            'driver' => 'filesir',
+            'endpoint' => 'https://my.files.ir/api/v1',
+            'bucket' => '123',
+            'credentials' => ['api_key' => 'test-key', 'workspace_id' => 123],
+            'metadata' => [
+                'provider_total_bytes' => 1000,
+                'inventory_error' => 'quota endpoint unavailable',
+            ],
+            'capacity_bytes' => null,
+            'used_bytes' => 100,
+            'object_count' => 0,
+            'file_limit' => 10,
+            'max_file_bytes' => 100,
+            'priority' => 1,
+            'is_active' => true,
+            'status' => 'healthy',
+            'capabilities' => ['read' => true, 'write' => true, 'delete' => true],
+        ]);
+        $file = $this->managedFile('staging/filesir-stale-quota.bin', 20, 'iran_product_primary');
+        $storage = new StorageManager(Mockery::mock(S3CompatibleAdapter::class));
+
+        $this->assertNull($storage->reserveManagedFileTransfer($volume, $file));
+        $this->assertDatabaseCount('storage_volume_reservations', 0);
+    }
+
 
     private function volume(
         string $drive,
