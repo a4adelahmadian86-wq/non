@@ -16,6 +16,11 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.instructors.store');
         Route::delete('/store/{product}/course/instructors/{instructor}', [AdminCourseInstructorController::class, 'destroy'])
             ->name('store.course.instructors.destroy');
+        Route::get('/store/{product}/course/learners', [InstructorCourseController::class, 'learners'])
+            ->name('store.course.learners.index');
+        Route::get('/store/{product}/course/reports', [InstructorCourseController::class, 'reports'])
+            ->name('store.course.reports');
+
     });
 
 Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(function (): void {
@@ -47,6 +52,14 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
         Route::put('/courses/{product}/course/labs/{lesson}', [AdminCourseLabController::class, 'update'])->middleware('throttle:20,10')->name('store.course.labs.update');
         Route::get('/courses/{product}/course/prerequisites', [AdminCoursePrerequisiteController::class, 'index'])->name('store.course.prerequisites.index');
         Route::post('/courses/{product}/course/prerequisites/{lesson}', [AdminCoursePrerequisiteController::class, 'update'])->name('store.course.prerequisites.update');
+    });
+
+    Route::middleware('course.instructor:courses.manage_learners')->group(function (): void {
+        Route::get('/courses/{product}/course/learners', [InstructorCourseController::class, 'learners'])->name('store.course.learners.index');
+    });
+
+    Route::middleware('course.instructor:courses.reports.view')->group(function (): void {
+        Route::get('/courses/{product}/course/reports', [InstructorCourseController::class, 'reports'])->name('store.course.reports');
     });
 
     Route::middleware('course.instructor:courses.assess')->group(function (): void {
