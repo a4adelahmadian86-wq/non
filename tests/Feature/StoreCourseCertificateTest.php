@@ -266,7 +266,7 @@ class StoreCourseCertificateTest extends TestCase
     public function test_certificate_request_rejects_an_enrollment_that_has_not_started(): void
     {
         [$user, $product, , , $enrollment] = $this->fixture('certificate-future-start');
-        $enrollment->update(['starts_at' => now()->addDay()]);
+        DB::table('store_course_enrollments')->where('id', $enrollment->id)->update(['starts_at' => now()->addDay()]);
 
         $this->actingAs($user)
             ->post(route('store.course.certificate.request', $product))
