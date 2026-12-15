@@ -33,7 +33,14 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         $product->loadMissing('seller');
-        $course->load(['sections.lessons.resources', 'instructors', 'owner']);
+        $course->load([
+            'sections.lessons.resources',
+            'instructors',
+            'owner',
+            'instructorAssignments.instructor',
+            'instructorAssignments.assigner',
+            'instructorAssignments.revoker',
+        ]);
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         $availableInstructors = collect();
         $availableOwners = collect();
