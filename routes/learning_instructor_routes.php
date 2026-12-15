@@ -13,6 +13,8 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'admin', 'admin.section:store'])
     ->prefix('admin')->name('admin.')
     ->group(function (): void {
+        Route::put('/store/{product}/course/owner', [AdminCourseInstructorController::class, 'updateOwner'])
+            ->name('store.course.owner.update');
         Route::post('/store/{product}/course/instructors', [AdminCourseInstructorController::class, 'store'])
             ->name('store.course.instructors.store');
         Route::delete('/store/{product}/course/instructors/{instructor}', [AdminCourseInstructorController::class, 'destroy'])
