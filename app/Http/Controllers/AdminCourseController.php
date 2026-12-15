@@ -8,6 +8,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseSection;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
+use App\Models\User;
 use App\Models\StorageManagedFile;
 use App\Services\UploadSecurityService;
 use App\Services\Storage\StorageManager;
@@ -31,6 +32,7 @@ class AdminCourseController extends Controller
     public function edit(StoreProduct $product)
     {
         $course = $this->assertCourse($product);
+        $product->loadMissing('seller');
         $course->load(['sections.lessons.resources', 'instructors']);
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         $availableInstructors = collect();
