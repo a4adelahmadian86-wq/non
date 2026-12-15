@@ -20,7 +20,7 @@ return new class extends Migration
             $table->foreignId('revoked_by')->nullable()->constrained('users')->nullOnDelete();
             $table->timestamp('revoked_at')->nullable();
             $table->timestamps();
-            $table->unique(['course_id', 'user_id'], 'store_course_instructors_course_user_unique');
+            $table->index(['course_id', 'user_id', 'revoked_at'], 'store_course_instructors_course_user_active_idx');
             $table->index(['user_id', 'revoked_at'], 'store_course_instructors_user_active_idx');
         });
 
