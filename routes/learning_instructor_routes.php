@@ -23,6 +23,13 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
         ->middleware('permission:courses.manage_assigned')
         ->name('courses.index');
 
+    Route::get('/courses/create', [InstructorCourseController::class, 'create'])
+        ->middleware('permission:courses.create')
+        ->name('courses.create');
+    Route::post('/courses', [InstructorCourseController::class, 'store'])
+        ->middleware('permission:courses.create')
+        ->name('courses.store');
+
     Route::middleware('course.instructor:courses.manage_assigned')->group(function (): void {
         Route::get('/courses/{product}/course', [AdminCourseController::class, 'edit'])->name('store.course.edit');
         Route::put('/courses/{product}/course', [AdminCourseController::class, 'update'])->name('store.course.update');
