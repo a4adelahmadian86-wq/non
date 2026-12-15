@@ -27,7 +27,7 @@ class CourseInstructorAccessTest extends TestCase
 
         $product = StoreProduct::query()->create([
             'category_id' => $category->id,
-            'seller_id' => $owner->id,
+            'seller_id' => null,
             'title' => 'دوره تحت مسئولیت مدرس',
             'slug' => $slug,
             'sku' => strtoupper(str_replace('-', '', $slug)),
