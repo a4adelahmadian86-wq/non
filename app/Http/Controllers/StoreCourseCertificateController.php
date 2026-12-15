@@ -72,7 +72,7 @@ class StoreCourseCertificateController extends Controller
         abort_unless((int) $certificate->course_id === (int) $product->course->id, 404);
 
         $issued = $certificates->approveAfterInstructorReview($certificate, (int) $request->user()->id);
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\Services\AuditEventService::class)->record(
             'store.course.certificate_approved_by_instructor',
             $request->user()->id,
             null,
