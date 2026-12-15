@@ -32,6 +32,7 @@ class AdminCourseInstructorController extends Controller
             $assignment = StoreCourseInstructor::query()
                 ->where('course_id', $course->id)
                 ->where('user_id', $instructor->id)
+                ->whereNull('revoked_at')
                 ->lockForUpdate()
                 ->first();
 
