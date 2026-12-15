@@ -94,7 +94,7 @@ class StorageBackupService
                     $managed->whereIn('status', ['active', 'delete_pending'])
                         ->whereNotNull('storage_volume_id')
                         ->whereHas('volume', fn ($volume) => $volume
-                            ->where('driver', 's3')
+                            ->whereIn('driver', ['s3', 'files_ir'])
                             ->where('drive_key', '!=', 'iran_primary'));
                 });
             })
@@ -106,12 +106,12 @@ class StorageBackupService
                 'backup_type' => $backupType,
                 'source_name' => 'application',
                 'status' => 'failed',
-                'error_message' => 'بکاپ کامل از منابع S3 خارجی به‌صورت پیش‌فرض غیرفعال است تا ترافیک و هزینهٔ خروجی کنترل‌نشده ایجاد نشود؛ ابتدا بکاپ افزایشی یا مجوز صریح لازم است.',
+                'error_message' => 'بکاپ کامل از منابع راه دور خارج از ایران به‌صورت پیش‌فرض غیرفعال است تا ترافیک و هزینهٔ خروجی کنترل‌نشده ایجاد نشود؛ ابتدا بکاپ افزایشی یا مجوز صریح لازم است.',
                 'completed_at' => now(),
                 'metadata' => ['archive_skipped' => true, 'reason' => 'unbudgeted_remote_source_read_disabled'],
             ]);
 
-            throw new RuntimeException('بکاپ کامل از منابع S3 خارجی غیرفعال است؛ هیچ فایل مبدأ خوانده نشد.');
+            throw new RuntimeException('بکاپ کامل از منابع راه دور خارج از ایران غیرفعال است؛ هیچ فایل مبدأ خوانده نشد.');
         }
 
         $backupKey = (string) config('storage_management.backup.encryption_key', '');
@@ -256,7 +256,7 @@ class StorageBackupService
      */
     private function hasRemoteStagingSources(string $driveKey, bool $excludeDrive = false): bool
     {
-        $volumes = StorageVolume::query()->where('driver', 's3');
+        $volumes = StorageVolume::query()->whereIn('driver', ['s3', 'files_ir']);
         if ($excludeDrive) {
             $volumes->where('drive_key', '!=', $driveKey);
         } else {

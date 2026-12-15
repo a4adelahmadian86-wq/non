@@ -46,6 +46,13 @@ class StorageVolume extends Model
      */
     public function physicalConnectionKey(): string
     {
+        if ($this->driver === 'files_ir' && filled($this->endpoint)) {
+            $endpoint = strtolower(rtrim(trim((string) $this->endpoint), '/'));
+            $workspaceId = (int) data_get($this->credentials, 'workspace_id', 0);
+
+            return hash('sha256', $this->driver."\0".$endpoint."\0".$workspaceId);
+        }
+
         if ($this->driver !== 's3' || ! filled($this->endpoint) || ! filled($this->bucket)) {
             return 'volume:'.$this->getKey();
         }
