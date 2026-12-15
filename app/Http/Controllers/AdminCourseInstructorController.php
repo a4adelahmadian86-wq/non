@@ -1,0 +1,92 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\StoreCourse;
+use App\Models\StoreCourseInstructor;
+use App\Models\StoreProduct;
+use App\Models\User;
+use App\Services\AuthorizationService;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class AdminCourseInstructorController extends Controller
+{
+    public function store(Request $request, StoreProduct $product, AuthorizationService $authorization)
+    {
+        abort_unless($product->type === 'course', 404);
+        $data = $request->validate(['instructor_id' => ['required', 'integer', 'exists:users,id']]);
+        $instructor = User::query()->whereKey($data['instructor_id'])->where('is_blocked', false)->firstOrFail();
+        abort_unless($authorization->allows($instructor, 'courses.manage_assigned'), 422, 'این کاربر نقش فعال مدرس دوره را ندارد.');
+
+        $assignment = DB::transaction(function () use ($product, $instructor, $request): StoreCourseInstructor {
+            $course = StoreCourse::query()->where('product_id', $product->id)->lockForUpdate()->firstOrFail();
+            $assignment = StoreCourseInstructor::query()
+                ->where('course_id', $course->id)
+                ->where('user_id', $instructor->id)
+                ->lockForUpdate()
+                ->first();
+
+            if ($assignment) {
+                $assignment->update([
+                    'assigned_by' => $request->user()->id,
+                    'revoked_by' => null,
+                    'revoked_at' => null,
+                ]);
+            } else {
+                $assignment = StoreCourseInstructor::query()->create([
+                    'course_id' => $course->id,
+                    'user_id' => $instructor->id,
+                    'assigned_by' => $request->user()->id,
+                ]);
+            }
+
+            return $assignment;
+        }, 3);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.instructor_assigned',
+            $request->user()->id,
+            null,
+            'store_course',
+            $assignment->course_id,
+            ['instructor_user_id' => $instructor->id],
+            'admin_console'
+        );
+
+        return back()->with('status', 'مدرس به دوره منتسب شد.');
+    }
+
+    public function destroy(Request $request, StoreProduct $product, User $instructor)
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+
+        $assignment = StoreCourseInstructor::query()
+            ->where('course_id', $product->course->id)
+            ->where('user_id', $instructor->id)
+            ->whereNull('revoked_at')
+            ->firstOrFail();
+
+        DB::transaction(function () use ($assignment, $request): void {
+            $locked = StoreCourseInstructor::query()->whereKey($assignment->id)->lockForUpdate()->firstOrFail();
+            if ($locked->revoked_at === null) {
+                $locked->update([
+                    'revoked_at' => now(),
+                    'revoked_by' => $request->user()->id,
+                ]);
+            }
+        }, 3);
+
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.instructor_revoked',
+            $request->user()->id,
+            null,
+            'store_course',
+            $assignment->course_id,
+            ['instructor_user_id' => $instructor->id],
+            'admin_console'
+        );
+
+        return back()->with('status', 'مسئولیت مدرس از این دوره برداشته شد؛ سابقه انتساب حفظ شده است.');
+    }
+}
