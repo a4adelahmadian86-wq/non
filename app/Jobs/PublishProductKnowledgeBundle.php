@@ -115,8 +115,13 @@ class PublishProductKnowledgeBundle implements ShouldQueue
             && (($textReviewComplete && $visualReviewComplete) || $visualOnlyReviewComplete);
 
         $transcriptionKnown = array_key_exists('transcription_truncated', $inspection);
+        $audioReviewCompleted = in_array('completed', [
+            $providers['provider_broker_transcription'] ?? null,
+            $providers['cloudflare_transcription'] ?? null,
+            $providers['groq_transcription'] ?? null,
+        ], true);
         $transcriptionComplete = $detectedType !== 'audio'
-            || ($transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
+            || ($audioReviewCompleted && $transcriptionKnown && ! (bool) $inspection['transcription_truncated']);
         $extractionComplete = (bool) ($completeness['extraction_complete'] ?? false)
             && ! (bool) ($inspection['extraction_truncated'] ?? false)
             && $transcriptionComplete;
