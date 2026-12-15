@@ -51,7 +51,12 @@ class DashboardWorkbenchService
     /** کاربران غیر از مشتری عادی امکان شخصی‌سازی دارند. */
     public function canPersonalize(User $user): bool
     {
-        return $user->isAdmin() || ($user->role !== null && $user->role !== 'user');
+        if ($user->isAdmin()) {
+            return true;
+        }
+
+        return collect(app(AuthorizationService::class)->dashboardRoleKeys($user))
+            ->contains(fn (string $role): bool => $role !== 'user');
     }
 
     /**
@@ -120,7 +125,9 @@ class DashboardWorkbenchService
 
         $roles = app(AuthorizationService::class)->dashboardRoleKeys($user);
         if ($roles === []) {
-            return ['enabled' => [], 'mandatory' => []];
+            // Direct grants may still authorize features for a managed account
+            // with no active role assignment; do not hide those items by default.
+            return ['enabled' => null, 'mandatory' => []];
         }
 
         $profiles = array_map(fn (string $role) => $this->roleProfile($role), $roles);
