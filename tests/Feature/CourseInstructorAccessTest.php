@@ -202,6 +202,39 @@ class CourseInstructorAccessTest extends TestCase
         ]);
     }
 
+    public function test_assigned_instructor_can_open_only_their_course_learner_and_reporting_views(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'learner-report-course');
+        $otherProduct = $this->makeCourse($admin, 'other-learner-report-course');
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.learners.index', $product))
+            ->assertOk()
+            ->assertSee('فراگیران دوره');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.reports', $product))
+            ->assertOk()
+            ->assertSee('گزارش دوره');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.learners.index', $otherProduct))
+            ->assertForbidden();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.reports', $otherProduct))
+            ->assertForbidden();
+    }
+
     public function test_course_pricing_requires_a_separate_explicit_permission_and_uses_the_central_margin_policy(): void
     {
         app(AuthorizationService::class)->syncDefaults();
