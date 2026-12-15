@@ -644,4 +644,89 @@ class StoreProductIntakeWorkflowTest extends TestCase
         }
     }
 
+
+    public function test_broker_vision_and_audio_statuses_complete_intake_reviews(): void
+    {
+        Storage::fake('private');
+        $admin = $this->admin();
+        $reviews = [];
+        $ingestions = [];
+
+        foreach ([
+            [
+                'name' => 'vision.png',
+                'type' => 'image',
+                'provider_status' => ['provider_broker_vision' => 'completed'],
+                'inspection' => ['detected_type' => 'image', 'embedded_image_count' => 1, 'extracted_characters' => 0],
+            ],
+            [
+                'name' => 'voice.wav',
+                'type' => 'audio',
+                'provider_status' => ['provider_broker_transcription' => 'completed'],
+                'inspection' => ['detected_type' => 'audio', 'embedded_image_count' => 0, 'extracted_characters' => 0],
+            ],
+        ] as $case) {
+            $session = StoreProductIntakeSession::create([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'user_id' => $admin->id,
+                'product_type' => 'digital_file',
+                'status' => 'review_pending',
+                'expires_at' => now()->addHours(2),
+            ]);
+            $contents = 'private fixture bytes for '.$case['type'];
+            $managed = app(StorageManager::class)->storeUploadedFile(
+                UploadedFile::fake()->createWithContent($case['name'], $contents),
+                StorageManager::CRITICAL,
+                'products'
+            );
+            $ingestion = StoreProductIngestion::create([
+                'id' => (string) \Illuminate\Support\Str::uuid(),
+                'product_id' => null,
+                'intake_session_id' => $session->id,
+                'user_id' => $admin->id,
+                'status' => 'uploaded',
+                'staging_disk' => 'private',
+                'staging_path' => 'uploaded:'.$managed['managed_file_id'],
+                'storage_disk' => $managed['disk'],
+                'storage_path' => $managed['path'],
+                'managed_file_id' => $managed['managed_file_id'],
+                'original_name' => $case['name'],
+                'mime' => $case['type'] === 'image' ? 'image/png' : 'audio/wav',
+                'size_bytes' => strlen($contents),
+                'sha256' => hash('sha256', $contents),
+                'inspection_json' => ['safe' => true, 'detected_type' => $case['type']],
+                'is_primary' => true,
+                'expires_at' => now()->addMinutes(30),
+                'confirmed_at' => now(),
+                'supervisor_status' => 'queued',
+                'antivirus_status' => 'clean',
+            ]);
+            $ingestions[] = $ingestion;
+            $reviews[] = [
+                'review_id' => 'review-'.$case['type'],
+                'summary' => 'review complete',
+                'findings' => [],
+                'warnings' => [],
+                'provider_status' => $case['provider_status'],
+                'security_gate' => 'structural_checks_passed',
+                'inspection' => array_merge($case['inspection'], [
+                    'antivirus_status' => 'clean',
+                    'upstream_scan_status' => 'structural_checks_passed',
+                ]),
+            ];
+        }
+
+        $supervisor = $this->mock(ProductSupervisorClient::class, function ($mock) use ($reviews) {
+            $mock->shouldReceive('configured')->twice()->andReturn(true);
+            $mock->shouldReceive('reviewFile')->twice()->andReturn($reviews[0], $reviews[1]);
+        });
+        $storage = app(StorageManager::class);
+
+        foreach ($ingestions as $ingestion) {
+            (new ReviewProductIntakeFile($ingestion->id))->handle($supervisor, $storage);
+            $this->assertSame('completed', $ingestion->fresh()->supervisor_status);
+        }
+    }
+
+
 }
