@@ -58,6 +58,24 @@ class AuthorizationService
     }
 
     /**
+     * Role keys that contribute to dashboard defaults.
+     * Active assignments replace the legacy single-role fallback.
+     */
+    public function dashboardRoleKeys(User $user): array
+    {
+        $assignments = $this->activeAssignments($user);
+        if ($assignments->isNotEmpty()) {
+            return $assignments->pluck('role_key')->filter()->unique()->values()->all();
+        }
+
+        if ($user->access_control_managed) {
+            return [];
+        }
+
+        return $user->role ? [(string) $user->role] : [];
+    }
+
+    /**
      * Explicit organization assignments constrain administrator queries.
      * null means use the actor's legacy organization context; an empty array
      * means an explicit assignment exists but contains no valid organization.
