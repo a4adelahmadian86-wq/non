@@ -47,8 +47,18 @@
     @if($routePrefix === 'admin')
       <section class="store-panel course-instructor-assignments" aria-labelledby="course-instructors-title">
         <div class="course-panel-title"><div><span>مسئولیت آموزشی</span><h2 id="course-instructors-title">مدرسان مسئول دوره</h2></div><span class="course-pill">{{ $course->instructors->count() }} مدرس فعال</span></div>
-        <p>مالک فروش و محصول از فیلد مالک/فروشنده موجود محصول حفظ می‌شود؛ این بخش مسئولیت آموزشی یک یا چند مدرس را ثبت می‌کند. مدرس فقط از طریق انتساب فعال و نقش «مدرس دوره» به محتوای همین دوره دسترسی خواهد داشت.</p>
-        <p><strong>مالک محصول:</strong> {{ $product->seller?->name ?? 'مالک فروش در داده فعلی تعیین نشده است' }}</p>
+        <p>مالک دوره و مسئولیت آموزشی مدرس دو مفهوم مستقل‌اند. مالک دوره باید توسط مدیریت تعیین شود؛ مدرس فقط از طریق نقش فعال و انتساب همین دوره به محتوای آموزشی آن دسترسی می‌گیرد.</p>
+        <p><strong>مالک فعلی دوره:</strong> {{ $course->owner?->name ?? 'هنوز تعیین نشده است؛ انتشار دوره تا تعیین مالک مسدود می‌ماند.' }}</p>
+        <form method="post" action="{{ route('admin.store.course.owner.update', $product) }}" class="course-inline-fields">
+          @csrf @method('PUT')
+          <select name="owner_user_id" required>
+            <option value="">انتخاب مالک دوره</option>
+            @foreach($availableOwners as $candidateOwner)
+              <option value="{{ $candidateOwner->id }}" @selected((int) $course->owner_user_id === (int) $candidateOwner->id)>{{ $candidateOwner->name }} · {{ $candidateOwner->mobile }}</option>
+            @endforeach
+          </select>
+          <button type="submit" class="store-primary-btn">ثبت مالک دوره</button>
+        </form>
         <form method="post" action="{{ route('admin.store.course.instructors.store', $product) }}" class="course-inline-fields">
           @csrf
           <select name="instructor_id" required>
