@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\StoreCategory;
 use App\Models\StoreCourse;
+use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseInstructor;
 use App\Models\StoreProduct;
 use App\Services\AuthorizationService;
@@ -107,5 +108,71 @@ class InstructorCourseController extends Controller
             ->paginate(20);
 
         return view('instructor.courses.index', compact('courses'));
+    }
+
+    public function learners(Request $request, StoreProduct $product)
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+        $course = $product->course;
+        $search = trim((string) $request->query('q', ''));
+        $totalLessons = DB::table('store_course_lessons')
+            ->join('store_course_sections', 'store_course_sections.id', '=', 'store_course_lessons.section_id')
+            ->where('store_course_sections.course_id', $course->id)
+            ->where('store_course_lessons.is_published', true)
+            ->count();
+
+        $enrollments = StoreCourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->with(['user', 'libraryItem'])
+            ->withCount(['progress as completed_lessons_count' => fn ($query) => $query->whereNotNull('completed_at')])
+            ->when($search !== '', fn ($query) => $query->whereHas('user', fn ($users) => $users
+                ->where('name', 'like', '%'.$search.'%')
+                ->orWhere('mobile', 'like', '%'.$search.'%')))
+            ->orderByDesc('id')
+            ->paginate(25)
+            ->withQueryString();
+
+        foreach ($enrollments as $enrollment) {
+            $enrollment->setAttribute('progress_percent', $totalLessons > 0
+                ? min(100, (int) round(((int) $enrollment->completed_lessons_count / $totalLessons) * 100))
+                : 0);
+        }
+
+        return view('instructor.courses.learners', compact('product', 'course', 'enrollments', 'search', 'totalLessons'));
+    }
+
+    public function reports(StoreProduct $product)
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+        $course = $product->course;
+        $totalLessons = DB::table('store_course_lessons')
+            ->join('store_course_sections', 'store_course_sections.id', '=', 'store_course_lessons.section_id')
+            ->where('store_course_sections.course_id', $course->id)
+            ->where('store_course_lessons.is_published', true)
+            ->count();
+
+        $enrollments = StoreCourseEnrollment::query()
+            ->where('course_id', $course->id)
+            ->withCount(['progress as completed_lessons_count' => fn ($query) => $query->whereNotNull('completed_at')])
+            ->get(['id', 'completed_at', 'starts_at', 'expires_at']);
+
+        $now = now();
+        $activeCount = $enrollments->filter(fn ($enrollment) =>
+            $enrollment->starts_at->lte($now) && (! $enrollment->expires_at || $enrollment->expires_at->gt($now))
+        )->count();
+        $completedCount = $enrollments->whereNotNull('completed_at')->count();
+        $averageProgress = $totalLessons > 0
+            ? (int) round($enrollments->avg(fn ($enrollment) => min(100, ((int) $enrollment->completed_lessons_count / $totalLessons) * 100)))
+            : 0;
+
+        $report = [
+            'enrollments_total' => $enrollments->count(),
+            'enrollments_active' => $activeCount,
+            'enrollments_completed' => $completedCount,
+            'published_lessons' => $totalLessons,
+            'average_progress_percent' => $averageProgress,
+        ];
+
+        return view('instructor.courses.reports', compact('product', 'course', 'report'));
     }
 }
