@@ -167,4 +167,28 @@ class DashboardWorkbenchTest extends TestCase
 
         $this->assertSame($before, $this->navKeys($admin->fresh()));
     }
+    public function test_active_role_defaults_are_composed_for_multi_role_users(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $employee = User::factory()->create(['role' => 'user', 'access_control_managed' => true]);
+
+        $employeeRole = DB::table('roles')->where('key', User::ROLE_EMPLOYEE)->firstOrFail();
+        $observerRole = DB::table('roles')->where('key', User::ROLE_OBSERVER)->firstOrFail();
+
+        DB::table('role_assignments')->insert([
+            ['user_id' => $employee->id, 'role_id' => $employeeRole->id, 'scope' => 'own', 'assigned_by' => $admin->id, 'created_at' => now(), 'updated_at' => now()],
+            ['user_id' => $employee->id, 'role_id' => $observerRole->id, 'scope' => 'own', 'assigned_by' => $admin->id, 'created_at' => now(), 'updated_at' => now()],
+        ]);
+
+        $workbench = app(DashboardWorkbenchService::class);
+        $workbench->saveRoleDefaults($admin, User::ROLE_EMPLOYEE, ['workspace.overview'], ['workspace.overview']);
+        $workbench->saveRoleDefaults($admin, User::ROLE_OBSERVER, ['notifications.inbox'], ['notifications.inbox']);
+
+        $authorized = ['workspace.overview', 'notifications.inbox', 'workspace.shortcuts'];
+        $this->assertSame(['workspace.overview', 'notifications.inbox'], $workbench->visibleKeys($employee->fresh(), $authorized));
+
+        $workbench->saveUserPreferences($employee->fresh(), $authorized, $authorized);
+        $this->assertSame($authorized, $workbench->visibleKeys($employee->fresh(), $authorized));
+    }
+
 }

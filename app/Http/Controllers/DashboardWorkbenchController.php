@@ -28,7 +28,7 @@ class DashboardWorkbenchController extends Controller
         $visible = $this->workbench->visibleKeys($user, $authorizedKeys);
 
         $roleProfile = $user->isAdmin() ? $this->workbench->roleProfile($selectedRole) : ['enabled' => null, 'mandatory' => []];
-        $ownRoleProfile = $this->workbench->roleProfile((string) ($user->role ?: 'user'));
+        $ownRoleProfile = $this->workbench->profileForUser($user);
 
         return view('dashboard.workbench', [
             'isAdmin' => $user->isAdmin(),
