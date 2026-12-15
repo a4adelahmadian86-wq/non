@@ -80,10 +80,19 @@ class PublishProductKnowledgeBundle implements ShouldQueue
 
         $textReviewComplete = $expectedBatches > 0
             && $successfulBatches >= $expectedBatches
-            && in_array('completed', [$providers['cloudflare_text'] ?? null, $providers['groq_text'] ?? null, $providers['gemini'] ?? null], true)
+            && in_array('completed', [
+                $providers['provider_broker_text'] ?? null,
+                $providers['cloudflare_text'] ?? null,
+                $providers['groq_text'] ?? null,
+                $providers['gemini'] ?? null,
+            ], true)
             && (bool) ($completeness['analysis_batches_complete'] ?? false);
 
-        $visionReviewCompleted = in_array('completed', [$providers['cloudflare_vision'] ?? null, $providers['groq_vision'] ?? null], true);
+        $visionReviewCompleted = in_array('completed', [
+            $providers['provider_broker_vision'] ?? null,
+            $providers['cloudflare_vision'] ?? null,
+            $providers['groq_vision'] ?? null,
+        ], true);
         $imageCapableTypes = ['pdf', 'docx', 'pptx', 'xlsx'];
         $inventoryKnown = array_key_exists('visual_inventory_complete', $inspection);
         $visualInventoryComplete = $inventoryKnown
