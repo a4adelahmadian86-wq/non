@@ -120,11 +120,20 @@ class AdminCourseInstructorController extends Controller
                 ->firstOrFail();
 
             if ($lockedProduct->status === 'published') {
-                $activeInstructorCount = StoreCourseInstructor::query()
-                    ->where('course_id', $course->id)
-                    ->whereNull('revoked_at')
-                    ->count();
-                abort_if($activeInstructorCount <= 1, 409, 'برای حفظ مسئولیت آموزشی دوره منتشرشده، ابتدا مدرس جایگزین را منتسب کنید.');
+                $activeApprovedInstructorCount = DB::table('store_course_instructors as assignments')
+                    ->join('users', 'users.id', '=', 'assignments.user_id')
+                    ->join('role_assignments', 'role_assignments.user_id', '=', 'users.id')
+                    ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                    ->where('assignments.course_id', $course->id)
+                    ->whereNull('assignments.revoked_at')
+                    ->where('users.is_blocked', false)
+                    ->where('roles.key', 'course_instructor')
+                    ->where('roles.is_active', true)
+                    ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+                    ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
+                    ->distinct()
+                    ->count('users.id');
+                abort_if($activeApprovedInstructorCount <= 1, 409, 'برای حفظ مسئولیت آموزشی دوره منتشرشده، ابتدا مدرس جایگزینِ دارای نقش فعال را منتسب کنید.');
             }
 
             $locked->update([
