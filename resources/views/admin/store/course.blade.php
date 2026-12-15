@@ -11,13 +11,25 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
+    @php($courseAuthorization = app(\App\Services\AuthorizationService::class))
     <div style="display:flex;gap:8px;flex-wrap:wrap">
-      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
-      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
-      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
-      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.certificates.pending',$product) }}">صف تأیید گواهی‌ها</a>
-      @if(app(\App\Services\AuthorizationService::class)->allows(auth()->user(), 'courses.pricing.manage'))
+      @if($courseAuthorization->allows(auth()->user(), 'courses.live.manage'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.manage_learners'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.reports.view'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.certificates.approve'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.certificates.pending',$product) }}">صف تأیید گواهی‌ها</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.pricing.manage'))
         <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.pricing.edit',$product) }}">قیمت‌گذاری دوره</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.assess'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها و ارزیابی</a>
       @endif
     </div>
 
