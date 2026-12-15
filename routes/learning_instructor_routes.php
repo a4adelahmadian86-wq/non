@@ -25,6 +25,10 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.pricing.edit');
         Route::put('/store/{product}/course/pricing', [InstructorCoursePricingController::class, 'update'])
             ->name('store.course.pricing.update');
+        Route::get('/store/{product}/course/certificates/pending', [\App\Http\Controllers\StoreCourseCertificateController::class, 'pending'])
+            ->name('store.course.certificates.pending');
+        Route::post('/store/{product}/course/certificates/{certificate}/approve', [\App\Http\Controllers\StoreCourseCertificateController::class, 'approve'])
+            ->name('store.course.certificates.approve');
 
     });
 
@@ -65,6 +69,13 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
 
     Route::middleware('course.instructor:courses.reports.view')->group(function (): void {
         Route::get('/courses/{product}/course/reports', [InstructorCourseController::class, 'reports'])->name('store.course.reports');
+    });
+
+    Route::middleware('course.instructor:courses.certificates.approve')->group(function (): void {
+        Route::get('/courses/{product}/course/certificates/pending', [\App\Http\Controllers\StoreCourseCertificateController::class, 'pending'])
+            ->name('store.course.certificates.pending');
+        Route::post('/courses/{product}/course/certificates/{certificate}/approve', [\App\Http\Controllers\StoreCourseCertificateController::class, 'approve'])
+            ->name('store.course.certificates.approve');
     });
 
     Route::middleware('course.instructor:courses.pricing.manage')->group(function (): void {
