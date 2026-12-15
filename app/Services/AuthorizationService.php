@@ -33,6 +33,7 @@ class AuthorizationService
         'team.view','team.manage','workflows.view','workflows.manage','reports.view','reports.users',
         'reports.team','reports.documents','reports.workflows','reports.ai','reports.resources',
         'system.audit','documents.share','store.manage','store.products.publish',
+        'courses.create','courses.pricing.manage','courses.manage_assigned','courses.manage_learners','courses.assess','courses.live.manage','courses.reports.view','courses.certificates.approve',
     ];
 
     /**
@@ -1024,6 +1025,9 @@ class AuthorizationService
             'reports.ai'=>'گزارش AI','reports.resources'=>'گزارش منابع','system.audit'=>'نظارت سیستم',
             'documents.share'=>'اشتراک‌گذاری','store.manage'=>'مدیریت محصولات و دوره‌ها',
             'store.products.publish'=>'تأیید و انتشار محصول',
+            'courses.create'=>'ایجاد پیش‌نویس دوره','courses.pricing.manage'=>'مدیریت قیمت پایه دوره','courses.manage_assigned'=>'مدیریت دوره‌های منتسب‌شده','courses.manage_learners'=>'مدیریت فراگیران دوره',
+            'courses.assess'=>'مدیریت آزمون و ارزیابی دوره','courses.live.manage'=>'مدیریت جلسات زنده دوره',
+            'courses.reports.view'=>'مشاهده گزارش‌های دوره و فراگیران','courses.certificates.approve'=>'تأیید گواهی پایان دوره',
         ];
 
         foreach (self::PERMISSIONS as $key) {
