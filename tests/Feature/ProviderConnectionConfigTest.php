@@ -246,4 +246,47 @@ class ProviderConnectionConfigTest extends TestCase
         $this->assertNotNull($groq['last_success_at']);
     }
 
+    public function test_ai_provider_admin_can_manage_files_credential_without_general_settings_access(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::create([
+            'name' => 'AI Provider Admin',
+            'email' => 'ai-provider-admin@example.test',
+            'mobile' => '09123456789',
+            'password' => 'secret',
+            'role' => User::ROLE_ADMIN,
+        ]);
+
+        $settingsPermission = Permission::query()->where('key', 'settings.manage')->firstOrFail();
+        DB::table('user_permission_grants')->insert([
+            'user_id' => $admin->id,
+            'permission_id' => $settingsPermission->id,
+            'effect' => 'deny',
+            'scope' => 'global',
+            'organization_id' => null,
+            'team_id' => null,
+            'granted_by' => null,
+            'starts_at' => now()->subMinute(),
+            'expires_at' => null,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->get('/admin/ai-providers')
+            ->assertOk()
+            ->assertSee('name="files_api_key"', false);
+
+        $this->post('/admin/providers/files', ['files_api_key' => 'files-test-secret'])
+            ->assertRedirect();
+
+        $this->assertSame('files-test-secret', SiteSetting::read('files_api_key'));
+        $this->assertDatabaseHas('site_settings', [
+            'key' => 'files_api_key',
+            'is_secret' => true,
+        ]);
+        $this->assertDatabaseMissing('site_settings', ['key' => 'weekly_free_pages']);
+    }
+
 }
