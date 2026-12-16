@@ -98,7 +98,6 @@ class ProductAiProviderAccountController extends Controller
             'azure' => $voiceAccounts->get('azure') ?? new VoiceProviderAccount(),
             'google' => $voiceAccounts->get('google') ?? new VoiceProviderAccount(),
             'canManageVoice' => $canManageVoice,
-            'canManageSettings' => $console->sectionAllowed(request()->user(), 'settings'),
             'providers' => $providerCatalog,
             'productAiReadiness' => $productAiBroker->readinessSummary(),
         ]);
