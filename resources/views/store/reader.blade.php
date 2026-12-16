@@ -20,26 +20,40 @@
   <div class="farast-reader-audio-pending" data-reader-audio-pending role="status" aria-live="polite" hidden></div>
 
   <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه">
-    <div class="farast-reader-toolgroup">
+    <div class="farast-reader-toolgroup" role="group" aria-label="پیمایش صفحات">
       <button type="button" id="reader-prev" class="reader-tool" title="صفحه قبل" aria-label="صفحه قبل"><i class="fa-solid fa-chevron-right"></i></button>
       <label class="reader-page-input"><span class="sr-only">شماره صفحه</span><input id="reader-page-number" type="number" min="1" max="{{ $readerPdfPageCount }}" value="1" inputmode="numeric"><span>/ {{ $readerPdfPageCount }}</span></label>
       <button type="button" id="reader-next" class="reader-tool" title="صفحه بعد" aria-label="صفحه بعد"><i class="fa-solid fa-chevron-left"></i></button>
       <button type="button" id="reader-resume" class="reader-tool reader-tool-wide" aria-label="ادامه مطالعه" title="ادامه مطالعه" hidden><i class="fa-solid fa-clock-rotate-left" aria-hidden="true"></i><span class="reader-tool-label">ادامه مطالعه</span></button>
     </div>
-    <div class="farast-reader-toolgroup">
+    <div class="farast-reader-toolgroup" role="group" aria-label="نشانک‌ها">
       <button type="button" id="reader-bookmark-toggle" class="reader-tool reader-tool-wide" aria-label="ثبت نشانک این صفحه" aria-pressed="false" title="ثبت نشانک این صفحه"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span class="reader-tool-label">نشانک</span></button>
       <button type="button" id="reader-bookmarks-open" class="reader-tool reader-tool-wide" aria-label="نمایش نشانک‌ها" title="نمایش نشانک‌ها" aria-expanded="false" aria-controls="reader-bookmarks-panel"><i class="fa-solid fa-book-bookmark" aria-hidden="true"></i><span class="reader-tool-label">نشانک‌ها</span></button>
     </div>
     <div id="reader-bookmarks-panel" class="reader-bookmarks-panel" role="group" aria-label="نشانک‌های ذخیره‌شده" hidden></div>
-    <div class="farast-reader-toolgroup">
+    <div class="farast-reader-toolgroup" role="group" aria-label="اندازه و نمایش صفحه">
       <button type="button" id="reader-zoom-out" class="reader-tool" title="کوچک‌نمایی" aria-label="کوچک‌نمایی"><i class="fa-solid fa-minus"></i></button>
-      <output id="reader-zoom-label" class="reader-zoom-label">۱۰۰٪</output>
+      <output id="reader-zoom-label" class="reader-zoom-label sr-only" aria-live="polite" aria-atomic="true">۱۰۰٪</output>
       <button type="button" id="reader-zoom-in" class="reader-tool" title="بزرگ‌نمایی" aria-label="بزرگ‌نمایی"><i class="fa-solid fa-plus"></i></button>
+      <label class="sr-only" for="reader-zoom-presets">درصد بزرگ‌نمایی</label>
+      <select id="reader-zoom-presets" class="reader-zoom-presets" aria-label="درصد بزرگ‌نمایی" title="درصد بزرگ‌نمایی">
+        <option value="" disabled>درصد</option>
+        <option value="60">۶۰٪</option>
+        <option value="75">۷۵٪</option>
+        <option value="90">۹۰٪</option>
+        <option value="100" selected>۱۰۰٪</option>
+        <option value="110">۱۱۰٪</option>
+        <option value="125">۱۲۵٪</option>
+        <option value="150">۱۵۰٪</option>
+        <option value="175">۱۷۵٪</option>
+        <option value="200">۲۰۰٪</option>
+        <option value="250">۲۵۰٪</option>
+      </select>
       <button type="button" id="reader-fit" class="reader-tool reader-tool-wide" aria-label="تناسب عرض" title="تناسب عرض"><i class="fa-solid fa-arrows-left-right-to-line" aria-hidden="true"></i><span class="reader-tool-label">تناسب عرض</span></button><button type="button" id="reader-fit-page" class="reader-tool reader-tool-wide" aria-label="تناسب صفحه" title="تناسب صفحه"><i class="fa-solid fa-expand" aria-hidden="true"></i><span class="reader-tool-label">تناسب صفحه</span></button>
       <button type="button" id="reader-rotate" class="reader-tool" title="چرخش صفحه" aria-label="چرخش صفحه"><i class="fa-solid fa-rotate"></i></button>
       <button type="button" id="reader-scroll-mode" class="reader-tool reader-tool-wide" aria-label="پیمایش پیوسته" aria-pressed="false" title="پیمایش پیوسته"><i class="fa-solid fa-scroll" aria-hidden="true"></i><span class="reader-tool-label">پیوسته</span></button>
     </div>
-    <div class="farast-reader-toolgroup reader-search-group">
+    <div class="farast-reader-toolgroup reader-search-group" role="group" aria-label="جست‌وجو در سند">
       <label class="sr-only" for="reader-search-input">جست‌وجو در سند</label>
       <input id="reader-search-input" type="search" placeholder="جست‌وجو در سند…" autocomplete="off">
       <button type="button" id="reader-search" class="reader-tool" aria-label="جست‌وجو"><i class="fa-solid fa-magnifying-glass"></i></button>
@@ -47,7 +61,7 @@
       <button type="button" id="reader-search-next" class="reader-tool" title="نتیجه بعدی" aria-label="نتیجه بعدی"><i class="fa-solid fa-chevron-left"></i></button>
       <output id="reader-search-count" class="reader-search-count" aria-live="polite"></output>
     </div>
-    <div class="farast-reader-toolgroup">
+    <div class="farast-reader-toolgroup" role="group" aria-label="پنل‌ها و نمایشگر">
       <button type="button" id="reader-thumbs-toggle" class="reader-tool reader-tool-wide" aria-label="پنهان‌کردن فهرست صفحات" title="پنهان‌کردن فهرست صفحات" aria-expanded="true"><i class="fa-solid fa-table-cells" aria-hidden="true"></i><span class="reader-tool-label">تصاویر صفحات</span></button>
       <button type="button" id="reader-theme" class="reader-tool" title="تغییر پوسته" aria-label="تغییر پوسته"><i class="fa-solid fa-sun"></i></button>
       <button type="button" id="reader-fs" class="reader-tool" title="تمام‌صفحه" aria-label="تمام‌صفحه"><i class="fa-solid fa-expand"></i></button>
@@ -146,12 +160,12 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107reader1">
 <link rel="stylesheet" href="/vendor/pdfjs/legacy/web/pdf_viewer.css?v=6.5.438">
-<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readersidebartabs1">
+<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readerzoomaccess1">
 @endpush
 
 @push('scripts')
 <script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
-<script src="/js/farast-reader.js?v=20261214readersidebartabs1"></script>
+<script src="/js/farast-reader.js?v=20261214readerzoomaccess1"></script>
 <script src="/js/farast-reader-personal-tools.js?v=20261111prefs1" defer></script>
 <script src="/js/farast-reader-audio.js?v=20261116stop1" defer></script>
 <script src="/js/farast-reader-document.js?v=20261117requestlifecycle1" defer></script>

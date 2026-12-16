@@ -96,7 +96,7 @@ async function mountReader(page, includeExcel = false, readerStateUrl = '', befo
         <button id="reader-bookmarks-open" type="button" aria-expanded="false">نشانک‌ها</button>
         <div id="reader-bookmarks-panel" class="reader-bookmarks-panel" hidden></div>
         <button id="reader-zoom-out" type="button">کوچک</button>
-        <output id="reader-zoom-label"></output>
+        <output id="reader-zoom-label" class="reader-zoom-label sr-only" aria-live="polite" aria-atomic="true"></output>
         <button id="reader-zoom-in" type="button">بزرگ</button>
         <button id="reader-fit" type="button">تناسب عرض</button><button id="reader-fit-page" type="button">تناسب صفحه</button>
         <button id="reader-rotate" type="button">چرخش</button>
@@ -213,7 +213,12 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
         '<label class="reader-page-input"><input id="reader-page-number" value="1"><span>/ ' + pageCount + '</span></label>' +
         '<button id="reader-next" type="button">بعدی</button>' +
         '<button id="reader-zoom-out" type="button">کوچک</button><output id="reader-zoom-label"></output>' +
-        '<button id="reader-zoom-in" type="button">بزرگ</button><button id="reader-fit" type="button">تناسب عرض</button>' +
+        '<button id="reader-zoom-in" type="button">بزرگ</button>' +
+        '<select id="reader-zoom-presets" aria-label="درصد بزرگ‌نمایی"><option value="">درصد</option>' +
+          '<option value="60">۶۰٪</option><option value="75">۷۵٪</option><option value="90">۹۰٪</option>' +
+          '<option value="100">۱۰۰٪</option><option value="110">۱۱۰٪</option><option value="125">۱۲۵٪</option>' +
+          '<option value="150">۱۵۰٪</option><option value="175">۱۷۵٪</option><option value="200">۲۰۰٪</option><option value="250">۲۵۰٪</option></select>' +
+        '<button id="reader-fit" type="button">تناسب عرض</button>' +
         '<button id="reader-fit-page" type="button">تناسب صفحه</button>' +
         '<button id="reader-rotate" type="button">چرخش</button><button id="reader-scroll-mode" type="button">پیوسته</button>' +
         '<div class="reader-search-group"><input id="reader-search-input" type="search">' +
@@ -238,7 +243,7 @@ async function mountPdfReader(page, pageCount = 1, withAnnotations = false, with
           '</div></div></article></main></div></section>'
   );
   await page.addStyleTag({ url: new URL('/vendor/pdfjs/legacy/web/pdf_viewer.css', page.url()).href });
-  await page.addStyleTag({ content: '.farast-pdf-document{position:relative}.farast-pdf-annotation-layer.annotationLayer{position:absolute;inset:0;z-index:4}#reader-stage{height:600px;max-height:600px;overflow-y:scroll!important;overflow-x:hidden;display:block}.farast-reader-canvas{height:auto;overflow:visible}.farast-pdf-document{position:relative;width:800px;min-height:600px;background:#fff}.farast-pdf-document.is-continuous .farast-pdf-continuous-pages{display:grid;grid-template-columns:1fr;gap:20px}.farast-pdf-cont-page{display:block;position:relative;min-height:792px;margin:0 auto 20px}.farast-pdf-canvas{display:block;max-width:100%;height:auto}.farast-pdf-loading{position:absolute;inset:0;display:grid;place-items:center;background:#fff}' });
+  await page.addStyleTag({ content: '.farast-pdf-document{position:relative}.farast-pdf-annotation-layer.annotationLayer{position:absolute;inset:0;z-index:4}#reader-stage{height:600px;max-height:600px;overflow-y:scroll!important;overflow-x:hidden;display:block}.farast-reader-canvas{height:auto;overflow:visible}.farast-pdf-document{position:relative;width:800px;min-height:600px;background:#fff}.farast-pdf-document.is-continuous .farast-pdf-continuous-pages{display:grid;grid-template-columns:1fr;gap:20px}.farast-pdf-cont-page{display:block;position:relative;min-height:792px;margin:0 auto 20px}.farast-pdf-canvas{display:block;max-width:100%;height:auto}.farast-pdf-loading{position:absolute;inset:0;display:grid;place-items:center;background:#fff}.sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}' });
   if (beforeReaderScript) await beforeReaderScript(page);
   await page.evaluate(() => {
     window.__pdfLayerDiagnostics = [];
@@ -2394,6 +2399,45 @@ test('searches multi-page PDFs concurrently, normalizes Unicode and reports acce
 });
 
 
+
+test('selects standard zoom percentages and keeps fit-width and fit-page controls available', async ({ page }) => {
+  await mountPdfReader(page, 2);
+  const root = page.locator('[data-reader-root]');
+  await expect(root.locator('.farast-pdf-loading')).toBeHidden({ timeout: 45000 });
+
+  const canvas = root.locator('.farast-pdf-canvas');
+  const initialWidth = await canvas.evaluate(element => parseFloat(element.style.width));
+  const presets = root.locator('#reader-zoom-presets');
+  const zoomStatus = root.locator('#reader-zoom-label');
+  await expect(zoomStatus).toHaveClass(/sr-only/);
+  const zoomStatusStyle = await zoomStatus.evaluate(element => {
+    const style = getComputedStyle(element);
+    return { position: style.position, clip: style.clip, width: style.width, height: style.height };
+  });
+  expect(zoomStatusStyle).toEqual({
+    position: 'absolute',
+    clip: 'rect(0px, 0px, 0px, 0px)',
+    width: '1px',
+    height: '1px',
+  });
+  await expect(presets).toHaveValue('100');
+
+  await presets.selectOption('125');
+  await expect(root.locator('#reader-zoom-label')).toHaveText('۱۲۵٪');
+  await expect.poll(() => canvas.evaluate(element => parseFloat(element.style.width))).toBeGreaterThan(initialWidth);
+
+  await presets.selectOption('75');
+  await expect(root.locator('#reader-zoom-label')).toHaveText('۷۵٪');
+  await expect(presets).toHaveValue('75');
+
+  await root.locator('#reader-fit').click();
+  await expect(root.locator('#reader-zoom-label')).toHaveText('تناسب عرض');
+  await expect(presets).toHaveValue('');
+
+  await root.locator('#reader-fit-page').click();
+  await expect(root.locator('#reader-zoom-label')).toHaveText('تناسب صفحه');
+  await expect(presets).toHaveValue('');
+});
 
 test('does not rewrite durable reading progress when only the PDF zoom changes', async ({ page }) => {
   await mountPdfReader(page, 2);
