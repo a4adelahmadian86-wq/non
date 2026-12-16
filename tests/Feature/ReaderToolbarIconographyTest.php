@@ -84,5 +84,11 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('width:min(100%,64px)', $readerCss);
         $this->assertStringContainsString('const THUMBNAIL_MAX_WIDTH=64,THUMBNAIL_MAX_HEIGHT=86;', $readerJavaScript);
         $this->assertStringContainsString('Math.min(THUMBNAIL_MAX_WIDTH/base.width,THUMBNAIL_MAX_HEIGHT/base.height)', $readerJavaScript);
+        $this->assertStringContainsString('id="reader-zoom-presets"', $readerBlade);
+        $this->assertStringContainsString('aria-label="درصد بزرگ‌نمایی"', $readerBlade);
+        $this->assertStringContainsString("const zoomPresetSelect=root.querySelector('#reader-zoom-presets');", $readerJavaScript);
+        $this->assertStringContainsString("zoomPresetSelect?.addEventListener('change'", $readerJavaScript);
+        $this->assertStringContainsString('setZoom(percent/100).catch(showPdfError)', $readerJavaScript);
+        $this->assertStringContainsString('.farast-reader .reader-zoom-presets:focus-visible', $readerCss);
     }
 }
