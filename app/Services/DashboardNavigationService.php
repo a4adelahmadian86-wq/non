@@ -71,7 +71,9 @@ class DashboardNavigationService
         $fragment = (string) ($item['fragment'] ?? '');
         $href .= $fragment;
 
-        $active = request()->routeIs($routeName) && $fragment === '';
+        // Keep parent navigation items active on nested resource routes.
+        $routeMatches = request()->routeIs($routeName, $routeName.'.*');
+        $active = $routeMatches && $fragment === '';
         if ($active && $query !== []) {
             foreach ($query as $key => $value) {
                 if ((string) request()->query($key, '') !== (string) $value) {
@@ -88,7 +90,7 @@ class DashboardNavigationService
                 }
             }
         }
-        if (! $active && request()->routeIs($routeName)) {
+        if (! $active && $routeMatches) {
             foreach ((array) ($item['active_when_query'] ?? []) as $key) {
                 if (request()->query($key) !== null) {
                     $active = true;
