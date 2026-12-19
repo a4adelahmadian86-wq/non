@@ -150,6 +150,8 @@ class AdminSectionScopeAuthorizationTest extends TestCase
         $dashboard->assertSee('farast-dashboard-nav')
             ->assertDontSee('class="farast-admin-nav"')
             ->assertSee(route('admin.analytics'))
+            ->assertSee(route('admin.users'))
+            ->assertSee(route('admin.organizations'))
             ->assertDontSee(route('admin.access'));
         $dashboard->assertViewHas('stats', function (array $stats): bool {
             return $stats['users'] === 2
