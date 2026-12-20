@@ -14,7 +14,7 @@
   trigger.setAttribute('aria-keyshortcuts', 'Shift+/');
   trigger.setAttribute('aria-controls', 'reader-shortcuts-dialog');
   trigger.title = 'راهنمای میان‌برها · ؟';
-  trigger.textContent = '?';
+  trigger.innerHTML = '<i class="fa-solid fa-keyboard" aria-hidden="true"></i>';
 
   const dialog = document.createElement('dialog');
   dialog.id = 'reader-shortcuts-dialog';

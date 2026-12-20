@@ -43,7 +43,7 @@ class ReaderToolbarIconographyTest extends TestCase
 
         $this->assertStringContainsString('fa-solid-900.woff2', $fontAwesomeCss);
         $this->assertStringContainsString('fa-regular-400.woff2', $fontAwesomeCss);
-        $this->assertStringContainsString('farast-reader.css?v=20261214readersidebartabs1', $readerBlade);
+        $this->assertStringContainsString('farast-reader.css?v=20261214readerzoomaccess1', $readerBlade);
         $this->assertStringContainsString('@import url(\'/css/vazirmatn.css?v=20261214readerfont1\');', $readerCss);
         $this->assertStringContainsString('font-family:"Vazirmatn"', $vazirmatnCss);
         $this->assertStringContainsString('vazirmatn-variable.woff2', $vazirmatnCss);
@@ -52,7 +52,7 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('@media(max-width:920px)', $readerCss);
         $this->assertStringContainsString('overflow-x:auto', $readerCss);
         $this->assertStringContainsString('overscroll-behavior-inline:contain', $readerCss);
-        $this->assertStringContainsString('farast-reader.js?v=20261214readersidebartabs1', $readerBlade);
+        $this->assertStringContainsString('farast-reader.js?v=20261214readerzoomaccess1', $readerBlade);
         $this->assertStringContainsString('role="tablist"', $readerBlade);
         $this->assertStringContainsString('data-reader-sidebar-tab="pages"', $readerBlade);
         $this->assertStringContainsString('data-reader-sidebar-tab="outline"', $readerBlade);
@@ -64,6 +64,16 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('const syncSidebarTabs=', $readerJavaScript);
         $this->assertStringContainsString('setSidebarTabAvailability(\'outline\',false)', $readerJavaScript);
         $this->assertStringContainsString('setSidebarTabAvailability(\'layers\',false)', $readerJavaScript);
+        $this->assertStringContainsString('id="reader-zoom-presets"', $readerBlade);
+        $this->assertStringContainsString('class="reader-zoom-label sr-only" aria-live="polite"', $readerBlade);
+        $this->assertStringContainsString('value="125">۱۲۵٪', $readerBlade);
+        $this->assertStringContainsString("#reader-zoom-presets", $readerJavaScript);
+        $this->assertStringContainsString('zoomPresetSelect?.addEventListener(\'change\'', $readerJavaScript);
+        $this->assertStringContainsString('role="group" aria-label="پیمایش صفحات"', $readerBlade);
+        $this->assertStringContainsString('role="group" aria-label="اندازه و نمایش صفحه"', $readerBlade);
+        $this->assertStringContainsString('role="group" aria-label="جست‌وجو در سند"', $readerBlade);
+        $this->assertStringContainsString('role="group" aria-label="پنل‌ها و نمایشگر"', $readerBlade);
+        $this->assertStringContainsString('.reader-zoom-presets:focus-visible', $readerCss);
 
         $this->assertStringNotContainsString(
             '.farast-reader i.fa-solid,.farast-reader i.fa-regular{display:none!important}',
