@@ -236,6 +236,7 @@ class DashboardWorkbenchTest extends TestCase
 
         Route::get('/__navigation-test/admin-users/edit', fn () => 'ok')
             ->name('admin.users.__navigation_test');
+        app('router')->getRoutes()->refreshNameLookups();
 
         $route = app('router')->getRoutes()->getByName('admin.users.__navigation_test');
         $this->assertNotNull($route);
