@@ -64,14 +64,12 @@
             <button type="button" onclick="farastProbe('{{ route('admin.providers.groq.test') }}','legacyGroqStatus')">تست اتصال</button>
             <span id="legacyGroqStatus" role="status"></span>
         </form>
-        @if($canManageSettings)
-        <form method="post" action="{{ route('admin.settings.update') }}">@csrf
+        <form method="post" action="{{ route('admin.providers.files.update') }}">@csrf
             <h3>Files — مسیر پردازش فایل قدیمی</h3>
             <label>API Key<input type="password" name="files_api_key" autocomplete="new-password" placeholder="{{ $legacyCredentialStatus['files'] ? 'کلید ذخیره شده؛ برای جایگزینی وارد کنید' : 'کلید Files' }}"></label>
-            <p><small>این اعتبارنامه در تنظیمات قدیمی سایت نگهداری می‌شود؛ تست مستقل آن در این نسخه موجود نیست.</small></p>
+            <p><small>این اعتبارنامهٔ قدیمی از همین مرکز و با دسترسی مدیریت AI ذخیره می‌شود؛ تست مستقل آن در این نسخه موجود نیست.</small></p>
             <button type="submit">ذخیره کلید Files</button>
         </form>
-        @endif
     </div>
 </section>
 @if($canManageVoice)

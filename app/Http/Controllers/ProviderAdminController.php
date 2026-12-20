@@ -36,6 +36,28 @@ class ProviderAdminController extends Controller
         return back()->with('status', 'تنظیمات Gemini ذخیره شد.');
     }
 
+    public function updateFiles(Request $request)
+    {
+        $data = $request->validate([
+            'files_api_key' => 'nullable|string|max:500',
+        ]);
+
+        $keyReplaced = filled($data['files_api_key'] ?? null);
+        if ($keyReplaced) {
+            SiteSetting::write('files_api_key', trim($data['files_api_key']), true);
+            app(AuditLogService::class)->record(auth()->id(), 'provider.files.updated', $request->ip(), [
+                'key_replaced' => true,
+            ]);
+        }
+
+        return back()->with(
+            'status',
+            $keyReplaced
+                ? 'کلید Files ذخیره شد.'
+                : 'کلید Files بدون تغییر باقی ماند.'
+        );
+    }
+
     public function testAi(ProviderConnectionHealth $health)
     {
         $key = trim((string) (SiteSetting::read('gemini_api_key') ?: config('services.gemini.key', '')));
