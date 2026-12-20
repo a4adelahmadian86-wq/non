@@ -7,6 +7,7 @@ use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class DashboardWorkbenchTest extends TestCase
@@ -233,7 +234,7 @@ class DashboardWorkbenchTest extends TestCase
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
-        \\Illuminate\\Support\\Facades\\Route::get('/__navigation-test/admin-users/edit', fn () => 'ok')
+        Route::get('/__navigation-test/admin-users/edit', fn () => 'ok')
             ->name('admin.users.__navigation_test');
 
         $route = app('router')->getRoutes()->getByName('admin.users.__navigation_test');
