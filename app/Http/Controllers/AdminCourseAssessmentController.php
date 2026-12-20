@@ -27,7 +27,8 @@ class AdminCourseAssessmentController extends Controller
         $course->load('sections.lessons');
         $assessments = $course->assessments()->withCount(['questions', 'attempts'])->orderBy('sort_order')->orderBy('id')->get();
 
-        return view('admin.store.course-assessments', compact('product', 'course', 'assessments'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('admin.store.course-assessments', compact('product', 'course', 'assessments', 'routePrefix'));
     }
 
     public function store(Request $request, StoreProduct $product)
@@ -67,7 +68,8 @@ class AdminCourseAssessmentController extends Controller
             'admin_console'
         );
 
-        return redirect()->route('admin.store.course.assessments.index', $product)
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return redirect()->route($routePrefix.'.store.course.assessments.index', $product)
             ->with('status', 'آزمون ایجاد شد؛ پس از افزودن سؤال‌ها می‌توانید آن را منتشر کنید.');
     }
 
@@ -138,7 +140,8 @@ class AdminCourseAssessmentController extends Controller
             ->orderBy('submitted_at')
             ->get();
 
-        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts', 'routePrefix'));
     }
 
     public function grade(Request $request, StoreProduct $product, StoreCourseAssessmentAttempt $attempt, StoreCourseAssessmentService $service)
@@ -172,7 +175,8 @@ class AdminCourseAssessmentController extends Controller
             'admin_console'
         );
 
-        return redirect()->route('admin.store.course.assessments.review', $product)
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return redirect()->route($routePrefix.'.store.course.assessments.review', $product)
             ->with('status', 'ارزیابی دستی ثبت شد و نتیجه نهایی برای فراگیر قابل مشاهده است.');
     }
 

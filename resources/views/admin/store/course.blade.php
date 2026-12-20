@@ -1,18 +1,39 @@
 @extends('layouts.admin')
 @section('admin-content')
+@php($routePrefix = $routePrefix ?? 'admin')
 @php($assetReviews = (array) data_get($product->metadata, 'ai_supervisor.asset_reviews', []))
 <section class="store-page" dir="rtl">
   <div class="store-container course-admin">
     <div class="store-section-head">
       <div><span class="eyebrow">مرکز مدیریت دوره</span><h1>ساختار و محتوای دوره</h1><p>{{ $product->title }} · مدیریت حرفه‌ای فصل‌ها، جلسات و منابع</p></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap"><a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}" data-product-workspace-url="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">@if($routePrefix === 'admin')<a class="store-outline-btn" href="{{ route('admin.store.edit',$product) }}" data-product-workspace-url="{{ route('admin.store.edit',$product) }}">اطلاعات محصول</a><a class="store-outline-btn" href="{{ route('admin.store.index') }}">همه محصولات</a>@else<a class="store-outline-btn" href="{{ route('instructor.courses.index') }}">بازگشت به دوره‌های من</a>@endif</div>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
-    <p><a class="store-outline-btn" href="{{ route('admin.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a></p>
+    @php($courseAuthorization = app(\App\Services\AuthorizationService::class))
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      @if($courseAuthorization->allows(auth()->user(), 'courses.live.manage'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.live-sessions.index',$product) }}">مدیریت جلسات زنده و حضور و غیاب</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.manage_learners'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.learners.index',$product) }}">فهرست فراگیران</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.reports.view'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.certificates.approve'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.certificates.pending',$product) }}">صف تأیید گواهی‌ها</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.pricing.manage'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.pricing.edit',$product) }}">قیمت‌گذاری دوره</a>
+      @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.assess'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها و ارزیابی</a>
+      @endif
+    </div>
 
-    <form method="post" action="{{ route('admin.store.course.update',$product) }}" class="store-panel course-settings">
+    <form method="post" action="{{ route($routePrefix.'.store.course.update',$product) }}" class="store-panel course-settings">
       @csrf @method('PUT')
       <div class="course-panel-title"><div><span>تنظیمات اصلی</span><h2>مشخصات آموزشی</h2></div><span class="course-pill">گام ۱</span></div>
       <div class="course-fields">
@@ -27,12 +48,78 @@
       </div>
       <div class="course-toggles">
         <label><input type="checkbox" name="certificate_enabled" value="1" @checked(old('certificate_enabled',$course->certificate_enabled))> صدور گواهی پایان دوره</label>
-        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس</label>
-        <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز سایر شروط در وضعیت انتظار می‌ماند تا اتصال نقش و هویت مدرس تکمیل شود.</small>
+        <input type="hidden" name="certificate_requires_instructor_approval" value="0"><label><input type="checkbox" name="certificate_requires_instructor_approval" value="1" @checked(old('certificate_requires_instructor_approval',$course->certificate_requires_instructor_approval))> صدور گواهی پس از تأیید مدرس منتسب‌شده</label>
+        <small class="course-wide">در صورت فعال‌بودن تأیید مدرس، گواهی پس از احراز شروط آموزشی وارد صف تأیید مدرس مسئول می‌شود.</small>
         <label><input type="checkbox" name="drip_enabled" value="1" @checked(old('drip_enabled',$course->drip_enabled))> انتشار تدریجی جلسات بر اساس زمان ثبت‌نام</label>
       </div>
       <button class="store-primary-btn" type="submit">ذخیره تنظیمات دوره</button>
     </form>
+
+
+    @if($routePrefix === 'admin')
+      <section class="store-panel course-instructor-assignments" aria-labelledby="course-instructors-title">
+        @php($activeAuthorizedInstructorCount = $course->instructors->filter(fn($instructor) => $courseAuthorization->hasActiveRole($instructor, 'course_instructor') && $courseAuthorization->allows($instructor, 'courses.manage_assigned'))->count())
+        <div class="course-panel-title"><div><span>مسئولیت آموزشی</span><h2 id="course-instructors-title">مدرسان مسئول دوره</h2></div><span class="course-pill">{{ $activeAuthorizedInstructorCount }} مدرس دارای نقش و انتساب فعال</span></div>
+        <p>مالک دوره و مسئولیت آموزشی مدرس دو مفهوم مستقل‌اند. مالک دوره باید توسط مدیریت تعیین شود؛ مدرس فقط از طریق نقش فعال و انتساب همین دوره به محتوای آموزشی آن دسترسی می‌گیرد.</p>
+        <p><strong>مالک فعلی دوره:</strong> {{ $course->owner?->name ?? 'هنوز تعیین نشده است؛ انتشار دوره تا تعیین مالک مسدود می‌ماند.' }}</p>
+        <form method="post" action="{{ route('admin.store.course.owner.update', $product) }}" class="course-inline-fields">
+          @csrf @method('PUT')
+          <select name="owner_user_id" required>
+            <option value="">انتخاب مالک دوره</option>
+            @foreach($availableOwners as $candidateOwner)
+              <option value="{{ $candidateOwner->id }}" @selected((int) $course->owner_user_id === (int) $candidateOwner->id)>{{ $candidateOwner->name }} · {{ $candidateOwner->mobile }}</option>
+            @endforeach
+          </select>
+          <button type="submit" class="store-primary-btn">ثبت مالک دوره</button>
+        </form>
+        <form method="post" action="{{ route('admin.store.course.instructors.store', $product) }}" class="course-inline-fields">
+          @csrf
+          <select name="instructor_id" required>
+            <option value="">انتخاب مدرس دارای نقش فعال</option>
+            @foreach($availableInstructors as $candidate)
+              @if(!$course->instructors->contains('id', $candidate->id))
+                <option value="{{ $candidate->id }}">{{ $candidate->name }} · {{ $candidate->mobile }}</option>
+              @endif
+            @endforeach
+          </select>
+          <button type="submit" class="store-primary-btn">انتساب مدرس به دوره</button>
+        </form>
+        <div class="course-resources">
+          @forelse($course->instructors as $instructor)
+            <div class="course-resource-row">
+              <span><strong>{{ $instructor->name }}</strong> <small>{{ $instructor->mobile }} · @if($courseAuthorization->hasActiveRole($instructor, 'course_instructor') && $courseAuthorization->allows($instructor, 'courses.manage_assigned')) نقش و انتساب فعال @else انتساب ثبت شده، اما نقش یا مجوز مدرس فعال نیست @endif</small></span>
+              <form method="post" action="{{ route('admin.store.course.instructors.destroy', [$product, $instructor]) }}" onsubmit="return confirm('مسئولیت این مدرس از دوره برداشته شود؟')">
+                @csrf @method('DELETE')
+                <button type="submit" class="course-danger-link">لغو انتساب</button>
+              </form>
+            </div>
+          @empty
+            <p>هنوز مدرسی به این دوره منتسب نشده است.</p>
+          @endforelse
+        </div>
+        @php($revokedInstructorAssignments = $course->instructorAssignments->whereNotNull('revoked_at'))
+        @if($revokedInstructorAssignments->isNotEmpty())
+          <details class="course-instructor-history">
+            <summary>مشاهده سوابق انتساب و لغو مدرس‌ها ({{ $revokedInstructorAssignments->count() }})</summary>
+            <div class="course-resources">
+              @foreach($revokedInstructorAssignments->sortByDesc('revoked_at') as $assignment)
+                <div class="course-resource-row">
+                  <span>
+                    <strong>{{ $assignment->instructor?->name ?? 'حساب مدرس حذف‌شده' }}</strong>
+                    <small>
+                      انتساب: {{ $assignment->created_at?->format('Y-m-d H:i') ?? 'نامشخص' }}
+                      · لغو: {{ $assignment->revoked_at?->format('Y-m-d H:i') ?? 'نامشخص' }}
+                      · ثبت‌کننده: {{ $assignment->assigner?->name ?? 'نامشخص' }}
+                      · لغوکننده: {{ $assignment->revoker?->name ?? 'نامشخص' }}
+                    </small>
+                  </span>
+                </div>
+              @endforeach
+            </div>
+          </details>
+        @endif
+      </section>
+    @endif
 
     @if($courseLevelResources->isNotEmpty())
       <section class="store-panel course-resources" aria-labelledby="course-unassigned-assets-title">
@@ -42,7 +129,7 @@
           <div class="course-resource-row">
             <span><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB · {{ $resource->scan_status === 'clean' ? 'آنتی‌ویروس تأیید کرده' : ($resource->scan_status === 'warning' ? 'نیازمند بازبینی امنیتی' : 'بررسی ساختاری تکمیل شده') }}</small></span>
             @if($course->sections->sum(fn($section) => $section->lessons->count()) > 0)
-              <form method="post" action="#" data-intake-resource-attach data-action-template="{{ route('admin.store.course.resources.attach-intake', [$product, '__LESSON__', $resource]) }}" class="course-resource-upload">
+              <form method="post" action="#" data-intake-resource-attach data-action-template="{{ route($routePrefix.'.store.course.resources.attach-intake', [$product, '__LESSON__', $resource]) }}" class="course-resource-upload">
                 @csrf
                 <select name="lesson_id" required>
                   <option value="">انتخاب فصل و جلسه</option>
@@ -64,7 +151,7 @@
 
     <div class="course-curriculum-head"><div><span class="eyebrow">CURRICULUM BUILDER</span><h2>برنامه آموزشی</h2><p>هر فصل می‌تواند چندین جلسه و هر جلسه منابع مستقل داشته باشد.</p></div><div class="course-counts"><b>{{ $course->sections->count() }}</b><span>فصل</span><b>{{ $course->sections->sum(fn($s)=>$s->lessons->count()) }}</b><span>جلسه</span></div></div>
 
-    <form method="post" action="{{ route('admin.store.course.sections.store',$product) }}" class="store-panel course-add-section">
+    <form method="post" action="{{ route($routePrefix.'.store.course.sections.store',$product) }}" class="store-panel course-add-section">
       @csrf
       <strong>افزودن فصل جدید</strong>
       <div class="course-inline-fields"><input name="title" required maxlength="180" placeholder="عنوان فصل؛ مثلاً مبانی و شروع کار"><input name="description" maxlength="2000" placeholder="توضیح کوتاه فصل (اختیاری)"><input type="number" min="0" name="sort_order" placeholder="ترتیب" value="{{ $course->sections->count() }}"></div>
@@ -76,9 +163,9 @@
         <div class="course-section-top">
           <div class="course-section-number">{{ $loop->iteration }}</div>
           <div class="course-section-meta"><h3>{{ $section->title }}</h3><span>{{ $section->lessons->count() }} جلسه · ترتیب {{ $section->sort_order }}</span></div>
-          <form method="post" action="{{ route('admin.store.course.sections.delete',[$product,$section]) }}" onsubmit="return confirm('این فصل و تمام جلسات و منابع آن حذف شوند؟')">@csrf @method('DELETE')<button class="course-danger-link" type="submit">حذف فصل</button></form>
+          <form method="post" action="{{ route($routePrefix.'.store.course.sections.delete',[$product,$section]) }}" onsubmit="return confirm('این فصل و تمام جلسات و منابع آن حذف شوند؟')">@csrf @method('DELETE')<button class="course-danger-link" type="submit">حذف فصل</button></form>
         </div>
-        <form method="post" action="{{ route('admin.store.course.sections.update',[$product,$section]) }}" class="course-section-edit">
+        <form method="post" action="{{ route($routePrefix.'.store.course.sections.update',[$product,$section]) }}" class="course-section-edit">
           @csrf @method('PUT')
           <input name="title" value="{{ $section->title }}" required maxlength="180" aria-label="عنوان فصل">
           <input name="description" value="{{ $section->description }}" maxlength="2000" placeholder="توضیح فصل" aria-label="توضیح فصل">
@@ -91,8 +178,8 @@
             <details class="course-lesson" @if($errors->any()) open @endif>
               <summary><span class="course-lesson-icon"><i class="fa-solid fa-{{ $lesson->lesson_type==='video'?'play':($lesson->lesson_type==='article'?'file-lines':'paperclip') }}"></i></span><span class="course-lesson-title">{{ $lesson->title }}</span><span class="course-lesson-meta">{{ $lesson->lesson_type }} · {{ $lesson->is_published?'منتشر':'پیش‌نویس' }} @if($lesson->is_preview) · نمونه رایگان @endif</span><i class="fa-solid fa-chevron-down"></i></summary>
               <div class="course-lesson-body">
-                <p><a class="store-outline-btn" href="{{ route('admin.store.course.labs.edit',[$product,$lesson]) }}">مدیریت تمرین عملی مرورگری</a></p>
-                <form method="post" action="{{ route('admin.store.course.lessons.update',[$product,$lesson]) }}" class="course-lesson-form">
+                <p><a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.labs.edit',[$product,$lesson]) }}">مدیریت تمرین عملی مرورگری</a></p>
+                <form method="post" action="{{ route($routePrefix.'.store.course.lessons.update',[$product,$lesson]) }}" class="course-lesson-form">
                   @csrf @method('PUT')
                   <label>عنوان جلسه<input name="title" required maxlength="180" value="{{ $lesson->title }}"></label>
                   <label>نوع محتوا<select name="lesson_type">@foreach(['video'=>'ویدئو','audio'=>'صوت','article'=>'متن آموزشی','file'=>'فایل','live'=>'جلسه زنده'] as $v=>$l)<option value="{{ $v }}" @selected($lesson->lesson_type===$v)>{{ $l }}</option>@endforeach</select></label>
@@ -114,20 +201,20 @@
                       @if($resourceReview && hash_equals((string) ($resourceReview['sha256'] ?? ''), (string) $resource->sha256))
                         @include('admin.store.partials.asset-review', ['assetReview' => $resourceReview, 'label' => 'گزارش ناظر منبع درس'])
                       @endif
-                      <form method="post" action="{{ route('admin.store.course.resources.review',[$product,$lesson,$resource]) }}">@csrf<button type="submit" class="store-outline-btn" @disabled(!data_get($product->metadata,'ai_supervisor.enabled',false) || !config('services.product_supervisor.url') || !config('services.product_supervisor.token'))>بررسی هوشمند</button></form>
-                      <form method="post" action="{{ route('admin.store.course.resources.delete',[$product,$lesson,$resource]) }}" onsubmit="return confirm('منبع حذف شود؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف</button></form>
+                      @if($routePrefix === 'admin')<form method="post" action="{{ route($routePrefix.'.store.course.resources.review',[$product,$lesson,$resource]) }}">@csrf<button type="submit" class="store-outline-btn" @disabled(!data_get($product->metadata,'ai_supervisor.enabled',false) || !config('services.product_supervisor.url') || !config('services.product_supervisor.token'))>بررسی هوشمند</button></form>@endif
+                      <form method="post" action="{{ route($routePrefix.'.store.course.resources.delete',[$product,$lesson,$resource]) }}" onsubmit="return confirm('منبع حذف شود؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف</button></form>
                     </div>
                   @empty <p>هنوز منبعی برای این جلسه ثبت نشده است.</p> @endforelse
-                  <form method="post" action="{{ route('admin.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.tar,.gz,.bz2,.docx,.xlsx,.pptx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mov"><button type="submit" class="store-outline-btn">بارگذاری منبع</button></form>
+                  <form method="post" action="{{ route($routePrefix.'.store.course.resources.upload',[$product,$lesson]) }}" enctype="multipart/form-data" class="course-resource-upload">@csrf<input type="file" name="file" required accept=".pdf,.zip,.tar,.gz,.bz2,.docx,.xlsx,.pptx,.txt,.csv,.md,.jpg,.jpeg,.png,.webp,.gif,.mp3,.wav,.ogg,.flac,.m4a,.mp4,.webm,.mov"><button type="submit" class="store-outline-btn">بارگذاری منبع</button></form>
                   <small>حداکثر بارگذاری ۲۵۶ مگابایت؛ بررسی ساختاری داخلی پیش از ثبت انجام می‌شود و بررسی هوشمند هر منبع تا ۲۵ مگابایت اجرا می‌شود. بررسی ساختاری به‌معنای پاک‌بودن آنتی‌ویروس نیست.</small>
                 </div>
-                <form method="post" action="{{ route('admin.store.course.lessons.delete',[$product,$lesson]) }}" onsubmit="return confirm('جلسه و تمام منابع آن حذف شوند؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف جلسه</button></form>
+                <form method="post" action="{{ route($routePrefix.'.store.course.lessons.delete',[$product,$lesson]) }}" onsubmit="return confirm('جلسه و تمام منابع آن حذف شوند؟')">@csrf @method('DELETE')<button type="submit" class="course-danger-link">حذف جلسه</button></form>
               </div>
             </details>
           @endforeach
         </div>
 
-        <form method="post" action="{{ route('admin.store.course.lessons.store',[$product,$section]) }}" class="course-add-lesson">
+        <form method="post" action="{{ route($routePrefix.'.store.course.lessons.store',[$product,$section]) }}" class="course-add-lesson">
           @csrf<strong>افزودن جلسه به این فصل</strong>
           <div class="course-inline-fields"><input name="title" required maxlength="180" placeholder="عنوان جلسه"><select name="lesson_type"><option value="video">ویدئو</option><option value="audio">صوت</option><option value="article">متن آموزشی</option><option value="file">فایل</option><option value="live">جلسه زنده</option></select><input type="url" name="video_url" placeholder="لینک ویدئو (اختیاری)"><input type="number" min="0" name="duration_seconds" placeholder="مدت (ثانیه)" value="0"></div>
           <div class="course-lesson-form">

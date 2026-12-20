@@ -21,7 +21,8 @@ class AdminCoursePrerequisiteController extends Controller
         $course = $this->course($product);
         $course->load('sections.lessons.prerequisite');
 
-        return view('admin.store.course-prerequisites', compact('product', 'course'));
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        return view('admin.store.course-prerequisites', compact('product', 'course', 'routePrefix'));
     }
 
     public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson)

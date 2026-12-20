@@ -7,6 +7,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Models\StoreProductPreview;
 use App\Models\StoreCourse;
+use App\Models\StoreCourseInstructor;
 use App\Models\StoreCourseSection;
 use App\Models\StoreCourseLesson;
 use App\Models\User;
@@ -226,7 +227,10 @@ class ProductPublicationReviewLifecycleTest extends TestCase
     {
         $product = $this->product();
         $product->update(['type' => 'course']);
-        $course = StoreCourse::create(['product_id' => $product->id]);
+        $owner = User::factory()->create();
+        app(AuthorizationService::class)->assignRole($this->admin(), $owner, 'course_instructor', 'own');
+        $course = StoreCourse::create(['product_id' => $product->id, 'owner_user_id' => $owner->id]);
+        StoreCourseInstructor::create(['course_id' => $course->id, 'user_id' => $owner->id, 'assigned_by' => $owner->id]);
         $section = StoreCourseSection::create([
             'course_id' => $course->id,
             'title' => 'بخش اول',

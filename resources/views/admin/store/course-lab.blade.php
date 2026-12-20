@@ -1,14 +1,15 @@
 @extends('layouts.admin')
 @section('admin-content')
+@php($routePrefix = $routePrefix ?? (request()->routeIs('instructor.*') ? 'instructor' : 'admin'))
 <section class="store-page" dir="rtl">
   <div class="store-container">
     <div class="store-section-head">
       <div><span class="eyebrow">محیط تمرین مرورگری</span><h1>{{ $lesson->title }}</h1><p>{{ $product->title }} · نسخه فعلی: {{ $activity?->current_version ?? 'ایجاد نشده' }}</p></div>
-      <a class="store-outline-btn" href="{{ route('admin.store.course.edit', $product) }}">بازگشت به مدیریت دوره</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.edit', $product) }}">بازگشت به مدیریت دوره</a>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
-    <form method="post" action="{{ route('admin.store.course.labs.update', [$product, $lesson]) }}" class="store-panel" style="display:grid;gap:14px">
+    <form method="post" action="{{ route($routePrefix.'.store.course.labs.update', [$product, $lesson]) }}" class="store-panel" style="display:grid;gap:14px">
       @csrf @method('PUT')
       <label>عنوان تمرین<input name="title" required maxlength="180" value="{{ old('title', $version?->title ?? 'تمرین عملی') }}"></label>
       <label>سازگاری دستگاه
