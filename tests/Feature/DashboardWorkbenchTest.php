@@ -7,6 +7,7 @@ use App\Services\DashboardNavigationService;
 use App\Services\DashboardWorkbenchService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
 class DashboardWorkbenchTest extends TestCase
@@ -226,6 +227,27 @@ class DashboardWorkbenchTest extends TestCase
                 ->assertSee('farast-dashboard-nav')
                 ->assertDontSee('class="top premium-header"');
         }
+    }
+
+
+    public function test_parent_navigation_item_stays_active_on_nested_named_routes(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        Route::get('/__navigation-test/admin-users/edit', fn () => 'ok')
+            ->name('admin.users.__navigation_test');
+        app('router')->getRoutes()->refreshNameLookups();
+
+        $route = app('router')->getRoutes()->getByName('admin.users.__navigation_test');
+        $this->assertNotNull($route);
+        request()->setRouteResolver(fn () => $route);
+
+        $navigation = app(DashboardNavigationService::class)->forUser($admin);
+        $items = collect($navigation)->flatMap(fn ($group) => $group['items']);
+        $usersItem = $items->firstWhere('key', 'access.users');
+
+        $this->assertNotNull($usersItem);
+        $this->assertTrue($usersItem['active']);
     }
 
 }
