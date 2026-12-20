@@ -1,0 +1,36 @@
+name: apply-store-category-guard-20261220
+
+on:
+  push:
+    paths:
+      - '.github/workflows/apply-store-category-guard-20261220.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: fix/store-publish-submitted-category-active-20261220
+      - name: Apply controller guard and remove this workflow
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("app/Http/Controllers/AdminStoreController.php")
+          s = p.read_text()
+          old = "                if (! $lockedProduct->category()->where('is_active', true)->exists()) {\n"
+          new = "                // Validate the category being saved, not the one currently persisted:\n                // otherwise a published product can be moved into an inactive category.\n                $publishedCategoryId = $data['category_id'] ?? $lockedProduct->category_id;\n                if (! StoreCategory::query()->whereKey($publishedCategoryId)->where('is_active', true)->exists()) {\n"
+          assert s.count(old) == 1, s.count(old)
+          p.write_text(s.replace(old, new))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          rm .github/workflows/apply-store-category-guard-20261220.yml
+          git add -A
+          git commit -m "fix(store): validate submitted category is active when publishing"
+          git push origin HEAD:fix/store-publish-submitted-category-active-20261220
