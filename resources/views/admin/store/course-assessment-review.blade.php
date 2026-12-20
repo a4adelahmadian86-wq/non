@@ -1,10 +1,11 @@
 @extends('layouts.admin')
 @section('admin-content')
+@php($routePrefix = $routePrefix ?? (request()->routeIs('instructor.*') ? 'instructor' : 'admin'))
 <section class="store-page" dir="rtl">
   <div class="store-container" style="max-width:1080px">
     <div class="store-section-head">
       <div><span class="eyebrow">ارزیابی آموزشی</span><h1>صف بررسی پاسخ‌های تشریحی</h1><p>{{ $product->title }}</p></div>
-      <a class="store-outline-btn" href="{{ route('admin.store.course.assessments.index',$product) }}">بازگشت به آزمون‌ها</a>
+      <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.assessments.index',$product) }}">بازگشت به آزمون‌ها</a>
     </div>
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
@@ -15,7 +16,7 @@
           <div><h2>{{ $attempt->assessment->title }}</h2><p>فراگیر: {{ $attempt->user->name }} · تلاش {{ $attempt->attempt_number }} · ثبت {{ $attempt->submitted_at?->format('Y/m/d H:i') }}</p></div>
           <span class="course-review-badge">در انتظار بررسی</span>
         </header>
-        <form method="post" action="{{ route('admin.store.course.assessments.grade',[$product,$attempt]) }}" style="display:grid;gap:14px">
+        <form method="post" action="{{ route($routePrefix.'.store.course.assessments.grade',[$product,$attempt]) }}" style="display:grid;gap:14px">
           @csrf
           @foreach($attempt->assessment->questions->where('question_type','short_answer') as $question)
             @php($answer = $attempt->answers[(string)$question->id] ?? [])

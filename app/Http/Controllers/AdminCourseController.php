@@ -8,6 +8,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseSection;
 use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
+use App\Models\User;
 use App\Models\StorageManagedFile;
 use App\Services\UploadSecurityService;
 use App\Services\Storage\StorageManager;
@@ -31,7 +32,32 @@ class AdminCourseController extends Controller
     public function edit(StoreProduct $product)
     {
         $course = $this->assertCourse($product);
-        $course->load(['sections.lessons.resources']);
+        $product->loadMissing('seller');
+        $course->load([
+            'sections.lessons.resources',
+            'instructors',
+            'owner',
+            'instructorAssignments.instructor',
+            'instructorAssignments.assigner',
+            'instructorAssignments.revoker',
+        ]);
+        $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
+        $availableInstructors = collect();
+        $availableOwners = collect();
+        if ($routePrefix === 'admin') {
+            $availableOwners = User::query()->where('is_blocked', false)->orderBy('name')->get(['id', 'name', 'mobile']);
+            $availableInstructors = User::query()
+                ->where('is_blocked', false)
+                ->whereIn('id', DB::table('role_assignments')
+                    ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
+                    ->where('roles.key', 'course_instructor')
+                    ->where('roles.is_active', true)
+                    ->where(fn ($query) => $query->whereNull('role_assignments.starts_at')->orWhere('role_assignments.starts_at', '<=', now()))
+                    ->where(fn ($query) => $query->whereNull('role_assignments.expires_at')->orWhere('role_assignments.expires_at', '>', now()))
+                    ->select('role_assignments.user_id'))
+                ->orderBy('name')
+                ->get(['id', 'name', 'mobile']);
+        }
         $courseLevelResources = $product->files()
             ->where('purpose', 'course_resource')
             ->whereNull('course_lesson_id')
@@ -39,7 +65,7 @@ class AdminCourseController extends Controller
             ->orderBy('created_at')
             ->get();
 
-        return view('admin.store.course', compact('product', 'course', 'courseLevelResources'));
+        return view('admin.store.course', compact('product', 'course', 'courseLevelResources', 'routePrefix', 'availableInstructors', 'availableOwners'));
     }
 
     public function update(Request $request, StoreProduct $product)

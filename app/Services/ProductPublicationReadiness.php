@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\StoreProduct;
+use App\Models\User;
+use Illuminate\Support\Facades\DB;
 
 class ProductPublicationReadiness
 {
@@ -37,6 +39,8 @@ class ProductPublicationReadiness
                 $blockers[] = 'نسخه کامل و آماده خوانشگر برای محصول فقط‌خواندنی موجود نیست.';
             }
         } elseif ($product->type === 'course') {
+            $blockers = array_merge($blockers, $this->courseOwnershipBlockers($product));
+
             $hasPublishableLesson = $product->course()
                 ->whereHas('sections.lessons', fn ($query) => $query->publishable())
                 ->exists();
@@ -66,6 +70,50 @@ class ProductPublicationReadiness
         }
 
         return $blockers;
+    }
+
+    public function courseOwnershipBlockers(StoreProduct $product): array
+    {
+        if ($product->type !== 'course') {
+            return [];
+        }
+
+        $blockers = [];
+        $course = $product->course()->first();
+        if (! $course
+            || ! $course->owner_user_id
+            || ! DB::table('users')->where('id', $course->owner_user_id)->where('is_blocked', false)->exists()) {
+            $blockers[] = 'مالک دوره تعیین نشده یا حساب مالک غیرفعال است.';
+        }
+        if (! $course || ! $this->hasActiveInstructor($course->id)) {
+            $blockers[] = 'حداقل یک مدرس مسئول با نقش فعال و انتساب معتبر برای دوره تعیین نشده است.';
+        }
+
+        return $blockers;
+    }
+
+    private function hasActiveInstructor(int $courseId): bool
+    {
+        $instructorIds = DB::table('store_course_instructors')
+            ->where('course_id', $courseId)
+            ->whereNull('revoked_at')
+            ->pluck('user_id');
+
+        $authorization = app(AuthorizationService::class);
+        foreach ($instructorIds as $instructorId) {
+            $instructor = User::query()
+                ->whereKey($instructorId)
+                ->where('is_blocked', false)
+                ->first();
+
+            if ($instructor
+                && $authorization->hasActiveRole($instructor, 'course_instructor')
+                && $authorization->allows($instructor, 'courses.manage_assigned')) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public function hasReadyPrimaryReader(StoreProduct $product): bool

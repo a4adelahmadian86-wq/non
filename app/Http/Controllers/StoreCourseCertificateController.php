@@ -6,6 +6,7 @@ use App\Models\StoreCourseCertificate;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseCertificateService;
 use App\Services\StoreCourseEnrollmentService;
+use App\Services\AuthorizationService;
 use Illuminate\Http\Request;
 
 class StoreCourseCertificateController extends Controller
@@ -42,6 +43,61 @@ class StoreCourseCertificateController extends Controller
                 StoreCourseCertificate::STATUS_REVOKED => 'گواهی قبلی این ثبت‌نام باطل شده است؛ برای صدور مجدد با پشتیبانی آموزشی تماس بگیرید.',
                 default => 'گواهی پایان دوره صادر شد و صفحه استعلام آن در دسترس است.',
             }
+        );
+    }
+
+    public function pending(Request $request, StoreProduct $product, AuthorizationService $authorization)
+    {
+        $this->assertCourseInstructorOrAdmin($request, $product, $authorization);
+        $course = $product->course;
+        $certificates = StoreCourseCertificate::query()
+            ->where('course_id', $course->id)
+            ->where('status', StoreCourseCertificate::STATUS_PENDING_APPROVAL)
+            ->with(['user', 'enrollment'])
+            ->orderBy('created_at')
+            ->paginate(25);
+        $routePrefix = $request->routeIs('instructor.*') ? 'instructor' : 'admin';
+
+        return view('instructor.courses.certificates', compact('product', 'course', 'certificates', 'routePrefix'));
+    }
+
+    public function approve(
+        Request $request,
+        StoreProduct $product,
+        StoreCourseCertificate $certificate,
+        StoreCourseCertificateService $certificates,
+        AuthorizationService $authorization,
+    ) {
+        $this->assertCourseInstructorOrAdmin($request, $product, $authorization);
+        abort_unless((int) $certificate->course_id === (int) $product->course->id, 404);
+
+        $issued = $certificates->approveAfterInstructorReview($certificate, (int) $request->user()->id);
+        app(\App\Services\AuditEventService::class)->record(
+            'store.course.certificate_approved_by_instructor',
+            $request->user()->id,
+            null,
+            'store_course_certificate',
+            $issued->id,
+            ['course_id' => $issued->course_id, 'learner_id' => $issued->user_id],
+            'instructor_workspace'
+        );
+
+        return back()->with('status', 'گواهی پس از بررسی مدرس تأیید و صادر شد.');
+    }
+
+    private function assertCourseInstructorOrAdmin(Request $request, StoreProduct $product, AuthorizationService $authorization): void
+    {
+        abort_unless($product->type === 'course' && $product->course, 404);
+        if ($request->user()?->isAdmin() || $authorization->allows($request->user(), 'store.manage')) {
+            return;
+        }
+
+        abort_unless($authorization->allows($request->user(), 'courses.certificates.approve'), 403);
+        abort_unless(
+            $product->course()
+                ->whereHas('instructors', fn ($query) => $query->where('users.id', $request->user()->id))
+                ->exists(),
+            403
         );
     }
 
