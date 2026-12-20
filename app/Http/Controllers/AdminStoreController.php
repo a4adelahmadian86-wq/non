@@ -865,7 +865,10 @@ class AdminStoreController extends Controller
                         ]);
                     }
                 }
-                if (! $lockedProduct->category()->where('is_active', true)->exists()) {
+                // Validate the category being saved, not the one currently persisted:
+                // otherwise a published product can be moved into an inactive category.
+                $publishedCategoryId = $data['category_id'] ?? $lockedProduct->category_id;
+                if (! StoreCategory::query()->whereKey($publishedCategoryId)->where('is_active', true)->exists()) {
                     throw ValidationException::withMessages(['category_id' => 'برای انتشار محصول، دسته‌بندی آن باید فعال باشد.']);
                 }
                 if ($data['type'] === 'course') {
