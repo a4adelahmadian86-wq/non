@@ -1342,4 +1342,60 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+    public function test_library_course_card_shows_canonical_progress_and_resumes_the_last_opened_lesson(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('library-course-learning-resume', 10000);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->postJson(route('store.course.progress', [$product, $lesson]), ['last_position_seconds' => 125])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => false]);
+
+        $this->get(route('library'))
+            ->assertOk()
+            ->assertSee('پیشرفت جلسات آزادشده')
+            ->assertSee('0٪')
+            ->assertSee('ادامه یادگیری')
+            ->assertSee(route('store.course.lesson', [$product, $lesson]), false);
+
+        $this->postJson(route('store.course.progress', [$product, $lesson]), ['completed' => true])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => true]);
+
+        $this->get(route('library'))
+            ->assertOk()
+            ->assertSee('100٪')
+            ->assertSee('1 از 1 جلسه آزادشده تکمیل شده')
+            ->assertSee(route('store.course.lesson', [$product, $lesson]), false);
+    }
+
+    public function test_library_resume_prefers_next_incomplete_lesson_when_last_opened_lesson_is_complete(): void
+    {
+        $user = $this->makeUser();
+        [$product, , $section, $firstLesson] = $this->makeCourse('library-course-next-incomplete', 10000);
+        $secondLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه دوم',
+            'slug' => 'library-course-next-incomplete-lesson-two',
+            'lesson_type' => 'article',
+            'content' => 'محتوای جلسه دوم',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->postJson(route('store.course.progress', [$product, $firstLesson]), ['completed' => true])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => true]);
+
+        $this->get(route('library'))
+            ->assertOk()
+            ->assertSee('50٪')
+            ->assertSee(route('store.course.lesson', [$product, $secondLesson]), false)
+            ->assertDontSee(route('store.course.lesson', [$product, $firstLesson]), false);
+    }
+
 }
