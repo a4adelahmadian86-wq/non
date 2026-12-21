@@ -60,6 +60,7 @@
   const pageInput=root.querySelector('#reader-page-number');
   const pageTotal=root.querySelector('.reader-page-input span:last-child');
   const zoomLabel=root.querySelector('#reader-zoom-label');
+  const zoomPresetSelect=root.querySelector('#reader-zoom-presets');
   const progress=root.querySelector('#reader-progress');
   const progressBar=root.querySelector('.farast-reader-progress');
   const stage=root.querySelector('#reader-stage');
@@ -426,6 +427,10 @@
 
   const setZoomLabel=()=>{
     if(zoomLabel)zoomLabel.textContent=zoom===0?'تناسب عرض':zoom===-1?'تناسب صفحه':faNumber(Math.round(zoom*100))+'٪';
+    if(zoomPresetSelect){
+      const presetValue=zoom>0?String(Math.round(zoom*100)):'';
+      zoomPresetSelect.value=[...zoomPresetSelect.options].some(option=>option.value===presetValue)?presetValue:'';
+    }
   };
 
   // Paint the account mark into the rendered page bitmap, not only as removable HTML.
@@ -1476,6 +1481,10 @@
     const value=Number(pageInput.value)||1;
     if(isPdf()&&pdfDoc)navigatePdfPage(value).catch(showPdfError);
     else showItem(value-1);
+  });
+  zoomPresetSelect?.addEventListener('change',()=>{
+    const percent=Number(zoomPresetSelect.value);
+    if(Number.isFinite(percent)&&percent>=60&&percent<=250)setZoom(percent/100).catch(showPdfError);
   });
   root.querySelector('#reader-zoom-in')?.addEventListener('click',()=>setZoom(zoom<=0?1.1:zoom+.1).catch(showPdfError));
   root.querySelector('#reader-zoom-out')?.addEventListener('click',()=>setZoom(zoom<=0?.9:zoom-.1).catch(showPdfError));
