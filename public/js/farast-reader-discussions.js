@@ -1,22 +1,34 @@
 (()=> {
   'use strict';
   const root=document.querySelector('[data-reader-root]');
-  const form=document.querySelector('#reader-discussion-form');
-  if(!root||!form)return;
-  const quoteInput=form.querySelector('#reader-discussion-quote');
-  const pageInput=form.querySelector('#reader-discussion-page');
-  const sectionInput=form.querySelector('#reader-discussion-section');
-  const startInput=form.querySelector('#reader-discussion-start');
-  const endInput=form.querySelector('#reader-discussion-end');
-  const contextInput=form.querySelector('#reader-discussion-context');
-  const preview=document.querySelector('#reader-discussion-selection');
-  const textArea=form.querySelector('#reader-discussion-body');
+  if(!root)return;
+  const form=root.querySelector('#reader-discussion-form');
+  const quoteInput=form?.querySelector('#reader-discussion-quote')||null;
+  const pageInput=form?.querySelector('#reader-discussion-page')||null;
+  const sectionInput=form?.querySelector('#reader-discussion-section')||null;
+  const startInput=form?.querySelector('#reader-discussion-start')||null;
+  const endInput=form?.querySelector('#reader-discussion-end')||null;
+  const contextInput=form?.querySelector('#reader-discussion-context')||null;
+  const preview=root.querySelector('#reader-discussion-selection');
+  const textArea=form?.querySelector('#reader-discussion-body')||null;
+  const hasComposeForm=Boolean(form&&quoteInput&&pageInput&&sectionInput&&startInput&&endInput&&contextInput&&textArea);
   const readerPageInput=root.querySelector('#reader-page-number');
   const clampText=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,500);
   const activePage=()=>root.querySelector('.farast-reader-page-item.is-active');
-  const getTextContainer=page=>page?.querySelector('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer],.farast-reader-page-content');
+  const getTextContainer=(page,pageNumber=null)=>{
+    const requestedPage=Number(pageNumber);
+    const targetPage=Number.isInteger(requestedPage)&&requestedPage>0?requestedPage:Math.max(1,Number(readerPageInput?.value)||1);
+    if(page?.querySelector('.farast-pdf-cont-page')){
+      const continuousPage=page.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"]');
+      return continuousPage?.querySelector('.farast-pdf-cont-text')||null;
+    }
+    return page?.querySelector('.farast-pdf-text-layer,.farast-pdf-cont-text,[data-reader-text-layer],.farast-reader-page-content');
+  };
   const clearAnchor=()=>{
-    quoteInput.value='';startInput.value='';endInput.value='';contextInput.value='';
+    if(quoteInput)quoteInput.value='';
+    if(startInput)startInput.value='';
+    if(endInput)endInput.value='';
+    if(contextInput)contextInput.value='';
     if(preview)preview.textContent='ابتدا بخشی از متن را در خوانشگر انتخاب کنید.';
   };
   const updatePdfTextSelection=()=>{
@@ -26,6 +38,7 @@
     });
   };
   const syncSelection=()=>{
+    if(!hasComposeForm)return;
     const selection=window.getSelection();
     if(!selection||selection.isCollapsed)return;
     const quote=clampText(selection.toString());
@@ -45,26 +58,33 @@
     contextInput.value=fullText.slice(Math.max(0,start-120),Math.min(fullText.length,end+120)).slice(0,500);
     if(preview)preview.textContent='نقل‌قول پیوست‌شده · بخش '+(section+1)+' · صفحه '+pageNumber+' · «'+quote.slice(0,180)+(quote.length>180?'…':'')+'»';
   };
-  document.addEventListener('selectionchange',syncSelection);
-  root.addEventListener('mouseup',()=>window.setTimeout(syncSelection,0));
-  root.addEventListener('touchend',()=>window.setTimeout(syncSelection,0),{passive:true});
-  root.addEventListener('farast:reader-page-change',event=>{
-    const page=activePage(),section=Math.max(0,Number(page?.dataset.index)||0);
-    const nextPage=Math.max(1,Number(event.detail?.page)||section+1);
-    const currentPage=Number(pageInput?.value)||0;
-    if(pageInput&&currentPage!==nextPage){
-      pageInput.value=String(nextPage);
-      if(sectionInput)sectionInput.value=String(section);
-      clearAnchor();
-      window.getSelection()?.removeAllRanges();
-    }
+  if(hasComposeForm){
+    document.addEventListener('selectionchange',syncSelection);
+    root.addEventListener('mouseup',()=>window.setTimeout(syncSelection,0));
+    root.addEventListener('touchend',()=>window.setTimeout(syncSelection,0),{passive:true});
+    root.addEventListener('farast:reader-page-change',event=>{
+      const page=activePage(),section=Math.max(0,Number(page?.dataset.index)||0);
+      const nextPage=Math.max(1,Number(event.detail?.page)||section+1);
+      const currentPage=Number(pageInput?.value)||0;
+      if(pageInput&&currentPage!==nextPage){
+        pageInput.value=String(nextPage);
+        if(sectionInput)sectionInput.value=String(section);
+        clearAnchor();
+        window.getSelection()?.removeAllRanges();
+      }
+      updatePdfTextSelection();
+    });
+    root.addEventListener('farast:reader-section-change',event=>{
+      const section=Math.max(0,Number(event.detail?.section)||0);
+      if(sectionInput&&sectionInput.value!==String(section)){
+        sectionInput.value=String(section);
+        clearAnchor();
+        window.getSelection()?.removeAllRanges();
+      }
+      window.setTimeout(updatePdfTextSelection,0);
+    });
     updatePdfTextSelection();
-  });
-  root.addEventListener('farast:reader-section-change',event=>{
-    const section=Math.max(0,Number(event.detail?.section)||0);
-    if(sectionInput.value!==String(section)){sectionInput.value=String(section);clearAnchor();window.getSelection()?.removeAllRanges();}
-    window.setTimeout(updatePdfTextSelection,0);
-  });
+  }
   const findQuoteRange=(container,quote,expectedStart=null)=>{
     if(!container||!quote)return null;
     const walker=document.createTreeWalker(container,NodeFilter.SHOW_TEXT),chars=[],positions=[];let node,rawOffset=0;
@@ -103,34 +123,61 @@
     const currentSection=Math.max(0,Number(activePage()?.dataset.index)||0);
     button.disabled=true;button.setAttribute('aria-busy','true');
     try{
-      if(currentSection!==targetSection){
-        const sectionChanged=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
-        const pageChanged=waitForReaderEvent('farast:reader-page-change',()=>true);
+      const sectionChanged= currentSection!==targetSection;
+      if(sectionChanged){
         const sectionThumb=root.querySelector('.farast-reader-thumb[data-goto="'+targetSection+'"]');
         if(!sectionThumb)throw new Error('Reader section control is unavailable');
+        const sectionReady=waitForReaderEvent('farast:reader-section-change',event=>Number(event.detail?.section)===targetSection);
         sectionThumb.click();
-        await sectionChanged;await pageChanged;
+        await sectionReady;
       }
       const page=activePage();
-      if(page?.classList.contains('is-pdf')&&readerPageInput&&Number(readerPageInput.value)!==targetPage){
-        const changed=waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)===targetPage);
-        readerPageInput.value=String(targetPage);readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));await changed;
+      if(page?.classList.contains('is-pdf')&&readerPageInput){
+        // showItem() announces the section before PDF.js has rendered its first page.
+        // The page-loaded event is the readiness signal for both single-page and continuous modes.
+        const hasContinuousPages=Boolean(page.querySelector('.farast-pdf-cont-page'));
+        const canvas=page.querySelector('.farast-pdf-canvas');
+        if(sectionChanged||(!hasContinuousPages&&(!canvas||!canvas.width||!canvas.height))){
+          await waitForReaderEvent('farast:reader-page-loaded',event=>Number(event.detail?.page)>=1);
+        }
+        if(Number(readerPageInput.value)!==targetPage){
+          const changed=waitForReaderEvent('farast:reader-page-change',event=>Number(event.detail?.page)===targetPage);
+          readerPageInput.value=String(targetPage);
+          readerPageInput.dispatchEvent(new Event('change',{bubbles:true}));
+          await changed;
+        }
+        const continuousPage=page.querySelector('.farast-pdf-cont-page[data-pdf-cont-page="'+targetPage+'"]');
+        if(continuousPage&&continuousPage.dataset.rendered!=='1'){
+          const loaded=waitForReaderEvent('farast:reader-page-loaded',event=>Number(event.detail?.page)===targetPage);
+          continuousPage.scrollIntoView({behavior:'auto',block:'start'});
+          if(continuousPage.dataset.rendered!=='1')await loaded;
+        }
       }
-      const active=activePage(),range=findQuoteRange(getTextContainer(active),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
-      if(range){const selection=window.getSelection();selection.removeAllRanges();selection.addRange(range);range.startContainer.parentElement?.scrollIntoView({behavior:'smooth',block:'center'});}
+      const active=activePage(),range=findQuoteRange(getTextContainer(active,targetPage),button.dataset.quote||'',button.dataset.start===''||button.dataset.start===undefined?null:Number(button.dataset.start));
+      if(range){
+        if(hasComposeForm){
+          const selection=window.getSelection();
+          selection?.removeAllRanges();
+          selection?.addRange(range);
+        }else{
+          // Guests may navigate to a quote, but must not receive a selectable text range.
+          window.getSelection()?.removeAllRanges();
+        }
+        range.startContainer.parentElement?.scrollIntoView({behavior:'smooth',block:'center'});
+      }
       else{active?.scrollIntoView({behavior:'smooth',block:'start'});if(preview)preview.textContent='بخش مربوط باز شد، اما نقل‌قول در متن فعلی پیدا نشد.';}
     }finally{button.disabled=false;button.removeAttribute('aria-busy');}
   };
-  document.querySelectorAll('[data-reader-jump]').forEach(button=>button.addEventListener('click',()=>jumpToDiscussion(button).catch(()=>{
+  root.querySelectorAll('[data-reader-jump]').forEach(button=>button.addEventListener('click',()=>jumpToDiscussion(button).catch(()=>{
     if(preview)preview.textContent='بازکردن محل دیدگاه انجام نشد؛ دوباره تلاش کنید.';
     button.disabled=false;button.removeAttribute('aria-busy');
   })));
-  form.addEventListener('submit',event=>{
-    const quote=clampText(quoteInput.value),section=Number(sectionInput.value);
-    if(quote.length<2||!Number.isInteger(section)||section<0){event.preventDefault();if(preview)preview.textContent='برای پیوند دیدگاه، ابتدا بخشی از متن خوانشگر را انتخاب کنید.';return;}
-    quoteInput.value=quote;
-    if(!textArea.value.trim()){event.preventDefault();textArea.focus();}
-  });
-  updatePdfTextSelection();
-  root.addEventListener('farast:reader-section-change',()=>window.setTimeout(updatePdfTextSelection,0));
+  if(hasComposeForm){
+    form.addEventListener('submit',event=>{
+      const quote=clampText(quoteInput.value),section=Number(sectionInput.value);
+      if(quote.length<2||!Number.isInteger(section)||section<0){event.preventDefault();if(preview)preview.textContent='برای پیوند دیدگاه، ابتدا بخشی از متن خوانشگر را انتخاب کنید.';return;}
+      quoteInput.value=quote;
+      if(!textArea.value.trim()){event.preventDefault();textArea.focus();}
+    });
+  }
 })();
