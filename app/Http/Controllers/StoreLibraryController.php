@@ -15,14 +15,58 @@ use Illuminate\Support\Str;
 
 class StoreLibraryController extends Controller
 {
-    public function index(Request $request)
-    {
+    public function index(
+        Request $request,
+        \\App\\Services\\StoreCourseEnrollmentService $enrollments,
+        \\App\\Services\\StoreCourseProgressService $progress
+    ) {
         $items = StoreLibraryItem::query()
-            ->with(['product', 'file'])
+            ->with(['product.course', 'file'])
             ->where('user_id', $request->user()->id)
             ->whereNull('revoked_at')
             ->latest('granted_at')
             ->paginate(24);
+
+        // Reuse the canonical enrollment and progress services; the library
+        // must not invent its own purchase, access, or completion calculation.
+        $learningByProduct = [];
+        foreach ($items as $item) {
+            $product = $item->product;
+            if (! $product || $product->type !== 'course' || ! $product->course) {
+                continue;
+            }
+
+            $productId = (int) $product->id;
+            if (! array_key_exists($productId, $learningByProduct)) {
+                $enrollment = $enrollments->activeEnrollmentFor($request->user(), $product);
+                if (! $enrollment) {
+                    $learningByProduct[$productId] = null;
+                } else {
+                    $summary = $progress->summarize($enrollment);
+                    $availableLessons = $progress->availableLessons($enrollment);
+                    $completedLessonIds = $enrollment->progress
+                        ->whereNotNull('completed_at')
+                        ->pluck('lesson_id')
+                        ->map(fn ($id): int => (int) $id);
+
+                    $resumeLesson = $availableLessons->firstWhere('id', (int) $enrollment->last_lesson_id);
+                    if (! $resumeLesson) {
+                        $resumeLesson = $availableLessons->first(
+                            fn ($lesson): bool => ! $completedLessonIds->contains((int) $lesson->id)
+                        ) ?? $availableLessons->last();
+                    }
+
+                    $learningByProduct[$productId] = [
+                        'progress_percent' => $summary['progress_percent'],
+                        'completed' => $summary['completed'],
+                        'total' => $summary['total'],
+                        'continue_lesson' => $resumeLesson,
+                    ];
+                }
+            }
+
+            $item->setAttribute('course_learning', $learningByProduct[$productId]);
+        }
 
         return view('store.library', compact('items'));
     }
