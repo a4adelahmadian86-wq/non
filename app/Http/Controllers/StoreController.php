@@ -542,8 +542,12 @@ class StoreController extends Controller
                 $readerReady = $sourceMatches
                     && in_array($document->processing_status, ['completed', 'extracted'], true)
                     && (bool) data_get($structure, 'reader.ready', false);
+                $readerPdfArtifact = ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty())
+                    ? $this->currentReaderPdfArtifact($document, $storage)
+                    : null;
+                $canStreamPdf = $isOriginalPdf || $readerPdfArtifact !== null;
 
-                if ($readerReady && ! $isOriginalPdf && $readerPages->isEmpty()) {
+                if ($readerReady && ! $canStreamPdf && $readerPages->isEmpty()) {
                     // Full page data is unavailable from both the private bundle and SQL.
                     // Never show a sample as if it were the purchased document.
                     return response()
@@ -554,9 +558,9 @@ class StoreController extends Controller
                         ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
                 }
 
-                // A PDF's original, access-controlled source remains readable even when
-                // its optional encrypted extraction bundle cannot be hydrated.
-                if ($readerReady && ($readerPages->isNotEmpty() || $isOriginalPdf)) {
+                // The original PDF or the ingestion-time DOCX PDF remains available
+                // through the same entitlement-checked route when bundle hydration fails.
+                if ($readerReady && ($readerPages->isNotEmpty() || $canStreamPdf)) {
                     $readerDocument = $document;
                     $readerMode = 'document';
                     // Artifact locations may be managed remote volumes; never probe them via a Laravel disk directly.
@@ -614,16 +618,16 @@ class StoreController extends Controller
                         $readerAudioPollUrl = route('store.reader.audio', [$product, $document]).'?version=3';
                     }
 
-                    if ($isOriginalPdf) {
-                        // The original PDF is the visual source. Extracted page text remains
-                        // available for search/accessibility, never as a replacement for the PDF page.
+                    if ($canStreamPdf && ($readerPages->isEmpty() || $isOriginalPdf)) {
+                        // Prefer the original PDF or the private, ingestion-time DOCX PDF
+                        // only when there are no hydrated page records to render.
                         $previews = collect([(object) [
                             'id' => 'reader-pdf-'.$document->id,
                             'kind' => 'reader_source_pdf',
                             'mime' => 'application/pdf',
                             'page_number' => 1,
                             'page_count' => max(1, (int) data_get($structure, 'reader.page_count', $document->page_count)),
-                            'page_label' => 'سند PDF',
+                            'page_label' => $isOriginalPdf ? 'سند PDF' : 'نسخهٔ PDF آماده‌شده از Word',
                             'reader_pdf_url' => route('store.reader.pdf', $product),
                         ]]);
                     } else {
@@ -846,11 +850,25 @@ class StoreController extends Controller
             || $extension === 'pdf'
             || strtolower((string) $file->mime) === 'application/pdf';
 
-        abort_unless($isPdfSource, 415, 'این مسیر فقط برای فایل PDF اصلی است.');
-
-        $disk = $file->disk ?: 'private';
-        $path = (string) $file->path;
-        $size = (int) ($file->size_bytes ?: 0);
+        if ($isPdfSource) {
+            $disk = $file->disk ?: 'private';
+            $path = (string) $file->path;
+            $size = (int) ($file->size_bytes ?: 0);
+        } elseif ($extension === 'docx' && $document->detected_type === 'docx') {
+            // DOCX is served only through its existing private PDF artifact, generated
+            // once during ingestion. Never convert or create files during a read request.
+            $readerPdfArtifact = $this->currentReaderPdfArtifact($document, $storage);
+            abort_unless(
+                $readerPdfArtifact,
+                503,
+                'نسخه PDF خصوصیِ آماده‌شده برای خوانش فایل Word در دسترس نیست.'
+            );
+            $disk = $readerPdfArtifact->disk ?: 'private';
+            $path = (string) $readerPdfArtifact->path;
+            $size = (int) $readerPdfArtifact->size_bytes;
+        } else {
+            abort(415, 'این مسیر فقط برای PDF اصلی یا نسخه PDF خصوصیِ آماده‌شده از فایل Word است.');
+        }
 
         abort_unless($path !== '' && $size > 0 && $storage->exists($disk, $path), 404,
             'فایل PDF اصلی یا نسخه آماده‌شده آن در فضای خصوصی پیدا نشد.');
@@ -927,6 +945,72 @@ class StoreController extends Controller
                 fclose($output);
             }
         }, $status, $headers);
+    }
+
+    /**
+     * Return only the current, ingestion-created private PDF for a DOCX document.
+     * The checksum is bound to the source document; no conversion happens here.
+     */
+    private function currentReaderPdfArtifact(\App\Models\StoreProductDocument $document, StorageManager $storage): ?\App\Models\StoreProductDocumentArtifact
+    {
+        $document->loadMissing('artifacts');
+        $sourceSha = strtolower((string) $document->source_sha256);
+        if (! preg_match('/^[a-f0-9]{64}$/', $sourceSha)) {
+            return null;
+        }
+
+        return $document->artifacts
+            ->where('artifact_type', 'reader_pdf')
+            ->where('version', 1)
+            ->first(function ($artifact) use ($document, $sourceSha, $storage): bool {
+                $artifactSourceSha = strtolower((string) data_get($artifact->metadata_json, 'source_sha256', ''));
+                $artifactSha = strtolower((string) $artifact->sha256);
+                $disk = trim((string) ($artifact->disk ?: 'private'));
+                $path = trim((string) $artifact->path);
+                $size = (int) $artifact->size_bytes;
+
+                if ($artifact->mime !== 'application/pdf'
+                    || ! hash_equals($sourceSha, $artifactSourceSha)
+                    || ! preg_match('/^[a-f0-9]{64}$/', $artifactSha)
+                    || $disk === ''
+                    || $path === ''
+                    || $size < 1
+                    || $size > 25 * 1024 * 1024) {
+                    return false;
+                }
+
+                $managedFile = \App\Models\StorageManagedFile::query()
+                    ->where('source_type', \App\Models\StoreProductDocumentArtifact::class)
+                    ->where('source_id', (int) $artifact->id)
+                    ->where('product_id', (int) $document->product_id)
+                    ->where('file_key', $path)
+                    ->where('mime', 'application/pdf')
+                    ->where('size_bytes', $size)
+                    ->where('checksum', $artifactSha)
+                    ->where('classification', StorageManager::NON_CRITICAL)
+                    ->where('visibility', 'private')
+                    ->whereIn('status', ['active', 'pending_transfer'])
+                    ->first();
+
+                if (! $managedFile
+                    || (bool) data_get($managedFile->metadata, 'reference_pending', true)) {
+                    return false;
+                }
+
+                $managedDisk = $managedFile->storage_volume_id
+                    ? 'storage_volume:'.$managedFile->storage_volume_id
+                    : (string) data_get($managedFile->metadata, 'disk', 'private');
+                if ($managedDisk !== $disk || (! $managedFile->storage_volume_id && $disk !== 'private')) {
+                    return false;
+                }
+
+                try {
+                    return $storage->exists($disk, $path)
+                        && $storage->size($disk, $path) === $size;
+                } catch (\Throwable) {
+                    return false;
+                }
+            });
     }
 
     public function readerPage(StoreProduct $product, int $page, \App\Services\ProductKnowledgeBundleReader $bundleReader)

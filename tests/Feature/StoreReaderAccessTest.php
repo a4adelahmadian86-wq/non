@@ -1224,6 +1224,57 @@ class StoreReaderAccessTest extends TestCase
     }
 
 
+    private function makeReaderPdfBytes(string $text): string
+    {
+        $pdf = new \FPDF();
+        $pdf->AddPage();
+        $pdf->SetFont('Arial', '', 12);
+        $pdf->Cell(0, 10, $text);
+
+        return $pdf->Output('S');
+    }
+
+    private function createManagedReaderPdfArtifact(
+        StoreProductDocument $document,
+        string $pdfBytes,
+        ?string $artifactSourceSha = null,
+        string $visibility = 'private'
+    ): void {
+        $managed = app(StorageManager::class)->storeContents(
+            $pdfBytes,
+            'reader-v1.pdf',
+            'application/pdf',
+            StorageManager::NON_CRITICAL,
+            'store-product-artifact',
+            \App\Models\StoreProductDocumentArtifact::class,
+            null,
+            (int) $document->product_id,
+            $visibility
+        );
+
+        $artifact = $document->artifacts()->create([
+            'artifact_type' => 'reader_pdf',
+            'version' => 1,
+            'disk' => $managed['disk'],
+            'path' => $managed['path'],
+            'mime' => 'application/pdf',
+            'size_bytes' => (int) $managed['size_bytes'],
+            'sha256' => (string) $managed['sha256'],
+            'metadata_json' => [
+                'source_sha256' => $artifactSourceSha ?? $document->source_sha256,
+                'conversion_engine' => 'phpword_dompdf',
+                'generated_once' => true,
+            ],
+        ]);
+
+        app(StorageManager::class)->bindReference(
+            (int) $managed['managed_file_id'],
+            \App\Models\StoreProductDocumentArtifact::class,
+            (int) $artifact->id,
+            (int) $document->product_id
+        );
+    }
+
     private function makeEntitledReaderDocumentWithoutPageRows(string $extension): array
     {
         [$product, $sample] = $this->makePreviewFixture();
@@ -1307,7 +1358,9 @@ class StoreReaderAccessTest extends TestCase
 
     public function test_paid_non_pdf_does_not_silently_fall_back_to_sample_when_bundle_pages_are_unavailable(): void
     {
-        [$product, $sample, $user] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $stalePdfBytes = $this->makeReaderPdfBytes('stale converted document');
+        $this->createManagedReaderPdfArtifact($document, $stalePdfBytes, str_repeat('f', 64));
 
         $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
         $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
@@ -1319,6 +1372,61 @@ class StoreReaderAccessTest extends TestCase
             ->assertSee('محتوای کامل آن در خوانشگر بازیابی نشد')
             ->assertSee('صفحات استخراج‌شده در پایگاه‌داده موجود نیستند')
             ->assertSee('READER_CONTENT_UNAVAILABLE')
+            ->assertDontSee(route('store.preview', $sample), false);
+    }
+
+
+    public function test_paid_docx_uses_preconverted_private_pdf_when_bundle_hydration_fails(): void
+    {
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $pdfBytes = $this->makeReaderPdfBytes('private converted Word PDF');
+        $this->createManagedReaderPdfArtifact($document, $pdfBytes);
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $page = $this->actingAs($user)->get(route('store.reader', $product->slug));
+        $page->assertOk()
+            ->assertSee('data-reader-mode="document"', false)
+            ->assertSee('data-pdf-url="'.route('store.reader.pdf', $product).'"', false)
+            ->assertSee('نسخهٔ PDF آماده‌شده از Word')
+            ->assertDontSee(route('store.preview', $sample), false);
+
+        $head = $this->actingAs($user)->call('HEAD', route('store.reader.pdf', $product));
+        $head->assertOk()
+            ->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('Content-Length', (string) strlen($pdfBytes))
+            ->assertHeader('Accept-Ranges', 'bytes');
+
+        $pdf = $this->actingAs($user)->get(route('store.reader.pdf', $product));
+        $pdf->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->assertSame($pdfBytes, $pdf->streamedContent());
+
+        $range = $this->actingAs($user)
+            ->withHeader('Range', 'bytes=1-7')
+            ->get(route('store.reader.pdf', $product));
+        $range->assertStatus(206)
+            ->assertHeader('Content-Range', 'bytes 1-7/'.strlen($pdfBytes))
+            ->assertHeader('Content-Length', '7');
+        $this->assertSame(substr($pdfBytes, 1, 7), $range->streamedContent());
+    }
+
+
+    public function test_paid_docx_does_not_use_a_public_managed_pdf_artifact_for_fallback(): void
+    {
+        [$product, $sample, $user, $file, $document] = $this->makeEntitledReaderDocumentWithoutPageRows('docx');
+        $publicPdfBytes = $this->makeReaderPdfBytes('public artifact must not be used');
+        $this->createManagedReaderPdfArtifact($document, $publicPdfBytes, null, 'public');
+
+        $bundleReader = \Mockery::mock(ProductKnowledgeBundleReader::class);
+        $bundleReader->shouldReceive('hydrateDocument')->once()->andReturn(false);
+        $this->app->instance(ProductKnowledgeBundleReader::class, $bundleReader);
+
+        $this->actingAs($user)
+            ->get(route('store.reader', $product->slug))
+            ->assertStatus(503)
+            ->assertSee('صفحات استخراج‌شده در پایگاه‌داده موجود نیستند')
             ->assertDontSee(route('store.preview', $sample), false);
     }
 
