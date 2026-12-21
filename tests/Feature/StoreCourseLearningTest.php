@@ -1342,4 +1342,33 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+    public function test_library_course_card_shows_canonical_progress_and_resumes_the_last_opened_lesson(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('library-course-learning-resume', 10000);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->postJson(route('store.course.progress', [$product, $lesson]), ['last_position_seconds' => 125])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => false]);
+
+        $this->get(route('library'))
+            ->assertOk()
+            ->assertSee('پیشرفت جلسات آزادشده')
+            ->assertSee('0٪')
+            ->assertSee('ادامه یادگیری')
+            ->assertSee(route('store.course.lesson', [$product, $lesson]), false);
+
+        $this->postJson(route('store.course.progress', [$product, $lesson]), ['completed' => true])
+            ->assertOk()
+            ->assertJson(['ok' => true, 'completed' => true]);
+
+        $this->get(route('library'))
+            ->assertOk()
+            ->assertSee('100٪')
+            ->assertSee('1 از 1 جلسه آزادشده تکمیل شده')
+            ->assertSee(route('store.course.lesson', [$product, $lesson]), false);
+    }
+
 }
