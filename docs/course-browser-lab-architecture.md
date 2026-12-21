@@ -6,9 +6,11 @@
 
 ## Phase A implementation status
 
-The current implementation PR adds one HTML/CSS/JavaScript activity per existing lesson, administrator authoring, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity/version draft from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
+The current implementation provides one HTML/CSS/JavaScript activity per existing lesson, authoring by store managers and assigned instructors with effective course-scoped permission, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity/version draft from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
 
-The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation. It does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, instructor review queue, output bridge/limits, or automatic grading. Those remain subsequent implementation work and are not represented as completed.
+The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation.
+
+The current Phase A does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, dedicated instructor review/return queue for lab submissions, trusted output bridge/limits, or automatic grading. Those remain subsequent implementation work and are not represented as completed.
 
 ## 1. Product contract
 
@@ -53,6 +55,7 @@ The runtime registry should permit additional adapters later without coupling co
 - Pin runtime and package versions; publish an allowlisted package set per activity rather than allowing arbitrary package installation.
 - Use bounded datasets and execution limits appropriate to mobile devices.
 - For notebook-style Python, evaluate a curated JupyterLite build as a presentation/runtime option, not as the underlying learning-record system.
+- Keep submission snapshots, enrollment identity, review state, and certificate eligibility in the existing server-side learning records.
 
 ### Phase C — advanced environments
 - Evaluate each requested activity against browser APIs, device memory/CPU, storage, network requirements, and existing hosting capacity.
@@ -66,10 +69,10 @@ A submission record should be associated with:
 - The existing course, lesson/lab definition, enrollment, and authenticated learner.
 - An immutable version of the activity definition used for the attempt.
 - A bounded source-file snapshot and its content hashes.
-- Submission time and a lifecycle state (at minimum draft/submitted; reviewed/returned can be added when canonical instructor authorization is integrated).
+- Submission time and a lifecycle state. The current Phase A stores immutable submissions but does not provide a dedicated instructor review/return lifecycle for lab work.
 - Optional client execution metadata, explicitly labeled untrusted.
 
-Do not store secrets, authentication tokens, or arbitrary runtime environment state in a submission. Do not execute submitted code on the Laravel server. Do not mark an assessment or certificate requirement as passed solely because client-side JavaScript reports success. Initial practical submissions can enter an instructor-review workflow; the review action must later use the canonical teacher/responsibility authorization model rather than introducing a parallel teacher role.
+Do not store secrets, authentication tokens, or arbitrary runtime environment state in a submission. Do not execute submitted code on the Laravel server. Do not mark an assessment or certificate requirement as passed solely because client-side JavaScript reports success. A future lab-review action must use the existing canonical instructor assignment and course-scoped authorization model rather than introducing a parallel teacher role.
 
 The server must validate enrollment, lesson ownership, publication and drip/prerequisite availability on every read and write. Enforce request throttling, payload limits, per-enrollment ownership, and append-only submission history where educational evidence must be preserved.
 
@@ -98,11 +101,12 @@ Use Persian RTL interface text around the code editor, but preserve code directi
 
 ## 7. Integration points in the current repository
 
-The current learning implementation already provides:
+The current learning implementation provides:
 - StoreCourse, StoreCourseSection, StoreCourseLesson, and StoreCourseEnrollment.
 - Server-side lesson availability through StoreCourseProgressService, including prerequisite and drip rules.
 - Existing learner lesson routes and views in StoreCourseLearningController and resources/views/store/course-lesson.blade.php.
 - Existing assessment attempts and certificate eligibility/verification.
+- Canonical instructor assignment and scoped authorization for course/lab authoring; the dedicated lab submission review workflow remains unimplemented.
 
 The lab should extend these existing records and flows. It must not create another learner identity, course enrollment, payment path, progress engine, or certificate engine.
 
