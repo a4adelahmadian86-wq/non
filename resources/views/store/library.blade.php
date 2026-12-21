@@ -60,7 +60,32 @@
                                 </div>
                             @endif
                             @if($item->product?->type === 'course')
-                                <a class="store-primary-btn" href="{{ route('store.course.learn',$item->product) }}"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> ورود به دوره</a>
+                                @if($item->course_learning)
+                                    <section class="library-course-progress" aria-label="پیشرفت دوره">
+                                        <div class="library-course-progress-head">
+                                            <span>پیشرفت جلسات آزادشده</span>
+                                            <strong>{{ $item->course_learning['progress_percent'] }}٪</strong>
+                                        </div>
+                                        <div class="library-course-progress-track" role="progressbar"
+                                             aria-valuemin="0" aria-valuemax="100"
+                                             aria-valuenow="{{ $item->course_learning['progress_percent'] }}"
+                                             aria-label="درصد پیشرفت جلسات آزادشده">
+                                            <span style="width:{{ $item->course_learning['progress_percent'] }}%"></span>
+                                        </div>
+                                        <small>{{ number_format($item->course_learning['completed']) }} از {{ number_format($item->course_learning['total']) }} جلسه آزادشده تکمیل شده</small>
+                                    </section>
+                                    <div class="library-course-actions">
+                                        @if($item->course_learning['continue_lesson'])
+                                            <a class="store-primary-btn" href="{{ route('store.course.lesson', [$item->product, $item->course_learning['continue_lesson']]) }}"><i class="fa-solid fa-play" aria-hidden="true"></i> ادامه یادگیری</a>
+                                        @else
+                                            <a class="store-primary-btn" href="{{ route('store.course.learn', $item->product) }}"><i class="fa-solid fa-list-check" aria-hidden="true"></i> مشاهده برنامه آموزشی</a>
+                                            <small>در حال حاضر جلسه‌ای برای این ثبت‌نام آزاد نشده است.</small>
+                                        @endif
+                                        <a class="store-outline-btn" href="{{ route('store.course.learn', $item->product) }}">داشبورد دوره</a>
+                                    </div>
+                                @else
+                                    <div class="library-unavailable" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> دسترسی آموزشی معتبر هنوز آماده نیست؛ وضعیت ثبت‌نام را بررسی کنید.</div>
+                                @endif
                             @elseif($readerOnly)
                                 <a class="store-primary-btn library-read" href="{{ route('store.reader', $item->product->slug) }}"><i class="fa-solid fa-book-open" aria-hidden="true"></i> مطالعه در خوانشگر</a>
                             @elseif($fileAvailable)
@@ -90,6 +115,15 @@
 
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261108-library2">
+<style>
+.library-course-progress{display:grid;gap:7px;margin:12px 0 14px;padding:12px;border:1px solid var(--st-line,#e2e8f0);border-radius:10px;background:#f8fafc}
+.library-course-progress-head{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:.72rem;color:var(--st-muted,#64748b)}
+.library-course-progress-head strong{font-size:.82rem;color:var(--st-ink,#172033)}
+.library-course-progress-track{height:7px;overflow:hidden;border-radius:99px;background:#e2e8f0}
+.library-course-progress-track span{display:block;height:100%;border-radius:inherit;background:#0f9f6e}
+.library-course-progress small,.library-course-actions small{font-size:.68rem;color:var(--st-muted,#64748b)}
+.library-course-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+</style>
 @endpush
 @push('scripts')
 <script>
