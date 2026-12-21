@@ -5,26 +5,27 @@ This module extends the existing course catalog and enrollment model. It does no
 ## Current implementation
 
 - Assessments belong to an existing `store_courses` record and can optionally reference a lesson.
-- Managers create assessments and objective single-choice, multiple-choice, or written-response questions from the course product editor.
-- Assessments remain drafts until a manager explicitly publishes them.
-- Learners can access published assessments only while they have an active enrollment for the same course.
+- Managers and assigned instructors with the required course-scoped permission can create assessments and objective single-choice, multiple-choice, or written-response questions from the course workspace.
+- Assessments remain drafts until an authorized manager or assigned instructor explicitly publishes them.
+- Learners can access published assessments only while they have an active enrollment for the same course and any linked lesson is available under the shared prerequisite/drip rules.
 - Attempt creation is serialized under database locks and enforces the configured attempt limit.
 - Objective answers are scored server-side; written answers enter a manual-review queue. Correct-answer data is hidden from normal question serialization.
-- Submitted attempts preserve their answers, score, and pass result as immutable history. Attempts awaiting manual review allow exactly one controlled transition to a final graded state.
+- Submitted attempts preserve their answers, score and pass result as history. Attempts awaiting manual review allow exactly one controlled transition to a final graded state.
 - Time-limited attempts that are submitted after expiry are finalized as failed rather than left permanently active.
-- Assessment routes are loaded as an extension route file and reuse the existing authentication, product, course, and enrollment records.
+- Assessment routes reuse the existing authentication, product, course, enrollment, and canonical authorization records.
+- Manual written-answer review is available to store managers and to assigned instructors through the instructor workspace. Instructor access is scoped to the exact assigned course and the relevant active permission; it does not grant global store management.
 
 ## Current scope boundary
 
-The current assessment slice supports auto-graded single-choice and multiple-choice questions plus manually graded written answers. Manual review is currently exposed through the existing protected store-admin area; instructor-specific delegated review permissions are not yet wired. Attendance scoring, live-class attendance records, certificate issuance, question banks, randomization, and proctoring remain follow-up work and must not be represented as completed.
+The current assessment slice supports server-side auto-grading for single-choice and multiple-choice questions plus manually graded written answers. It does not currently provide question banks, randomized question selection, proctoring, appeals, or a general rubric/portfolio assessment engine. Attendance and certificate eligibility are handled by their connected learning domains; they are not separate assessment engines.
 
 ## Routes
 
 - Admin assessment setup: `/admin/store/{product}/course/assessments`
 - Admin written-answer review: `/admin/store/{product}/course/assessments/review`
+- Assigned instructor assessment setup/review: `/instructor/courses/{product}/course/assessments`
+- Assigned instructor written-answer review: `/instructor/courses/{product}/course/assessments/review`
 - Learner: `/my-courses/{product}/assessments/{assessment}`
-
-The admin link is also available from the existing store product editor for course products.
 
 ## Data
 
