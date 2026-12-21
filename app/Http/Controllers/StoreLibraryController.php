@@ -51,12 +51,17 @@ class StoreLibraryController extends Controller
                         ->pluck('lesson_id')
                         ->map(fn ($id): int => (int) $id);
 
-                    $resumeLesson = $availableLessons->firstWhere('id', (int) $enrollment->last_lesson_id);
-                    if (! $resumeLesson) {
-                        $resumeLesson = $availableLessons->first(
-                            fn ($lesson): bool => ! $completedLessonIds->contains((int) $lesson->id)
-                        ) ?? $availableLessons->last();
-                    }
+                    $lastLesson = $availableLessons->firstWhere('id', (int) $enrollment->last_lesson_id);
+                    $resumeLesson = $lastLesson
+                        && ! $completedLessonIds->contains((int) $lastLesson->id)
+                            ? $lastLesson
+                            : $availableLessons->first(
+                                fn ($lesson): bool => ! $completedLessonIds->contains((int) $lesson->id)
+                            );
+
+                    // When every currently released lesson is complete, keep a
+                    // useful route back to the last available lesson/dashboard.
+                    $resumeLesson ??= $lastLesson ?? $availableLessons->last();
 
                     $learningByProduct[$productId] = [
                         'progress_percent' => $summary['progress_percent'],
