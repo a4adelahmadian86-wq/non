@@ -7,6 +7,8 @@ use App\Models\StoreLibraryItem;
 use App\Models\StoreProductFile;
 use App\Models\StoreProduct;
 use App\Services\Storage\StorageManager;
+use App\Services\StoreCourseEnrollmentService;
+use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -17,8 +19,8 @@ class StoreLibraryController extends Controller
 {
     public function index(
         Request $request,
-        \\App\\Services\\StoreCourseEnrollmentService $enrollments,
-        \\App\\Services\\StoreCourseProgressService $progress
+        StoreCourseEnrollmentService $enrollments,
+        StoreCourseProgressService $progress
     ) {
         $items = StoreLibraryItem::query()
             ->with(['product.course', 'file'])
