@@ -1,14 +1,14 @@
 # Browser Lab — Phase A (HTML/CSS/JavaScript)
 
 ## Scope
-This slice adds a browser-native practice activity to an existing published course lesson. It reuses the canonical course, lesson, enrollment, learner identity, access window, lesson-release policy, and audit event service. It does not create a separate LMS, account, grading engine, runtime service, or paid dependency.
+This slice adds a browser-native practice activity to an existing published course lesson. It reuses the canonical course, lesson, enrollment, learner identity, access window, lesson-release policy, instructor assignment, and audit event service. It does not create a separate LMS, account, grading engine, runtime service, or paid dependency.
 
 ## Authoring and versioning
-- A store administrator configures one activity per lesson from the existing course editor.
+- A user with the existing store-management authority or an assigned instructor with the required course-scoped permission configures one activity per lesson from the existing course workspace.
+- Instructor access is enforced by the canonical active role/permission and assignment to the exact course; no parallel instructor role is introduced.
 - Every content, device-compatibility, or activation change creates an immutable activity version.
 - The author declares the minimum device profile (any compatible browser, tablet-or-larger, desktop recommended, or desktop required); the learner sees it before starting.
 - Existing versions and learner submissions are retained; lessons with activities are archived rather than physically deleted.
-- Instructor-scoped authoring remains gated until the canonical instructor responsibility and authorization lifecycle is merged and integrated. No parallel instructor role is introduced.
 
 ## Learner execution
 - The learner edits HTML/CSS/JavaScript in the existing lesson experience.
@@ -19,9 +19,10 @@ This slice adds a browser-native practice activity to an existing published cour
 - This is appropriate for browser-compatible front-end activities, not arbitrary desktop software, operating systems, GPU workloads, raw networking, or multi-process environments.
 - No submitted code is executed on the Laravel server.
 
-## Submission record
+## Submission record and current boundary
 - Each save creates a new immutable revision linked to the activity version, enrollment, and authenticated learner.
 - Client-side output and code are untrusted learner submissions, not proof of identity or high-stakes assessment.
+- The current Phase A submission is a durable learner snapshot. A dedicated instructor review/return workflow, multi-file project workspace, trusted output bridge, automated grading, and runtime adapters beyond HTML/CSS/JavaScript are not part of the current implementation and must not be represented as completed.
 - Assessment, grading, and certificates continue to use their existing server-side workflows; this phase does not infer a grade from browser output.
 
 ## Cost and operations
