@@ -83,6 +83,9 @@
                                         @endif
                                         <a class="store-outline-btn" href="{{ route('store.course.learn', $item->product) }}">داشبورد دوره</a>
                                     </div>
+                                @elseif(!$item->product?->course)
+                                    <a class="store-primary-btn" href="{{ route('store.course.learn', $item->product) }}"><i class="fa-solid fa-graduation-cap" aria-hidden="true"></i> ورود به دوره</a>
+                                    <small class="library-course-legacy-note">اطلاعات ساختار دوره هنوز در دسترس نیست؛ در صورت بروز خطا، وضعیت دوره را از پشتیبانی پیگیری کنید.</small>
                                 @else
                                     <div class="library-unavailable" role="status"><i class="fa-solid fa-circle-info" aria-hidden="true"></i> دسترسی آموزشی معتبر هنوز آماده نیست؛ وضعیت ثبت‌نام را بررسی کنید.</div>
                                 @endif
@@ -122,7 +125,7 @@
 .library-course-progress-track{height:7px;overflow:hidden;border-radius:99px;background:#e2e8f0}
 .library-course-progress-track span{display:block;height:100%;border-radius:inherit;background:#0f9f6e}
 .library-course-progress small,.library-course-actions small{font-size:.68rem;color:var(--st-muted,#64748b)}
-.library-course-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.library-course-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}\n.library-course-legacy-note{display:block;margin-top:7px;font-size:.68rem;color:var(--st-muted,#64748b)}
 </style>
 @endpush
 @push('scripts')
