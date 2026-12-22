@@ -1019,6 +1019,23 @@ class StoreReaderAccessTest extends TestCase
     }
 
 
+    public function test_product_description_renders_inside_the_shared_reader(): void
+    {
+        [$product] = $this->makePreviewFixture();
+        $product->update([
+            'description' => 'توضیح کامل محصول که باید داخل خوانشگر نمایش داده شود.',
+            'short_description' => null,
+        ]);
+
+        $this->get(route('store.product', $product->slug))
+            ->assertOk()
+            ->assertSee('data-reader-root', false)
+            ->assertSee('data-product-id="product-description-'.$product->id.'"', false)
+            ->assertSee('farast-reader--embed', false)
+            ->assertSee('/js/farast-reader.js', false)
+            ->assertSee('توضیح کامل محصول که باید داخل خوانشگر نمایش داده شود.');
+    }
+
     public function test_product_detail_shows_only_recorded_product_and_file_metadata(): void
     {
         [$product] = $this->makePreviewFixture();

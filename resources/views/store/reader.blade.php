@@ -146,12 +146,12 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107reader1">
 <link rel="stylesheet" href="/vendor/pdfjs/legacy/web/pdf_viewer.css?v=6.5.438">
-<link rel="stylesheet" href="/css/farast-reader.css?v=20261214readersidebartabs1">
+<link rel="stylesheet" href="/css/farast-reader.css?v=20261222lessonreader1">
 @endpush
 
 @push('scripts')
 <script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
-<script src="/js/farast-reader.js?v=20261214readersidebartabs1"></script>
+<script src="/js/farast-reader.js?v=20261222lessonreader1"></script>
 <script src="/js/farast-reader-personal-tools.js?v=20261111prefs1" defer></script>
 <script src="/js/farast-reader-audio.js?v=20261116stop1" defer></script>
 <script src="/js/farast-reader-document.js?v=20261117requestlifecycle1" defer></script>

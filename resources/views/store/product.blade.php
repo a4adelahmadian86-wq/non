@@ -130,7 +130,31 @@
         @if(filled($product->description) || filled($product->short_description))
           <article class="store-panel" id="store-product-description">
             <h2>{{ $product->type === 'course' ? 'درباره این دوره' : 'درباره این فایل' }}</h2>
-            <div class="body">{!! nl2br(e($product->description ?: $product->short_description)) !!}</div>
+            <section class="farast-reader farast-reader--embed" dir="rtl" data-reader-root data-theme="dark" data-product-id="product-description-{{ $product->id }}" data-reader-mode="product" aria-label="توضیحات محصول">
+              <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه توضیحات">
+                <div class="farast-reader-toolgroup">
+                  <button type="button" id="reader-zoom-out" class="reader-tool" title="کوچک‌نمایی" aria-label="کوچک‌نمایی"><i class="fa-solid fa-minus"></i></button>
+                  <output id="reader-zoom-label" class="reader-zoom-label">۱۰۰٪</output>
+                  <button type="button" id="reader-zoom-in" class="reader-tool" title="بزرگ‌نمایی" aria-label="بزرگ‌نمایی"><i class="fa-solid fa-plus"></i></button>
+                  <button type="button" id="reader-fit" class="reader-tool reader-tool-wide" aria-label="تناسب عرض" title="تناسب عرض"><i class="fa-solid fa-arrows-left-right-to-line" aria-hidden="true"></i><span class="reader-tool-label">تناسب عرض</span></button>
+                </div>
+                <div class="farast-reader-toolgroup">
+                  <button type="button" id="reader-theme" class="reader-tool" title="تغییر پوسته" aria-label="تغییر پوسته"><i class="fa-solid fa-sun"></i></button>
+                </div>
+              </nav>
+              <div class="farast-reader-progress" role="progressbar" aria-label="پیشرفت مطالعه توضیحات" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="reader-progress"></span></div>
+              <main class="farast-reader-canvas" id="reader-stage" aria-label="توضیحات محصول">
+                <div class="farast-reader-pages" id="reader-pages">
+                  <article class="farast-reader-page-item is-active" data-index="0" data-reader-page="1">
+                    <div class="farast-reader-page-content">
+                      <div class="farast-reader-document farast-reader-lesson-document" data-reader-document-page aria-label="متن توضیحات">
+                        <div class="farast-pdf-text-layer" data-reader-text-layer><div class="body">{!! nl2br(e($product->description ?: $product->short_description)) !!}</div></div>
+                      </div>
+                    </div>
+                  </article>
+                </div>
+              </main>
+            </section>
           </article>
         @else
           <span id="store-product-description" aria-hidden="true"></span>
@@ -336,6 +360,7 @@
 #store-product-sample,#store-product-description,#store-product-curriculum,#store-product-details,#store-buy-card,#store-discussions{scroll-margin-top:112px}
 @media(max-width:960px){.store-detail-grid>.store-buy-card{order:-1}}
 </style>
+<link rel="stylesheet" href="/css/farast-reader.css?v=20261222lessonreader1">
 @endpush
 @push('scripts')
 <script>
@@ -420,4 +445,8 @@
   }));
 })();
 </script>
+@endpush
+@push('scripts')
+<script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
+<script src="/js/farast-reader.js?v=20261222lessonreader1"></script>
 @endpush

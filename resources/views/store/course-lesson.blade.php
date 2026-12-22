@@ -7,7 +7,7 @@
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
     <article class="store-panel course-lesson-content">
       @if($lesson->video_url)<div class="course-external-media"><i class="fa-solid fa-circle-play"></i><span>محتوای ویدئویی این جلسه</span><a href="{{ $lesson->video_url }}" target="_blank" rel="noopener noreferrer">باز کردن پخش‌کننده امن در تب جدید</a></div>@endif
-      @if($lesson->content)
+      @if($lesson->content || ($labVersion?->instructions ?? null))
         <section class="farast-reader farast-reader--lesson" dir="rtl" data-reader-root data-theme="dark" data-product-id="course-lesson-{{ $lesson->id }}" data-reader-mode="lesson" aria-label="متن جلسه">
           <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه جلسه">
             <div class="farast-reader-toolgroup">
@@ -31,7 +31,10 @@
               <article class="farast-reader-page-item is-active" data-index="0" data-reader-page="1">
                 <div class="farast-reader-page-content">
                   <div class="farast-reader-document farast-reader-lesson-document" data-reader-document-page aria-label="محتوای جلسه">
-                    <div class="farast-pdf-text-layer" data-reader-text-layer><div class="body">{!! nl2br(e($lesson->content)) !!}</div></div>
+                    <div class="farast-pdf-text-layer" data-reader-text-layer>
+                      @if($lesson->content)<div class="body">{!! nl2br(e($lesson->content)) !!}</div>@endif
+                      @if($labVersion?->instructions ?? null)<div class="reader-lesson-lab-instructions"><h3>دستورالعمل تمرین عملی</h3><div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div></div>@endif
+                    </div>
                   </div>
                 </div>
               </article>
@@ -43,7 +46,6 @@
       @if($labActivity && $labVersion)
         <section class="course-panel course-browser-lab" style="margin-top:20px">
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
-          @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
