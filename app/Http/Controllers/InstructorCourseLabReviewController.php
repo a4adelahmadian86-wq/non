@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreCourseLabSubmissionReview;
 use App\Models\StoreProduct;
+use App\Models\StoreCourse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -13,8 +14,10 @@ class InstructorCourseLabReviewController extends Controller
 {
     private function assertCourse(StoreProduct $product): int
     {
-        abort_unless($product->type === 'course' && $product->course, 404);
-        return (int) $product->course->id;
+        abort_unless($product->type === 'course', 404);
+        $courseId = StoreCourse::query()->where('product_id', $product->id)->value('id');
+        abort_unless($courseId, 404);
+        return (int) $courseId;
     }
 
     public function index(StoreProduct $product)
