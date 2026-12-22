@@ -26,7 +26,24 @@ class CapabilityService
         'daily_ai_requests' => 20,
     ];
 
+    /** @var array<string,array> forUser() results within one service instance */
+    private array $userCache = [];
+
     public function forUser(?User $user): array
+    {
+        $cacheKey = $user?->getKey() !== null
+            ? 'u'.$user->getKey()
+            : 'guest';
+        $flagKey = $user ? ($user->is_blocked ? 'b' : ($user->isAdmin() ? 'a' : 'n')) : 'g';
+        $cacheKey .= ':'.$flagKey;
+        if (array_key_exists($cacheKey, $this->userCache)) {
+            return $this->userCache[$cacheKey];
+        }
+
+        return $this->userCache[$cacheKey] = $this->computeForUser($user);
+    }
+
+    private function computeForUser(?User $user): array
     {
         if ($user?->is_blocked) {
             return array_merge(self::DEFAULTS, array_fill_keys(self::BOOLEAN_KEYS, false), [
@@ -69,6 +86,11 @@ class CapabilityService
             if ($override->{$key} !== null) $global[$key] = $override->{$key};
         }
         return $global + ['unlimited' => false];
+    }
+
+    public function clearCache(): void
+    {
+        $this->userCache = [];
     }
 
     public function allowed(?User $user, string $key): bool

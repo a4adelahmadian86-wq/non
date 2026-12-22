@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Services\AuthorizationService;
+use App\Services\CapabilityService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
@@ -79,6 +80,50 @@ class AuthorizationPermissionCacheTest extends TestCase
 
         $authorization->revokeRoleAssignment($admin, (int) $assignment->id);
         $this->assertFalse($authorization->allows($user, 'documents.view'));
+    }
+
+    public function test_repeated_decisions_do_not_requery_assignments_grants_or_permission_ids(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $authorization = app(AuthorizationService::class);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $this->assertTrue($authorization->allows($user, 'documents.view'));
+        $this->assertTrue($authorization->allows($user, 'documents.create'));
+        $this->assertTrue($authorization->allows($user, 'documents.edit'));
+        $this->assertTrue($authorization->allowsWithinEffectiveScope($user, 'documents.view', 'own'));
+        $this->assertTrue($authorization->allowsWithinEffectiveScope($user, 'documents.create', 'own'));
+
+        $countContaining = fn (string $needle): int => count(array_filter($queries, fn ($sql) => str_contains($sql, $needle)));
+
+        $this->assertLessThanOrEqual(1, $countContaining('"permissions"'));
+        $this->assertLessThanOrEqual(1, $countContaining('"user_permission_grants"'));
+        $this->assertLessThanOrEqual(2, $countContaining('"role_assignments"'));
+    }
+
+    public function test_capabilities_are_loaded_once_per_service_instance(): void
+    {
+        $user = User::factory()->create(['role' => User::ROLE_EMPLOYEE]);
+        $capabilities = app(CapabilityService::class);
+
+        $queries = [];
+        DB::listen(function ($query) use (&$queries): void {
+            $queries[] = $query->sql;
+        });
+
+        $capabilities->forUser($user);
+        $afterFirst = $queries;
+        $capabilities->forUser($user);
+        $capabilities->allowed($user, 'can_type');
+
+        $siteSettingQueries = fn (array $list): int => count(array_filter($list, fn ($sql) => str_contains($sql, 'site_settings')));
+
+        $this->assertSame($siteSettingQueries($afterFirst), $siteSettingQueries($queries));
     }
 
 }

@@ -27,6 +27,9 @@ class AdminConsoleService
     public const SCOPE_TEAM = ResolveAdminScope::SCOPE_TEAM;
     public const SCOPE_OWN = ResolveAdminScope::SCOPE_OWN;
 
+    /** @var array<string,bool> */
+    private array $sectionDecisionCache = [];
+
     public function __construct(private readonly AuthorizationService $authorization)
     {
     }
@@ -46,13 +49,18 @@ class AdminConsoleService
         }
 
         $scope = request()->attributes->get('farast.scope') ?? self::scopeOf($user);
+        $cacheKey = ($user->getKey() ?? spl_object_id($user)).':'.$scope.':'.$section;
+        if (array_key_exists($cacheKey, $this->sectionDecisionCache)) {
+            return $this->sectionDecisionCache[$cacheKey];
+        }
+
         $def = config("farast_admin.sections.$section");
         if (! is_array($def)) {
-            return $user->isAdmin() && $scope === self::SCOPE_GLOBAL;
+            return $this->sectionDecisionCache[$cacheKey] = $user->isAdmin() && $scope === self::SCOPE_GLOBAL;
         }
 
         if (! $this->authorization->allowsWithinEffectiveScope($user, $def['permission'], $scope)) {
-            return false;
+            return $this->sectionDecisionCache[$cacheKey] = false;
         }
 
         $rank = config('farast_admin.scope_rank', ['global' => 0, 'organization' => 1, 'team' => 2, 'own' => 3]);
@@ -60,7 +68,7 @@ class AdminConsoleService
         $requiredRank = $rank[$def['min_scope']] ?? 3;
 
         // نقش مدیر نیز از scope محدودترِ تنظیم‌شده در middleware تبعیت می‌کند.
-        return $userRank <= $requiredRank;
+        return $this->sectionDecisionCache[$cacheKey] = $userRank <= $requiredRank;
     }
 
     /**

@@ -23,6 +23,13 @@ class AuthorizationService
 
     private array $permissionIds = [];
     private array $decisionCache = [];
+    private array $tableExistsCache = [];
+    private array $assignmentsCache = [];
+    private array $directGrantsCache = [];
+    private array $directGrantsByUserCache = [];
+    private ?array $permissionKeyIds = null;
+    private array $roleKeysCache = [];
+    private array $legacyRolePermissionCache = [];
 
     public const PERMISSIONS = [
         'dashboard.view','users.view','users.create','users.edit','users.delete','users.suspend',
@@ -280,11 +287,7 @@ class AuthorizationService
                 return true;
             }
 
-            $permissionId = $this->permissionId($permission);
-            if ($permissionId === null || ! RolePermission::query()
-                ->where('role', $user->role)
-                ->where('permission_id', $permissionId)
-                ->exists()) {
+            if (! $this->legacyRoleAllows($user, $permission)) {
                 return false;
             }
 
@@ -321,10 +324,7 @@ class AuthorizationService
             return false;
         }
 
-        $roleKeysWithPermission = RolePermission::query()
-            ->where('permission_id', $permissionId)
-            ->pluck('role')
-            ->flip();
+        $roleKeysWithPermission = $this->roleKeysWithPermission($permissionId);
         $permissionAssignments = $assignments->filter(
             fn (object $assignment): bool => $roleKeysWithPermission->has($assignment->role_key)
         );
@@ -462,10 +462,7 @@ class AuthorizationService
             return true;
         }
 
-        $permissionId = $this->permissionId($permission);
-        return $permissionId !== null
-            && RolePermission::query()->where('role', $user->role)
-                ->where('permission_id', $permissionId)->exists();
+        return $this->legacyRoleAllows($user, $permission);
     }
 
     /**
@@ -504,9 +501,7 @@ class AuthorizationService
             return true;
         }
 
-        $permissionId = $this->permissionId($permission);
-        if ($permissionId === null || ! RolePermission::query()
-            ->where('role', $user->role)->where('permission_id', $permissionId)->exists()) {
+        if (! $this->legacyRoleAllows($user, $permission)) {
             return false;
         }
 
@@ -792,10 +787,7 @@ class AuthorizationService
         $manageableAssignments = $accessPermissionId === null
             ? collect()
             : $actorAssignments->filter(
-                fn (object $assignment): bool => RolePermission::query()
-                    ->where('role', $assignment->role_key)
-                    ->where('permission_id', $accessPermissionId)
-                    ->exists()
+                fn (object $assignment): bool => $this->roleKeysWithPermission($accessPermissionId)->has($assignment->role_key)
             );
         $directManagementGrants = $this->activeDirectGrants($actor, 'access.manage')
             ->where('effect', 'allow');
@@ -1003,7 +995,7 @@ class AuthorizationService
         array $context = [],
         ?Request $request = null,
     ): void {
-        $this->decisionCache = [];
+        $this->clearCaches();
         DB::table('access_audit_logs')->insert([
             'actor_id' => $actor?->getKey(),
             'subject_id' => $subject?->getKey(),
@@ -1065,7 +1057,7 @@ class AuthorizationService
                 }
             }
 
-            if (DB::getSchemaBuilder()->hasTable('roles')) {
+            if ($this->tableExists('roles')) {
                 DB::table('roles')->insertOrIgnore([
                     'key' => $role,
                     'name' => str($role)->replace('_', ' ')->title()->toString(),
@@ -1076,8 +1068,26 @@ class AuthorizationService
                 ]);
             }
         }
+        $this->clearCaches();
+    }
+
+    /**
+     * Drop every in-process authorization cache. Caches live on the service
+     * instance for the duration of one resolution graph; every mutating
+     * method calls audit(), which flushes them so later checks in the same
+     * process see the new state.
+     */
+    public function clearCaches(): void
+    {
         $this->permissionIds = [];
         $this->decisionCache = [];
+        $this->tableExistsCache = [];
+        $this->assignmentsCache = [];
+        $this->directGrantsCache = [];
+        $this->directGrantsByUserCache = [];
+        $this->permissionKeyIds = null;
+        $this->roleKeysCache = [];
+        $this->legacyRolePermissionCache = [];
     }
 
     private function activeUser(?User $user): bool
@@ -1087,40 +1097,85 @@ class AuthorizationService
 
     private function permissionId(string $permission): ?int
     {
+        if ($this->permissionKeyIds === null) {
+            $this->permissionKeyIds = $this->tableExists('permissions')
+                ? Permission::query()->pluck('id', 'key')->map(fn ($id) => (int) $id)->all()
+                : [];
+        }
+
         if (! array_key_exists($permission, $this->permissionIds)) {
-            $this->permissionIds[$permission] = Permission::query()->where('key', $permission)->value('id');
+            $this->permissionIds[$permission] = $this->permissionKeyIds[$permission] ?? null;
         }
 
         return $this->permissionIds[$permission] ? (int) $this->permissionIds[$permission] : null;
     }
 
+    private function tableExists(string $table): bool
+    {
+        return $this->tableExistsCache[$table] ??= DB::getSchemaBuilder()->hasTable($table);
+    }
+
+    private function roleKeysWithPermission(int $permissionId)
+    {
+        return $this->roleKeysCache[$permissionId] ??= RolePermission::query()
+            ->where('permission_id', $permissionId)
+            ->pluck('role')
+            ->flip();
+    }
+
+    private function legacyRoleAllows(User $user, string $permission): bool
+    {
+        $permissionId = $this->permissionId($permission);
+        if ($permissionId === null) {
+            return false;
+        }
+
+        $cacheKey = $user->role.':'.$permissionId;
+        return $this->legacyRolePermissionCache[$cacheKey] ??= RolePermission::query()
+            ->where('role', $user->role)
+            ->where('permission_id', $permissionId)
+            ->exists();
+    }
+
     private function activeDirectGrants(User $user, string $permission)
     {
+        $cacheKey = ($user->getKey() ?? spl_object_id($user)).':'.$permission;
+        if (array_key_exists($cacheKey, $this->directGrantsCache)) {
+            return $this->directGrantsCache[$cacheKey];
+        }
+
         $id = $this->permissionId($permission);
         if ($id === null) {
-            return collect();
+            return $this->directGrantsCache[$cacheKey] = collect();
         }
 
-        if (! DB::getSchemaBuilder()->hasTable('user_permission_grants')) {
-            return collect();
+        if (! $this->tableExists('user_permission_grants')) {
+            return $this->directGrantsCache[$cacheKey] = collect();
         }
 
-        return DB::table('user_permission_grants')
+        $userKey = (string) ($user->getKey() ?? spl_object_id($user));
+        $allGrants = $this->directGrantsByUserCache[$userKey] ??= DB::table('user_permission_grants')
             ->where('user_id', $user->id)
-            ->where('permission_id', $id)
             ->whereIn('effect', ['allow', 'deny'])
             ->where(fn ($query) => $query->whereNull('starts_at')->orWhere('starts_at', '<=', now()))
             ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
             ->get();
+
+        return $this->directGrantsCache[$cacheKey] = $allGrants->where('permission_id', $id)->values();
     }
 
     private function activeAssignments(User $user)
     {
-        if (! DB::getSchemaBuilder()->hasTable('role_assignments') || ! DB::getSchemaBuilder()->hasTable('roles')) {
-            return collect();
+        $cacheKey = (string) ($user->getKey() ?? spl_object_id($user));
+        if (array_key_exists($cacheKey, $this->assignmentsCache)) {
+            return $this->assignmentsCache[$cacheKey];
         }
 
-        return DB::table('role_assignments')
+        if (! $this->tableExists('role_assignments') || ! $this->tableExists('roles')) {
+            return $this->assignmentsCache[$cacheKey] = collect();
+        }
+
+        return $this->assignmentsCache[$cacheKey] = DB::table('role_assignments')
             ->join('roles', 'roles.id', '=', 'role_assignments.role_id')
             ->where('role_assignments.user_id', $user->id)
             ->where('roles.is_active', true)
@@ -1137,9 +1192,9 @@ class AuthorizationService
             return false;
         }
 
+        $roleKeys = $this->roleKeysWithPermission($id);
         foreach ($assignments as $assignment) {
-            if (RolePermission::query()->where('role', $assignment->role_key)
-                ->where('permission_id', $id)->exists()) {
+            if ($roleKeys->has($assignment->role_key)) {
                 return true;
             }
         }
