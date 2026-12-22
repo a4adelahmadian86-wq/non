@@ -16,7 +16,7 @@ class CourseLabFileSet
      *
      * @return array<string, string>
      */
-    public function normalize(?string $json, string $legacyHtml = ''): array
+    public function normalize(?string $json, string $legacyHtml = '', string $errorField = 'starter_files_json'): array
     {
         if ($json === null || trim($json) === '') {
             return ['index.html' => $legacyHtml];
@@ -26,13 +26,13 @@ class CourseLabFileSet
             $files = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
         } catch (\JsonException) {
             throw ValidationException::withMessages([
-                'starter_files_json' => 'ساختار فایل‌های تمرین معتبر نیست.',
+                $errorField => 'ساختار فایل‌های تمرین معتبر نیست.',
             ]);
         }
 
         if (! is_array($files) || array_is_list($files) || count($files) < 1 || count($files) > self::MAX_FILES) {
             throw ValidationException::withMessages([
-                'starter_files_json' => 'تمرین باید بین ۱ تا ۲۰ فایل مستقل داشته باشد.',
+                $errorField => 'تمرین باید بین ۱ تا ۲۰ فایل مستقل داشته باشد.',
             ]);
         }
 
@@ -45,7 +45,7 @@ class CourseLabFileSet
                 || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(?:html|css|js|json|txt)\z/i', $name)
                 || ! is_string($contents)) {
                 throw ValidationException::withMessages([
-                    'starter_files_json' => 'نام یا محتوای یکی از فایل‌ها معتبر نیست. فقط نام فایل ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.',
+                    $errorField => 'نام یا محتوای یکی از فایل‌ها معتبر نیست. فقط نام فایل ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.',
                 ]);
             }
 
@@ -53,7 +53,7 @@ class CourseLabFileSet
             $bytes = strlen($contents);
             if (isset($seen[$canonicalName]) || $bytes > self::MAX_FILE_BYTES) {
                 throw ValidationException::withMessages([
-                    'starter_files_json' => 'نام فایل تکراری است یا حجم یکی از فایل‌ها از ۵۰ کیلوبایت بیشتر است.',
+                    $errorField => 'نام فایل تکراری است یا حجم یکی از فایل‌ها از ۵۰ کیلوبایت بیشتر است.',
                 ]);
             }
 
@@ -64,7 +64,7 @@ class CourseLabFileSet
 
         if ($totalBytes > self::MAX_TOTAL_BYTES || ! isset($seen['index.html'])) {
             throw ValidationException::withMessages([
-                'starter_files_json' => 'مجموع فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد و فایل index.html الزامی است.',
+                $errorField => 'مجموع فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد و فایل index.html الزامی است.',
             ]);
         }
 
