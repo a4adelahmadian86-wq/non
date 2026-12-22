@@ -22,8 +22,15 @@ This slice adds a browser-native practice activity to an existing published cour
 ## Submission record and current boundary
 - Each save creates a new immutable revision linked to the activity version, enrollment, and authenticated learner.
 - Client-side output and code are untrusted learner submissions, not proof of identity or high-stakes assessment.
-- The current Phase A submission is a durable learner snapshot. A dedicated instructor review/return workflow, multi-file project workspace, trusted output bridge, automated grading, and runtime adapters beyond HTML/CSS/JavaScript are not part of the current implementation and must not be represented as completed.
-- Assessment, grading, and certificates continue to use their existing server-side workflows; this phase does not infer a grade from browser output.
+- The Phase A submission is a durable learner snapshot. A subsequent instructor-review slice now adds a course-scoped queue, immutable review records, accept/request-changes decisions, and learner-visible feedback. Multi-file project workspaces, trusted output bridges, automated grading, and runtime adapters beyond HTML/CSS/JavaScript remain unimplemented.
+- Assessment, grading, and certificates continue to use their existing server-side workflows; neither submission nor review automatically awards a grade, completes a lesson, or issues a certificate.
+
+## Instructor review workflow
+- Assigned instructors with the existing course-scoped `courses.assess` permission, and authorized store administrators, can open the course's pending browser-lab review queue.
+- Each submission can receive one immutable review record: `accepted` or `changes_requested`. Requesting changes requires non-empty feedback.
+- The review record stores reviewer identity and review time separately; the learner's original submission snapshot is never edited. A later learner resubmission creates another submission revision and enters the queue independently.
+- The learner sees the review decision and feedback beside the corresponding submission in the lesson history.
+- Review decisions are instructional feedback only. They do not alter assessment attempts, lesson completion, certificate eligibility, or course progress.
 
 ## Cost and operations
 - Runtime is the learner's own browser; there is no new runtime service or paid infrastructure.

@@ -10,7 +10,7 @@ The current implementation provides one HTML/CSS/JavaScript activity per existin
 
 The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation.
 
-The current Phase A does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, dedicated instructor review/return queue for lab submissions, trusted output bridge/limits, or automatic grading. Those remain subsequent implementation work and are not represented as completed.
+The current implementation does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, trusted output bridge/limits, or automatic grading. The dedicated instructor review/return queue is implemented: assigned instructors with the existing course-scoped `courses.assess` permission and authorized store administrators can review submissions, record an immutable accept/request-changes decision, and provide learner-visible feedback. Review does not automatically grade, complete a lesson, or issue a certificate.
 
 ## 1. Product contract
 
@@ -72,7 +72,7 @@ A submission record should be associated with:
 - Submission time and a lifecycle state. The current Phase A stores immutable submissions but does not provide a dedicated instructor review/return lifecycle for lab work.
 - Optional client execution metadata, explicitly labeled untrusted.
 
-Do not store secrets, authentication tokens, or arbitrary runtime environment state in a submission. Do not execute submitted code on the Laravel server. Do not mark an assessment or certificate requirement as passed solely because client-side JavaScript reports success. A future lab-review action must use the existing canonical instructor assignment and course-scoped authorization model rather than introducing a parallel teacher role.
+Do not store secrets, authentication tokens, or arbitrary runtime environment state in a submission. Do not execute submitted code on the Laravel server. Do not mark an assessment or certificate requirement as passed solely because client-side JavaScript reports success. The lab-review action uses the existing canonical instructor assignment and course-scoped `courses.assess` authorization model rather than introducing a parallel teacher role.
 
 The server must validate enrollment, lesson ownership, publication and drip/prerequisite availability on every read and write. Enforce request throttling, payload limits, per-enrollment ownership, and append-only submission history where educational evidence must be preserved.
 
@@ -106,7 +106,7 @@ The current learning implementation provides:
 - Server-side lesson availability through StoreCourseProgressService, including prerequisite and drip rules.
 - Existing learner lesson routes and views in StoreCourseLearningController and resources/views/store/course-lesson.blade.php.
 - Existing assessment attempts and certificate eligibility/verification.
-- Canonical instructor assignment and scoped authorization for course/lab authoring; the dedicated lab submission review workflow remains unimplemented.
+- Canonical instructor assignment and scoped authorization for course/lab authoring and browser-lab submission review.
 
 The lab should extend these existing records and flows. It must not create another learner identity, course enrollment, payment path, progress engine, or certificate engine.
 
