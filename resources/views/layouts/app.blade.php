@@ -5,7 +5,7 @@
 <title>{{ $title ?? 'فراست' }}</title>
 @stack('head')
 @php
-$isReader=request()->routeIs('store.reader');
+$isReader=request()->routeIs('store.reader','platform.documents.shared');
 $isEditor=request()->is('editor'); $isAdmin=request()->is('admin*'); $isDashboard=(request()->routeIs('dashboard','dashboard.workbench*','governance.*','admin.*','support','support.*','platform.documents*','platform.workflows*','platform.security*','platform.ocr*','platform.billing*','platform.notifications','platform.communications','messenger.*','community.mine*','announcements','library','editor.pending','editor.files.*','wishlist','store.course.learn','store.course.lesson','store.course.assessment.show','wallet','projects.create','account.marketing-preferences.edit','canva.*'))&&!request()->routeIs('platform.documents.shared'); $isAuthPage=request()->is('login*')||request()->is('register')||request()->is('forgot-password*');
 $footerSocial=[]; $farastCapabilities=null;
 if($isEditor&&auth()->check()){$farastCapabilities=app(\App\Services\CapabilityService::class)->forUser(auth()->user());}

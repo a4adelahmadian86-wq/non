@@ -53,7 +53,10 @@ class SharedDocumentAndLoginRedirectSecurityTest extends TestCase
             ->assertDontSee('onerror', false)
             ->assertDontSee('javascript:', false)
             ->assertDontSee('onload', false)
-            ->assertDontSee('<!-- comment -->', false);
+            ->assertDontSee('<!-- comment -->', false)
+            ->assertSee('data-reader-root', false)
+            ->assertSee('farast-reader-lesson-document', false)
+            ->assertSee('/js/farast-reader.js', false);
     }
 
     public function test_workspace_document_save_stores_sanitized_html(): void
