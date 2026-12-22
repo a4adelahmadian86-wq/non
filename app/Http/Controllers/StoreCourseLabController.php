@@ -6,6 +6,7 @@ use App\Models\StoreCourseLabActivity;
 use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
+use App\Services\CourseLabFileSet;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
@@ -17,17 +18,21 @@ class StoreCourseLabController extends Controller
         Request $request,
         StoreProduct $product,
         StoreCourseLesson $lesson,
-        StoreCourseProgressService $progress
+        StoreCourseProgressService $progress,
+        CourseLabFileSet $fileSet
     ) {
         abort_unless($product->type === 'course' && $product->course, 404);
         abort_unless($lesson->section()->where('course_id', $product->course->id)->exists() && $lesson->is_published, 404);
 
         $data = $request->validate([
             'source_html' => 'required|string|max:50000',
+            'source_files_json' => 'nullable|string|max:250000',
             'activity_version' => 'required|integer|min:1',
         ]);
+        $sourceFiles = $fileSet->normalize($data['source_files_json'] ?? null, $data['source_html']);
+        $sourceHtml = $sourceFiles['index.html'];
 
-        [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress): array {
+        [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $sourceFiles, $sourceHtml, $progress): array {
             // The canonical resolver verifies the same paid order, library
             // entitlement, enrollment ownership and active access window used
             // by the learner area and course-review policy.
@@ -63,7 +68,8 @@ class StoreCourseLabController extends Controller
                 'user_id' => $request->user()->id,
                 'activity_version' => $activity->current_version,
                 'revision' => $revision,
-                'source_html' => $data['source_html'],
+                'source_html' => $sourceHtml,
+                'source_files' => $sourceFiles,
                 'status' => 'submitted',
                 'submitted_at' => now(),
             ]);
@@ -77,7 +83,7 @@ class StoreCourseLabController extends Controller
             null,
             'store_product',
             $product->id,
-            ['lesson_id' => $lesson->id, 'enrollment_id' => $enrollment->id, 'submission_id' => $submission->id, 'revision' => $submission->revision, 'activity_version' => $submission->activity_version],
+            ['lesson_id' => $lesson->id, 'enrollment_id' => $enrollment->id, 'submission_id' => $submission->id, 'revision' => $submission->revision, 'activity_version' => $submission->activity_version, 'file_count' => count($sourceFiles)],
             'learner_portal'
         );
 
