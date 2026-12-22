@@ -62,12 +62,12 @@ class CourseLabFileSet
             $normalized[$name] = $contents;
         }
 
-        if ($totalBytes > self::MAX_TOTAL_BYTES || ! isset($seen['index.html'])) {
+        if ($totalBytes > self::MAX_TOTAL_BYTES || ! array_key_exists('index.html', $normalized)) {
             throw ValidationException::withMessages([
                 $errorField => 'مجموع فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد و فایل index.html الزامی است.',
             ]);
         }
 
-        return $normalized;
+        ksort($normalized, SORT_STRING);\n\n        return $normalized;
     }
 }
