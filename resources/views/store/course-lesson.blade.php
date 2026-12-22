@@ -121,6 +121,11 @@
     if (!isCompatible()) {
       event.preventDefault();
       updateDeviceGate();
+      return;
+    }
+    try { collectFiles(); } catch (error) {
+      event.preventDefault();
+      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
     }
   });
 
@@ -196,15 +201,21 @@
   const render = () => {
     const map = collectFiles();
     let html = map['index.html'];
+    const linkedCss = new Set();
     html = html.replace(/<link\b[^>]*href=["']([^"']+\.css)["'][^>]*>/gi, (tag, href) => {
-      const css = map[href.split('/').pop()];
-      return typeof css === 'string' ? '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>' : '';
+      const name = href.split('/').pop();
+      const css = map[name];
+      if (typeof css !== 'string') return '';
+      linkedCss.add(name.toLowerCase());
+      return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>';
     });
     html = html.replace(/<script\b([^>]*?)src=["']([^"']+\.js)["']([^>]*)><\/script>/gi, (tag, before, href, after) => {
       const js = map[href.split('/').pop()];
       return typeof js === 'string' ? '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\\/script>' : '';
     });
-    const inlineCss = Object.entries(map).filter(([name]) => name.toLowerCase().endsWith('.css') && !html.includes(name)).map(([, css]) => '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>').join('');
+    const inlineCss = Object.entries(map)
+      .filter(([name]) => name.toLowerCase().endsWith('.css') && !linkedCss.has(name.toLowerCase()))
+      .map(([, css]) => '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>').join('');
     frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style>' + inlineCss + '</head><body>' + html + '</body></html>';
   };
   run.addEventListener('click', render);
