@@ -43,7 +43,7 @@ class ReaderToolbarIconographyTest extends TestCase
 
         $this->assertStringContainsString('fa-solid-900.woff2', $fontAwesomeCss);
         $this->assertStringContainsString('fa-regular-400.woff2', $fontAwesomeCss);
-        $this->assertStringContainsString('farast-reader.css?v=20261214readersidebartabs1', $readerBlade);
+        $this->assertStringContainsString('farast-reader.css?v=20261222lessonreader1', $readerBlade);
         $this->assertStringContainsString('@import url(\'/css/vazirmatn.css?v=20261214readerfont1\');', $readerCss);
         $this->assertStringContainsString('font-family:"Vazirmatn"', $vazirmatnCss);
         $this->assertStringContainsString('vazirmatn-variable.woff2', $vazirmatnCss);
@@ -52,7 +52,7 @@ class ReaderToolbarIconographyTest extends TestCase
         $this->assertStringContainsString('@media(max-width:920px)', $readerCss);
         $this->assertStringContainsString('overflow-x:auto', $readerCss);
         $this->assertStringContainsString('overscroll-behavior-inline:contain', $readerCss);
-        $this->assertStringContainsString('farast-reader.js?v=20261214readersidebartabs1', $readerBlade);
+        $this->assertStringContainsString('farast-reader.js?v=20261222lessonreader1', $readerBlade);
         $this->assertStringContainsString('role="tablist"', $readerBlade);
         $this->assertStringContainsString('data-reader-sidebar-tab="pages"', $readerBlade);
         $this->assertStringContainsString('data-reader-sidebar-tab="outline"', $readerBlade);
