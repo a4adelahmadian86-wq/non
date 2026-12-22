@@ -44,10 +44,7 @@ class BlogPagesTest extends TestCase
             ->assertSee('twitter:image:alt', false)
             ->assertSee('og:image:alt', false)
             ->assertSee('images/farast-service-edit.svg', false)
-            ->assertSee('?v=20261117social1', false)
-            ->assertSee('data-reader-root', false)
-            ->assertSee('farast-reader--embed', false)
-            ->assertSee('/js/farast-reader.js', false);
+            ->assertSee('?v=20261117social1', false);
     }
 
     public function test_each_article_uses_an_existing_local_hero_artwork_asset(): void

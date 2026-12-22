@@ -7,45 +7,12 @@
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
     <article class="store-panel course-lesson-content">
       @if($lesson->video_url)<div class="course-external-media"><i class="fa-solid fa-circle-play"></i><span>محتوای ویدئویی این جلسه</span><a href="{{ $lesson->video_url }}" target="_blank" rel="noopener noreferrer">باز کردن پخش‌کننده امن در تب جدید</a></div>@endif
-      @if($lesson->content || ($labVersion?->instructions ?? null))
-        <section class="farast-reader farast-reader--lesson" dir="rtl" data-reader-root data-theme="dark" data-product-id="course-lesson-{{ $lesson->id }}" data-reader-mode="lesson" aria-label="متن جلسه">
-          <nav class="farast-reader-toolbar" aria-label="ابزارهای مطالعه جلسه">
-            <div class="farast-reader-toolgroup">
-              <button type="button" id="reader-bookmark-toggle" class="reader-tool reader-tool-wide" aria-label="ثبت نشانک این جلسه" aria-pressed="false" title="ثبت نشانک این جلسه"><i class="fa-regular fa-bookmark" aria-hidden="true"></i><span class="reader-tool-label">نشان</span></button>
-              <button type="button" id="reader-bookmarks-open" class="reader-tool reader-tool-wide" aria-label="نمایش نشانک‌های جلسه" title="نمایش نشانک‌های جلسه" aria-expanded="false" aria-controls="reader-bookmarks-panel"><i class="fa-solid fa-book-bookmark" aria-hidden="true"></i><span class="reader-tool-label">نشانک‌ها</span></button>
-            </div>
-            <div id="reader-bookmarks-panel" class="reader-bookmarks-panel" role="group" aria-label="نشانک‌های ذخیره‌شده جلسه" hidden></div>
-            <div class="farast-reader-toolgroup">
-              <button type="button" id="reader-zoom-out" class="reader-tool" title="کوچک‌نمایی" aria-label="کوچک‌نمایی"><i class="fa-solid fa-minus"></i></button>
-              <output id="reader-zoom-label" class="reader-zoom-label">۱۰۰٪</output>
-              <button type="button" id="reader-zoom-in" class="reader-tool" title="بزرگ‌نمایی" aria-label="بزرگ‌نمایی"><i class="fa-solid fa-plus"></i></button>
-              <button type="button" id="reader-fit" class="reader-tool reader-tool-wide" aria-label="تناسب عرض" title="تناسب عرض"><i class="fa-solid fa-arrows-left-right-to-line" aria-hidden="true"></i><span class="reader-tool-label">تناسب عرض</span></button>
-            </div>
-            <div class="farast-reader-toolgroup">
-              <button type="button" id="reader-theme" class="reader-tool" title="تغییر پوسته" aria-label="تغییر پوسته"><i class="fa-solid fa-sun"></i></button>
-            </div>
-          </nav>
-          <div class="farast-reader-progress" role="progressbar" aria-label="پیشرفت مطالعه جلسه" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="reader-progress"></span></div>
-          <main class="farast-reader-canvas" id="reader-stage" aria-label="متن جلسه">
-            <div class="farast-reader-pages" id="reader-pages">
-              <article class="farast-reader-page-item is-active" data-index="0" data-reader-page="1">
-                <div class="farast-reader-page-content">
-                  <div class="farast-reader-document farast-reader-lesson-document" data-reader-document-page aria-label="محتوای جلسه">
-                    <div class="farast-pdf-text-layer" data-reader-text-layer>
-                      @if($lesson->content)<div class="body">{!! nl2br(e($lesson->content)) !!}</div>@endif
-                      @if($labVersion?->instructions ?? null)<div class="reader-lesson-lab-instructions"><h3>دستورالعمل تمرین عملی</h3><div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div></div>@endif
-                    </div>
-                  </div>
-                </div>
-              </article>
-            </div>
-          </main>
-        </section>
-      @endif
+      @if($lesson->content)<div class="body">{!! nl2br(e($lesson->content)) !!}</div>@endif
       @if($lesson->resources->isNotEmpty())<div class="course-lesson-resources"><h2>فایل‌ها و منابع جلسه</h2>@foreach($lesson->resources as $resource)<a href="{{ route('store.course.resource',[$product,$lesson,$resource]) }}"><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB</small></a>@endforeach</div>@endif
       @if($labActivity && $labVersion)
         <section class="course-panel course-browser-lab" style="margin-top:20px">
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
+          @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
@@ -86,7 +53,6 @@
         <label class="course-bookmark-toggle"><input type="checkbox" name="is_bookmarked" value="1" @checked(old('is_bookmarked',$annotation?->is_bookmarked ?? false))> این جلسه برای مرور بعدی نشان‌گذاری شود</label>
         <button type="submit" class="store-outline-btn">ذخیره یادداشت و نشان‌گذاری</button>
       </form>
-      @include('shared.reader-discussions', ['readerDiscussions' => $readerDiscussions ?? collect(), 'product' => $product, 'lesson' => $lesson])
       <div class="course-lesson-completion"><span>{{ $progress->completed_at?'این جلسه تکمیل شده است.':'پس از مشاهده کامل جلسه، آن را تکمیل‌شده علامت بزنید.' }}</span><button type="button" id="completeLesson" data-url="{{ route('store.course.progress',[$product,$lesson]) }}" {{ $progress->completed_at?'disabled':'' }}> <i class="fa-solid fa-check"></i> {{ $progress->completed_at?'تکمیل شده':'علامت‌گذاری به‌عنوان تکمیل‌شده' }}</button></div>
     </article>
   </div>
@@ -94,15 +60,12 @@
 @endsection
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107lesson1">
-<link rel="stylesheet" href="/css/farast-reader.css?v=20261222lessonreader1">
 <style>
 .course-lesson-page{max-width:980px}.course-lesson-content{padding:24px}.course-lesson-content .body{font-size:.88rem;line-height:2.1;color:#40536d;white-space:normal}.course-external-media{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px;background:#f4f8fd;border:1px solid var(--st-line);border-radius:12px;margin-bottom:18px}.course-external-media>i{font-size:1.5rem;color:var(--st-blue)}.course-external-media span{font-weight:800;font-size:.82rem;flex:1}.course-external-media a{color:var(--st-blue);font-size:.75rem}.course-lesson-resources{border-top:1px solid var(--st-line);margin-top:20px;padding-top:16px}.course-lesson-resources h2{font-size:.9rem}.course-lesson-resources a{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--st-line);border-radius:9px;text-decoration:none;color:var(--st-ink);margin-top:7px;font-size:.76rem}.course-lesson-resources small{margin-right:auto;color:var(--st-muted)}.course-lesson-personal-notes{display:grid;gap:9px;border-top:1px solid var(--st-line);margin-top:20px;padding-top:18px}.course-lesson-personal-notes h2{font-size:.9rem;margin:0}.course-lesson-personal-notes>label{font-size:.75rem;color:var(--st-muted)}.course-lesson-personal-notes textarea{width:100%;min-height:110px;box-sizing:border-box;border:1px solid var(--st-line);border-radius:10px;padding:12px;font:inherit;line-height:1.9;resize:vertical}.course-bookmark-toggle{display:flex;align-items:center;gap:8px}.course-lesson-completion{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--st-line);margin-top:22px;padding-top:16px}.course-lesson-completion span{font-size:.75rem;color:var(--st-muted)}.course-lesson-completion button{border:0;border-radius:10px;background:#0f9f6e;color:#fff;padding:11px 16px;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}.course-lesson-completion button:disabled{opacity:.65;cursor:default}@media(max-width:600px){.course-lesson-content{padding:15px}}
 </style>
 
 @endpush
 @push('scripts')
-<script src="/js/farast-reader-storage.js?v=20261111durable4"></script>
-<script src="/js/farast-reader.js?v=20261222lessonreader1"></script>
 <script>
 (()=> {
   const source = document.getElementById('courseLabSource');

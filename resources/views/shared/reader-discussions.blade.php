@@ -8,7 +8,7 @@
         <label for="reader-discussion-filter-section">نمایش گفت‌وگوهای بخش</label>
         <select id="reader-discussion-filter-section" name="discussion_section">
             <option value="">همه بخش‌ها</option>
-            @foreach(($readerPreviewSections ?? $previews) as $sectionIndex => $section)
+            @foreach($previews as $sectionIndex => $section)
                 <option value="{{ $sectionIndex }}" @selected((string) ($discussionSection ?? '') === (string) $sectionIndex)>{{ $section->page_label ?? ('بخش '.($sectionIndex + 1)) }}</option>
             @endforeach
         </select>
@@ -33,7 +33,6 @@
                 <input type="hidden" name="target_key" value="{{ $product->id }}">
                 <input type="hidden" name="kind" value="comment">
                 <input type="hidden" name="anchor_page" id="reader-discussion-page" value="1">
-                @if(isset($lesson) && $lesson)<input type="hidden" name="course_lesson_id" value="{{ $lesson->id }}">@endif
                 <input type="hidden" name="anchor_section" id="reader-discussion-section" value="0">
                 <input type="hidden" name="anchor_quote" id="reader-discussion-quote" value="">
                 <input type="hidden" name="anchor_start" id="reader-discussion-start" value="">

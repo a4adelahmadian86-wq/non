@@ -55,7 +55,7 @@ class ContentDiscussionController extends Controller {
  }
  public function store(Request $request) {
   $request->merge(['body'=>is_string($request->input('body'))?trim($request->input('body')):$request->input('body'),'title'=>is_string($request->input('title'))?trim($request->input('title')):$request->input('title')]);
-  $data=$request->validate(['target_type'=>['required','in:product,article,reader'],'target_key'=>['required','string','max:240'],'course_lesson_id'=>['nullable','integer','min:1'],'kind'=>['required','in:review,question,comment'],'title'=>['nullable','string','max:180'],'body'=>['required','string','min:10','max:5000'],'rating'=>['nullable','integer','min:1','max:5'],'anchor_page'=>['required_if:target_type,reader','nullable','integer','min:1','max:100000'],'anchor_section'=>['nullable','integer','min:0','max:100000'],'anchor_quote'=>['required_if:target_type,reader','nullable','string','min:1','max:500'],'anchor_start'=>['nullable','integer','min:0','max:10000000'],'anchor_end'=>['nullable','integer','min:0','max:10000000'],'anchor_context'=>['nullable','string','max:500']]);
+  $data=$request->validate(['target_type'=>['required','in:product,article,reader'],'target_key'=>['required','string','max:240'],'course_lesson_id'=>['nullable','integer','min:1','prohibited_unless:target_type,product'],'kind'=>['required','in:review,question,comment'],'title'=>['nullable','string','max:180'],'body'=>['required','string','min:10','max:5000'],'rating'=>['nullable','integer','min:1','max:5'],'anchor_page'=>['required_if:target_type,reader','nullable','integer','min:1','max:100000'],'anchor_section'=>['nullable','integer','min:0','max:100000'],'anchor_quote'=>['required_if:target_type,reader','nullable','string','min:1','max:500'],'anchor_start'=>['nullable','integer','min:0','max:10000000'],'anchor_end'=>['nullable','integer','min:0','max:10000000'],'anchor_context'=>['nullable','string','max:500']]);
   $product=null;
   $courseLessonId=null;
   if($data['target_type']==='reader') {
@@ -65,16 +65,6 @@ class ContentDiscussionController extends Controller {
    if(isset($data['anchor_start'],$data['anchor_end']) && $data['anchor_end']<$data['anchor_start']) throw ValidationException::withMessages(['anchor_end'=>'محدوده انتخاب‌شده معتبر نیست.']);
    $key=(string)$product->id;
    $redirect=route('store.reader',$product->slug).'#reader-discussions';
-   if (isset($data['course_lesson_id'])) {
-    $courseId=$product->course()->value('id');
-    abort_unless($courseId,404);
-    $courseLesson=StoreCourseLesson::query()
-     ->where('is_published',true)
-     ->whereHas('section',fn($q)=>$q->where('course_id',$courseId))
-     ->findOrFail((int)$data['course_lesson_id']);
-    $courseLessonId=(int)$courseLesson->id;
-    $redirect=route('store.course.lesson',[$product,$courseLesson]).'#reader-discussions';
-   }
   } elseif($data['target_type']==='product') {
    $product=StoreProduct::published()->findOrFail((int)$data['target_key']);
    if(!in_array($data['kind'],['review','question'],true)) throw ValidationException::withMessages(['kind'=>'برای محصول فقط دیدگاه یا پرسش مجاز است.']);
@@ -216,7 +206,7 @@ class ContentDiscussionController extends Controller {
   $discussions->getCollection()->each(function($item){
    if(in_array($item->target_type,['product','reader'],true)){
     $product=StoreProduct::find((int)$item->target_key);
-    $item->setAttribute('target_url',$product?($item->target_type==='reader' ? $this->readerTargetUrl($item,$product) : route('store.product',$product->slug)):null);
+    $item->setAttribute('target_url',$product?route($item->target_type==='reader'?'store.reader':'store.product',$product->slug):null);
     $item->setAttribute('target_label',$product?->title ?: 'محصول حذف‌شده');
    }else{
     $item->setAttribute('target_url',BlogController::articleExists($item->target_key)?route('blog.show',$item->target_key):null);
@@ -301,7 +291,7 @@ class ContentDiscussionController extends Controller {
   $activity->each(function($item){
    if(in_array($item->target_type,['product','reader'],true)){
     $product=StoreProduct::find((int)$item->target_key);
-    $item->setAttribute('target_url',$product?($item->target_type==='reader' ? $this->readerTargetUrl($item,$product) : route('store.product',$product->slug)):null);
+    $item->setAttribute('target_url',$product?route($item->target_type==='reader'?'store.reader':'store.product',$product->slug):null);
     $item->setAttribute('target_label',$product?->title ?: 'محصول');
    }else{
     $item->setAttribute('target_url',BlogController::articleExists($item->target_key)?route('blog.show',$item->target_key):null);
@@ -372,20 +362,7 @@ class ContentDiscussionController extends Controller {
   });
   return view('admin.discussions.index',compact('discussions','stats','status','targetType','kind','search'));
  }
- private function readerTargetUrl(ContentDiscussion $discussion, $product): string {
-  if ($discussion->course_lesson_id) {
-   $courseId=$product->course()->value('id');
-   $lesson=$courseId ? StoreCourseLesson::query()->whereKey($discussion->course_lesson_id)->whereHas('section',fn($q)=>$q->where('course_id',$courseId))->first() : null;
-   if ($lesson) return route('store.course.lesson',[$product,$lesson]);
-  }
-  return route('store.reader',$product->slug);
- }
  private function discussionPublicUrl(ContentDiscussion $discussion): ?string {
-  if($discussion->target_type==='reader' && $discussion->course_lesson_id) {
-   $product=StoreProduct::find((int)$discussion->target_key);
-   $lesson=$product ? StoreCourseLesson::query()->whereKey($discussion->course_lesson_id)->whereHas('section',fn($q)=>$q->where('course_id',$product->course()->value('id')))->first() : null;
-   return ($product && $lesson) ? route('store.course.lesson',[$product,$lesson]).'#discussion-'.$discussion->id : null;
-  }
   if(in_array($discussion->target_type,['product','reader'],true)) {
    $product=StoreProduct::find((int)$discussion->target_key);
    $base=$product?route($discussion->target_type==='reader'?'store.reader':'store.product',$product->slug):null;
