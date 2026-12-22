@@ -53,5 +53,16 @@
             <li class="list-group-item">هنوز گردش‌کاری ثبت نشده است.</li>
         @endforelse
     </ul>
+    <h2 class="mt-4">تاریخچه اجرا</h2>
+    <ul class="list-group">
+        @forelse($runs ?? collect() as $run)
+            <li class="list-group-item d-flex justify-content-between align-items-center">
+                <span>{{ $run->workflow_name }} — {{ $run->status }}@if($run->started_at) ({{ $run->started_at }})@endif</span>
+                @if($run->error)<small class="text-danger">{{ $run->error }}</small>@endif
+            </li>
+        @empty
+            <li class="list-group-item">هنوز اجرایی برای گردش‌کارهای شما ثبت نشده است.</li>
+        @endforelse
+    </ul>
 </div>
 @endsection

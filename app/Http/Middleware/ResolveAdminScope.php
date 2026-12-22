@@ -144,7 +144,7 @@ class ResolveAdminScope
 
         $supervised = Team::where('supervisor_id', $user->id)->exists();
         $managerial = $user->teams()
-            ->wherePivot('team_role', 'manager')
+            ->wherePivotIn('team_role', Team::MANAGERIAL_ROLES)
             ->exists();
 
         return $supervised || $managerial;
@@ -203,7 +203,7 @@ class ResolveAdminScope
             ->orWhereIn('id', function ($q) use ($user) {
                 $q->select('team_id')->from('team_user')
                     ->where('user_id', $user->id)
-                    ->where('team_role', 'manager');
+                    ->whereIn('team_role', Team::MANAGERIAL_ROLES);
             })
             ->pluck('id');
         }

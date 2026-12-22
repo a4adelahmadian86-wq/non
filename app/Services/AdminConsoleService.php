@@ -139,7 +139,7 @@ class AdminConsoleService
                 $query->select('team_id')
                     ->from('team_user')
                     ->where('user_id', $user->id)
-                    ->where('team_role', 'manager');
+                    ->whereIn('team_role', Team::MANAGERIAL_ROLES);
             })
             ->pluck('id')
             ->all();

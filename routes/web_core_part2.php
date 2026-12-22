@@ -55,6 +55,7 @@ Route::middleware(['auth', 'single.editor'])->group(function () {
 // The single-editor lock protects editor state only; it must not block the rest of the workspace.
 Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [EditorController::class, 'dashboard'])->name('dashboard');
+    Route::get('/dashboard/map', [\App\Http\Controllers\DashboardMapController::class, 'show'])->name('dashboard.map');
     Route::get('/governance', [\App\Http\Controllers\GovernanceController::class, 'show'])->name('governance.show');
     Route::post('/governance/proposals/{id}/decide', [\App\Http\Controllers\GovernanceController::class, 'decideProposal'])->whereNumber('id')->middleware('throttle:30,1')->name('governance.proposals.decide');
     Route::post('/governance/departments', [\App\Http\Controllers\GovernanceController::class, 'storeDepartment'])->middleware('throttle:30,1')->name('governance.departments.store');
