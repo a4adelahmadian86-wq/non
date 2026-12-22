@@ -529,6 +529,19 @@ class CourseInstructorAccessTest extends TestCase
             ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
             ->assertRedirect();
 
+        $product = $product->fresh();
+        $this->assertSame('course', $product->type);
+        $this->assertNotNull($product->course);
+        $this->assertDatabaseHas('store_course_instructors', [
+            'course_id' => $product->course->id,
+            'user_id' => $instructor->id,
+            'revoked_at' => null,
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.edit', $product))
+            ->assertOk();
+
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.labs.review', $product))
             ->assertOk()
