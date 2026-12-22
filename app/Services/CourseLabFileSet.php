@@ -68,6 +68,8 @@ class CourseLabFileSet
             ]);
         }
 
-        ksort($normalized, SORT_STRING);\n\n        return $normalized;
+        ksort($normalized, SORT_STRING);
+
+        return $normalized;
     }
 }
