@@ -209,16 +209,27 @@
       const css = map[name];
       if (typeof css !== 'string') return '';
       linkedCss.add(name.toLowerCase());
-      return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>';
+      return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</sty' + 'le>';
     });
     html = html.replace(/<script\b([^>]*?)src=["']([^"']+\.js)["']([^>]*)><\/script>/gi, (tag, before, href, after) => {
       const js = map[href.split('/').pop()];
-      return typeof js === 'string' ? '<script>' + js.replace(/<\/script/gi, '<\\/script') + '<\\/script>' : '';
+      return typeof js === 'string' ? '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</scr' + 'ipt>' : '';
     });
     const inlineCss = Object.entries(map)
       .filter(([name]) => name.toLowerCase().endsWith('.css') && !linkedCss.has(name.toLowerCase()))
-      .map(([, css]) => '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</style>').join('');
-    frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style>' + inlineCss + '</head><body>' + html + '</body></html>';
+      .map(([, css]) => '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</sty' + 'le>').join('');
+    const baseStyle = '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</sty' + 'le>';
+    if (/<html\b/i.test(html)) {
+      const headAssets = policy + baseStyle + inlineCss;
+      if (/<head\b[^>]*>/i.test(html)) {
+        html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
+      } else {
+        html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
+      }
+      frame.srcdoc = html;
+    } else {
+      frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + baseStyle + inlineCss + '</head><body>' + html + '</body></html>';
+    }
   };
   run.addEventListener('click', render);
   stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
