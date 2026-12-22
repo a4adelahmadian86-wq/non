@@ -4,6 +4,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use App\Services\EditorDocumentService;
+use App\Models\Team;
 use App\Models\Ticket;
 use App\Services\AuthorizationService;
 
@@ -88,7 +89,12 @@ class PlatformCompletionController extends Controller {
   abort_unless(app(AuthorizationService::class)->allows($r->user(),'workflows.view'),403);
   $items=DB::table('farast_workflows')->where('user_id',$r->user()->id)->orderByDesc('updated_at')->get();
   $canManageWorkflows=app(AuthorizationService::class)->allows($r->user(),'workflows.manage');
-  return view('platform.workflows',compact('items','canManageWorkflows'));
+  $runs=DB::getSchemaBuilder()->hasTable('farast_workflow_runs')
+    ? DB::table('farast_workflow_runs as runs')->join('farast_workflows as workflows','workflows.id','=','runs.workflow_id')
+        ->where('workflows.user_id',$r->user()->id)->orderByDesc('runs.id')->limit(20)
+        ->get(['runs.id','runs.workflow_id','runs.status','runs.started_at','runs.finished_at','runs.error','runs.created_at','workflows.name as workflow_name'])
+    : collect();
+  return view('platform.workflows',compact('items','canManageWorkflows','runs'));
  }
  public function saveWorkflow(Request $r){
   abort_unless(app(AuthorizationService::class)->allows($r->user(),'workflows.manage'),403);
@@ -257,6 +263,6 @@ class PlatformCompletionController extends Controller {
  public function usage(Request $r){abort_unless(app(AuthorizationService::class)->allows($r->user(),'reports.view'),403);return response()->json(DB::table('farast_usage_counters')->where('user_id',$r->user()->id)->orderByDesc('period_start')->get());}
  public function createFolder(Request $r){$this->authorizeDocumentAction($r,'documents.create');$x=$r->validate(['name'=>'required|string|max:120','parent_id'=>'nullable|integer']);$this->assertFolderOwnership(isset($x['parent_id'])?(int)$x['parent_id']:null);DB::table('document_folders')->insert(['user_id'=>auth()->id(),'name'=>$x['name'],'parent_id'=>$x['parent_id']??null,'created_at'=>now(),'updated_at'=>now()]);return back()->with('status','پوشه ایجاد شد.');}
  public function teamMembers(Request $r,$team){abort_unless(auth()->user()->isAdmin(),403);$t=DB::table('teams')->find($team);abort_unless($t,404);return response()->json(DB::table('team_user')->join('users','users.id','=','team_user.user_id')->where('team_id',$team)->select('users.id','users.name','users.email','team_user.team_role')->get());}
- public function addTeamMember(Request $r,$team){abort_unless(auth()->user()->isAdmin(),403);$x=$r->validate(['user_id'=>'required|integer','team_role'=>'required|in:owner,supervisor,employee']);DB::table('team_user')->updateOrInsert(['team_id'=>$team,'user_id'=>$x['user_id']],['team_role'=>$x['team_role'],'created_at'=>now(),'updated_at'=>now()]);return back()->with('status','عضو تیم به‌روزرسانی شد.');}
+ public function addTeamMember(Request $r,$team){abort_unless(auth()->user()->isAdmin(),403);$x=$r->validate(['user_id'=>'required|integer','team_role'=>'required|in:'.implode(',', Team::ALL_ROLES)]);DB::table('team_user')->updateOrInsert(['team_id'=>$team,'user_id'=>$x['user_id']],['team_role'=>$x['team_role'],'created_at'=>now(),'updated_at'=>now()]);return back()->with('status','عضو تیم به‌روزرسانی شد.');}
  public function removeTeamMember(Request $r,$team,$user){abort_unless(auth()->user()->isAdmin(),403);DB::table('team_user')->where('team_id',$team)->where('user_id',$user)->delete();return back();}
 }

@@ -431,7 +431,7 @@ class AuthorizationService
                 $query->select('team_id')
                     ->from('team_user')
                     ->where('user_id', $user->id)
-                    ->where('team_role', 'manager');
+                    ->whereIn('team_role', Team::MANAGERIAL_ROLES);
             })
             ->pluck('id')
             ->map(fn ($id): int => (int) $id)
@@ -897,7 +897,7 @@ class AuthorizationService
                             $subquery->select('team_id')
                                 ->from('team_user')
                                 ->where('user_id', $actor->id)
-                                ->whereIn('team_role', ['manager', 'owner', 'supervisor']);
+                                ->whereIn('team_role', Team::MANAGERIAL_ROLES);
                         });
                 })
                 ->pluck('id')

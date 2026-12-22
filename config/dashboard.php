@@ -22,6 +22,7 @@ return [
                 ['key' => 'workspace.shortcuts', 'label' => 'میانبرهای سریع', 'icon' => 'fa-bolt', 'route' => 'dashboard', 'fragment' => '#workspace-shortcuts'],
                 ['key' => 'workspace.billing', 'label' => 'پلن و سهمیه', 'icon' => 'fa-crown', 'route' => 'platform.billing', 'permission' => 'billing.view', 'scope' => 'own'],
                 ['key' => 'workspace.status', 'label' => 'وضعیت سیستم', 'icon' => 'fa-heart-pulse', 'route' => 'admin.index', 'fragment' => '#operations', 'admin_section' => 'overview'],
+                ['key' => 'workspace.map', 'label' => 'نقشه صفحات و دسترسی', 'icon' => 'fa-sitemap', 'route' => 'dashboard.map'],
             ],
         ],
         [
