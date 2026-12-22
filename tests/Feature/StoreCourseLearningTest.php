@@ -1469,4 +1469,61 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+    public function test_browser_lab_authoring_and_submission_preserve_multiple_files(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-multifile');
+        $starterFiles = [
+            'index.html' => '<link rel="stylesheet" href="styles.css"><script src="app.js"></script><h1>شروع</h1>',
+            'styles.css' => 'h1 { color: navy; }',
+            'app.js' => 'document.title = "تمرین";',
+        ];
+
+        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین چندفایلی',
+            'device_requirement' => 'any',
+            'instructions' => 'فایل‌های پروژه را تکمیل کنید.',
+            'starter_html' => $starterFiles['index.html'],
+            'starter_files_json' => json_encode($starterFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+
+        $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
+        $version = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $activity->id)
+            ->where('version', 1)
+            ->firstOrFail();
+        $this->assertSame($starterFiles, $version->starter_files);
+        $this->assertSame($starterFiles['index.html'], $version->starter_html);
+
+        $learner = User::create([
+            'name' => 'Multi File Learner',
+            'mobile' => '09123456780',
+            'password' => 'secret',
+        ]);
+        $this->grantCourse($learner, $product);
+        $submittedFiles = [
+            'index.html' => '<link rel="stylesheet" href="styles.css"><script src="app.js"></script><h1>پاسخ</h1>',
+            'styles.css' => 'h1 { color: green; }',
+            'app.js' => 'document.body.dataset.submitted = "yes";',
+        ];
+
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $submittedFiles['index.html'],
+                'source_files_json' => json_encode($submittedFiles, JSON_THROW_ON_ERROR),
+                'activity_version' => 1,
+            ])
+            ->assertRedirect();
+
+        $submission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->firstOrFail();
+        $this->assertSame($submittedFiles, $submission->source_files);
+        $this->assertSame($submittedFiles['index.html'], $submission->source_html);
+    }
+
+
 }
