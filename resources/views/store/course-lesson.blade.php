@@ -144,6 +144,19 @@
     sourceFilesInput.value = JSON.stringify(map);
     return map;
   };
+  const addFileField = (name, value = '') => {
+    const label = document.createElement('label');
+    label.dataset.fileField = '';
+    label.style.cssText = 'display:grid;gap:6px';
+    const title = document.createElement('span');
+    title.dir = 'ltr'; title.style.cssText = 'font-family:monospace;text-align:left'; title.textContent = name;
+    const editor = document.createElement('textarea');
+    editor.dataset.fileName = name; editor.rows = 12; editor.dir = 'ltr'; editor.spellcheck = false; editor.value = value;
+    editor.style.cssText = 'width:100%;font-family:monospace;text-align:left';
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
+    label.append(title, editor, remove); filesContainer.append(label);
+  };
   const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
   try {
     if (workspace.dataset.submissionSucceeded === '1') {
@@ -170,19 +183,6 @@
   const saveDraft = () => {
     try { localStorage.setItem(storageKey, JSON.stringify(collectFiles())); }
     catch (error) { deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.'; }
-  };
-  const addFileField = (name, value = '') => {
-    const label = document.createElement('label');
-    label.dataset.fileField = '';
-    label.style.cssText = 'display:grid;gap:6px';
-    const title = document.createElement('span');
-    title.dir = 'ltr'; title.style.cssText = 'font-family:monospace;text-align:left'; title.textContent = name;
-    const editor = document.createElement('textarea');
-    editor.dataset.fileName = name; editor.rows = 12; editor.dir = 'ltr'; editor.spellcheck = false; editor.value = value;
-    editor.style.cssText = 'width:100%;font-family:monospace;text-align:left';
-    const remove = document.createElement('button');
-    remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
-    label.append(title, editor, remove); filesContainer.append(label);
   };
   document.getElementById('courseLabAddFile')?.addEventListener('click', () => {
     const name = window.prompt('نام فایل با پسوند مجاز (برای نمونه styles.css یا app.js):');
