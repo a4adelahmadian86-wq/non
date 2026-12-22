@@ -17,9 +17,15 @@ class StoreCourseLabActivityVersion extends Model
         });
     }
 
-    protected $fillable = ['activity_id', 'version', 'title', 'device_requirement', 'instructions', 'starter_html', 'created_by'];
+    protected $fillable = [
+        'activity_id', 'version', 'title', 'device_requirement',
+        'instructions', 'starter_html', 'starter_files', 'created_by',
+    ];
 
-    protected $casts = ['version' => 'integer'];
+    protected $casts = [
+        'version' => 'integer',
+        'starter_files' => 'array',
+    ];
 
     public function activity(): BelongsTo { return $this->belongsTo(StoreCourseLabActivity::class, 'activity_id'); }
     public function creator(): BelongsTo { return $this->belongsTo(User::class, 'created_by'); }
