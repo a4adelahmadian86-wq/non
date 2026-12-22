@@ -301,6 +301,13 @@ class EditorDocumentService
         $walk = function (\DOMNode $node) use (&$walk, $allowedTags, $allowedAttrs, $allowedStyleProperties, $safeUrl): void {
             for ($child = $node->firstChild; $child; ) {
                 $next = $child->nextSibling;
+                if ($child instanceof \DOMComment || $child instanceof \DOMProcessingInstruction || $child instanceof \DOMCdataSection) {
+                    // Comments/PIs/CDATA have no rendering value in a document and are
+                    // a classic parser-differential breakout route; drop them outright.
+                    $node->removeChild($child);
+                    $child = $next;
+                    continue;
+                }
                 if ($child instanceof \DOMElement) {
                     $tag = strtolower($child->tagName);
                     if (!in_array($tag, $allowedTags, true)) {

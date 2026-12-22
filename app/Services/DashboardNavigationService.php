@@ -13,6 +13,14 @@ class DashboardNavigationService
     {
     }
 
+    private ?AdminConsoleService $adminConsole = null;
+
+    /** @var array<string,bool> capability decisions within one authorizedFor() run */
+    private array $capabilityDecisions = [];
+
+    private ?bool $ticketsTableExists = null;
+    private ?bool $ticketsSeenColumns = null;
+
     /** منوی نهایی: ابتدا مجوز واقعی، سپس میزکار نقش و ترجیح کاربر. */
     public function forUser(?User $user): array
     {
@@ -24,6 +32,8 @@ class DashboardNavigationService
     /** همه موارد مجاز کاربر، بدون اعمال میزکار (مبنای صفحه شخصی‌سازی). */
     public function authorizedFor(?User $user): array
     {
+        $this->capabilityDecisions = [];
+
         return collect(config('dashboard.navigation', []))
             ->map(fn (array $group) => $this->filterGroup($group, $user))
             ->filter()
@@ -131,7 +141,7 @@ class DashboardNavigationService
         // Admin-console navigation and controllers share one section-level
         // authorization source, including delegated senior-admin scope.
         if (isset($definition['admin_section'])) {
-            return app(AdminConsoleService::class)->sectionAllowed($user, (string) $definition['admin_section']);
+            return ($this->adminConsole ??= app(AdminConsoleService::class))->sectionAllowed($user, (string) $definition['admin_section']);
         }
 
         $permission = $definition['permission'] ?? null;
@@ -153,7 +163,7 @@ class DashboardNavigationService
         }
 
         try {
-            if (! Schema::hasTable('tickets')) {
+            if (! ($this->ticketsTableExists ??= Schema::hasTable('tickets'))) {
                 return null;
             }
 
@@ -174,7 +184,7 @@ class DashboardNavigationService
             ->where('status', 'answered');
 
         // اگر ستون seen موجود باشد: فقط پاسخ‌های ندیده
-        if (Schema::hasColumn('tickets', 'customer_last_seen_at') && Schema::hasColumn('tickets', 'last_reply_at')) {
+        if ($this->ticketsSeenColumns ??= (Schema::hasColumn('tickets', 'customer_last_seen_at') && Schema::hasColumn('tickets', 'last_reply_at'))) {
             $q->where(function ($w) {
                 $w->whereNull('customer_last_seen_at')
                     ->orWhereColumn('last_reply_at', '>', 'customer_last_seen_at');
@@ -201,10 +211,10 @@ class DashboardNavigationService
         };
 
         if ($permission === 'messenger.use') {
-            return app(MessengerAccessService::class)->canUse($user);
+            return $this->capabilityDecisions[$permission] ??= app(MessengerAccessService::class)->canUse($user);
         }
 
         if ($capability === null) return $permission === 'documents.view';
-        return $this->capabilities->allowed($user, $capability);
+        return $this->capabilityDecisions[$permission] ??= $this->capabilities->allowed($user, $capability);
     }
 }

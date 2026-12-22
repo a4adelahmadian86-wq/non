@@ -22,6 +22,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 class EditorController extends Controller
@@ -402,7 +403,7 @@ class EditorController extends Controller
         );
 
         $ocrJobId = null;
-        if (\Illuminate\Schema\Schema::hasTable('farast_ocr_jobs')) {
+        if (Schema::hasTable('farast_ocr_jobs')) {
             $ocrJobId = DB::table('farast_ocr_jobs')->insertGetId([
                 'user_id' => auth()->id(), 'provider' => 'gemini', 'status' => 'processing',
                 'source_path' => $data['path'], 'created_at' => now(), 'updated_at' => now(),

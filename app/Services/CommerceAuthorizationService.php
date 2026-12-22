@@ -75,7 +75,15 @@ class CommerceAuthorizationService
                     if(!$this->reservationMatches($existing,$actor,$capability,$quantity,$scope,$context,$organizationId)){
                         throw new RuntimeException('idempotency_key_conflict');
                     }
-                    return $existing;
+                    $stillCommittable=$existing->status==='committed'
+                        || ($existing->status==='reserved' && (!$existing->expires_at || $existing->expires_at->gt(now())));
+                    if($stillCommittable)return $existing;
+                    // A released or expired reservation can never be committed
+                    // (commit() throws reservation_not_active / reservation_expired),
+                    // so a legitimate retry must mint a fresh reservation instead of
+                    // being handed the dead one and failing after the work was done.
+                    $this->releaseInternal($existing);
+                    $key=mb_substr($key,0,130).'-retry-'.Str::uuid();
                 }
 
                 $entitlement=$this->findEntitlement($actor,$capability,$scope,$organizationId,true);
