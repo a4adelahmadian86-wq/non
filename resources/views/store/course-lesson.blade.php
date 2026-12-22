@@ -56,7 +56,9 @@
                   @else
                     <p class="course-muted">وضعیت بررسی: در انتظار بررسی مدرس</p>
                   @endif
-                  <pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $submission->source_html }}</pre>
+                  @foreach(($submission->source_files ?: ['index.html' => $submission->source_html]) as $fileName => $fileContent)
+                    <details style="margin-top:8px"><summary dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</summary><pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $fileContent }}</pre></details>
+                  @endforeach
                 </details>
               @endforeach
             </div>
