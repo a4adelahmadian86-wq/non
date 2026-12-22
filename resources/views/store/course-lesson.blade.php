@@ -38,6 +38,12 @@
               @foreach($labSubmissions as $submission)
                 <details style="padding:8px 0;border-bottom:1px solid #edf1f7">
                   <summary style="cursor:pointer">نسخه {{ $submission->revision }} · تمرین نسخه {{ $submission->activity_version }} · {{ $submission->submitted_at->format('Y/m/d H:i') }}</summary>
+                  @if($submission->review)
+                    <p class="course-muted">وضعیت بررسی: {{ $submission->review->decision === 'accepted' ? 'پذیرفته‌شده' : 'نیازمند اصلاح' }} · بررسی‌کننده: {{ $submission->review->reviewer->name ?? 'مدرس دوره' }} · {{ $submission->review->reviewed_at->format('Y/m/d H:i') }}</p>
+                    @if($submission->review->feedback)<div class="store-alert {{ $submission->review->decision === 'accepted' ? 'success' : 'error' }}" role="status">بازخورد مدرس: {{ $submission->review->feedback }}</div>@endif
+                  @else
+                    <p class="course-muted">وضعیت بررسی: در انتظار بررسی مدرس</p>
+                  @endif
                   <pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $submission->source_html }}</pre>
                 </details>
               @endforeach

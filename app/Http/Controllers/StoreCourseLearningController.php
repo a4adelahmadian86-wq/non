@@ -78,7 +78,7 @@ class StoreCourseLearningController extends Controller
         $labActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->where('is_active', true)->first();
         $labVersion = $labActivity?->currentVersionRecord();
         $labSubmissions = $labActivity
-            ? StoreCourseLabSubmission::query()->where('activity_id', $labActivity->id)->where('enrollment_id', $enrollment->id)->orderByDesc('revision')->limit(10)->get()
+            ? StoreCourseLabSubmission::query()->where('activity_id', $labActivity->id)->where('enrollment_id', $enrollment->id)->with('review.reviewer')->orderByDesc('revision')->limit(10)->get()
             : collect();
         $progress = StoreCourseLessonProgress::firstOrNew([
             'enrollment_id' => $enrollment->id,

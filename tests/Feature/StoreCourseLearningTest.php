@@ -1398,4 +1398,75 @@ class StoreCourseLearningTest extends TestCase
             ->assertDontSee(route('store.course.lesson', [$product, $firstLesson]), false);
     }
 
+
+    public function test_browser_lab_submission_review_is_scoped_persisted_and_visible_to_learner(): void
+    {
+        $instructor = $this->makeUser();
+        $learner = User::create([
+            'name' => 'Lab Learner',
+            'mobile' => '09123456782',
+            'password' => 'secret',
+        ]);
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-review');
+        $libraryItem = $this->grantCourse($learner, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین ارزیابی',
+            'starter_html' => '<h1>شروع</h1>',
+            'created_by' => $instructor->id,
+        ]);
+        $submission = StoreCourseLabSubmission::create([
+            'activity_id' => $activity->id,
+            'enrollment_id' => $enrollment->id,
+            'user_id' => $learner->id,
+            'activity_version' => 1,
+            'revision' => 1,
+            'source_html' => '<h1>پاسخ</h1>',
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        $request = \Illuminate\Http\Request::create('/', 'POST', [
+            'decision' => 'changes_requested',
+            'feedback' => 'لطفاً ساختار عنوان را اصلاح کنید.',
+        ]);
+        $request->setUserResolver(fn () => $instructor);
+
+        app(\App\Http\Controllers\InstructorCourseLabReviewController::class)
+            ->review($request, $product, $submission);
+
+        $this->assertDatabaseHas('store_course_lab_submission_reviews', [
+            'submission_id' => $submission->id,
+            'reviewer_id' => $instructor->id,
+            'decision' => 'changes_requested',
+            'feedback' => 'لطفاً ساختار عنوان را اصلاح کنید.',
+        ]);
+
+        $review = \App\Models\StoreCourseLabSubmissionReview::query()
+            ->where('submission_id', $submission->id)
+            ->firstOrFail();
+        try {
+            $review->update(['decision' => 'accepted']);
+            $this->fail('Review history must remain immutable.');
+        } catch (\LogicException $exception) {
+            $this->assertSame('course_lab_submission_review_is_immutable', $exception->getMessage());
+        }
+
+        $this->actingAs($learner)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('نیازمند اصلاح')
+            ->assertSee('لطفاً ساختار عنوان را اصلاح کنید.');
+    }
+
+
 }

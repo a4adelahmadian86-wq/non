@@ -31,6 +31,9 @@
       @if($courseAuthorization->allows(auth()->user(), 'courses.assess'))
         <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.assessments.index',$product) }}">مدیریت آزمون‌ها و ارزیابی</a>
       @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.assess'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.labs.review',$product) }}">صف بررسی تمرین‌های عملی</a>
+      @endif
     </div>
 
     <form method="post" action="{{ route($routePrefix.'.store.course.update',$product) }}" class="store-panel course-settings">

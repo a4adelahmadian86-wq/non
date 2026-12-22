@@ -511,4 +511,53 @@ class CourseInstructorAccessTest extends TestCase
             ->get(route('instructor.store.course.edit', $product))
             ->assertForbidden();
     }
+
+    public function test_browser_lab_review_queue_is_limited_to_the_assigned_course_and_assessment_permission(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $otherInstructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'lab-review-assigned-course');
+        $otherProduct = $this->makeCourse($admin, 'lab-review-unassigned-course');
+
+        $this->assignInstructorRole($admin, $instructor);
+        $this->assignInstructorRole($admin, $otherInstructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $product = $product->fresh();
+        $this->assertSame('course', $product->type);
+        $this->assertNotNull($product->course);
+        $this->assertDatabaseHas('store_course_instructors', [
+            'course_id' => $product->course->id,
+            'user_id' => $instructor->id,
+            'revoked_at' => null,
+        ]);
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.edit', $product))
+            ->assertOk();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.labs.review', $product))
+            ->assertOk()
+            ->assertSee('ارسال‌های بررسی‌نشده فراگیران');
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.labs.review', $otherProduct))
+            ->assertForbidden();
+
+        $this->actingAs($otherInstructor)
+            ->get(route('instructor.store.course.labs.review', $product))
+            ->assertForbidden();
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.labs.review', $product))
+            ->assertOk();
+    }
+
 }
