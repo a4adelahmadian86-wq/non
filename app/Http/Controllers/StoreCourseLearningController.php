@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ContentDiscussion;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
@@ -15,6 +16,7 @@ use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class StoreCourseLearningController extends Controller
@@ -89,7 +91,49 @@ class StoreCourseLearningController extends Controller
             ->where('lesson_id', $lesson->id)
             ->first();
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions'));
+        // The lesson text now renders inside the shared reader, so its anchored
+        // discussions render there too (same query/visibility as the store reader).
+        $readerDiscussions = collect();
+        if (Schema::hasTable('content_discussions')) {
+            $user = $request->user();
+            $readerDiscussions = ContentDiscussion::query()
+                ->where('target_type', 'reader')
+                ->where('target_key', (string) $product->id)
+                ->where('course_lesson_id', $lesson->id)
+                ->whereNull('parent_id')
+                ->where(function ($visibility) use ($user) {
+                    $visibility->where('status', 'approved');
+                    if ($user) {
+                        $visibility->orWhere(fn ($pending) => $pending->where('status', 'pending')->where('user_id', $user->id));
+                    }
+                })
+                ->withCount([
+                    'replies as replies_count' => fn ($query) => $query->where('status', 'approved'),
+                    'reactions as likes_count' => fn ($query) => $query->where('type', 'like'),
+                    'reactions as dislikes_count' => fn ($query) => $query->where('type', 'dislike'),
+                    'subscriptions as followers_count',
+                ])
+                ->withExists(['subscriptions as is_following' => fn ($query) => $query->where('user_id', $user?->id ?? 0)])
+                ->with([
+                    'user',
+                    'reactions' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
+                    'subscriptions' => fn ($query) => $query->where('user_id', $user?->id ?? 0),
+                    'replies' => fn ($query) => $query->where('status', 'approved')
+                        ->withCount([
+                            'reactions as likes_count' => fn ($reaction) => $reaction->where('type', 'like'),
+                            'reactions as dislikes_count' => fn ($reaction) => $reaction->where('type', 'dislike'),
+                        ])
+                        ->with(['user', 'reactions' => fn ($reaction) => $reaction->where('user_id', $user?->id ?? 0)])
+                        ->oldest(),
+                ])
+                ->latest()
+                ->paginate(20)
+                ->withQueryString();
+        }
+
+        $readerPreviewSections = collect([(object) ['page_label' => 'متن جلسه']]);
+
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions', 'readerDiscussions', 'readerPreviewSections'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)

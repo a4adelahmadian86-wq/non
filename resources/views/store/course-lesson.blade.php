@@ -84,6 +84,7 @@
         <label class="course-bookmark-toggle"><input type="checkbox" name="is_bookmarked" value="1" @checked(old('is_bookmarked',$annotation?->is_bookmarked ?? false))> این جلسه برای مرور بعدی نشان‌گذاری شود</label>
         <button type="submit" class="store-outline-btn">ذخیره یادداشت و نشان‌گذاری</button>
       </form>
+      @include('shared.reader-discussions', ['readerDiscussions' => $readerDiscussions ?? collect(), 'product' => $product, 'lesson' => $lesson])
       <div class="course-lesson-completion"><span>{{ $progress->completed_at?'این جلسه تکمیل شده است.':'پس از مشاهده کامل جلسه، آن را تکمیل‌شده علامت بزنید.' }}</span><button type="button" id="completeLesson" data-url="{{ route('store.course.progress',[$product,$lesson]) }}" {{ $progress->completed_at?'disabled':'' }}> <i class="fa-solid fa-check"></i> {{ $progress->completed_at?'تکمیل شده':'علامت‌گذاری به‌عنوان تکمیل‌شده' }}</button></div>
     </article>
   </div>
