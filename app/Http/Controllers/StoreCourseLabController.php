@@ -29,7 +29,7 @@ class StoreCourseLabController extends Controller
             'source_files_json' => 'nullable|string|max:250000',
             'activity_version' => 'required|integer|min:1',
         ]);
-        $sourceFiles = $fileSet->normalize($data['source_files_json'] ?? null, $data['source_html']);
+        $sourceFiles = $fileSet->normalize($data['source_files_json'] ?? null, $data['source_html'], 'source_files_json');
         $sourceHtml = $sourceFiles['index.html'];
 
         [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $sourceFiles, $sourceHtml, $progress): array {
