@@ -31,4 +31,5 @@ class StoreCourseLabSubmission extends Model
     public function activity(): BelongsTo { return $this->belongsTo(StoreCourseLabActivity::class, 'activity_id'); }
     public function enrollment(): BelongsTo { return $this->belongsTo(StoreCourseEnrollment::class, 'enrollment_id'); }
     public function user(): BelongsTo { return $this->belongsTo(User::class, 'user_id'); }
+    public function review(): \Illuminate\Database\Eloquent\Relations\HasOne { return $this->hasOne(StoreCourseLabSubmissionReview::class, 'submission_id'); }
 }

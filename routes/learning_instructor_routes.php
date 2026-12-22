@@ -5,6 +5,7 @@ use App\Http\Controllers\AdminCourseController;
 use App\Http\Controllers\AdminCourseInstructorController;
 use App\Http\Controllers\AdminCourseLabController;
 use App\Http\Controllers\AdminCourseLiveSessionController;
+use App\Http\Controllers\InstructorCourseLabReviewController;
 use App\Http\Controllers\AdminCoursePrerequisiteController;
 use App\Http\Controllers\InstructorCourseController;
 use App\Http\Controllers\InstructorCoursePricingController;
@@ -19,6 +20,8 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.instructors.store');
         Route::delete('/store/{product}/course/instructors/{instructor}', [AdminCourseInstructorController::class, 'destroy'])
             ->name('store.course.instructors.destroy');
+        Route::get('/store/{product}/course/labs/review', [InstructorCourseLabReviewController::class, 'index'])->name('store.course.labs.review');
+        Route::post('/store/{product}/course/labs/review/{submission}', [InstructorCourseLabReviewController::class, 'review'])->middleware('throttle:30,10')->name('store.course.labs.review.submit');
         Route::get('/store/{product}/course/learners', [InstructorCourseController::class, 'learners'])
             ->name('store.course.learners.index');
         Route::get('/store/{product}/course/reports', [InstructorCourseController::class, 'reports'])
