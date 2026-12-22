@@ -351,4 +351,50 @@ class CommercePhase3Test extends TestCase
             ->where('idempotency_key', 'quota-exhaustion-first')
             ->count());
     }
+
+    public function test_released_reservation_key_can_be_reserved_again_and_committed_once(): void
+    {
+        $this->policy('reserve.retry', 10000, 0);
+        $user = User::factory()->create();
+        Wallet::create(['user_id' => $user->id, 'balance_rials' => 30000]);
+        $commerce = app(CommerceAuthorizationService::class);
+        $context = ['policy_code' => 'reserve.retry', 'unit' => 'request', 'idempotency_key' => 'reserve-retry-key'];
+
+        $first = $commerce->reserve($user, 'reserve.retry', 1, [], $context);
+        $commerce->release($first);
+
+        // A retry (e.g. re-running OCR after a provider failure released the first
+        // reservation) must mint a fresh, committable reservation rather than
+        // being handed the released row, which commit() would reject.
+        $retry = $commerce->reserve($user, 'reserve.retry', 1, [], $context);
+        $this->assertNotSame($first->id, $retry->id);
+        $this->assertSame('reserved', $retry->status);
+
+        $commerce->commit($retry);
+        $this->assertSame(20000, (int) $user->fresh()->wallet->balance_rials);
+        $this->assertSame(1, DB::table('farast_usage_events')->count());
+        $this->assertDatabaseHas('farast_usage_reservations', ['id' => $first->id, 'status' => 'released']);
+        $this->assertDatabaseHas('farast_usage_reservations', ['id' => $retry->id, 'status' => 'committed']);
+    }
+
+    public function test_expired_reservation_key_can_be_reserved_again_and_releases_stale_hold(): void
+    {
+        $this->policy('reserve.expired', 10000, 0);
+        $user = User::factory()->create();
+        Wallet::create(['user_id' => $user->id, 'balance_rials' => 30000]);
+        $commerce = app(CommerceAuthorizationService::class);
+        $context = ['policy_code' => 'reserve.expired', 'unit' => 'request', 'idempotency_key' => 'reserve-expired-key'];
+
+        $first = $commerce->reserve($user, 'reserve.expired', 1, [], $context);
+        DB::table('farast_usage_reservations')->where('id', $first->id)->update(['expires_at' => now()->subMinute()]);
+
+        $retry = $commerce->reserve($user, 'reserve.expired', 1, [], $context);
+        $this->assertNotSame($first->id, $retry->id);
+        $this->assertDatabaseHas('farast_usage_reservations', ['id' => $first->id, 'status' => 'released']);
+        $this->assertDatabaseHas('farast_wallet_reservations', ['idempotency_key' => 'reserve-expired-key', 'status' => 'released']);
+        $this->assertSame(1, (int) DB::table('farast_wallet_reservations')->where('status', 'reserved')->count());
+
+        $commerce->commit($retry);
+        $this->assertSame(20000, (int) $user->fresh()->wallet->balance_rials);
+    }
 }

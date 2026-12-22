@@ -20,11 +20,54 @@ class AuthController extends Controller
 {
     public function showLogin(Request $request)
     {
-        if ($request->query('continue')) {
-            $request->session()->put('url.intended', $request->query('continue'));
+        $continueUrl = $this->internalContinueUrl($request->query('continue') ?: $request->query('redirect'));
+        if ($continueUrl) {
+            $request->session()->put('url.intended', $continueUrl);
         }
 
-        return view('auth.login', ['continueUrl' => $request->query('continue')]);
+        return view('auth.login', ['continueUrl' => $continueUrl]);
+    }
+
+    /**
+     * Only same-site paths may become the post-login destination. Absolute
+     * and protocol-relative URLs are dropped, because redirect()->intended()
+     * does not validate the stored value: without this check a crafted
+     * /login?continue=https://attacker.example link would bounce a freshly
+     * authenticated user off-site.
+     */
+    private function internalContinueUrl(mixed $value): ?string
+    {
+        if (!is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+        if ($value === '' || strlen($value) > 2048 || preg_match('/[\x00-\x20\x7F\\\\]/', $value)) {
+            return null;
+        }
+
+        $decoded = rawurldecode($value);
+        if (preg_match('/[\x00-\x20\x7F\\\\]/', $decoded) || str_starts_with($decoded, '//')) {
+            return null;
+        }
+
+        if (!str_starts_with($value, '/') || str_starts_with($value, '//')) {
+            return null;
+        }
+
+        $parts = parse_url($value);
+        if ($parts === false || isset($parts['scheme']) || isset($parts['host'])) {
+            return null;
+        }
+
+        $path = $parts['path'] ?? '/';
+        if (!str_starts_with($path, '/') || str_starts_with($path, '//')) {
+            return null;
+        }
+
+        $url = $path.(isset($parts['query']) ? '?'.$parts['query'] : '');
+
+        return $url.(isset($parts['fragment']) ? '#'.$parts['fragment'] : '');
     }
 
     public function phoneContinue(Request $request)
