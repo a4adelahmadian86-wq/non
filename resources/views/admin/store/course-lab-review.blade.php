@@ -11,7 +11,11 @@
     @forelse($submissions as $submission)
       <article class="store-panel" style="margin:14px 0;display:grid;gap:12px">
         <header><strong>{{ $submission->activity->lesson->title ?? 'جلسه حذف‌شده' }}</strong><p class="course-muted">{{ $submission->user->name ?? 'فراگیر' }} · ارسال {{ $submission->revision }} · نسخه تمرین {{ $submission->activity_version }} · {{ $submission->submitted_at->format('Y/m/d H:i') }}</p></header>
-        <details><summary>مشاهده کد ارسالی</summary><pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:420px;background:#f7f9fc;padding:14px;border-radius:8px;text-align:left">{{ $submission->source_html }}</pre></details>
+        <details><summary>مشاهده فایل‌های ارسالی ({{ count($submission->source_files ?: ['index.html' => $submission->source_html]) }} فایل)</summary>
+          @foreach(($submission->source_files ?: ['index.html' => $submission->source_html]) as $fileName => $fileContent)
+            <div style="margin-top:10px"><strong dir="ltr" style="display:block;text-align:left;font-family:monospace">{{ $fileName }}</strong><pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:420px;background:#f7f9fc;padding:14px;border-radius:8px;text-align:left">{{ $fileContent }}</pre></div>
+          @endforeach
+        </details>
         <form method="post" action="{{ route($routePrefix.'.store.course.labs.review.submit', [$product, $submission]) }}" style="display:grid;gap:10px">
           @csrf
           <label>نتیجه بررسی
