@@ -1479,7 +1479,7 @@ class StoreCourseLearningTest extends TestCase
             'app.js' => 'document.title = "تمرین";',
         ];
 
-        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین چندفایلی',
             'device_requirement' => 'any',
             'instructions' => 'فایل‌های پروژه را تکمیل کنید.',
@@ -1488,7 +1488,7 @@ class StoreCourseLearningTest extends TestCase
             'is_active' => '1',
         ]);
         $request->setUserResolver(fn () => $admin);
-        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
 
         $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
         $version = StoreCourseLabActivityVersion::query()
