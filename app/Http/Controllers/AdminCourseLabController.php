@@ -7,6 +7,7 @@ use App\Models\StoreCourseLabActivity;
 use App\Models\StoreCourseLabActivityVersion;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProduct;
+use App\Services\CourseLabFileSet;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -32,7 +33,7 @@ class AdminCourseLabController extends Controller
         return view('admin.store.course-lab', compact('product', 'course', 'lesson', 'activity', 'version', 'routePrefix'));
     }
 
-    public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson)
+    public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson, CourseLabFileSet $fileSet)
     {
         $course = $this->assertLesson($product, $lesson);
         $data = $request->validate([
@@ -40,11 +41,14 @@ class AdminCourseLabController extends Controller
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
+            'starter_files_json' => 'nullable|string|max:250000',
             'is_active' => 'nullable|boolean',
         ]);
+        $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html']);
+        $starterHtml = $starterFiles['index.html'];
         $active = $request->boolean('is_active');
 
-        $activity = DB::transaction(function () use ($data, $active, $course, $lesson, $request): StoreCourseLabActivity {
+        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $active, $course, $lesson, $request): StoreCourseLabActivity {
             // Lock the lesson row before looking up its activity. Locking a
             // missing activity row is not portable across database engines;
             // the lesson lock serializes first-time creation for this lesson.
@@ -71,11 +75,12 @@ class AdminCourseLabController extends Controller
                 abort_unless((int) $activity->course_id === (int) $course->id, 409);
 
                 $current = $activity->currentVersionRecord();
+                $currentFiles = $current?->starter_files ?: ['index.html' => ($current?->starter_html ?? '')];
                 $changed = ! $current
                     || $current->title !== $data['title']
                     || $current->device_requirement !== $data['device_requirement']
                     || $current->instructions !== ($data['instructions'] ?? null)
-                    || $current->starter_html !== $data['starter_html']
+                    || $currentFiles !== $starterFiles
                     || $activity->is_active !== $active;
 
                 if (! $changed) {
@@ -92,7 +97,8 @@ class AdminCourseLabController extends Controller
                 'title' => $data['title'],
                 'device_requirement' => $data['device_requirement'],
                 'instructions' => $data['instructions'] ?? null,
-                'starter_html' => $data['starter_html'],
+                'starter_html' => $starterHtml,
+                'starter_files' => $starterFiles,
                 'created_by' => $request->user()->id,
             ]);
 
@@ -105,11 +111,11 @@ class AdminCourseLabController extends Controller
             null,
             'store_product',
             $product->id,
-            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'is_active' => $activity->is_active],
+            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'is_active' => $activity->is_active, 'file_count' => count($starterFiles)],
             'admin_console'
         );
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
-        return redirect()->route($routePrefix.'.store.course.labs.edit', [$product, $lesson])->with('status', 'تمرین مرورگری و نسخه آن ذخیره شد.');
+        return redirect()->route($routePrefix.'.store.course.labs.edit', [$product, $lesson])->with('status', 'نسخه تمرین و فایل‌های آن ذخیره شد.');
     }
 }
