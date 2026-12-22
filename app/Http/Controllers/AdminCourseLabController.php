@@ -33,8 +33,9 @@ class AdminCourseLabController extends Controller
         return view('admin.store.course-lab', compact('product', 'course', 'lesson', 'activity', 'version', 'routePrefix'));
     }
 
-    public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson, CourseLabFileSet $fileSet)
+    public function update(Request $request, StoreProduct $product, StoreCourseLesson $lesson, ?CourseLabFileSet $fileSet = null)
     {
+        $fileSet ??= app(CourseLabFileSet::class);
         $course = $this->assertLesson($product, $lesson);
         $data = $request->validate([
             'title' => 'required|string|max:180',
