@@ -412,6 +412,24 @@ class StoreCourseLearningTest extends TestCase
             ->value('completed_at'));
     }
 
+    public function test_enrolled_lesson_content_renders_inside_the_shared_reader(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('reader-lesson-course', 10000);
+        $this->grantCourse($user, $product);
+
+        $this->actingAs($user)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('data-reader-root', false)
+            ->assertSee('data-product-id="course-lesson-'.$lesson->id.'"', false)
+            ->assertSee('farast-reader-page-item', false)
+            ->assertSee('farast-reader-lesson-document', false)
+            ->assertSee('/js/farast-reader.js', false)
+            ->assertSee('/css/farast-reader.css', false)
+            ->assertSee('محتوای آموزشی آزمایشی');
+    }
+
     public function test_older_active_entitlement_survives_a_newer_expired_purchase(): void
     {
         $user = $this->makeUser();
