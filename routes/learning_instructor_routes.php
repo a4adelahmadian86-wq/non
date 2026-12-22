@@ -20,8 +20,8 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.instructors.store');
         Route::delete('/store/{product}/course/instructors/{instructor}', [AdminCourseInstructorController::class, 'destroy'])
             ->name('store.course.instructors.destroy');
-        Route::get('/store/{product}/course/labs/review', [InstructorCourseLabReviewController::class, 'index'])->name('store.course.labs.review');
-        Route::post('/store/{product}/course/labs/review/{submission}', [InstructorCourseLabReviewController::class, 'review'])->middleware('throttle:30,10')->name('store.course.labs.review.submit');
+        Route::get('/store/{product}/course/lab-submissions/review', [InstructorCourseLabReviewController::class, 'index'])->name('store.course.labs.review');
+        Route::post('/store/{product}/course/lab-submissions/review/{submission}', [InstructorCourseLabReviewController::class, 'review'])->middleware('throttle:30,10')->name('store.course.labs.review.submit');
         Route::get('/store/{product}/course/learners', [InstructorCourseController::class, 'learners'])
             ->name('store.course.learners.index');
         Route::get('/store/{product}/course/reports', [InstructorCourseController::class, 'reports'])
@@ -92,8 +92,8 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
     });
 
     Route::middleware('course.instructor:courses.assess')->group(function (): void {
-        Route::get('/courses/{product}/course/labs/review', [InstructorCourseLabReviewController::class, 'index'])->name('store.course.labs.review');
-        Route::post('/courses/{product}/course/labs/review/{submission}', [InstructorCourseLabReviewController::class, 'review'])->middleware('throttle:30,10')->name('store.course.labs.review.submit');
+        Route::get('/courses/{product}/course/lab-submissions/review', [InstructorCourseLabReviewController::class, 'index'])->name('store.course.labs.review');
+        Route::post('/courses/{product}/course/lab-submissions/review/{submission}', [InstructorCourseLabReviewController::class, 'review'])->middleware('throttle:30,10')->name('store.course.labs.review.submit');
         Route::get('/courses/{product}/course/assessments', [AdminCourseAssessmentController::class, 'index'])->name('store.course.assessments.index');
         Route::get('/courses/{product}/course/assessments/review', [AdminCourseAssessmentController::class, 'reviewIndex'])->name('store.course.assessments.review');
         Route::post('/courses/{product}/course/assessments/review/{attempt}', [AdminCourseAssessmentController::class, 'grade'])->name('store.course.assessments.grade');
