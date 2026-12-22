@@ -63,4 +63,13 @@ class CourseLabFileSetTest extends TestCase
             'INDEX.HTML' => '<h1>Two</h1>',
         ], JSON_THROW_ON_ERROR));
     }
+
+    public function test_multi_file_snapshot_requires_canonical_index_html_filename(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(json_encode([
+            'INDEX.HTML' => '<h1>Wrong casing</h1>',
+        ], JSON_THROW_ON_ERROR));
+    }
 }
