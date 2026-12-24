@@ -326,7 +326,7 @@
         clearRuntimeTimers();
         isRunning = false;
         run.disabled = !isCompatible();
-        output.textContent = runtime === 'sql' ? formatSqlResults(data.results) : (data.output || 'اجرا انجام شد؛ خروجی متنی تولید نشد.');
+        output.textContent = runtime === 'sql' ? formatSqlResults(data.results) : ((data.output || 'اجرا انجام شد؛ خروجی متنی تولید نشد.') + (data.truncated ? '\\n… ادامه خروجی برای جلوگیری از مصرف بیش‌ازحد نمایش داده نشد.' : ''));
         return;
       }
       if (data.type === 'error') {
