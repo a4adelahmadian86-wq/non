@@ -115,6 +115,7 @@ class AdminCourseAssessmentController extends Controller
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
             abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
             abort_if($lockedAssessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
+            abort_if($lockedAssessment->attempts()->exists(), 409, 'پس از شروع تلاش فراگیران، ساختار سؤال‌های آزمون برای حفظ سوابق قفل می‌شود. برای تغییر آزمون، یک آزمون جدید بسازید.');
 
             $lockedAssessment->questions()->create([
                 'prompt' => $data['prompt'],
