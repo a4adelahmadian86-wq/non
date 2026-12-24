@@ -31,7 +31,7 @@ test.describe('Course lab browser execution runtimes', () => {
         const first = await run(1, files['main.sql'], files);
         const second = await run(2, "UPDATE learners SET score = 101 WHERE name = 'Ada, Lovelace'; SELECT name, score FROM learners ORDER BY score DESC;", files);
         const large = await run(3, 'SELECT id FROM bigdata ORDER BY id;', files);
-        await run(4, 'CREATE TABLE protected_table (value TEXT); INSERT INTO protected_table VALUES ('kept');', files);
+        await run(4, "CREATE TABLE protected_table (value TEXT); INSERT INTO protected_table VALUES ('kept');", files);
 
         let collisionError = '';
         try {
@@ -97,7 +97,7 @@ test.describe('Course lab browser execution runtimes', () => {
         const second = await run(2, 'import helper\nprint(answer + helper.answer())', files);
         let networkError = '';
         try {
-          await run(3, 'import js\nawait js.fetch("https://example.com")', files);
+          await run(3, 'import js\nassert js.typeof(js.importScripts) == "undefined"\nassert js.typeof(js.WebTransport) == "undefined"\nawait js.fetch("https://example.com")', files);
         } catch (error) {
           networkError = error.message || String(error);
         }
