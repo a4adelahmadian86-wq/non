@@ -180,13 +180,16 @@ self.onmessage = async event => {
   if (data.type !== 'run') return;
 
   const id = data.id;
-  self.postMessage({ type: 'loading', id });
+  const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) ? data.token : null;
+  if (!token) return;
+  const respond = message => self.postMessage({ ...message, id, token });
+  respond({ type: 'loading' });
 
   try {
     const SQL = await sqlRuntimeReady;
     if (!database) database = new SQL.Database();
 
-    self.postMessage({ type: 'ready', id });
+    respond({ type: 'ready' });
     const files = data.files && typeof data.files === 'object' && !Array.isArray(data.files) ? data.files : {};
     syncCsvFiles(database, files);
 
@@ -207,11 +210,10 @@ self.onmessage = async event => {
     }
     if ((resultSets.length > results.length || outputTruncated) && results.length > 0) results[results.length - 1].truncated = true;
 
-    self.postMessage({ type: 'result', id, results });
+    respond({ type: 'result', results });
   } catch (error) {
-    self.postMessage({
+    respond({
       type: 'error',
-      id,
       error: String(error && error.message ? error.message : error),
     });
   }
