@@ -159,6 +159,7 @@ test.describe('Course lab browser execution runtimes', () => {
             code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nprint('forged message sent')",
           });
         });
+        const channelTamper = await run(6, "import js\\njs.eval(\"self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }\")\\nprint('worker response channel tamper attempted')", files, 5000);
         return {
           runtimeAssetStatus: runtimeAssetResponse.status,
           runtimeAssetContentType,
