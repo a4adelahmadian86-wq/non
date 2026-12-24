@@ -161,6 +161,7 @@
   let isRunning = false;
   let runtimeWorker = null;
   let activeRunId = 0;
+  let activeRunToken = '';
   let loadTimer = null;
   let executionTimer = null;
 
@@ -322,6 +323,10 @@
     }).join('\n\n');
   };
 
+  const createRunToken = () => {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  };
   const clearRuntimeTimers = () => {
     if (loadTimer) clearTimeout(loadTimer);
     if (executionTimer) clearTimeout(executionTimer);
@@ -332,6 +337,7 @@
     clearRuntimeTimers();
     if (runtimeWorker) runtimeWorker.terminate();
     runtimeWorker = null;
+    activeRunToken = '';
     isRunning = false;
     updateDeviceGate();
   };
@@ -342,7 +348,7 @@
       : new Worker(workspace.dataset.sqlWorkerUrl);
     runtimeWorker.onmessage = event => {
       const data = event.data || {};
-      if (data.id !== activeRunId) return;
+      if (data.id !== activeRunId || data.token !== activeRunToken) return;
       if (data.type === 'loading') {
         output.textContent = runtime === 'python' ? 'در حال بارگذاری Python 3.14…' : 'در حال آماده‌سازی SQLite…';
         return;
@@ -351,7 +357,7 @@
         if (loadTimer) clearTimeout(loadTimer);
         loadTimer = null;
         executionTimer = setTimeout(() => {
-          if (data.id !== activeRunId) return;
+          if (data.id !== activeRunId || data.token !== activeRunToken) return;
           terminateRuntimeWorker();
           output.textContent = 'زمان اجرای مجاز تمام شد؛ Worker متوقف شد. برای اجرای دوباره، کد را اصلاح کنید.';
         }, 10000);
@@ -360,6 +366,7 @@
       if (data.type === 'result') {
         clearRuntimeTimers();
         isRunning = false;
+        activeRunToken = '';
         run.disabled = !isCompatible();
         output.textContent = runtime === 'sql' ? formatSqlResults(data.results) : ((data.output || 'اجرا انجام شد؛ خروجی متنی تولید نشد.') + (data.truncated ? '\n… ادامه خروجی برای جلوگیری از مصرف بیش‌ازحد نمایش داده نشد.' : ''));
         return;
@@ -367,6 +374,7 @@
       if (data.type === 'error') {
         clearRuntimeTimers();
         isRunning = false;
+        activeRunToken = '';
         run.disabled = !isCompatible();
         output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا') + (data.truncated ? '\n… ادامه خروجی نمایش داده نشد.' : '');
       }
@@ -386,13 +394,15 @@
     run.disabled = true;
     output.textContent = runtime === 'python' ? 'در حال آماده‌سازی Python 3.14…' : 'در حال آماده‌سازی SQLite…';
     try {
+      const token = createRunToken();
+      activeRunToken = token;
       const worker = ensureRuntimeWorker();
       loadTimer = setTimeout(() => {
-        if (id !== activeRunId) return;
+        if (id !== activeRunId || token !== activeRunToken) return;
         terminateRuntimeWorker();
         output.textContent = 'بارگذاری محیط اجرا بیش از حد طول کشید؛ Worker متوقف شد.';
       }, runtime === 'python' ? 60000 : 15000);
-      worker.postMessage({ type: 'run', id, code: files[entrypoint], files });
+      worker.postMessage({ type: 'run', id, token, code: files[entrypoint], files });
     } catch (error) {
       terminateRuntimeWorker();
       output.textContent = error.message || 'ساخت محیط اجرا ناموفق بود.';
