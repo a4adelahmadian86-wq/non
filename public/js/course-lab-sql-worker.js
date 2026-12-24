@@ -135,7 +135,7 @@ const syncCsvFiles = (db, files) => {
   }
 
   for (const [name, contents] of csvEntries) {
-    const tableName = name.replace(/\\.csv$/i, '');
+    const tableName = name.replace(/\.csv$/i, '');
     const isOwnedCsvTable = loadedCsvFiles.has(name);
     if (isOwnedCsvTable && loadedCsvFiles.get(name) === contents && tableExists(db, tableName)) continue;
     importCsvFile(db, name, contents, isOwnedCsvTable);
