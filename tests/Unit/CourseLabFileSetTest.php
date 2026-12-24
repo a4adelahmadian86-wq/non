@@ -111,7 +111,7 @@ class CourseLabFileSetTest extends TestCase
     {
         $files = app(CourseLabFileSet::class)->normalize(json_encode([
             'main.sql' => 'CREATE TABLE learners (name TEXT);',
-            'seed.csv' => "name\\nAda\\n",
+            'seed.csv' => "name\nAda\n",
             'notes.txt' => 'SQLite practice',
         ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'sql');
 
@@ -122,7 +122,7 @@ class CourseLabFileSetTest extends TestCase
     {
         $files = app(CourseLabFileSet::class)->normalize(json_encode([
             'main.py' => 'print("hello")',
-            'data.csv' => "name\\nAda\\n",
+            'data.csv' => "name\nAda\n",
             'config.json' => '{"enabled": true}',
         ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'python');
 
