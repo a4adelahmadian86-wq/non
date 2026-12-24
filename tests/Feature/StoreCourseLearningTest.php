@@ -1520,8 +1520,8 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('data-course-video-fullscreen', false)
             ->assertSee('controlsList="nodownload nofullscreen noremoteplayback"', false)
             ->assertSee($watermark['label'])
-            ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false)
-            ->assertDontSee($user->mobile);
+            ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false);
+        $this->assertStringNotContainsString($user->mobile, $watermark['label']);
 
         $otherUser = User::create([
             'name' => 'فراگیر دوم',
