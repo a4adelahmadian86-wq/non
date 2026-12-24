@@ -7,6 +7,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class StoreCourseContentAccessEvent extends Model
 {
+    protected static function booted(): void
+    {
+        static::updating(function (): void {
+            throw new LogicException('course_content_access_events_are_immutable');
+        });
+
+        static::deleting(function (): void {
+            throw new LogicException('course_content_access_events_are_immutable');
+        });
+    }
+
     protected $fillable = [
         'enrollment_id',
         'product_id',
