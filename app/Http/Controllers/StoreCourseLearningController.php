@@ -16,6 +16,7 @@ use App\Services\StoreCourseProgressService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 class StoreCourseLearningController extends Controller
@@ -96,49 +97,64 @@ class StoreCourseLearningController extends Controller
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
     {
         $enrollment = $this->enrollment($request, $product);
-        abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
-        abort_unless($courseProgress->lessonAvailable($enrollment, $lesson), 403, 'این جلسه طبق برنامه انتشار تدریجی هنوز در دسترس نیست.');
 
         $data = $request->validate([
             'last_position_seconds' => 'sometimes|integer|min:0|max:86400',
             'completed' => 'sometimes|boolean',
         ]);
 
-        if (array_key_exists('completed', $data) && $request->boolean('completed')) {
-            $completionBlockReason = $courseProgress->completionBlockReason($enrollment, $lesson);
-            if ($completionBlockReason !== null) {
-                throw ValidationException::withMessages(['completed' => $completionBlockReason]);
+        $progress = DB::transaction(function () use ($request, $product, $lesson, $courseProgress, $enrollment, $data) {
+            $lockedEnrollment = app(StoreCourseEnrollmentService::class)->lockActiveEnrollment($enrollment);
+            abort_unless($lockedEnrollment, 404);
+
+            abort_unless(
+                $lesson->section()->where('course_id', $lockedEnrollment->course_id)->exists() && $lesson->is_published,
+                404
+            );
+            abort_unless(
+                $courseProgress->lessonAvailable($lockedEnrollment, $lesson),
+                403,
+                'این جلسه طبق برنامه انتشار تدریجی هنوز در دسترس نیست.'
+            );
+
+            if (array_key_exists('completed', $data) && $request->boolean('completed')) {
+                $completionBlockReason = $courseProgress->completionBlockReason($lockedEnrollment, $lesson);
+                if ($completionBlockReason !== null) {
+                    throw ValidationException::withMessages(['completed' => $completionBlockReason]);
+                }
             }
-        }
 
-        $current = StoreCourseLessonProgress::query()
-            ->where('enrollment_id', $enrollment->id)
-            ->where('lesson_id', $lesson->id)
-            ->first();
+            $current = StoreCourseLessonProgress::query()
+                ->where('enrollment_id', $lockedEnrollment->id)
+                ->where('lesson_id', $lesson->id)
+                ->first();
 
-        $attributes = [];
-        if (array_key_exists('last_position_seconds', $data)) {
-            $attributes['last_position_seconds'] = $data['last_position_seconds'];
-        }
-        if (array_key_exists('completed', $data)) {
-            $attributes['completed_at'] = $request->boolean('completed') ? now() : null;
-        }
+            $attributes = [];
+            if (array_key_exists('last_position_seconds', $data)) {
+                $attributes['last_position_seconds'] = $data['last_position_seconds'];
+            }
+            if (array_key_exists('completed', $data)) {
+                $attributes['completed_at'] = $request->boolean('completed') ? now() : null;
+            }
 
-        $progress = $attributes
-            ? StoreCourseLessonProgress::updateOrCreate(
-                ['enrollment_id' => $enrollment->id, 'lesson_id' => $lesson->id],
-                $attributes
-            )
-            : ($current ?? StoreCourseLessonProgress::firstOrCreate([
-                'enrollment_id' => $enrollment->id,
-                'lesson_id' => $lesson->id,
-            ]));
+            $progress = $attributes
+                ? StoreCourseLessonProgress::updateOrCreate(
+                    ['enrollment_id' => $lockedEnrollment->id, 'lesson_id' => $lesson->id],
+                    $attributes
+                )
+                : ($current ?? StoreCourseLessonProgress::firstOrCreate([
+                    'enrollment_id' => $lockedEnrollment->id,
+                    'lesson_id' => $lesson->id,
+                ]));
 
-        $enrollment->update(['last_lesson_id' => $lesson->id]);
+            $lockedEnrollment->update(['last_lesson_id' => $lesson->id]);
 
-        if (array_key_exists('completed', $data)) {
-            $courseProgress->syncCompletion($enrollment->fresh(['course.sections.lessons', 'progress']));
-        }
+            if (array_key_exists('completed', $data)) {
+                $courseProgress->syncCompletion($lockedEnrollment->fresh(['course.sections.lessons', 'progress']));
+            }
+
+            return $progress;
+        }, 3);
 
         return response()->json(['ok' => true, 'completed' => (bool) $progress->completed_at]);
     }
