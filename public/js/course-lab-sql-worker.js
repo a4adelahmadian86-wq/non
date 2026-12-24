@@ -3,6 +3,8 @@
 importScripts('/vendor/course-lab-runtime/sqljs/sql-wasm.js');
 
 const MAX_DISPLAY_ROWS = 200;
+const MAX_RESULT_SETS = 20;
+const MAX_RESULT_COLUMNS = 50;
 const sqlRuntimeReady = initSqlJs({
   locateFile: filename => new URL('/vendor/course-lab-runtime/sqljs/' + filename, self.location.origin).href,
 });
@@ -27,11 +29,19 @@ self.onmessage = async event => {
 
     self.postMessage({ type: 'ready', id });
     const resultSets = database.exec(String(data.code || ''));
-    const results = resultSets.map(result => ({
-      columns: result.columns,
-      values: result.values.slice(0, MAX_DISPLAY_ROWS).map(row => row.map(safeCell)),
-      truncated: result.values.length > MAX_DISPLAY_ROWS,
-    }));
+    const results = [];
+    let rowsRemaining = MAX_DISPLAY_ROWS;
+    for (const result of resultSets.slice(0, MAX_RESULT_SETS)) {
+      const rows = result.values.slice(0, rowsRemaining);
+      rowsRemaining -= rows.length;
+      results.push({
+        columns: result.columns.slice(0, MAX_RESULT_COLUMNS),
+        values: rows.map(row => row.slice(0, MAX_RESULT_COLUMNS).map(safeCell)),
+        truncated: rows.length < result.values.length || result.columns.length > MAX_RESULT_COLUMNS,
+      });
+      if (rowsRemaining <= 0) break;
+    }
+    if (resultSets.length > results.length && results.length > 0) results[results.length - 1].truncated = true;
 
     self.postMessage({ type: 'result', id, results });
   } catch (error) {
