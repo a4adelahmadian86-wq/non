@@ -334,7 +334,7 @@
         clearRuntimeTimers();
         isRunning = false;
         run.disabled = !isCompatible();
-        output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا');
+        output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا') + (data.truncated ? '\n… ادامه خروجی نمایش داده نشد.' : '');
       }
     };
     runtimeWorker.onerror = event => {
