@@ -11,7 +11,7 @@ This slice adds a browser-native practice activity to an existing published cour
 - Existing versions and learner submissions are retained; lessons with activities are archived rather than physically deleted.
 
 ## Learner execution
-- The learner edits HTML/CSS/JavaScript in the existing lesson experience.
+- The learner edits a bounded multi-file HTML/CSS/JavaScript project in the existing lesson experience. Up to 20 flat files are accepted, each up to 50 KB and 200 KB total; supported text extensions are HTML, CSS, JS, JSON and TXT. `index.html` is the required, case-sensitive entrypoint. Nested paths and duplicate names (case-insensitive) are rejected.
 - Preview executes locally in a sandboxed iframe with allow-scripts only; it does not receive allow-same-origin, top navigation, forms, popups, downloads, or parent DOM access.
 - The generated document applies a restrictive CSP that blocks fetch/XHR/WebSocket and external resource loads, and requests navigation blocking where supported. The iframe sandbox blocks top-level navigation, popups, forms, and parent-origin access. Inline HTML/CSS/JS and data/blob images are allowed for the practice task.
 - Browser sandboxing is defense in depth, not a proof against every hostile script or every browser-specific navigation behavior. A synchronous infinite loop or resource-exhausting script may freeze the browser renderer; the reset control is best-effort and is not a hard execution timeout. Only approved course-author content should be published; do not treat this runtime as a hostile-code execution service or a high-stakes exam authority.
@@ -22,7 +22,7 @@ This slice adds a browser-native practice activity to an existing published cour
 ## Submission record and current boundary
 - Each save creates a new immutable revision linked to the activity version, enrollment, and authenticated learner.
 - Client-side output and code are untrusted learner submissions, not proof of identity or high-stakes assessment.
-- The Phase A submission is a durable learner snapshot. A subsequent instructor-review slice now adds a course-scoped queue, immutable review records, accept/request-changes decisions, and learner-visible feedback. Multi-file project workspaces, trusted output bridges, automated grading, and runtime adapters beyond HTML/CSS/JavaScript remain unimplemented.
+- The Phase A submission is a durable learner snapshot containing the complete bounded file set. The instructor-review slice adds a course-scoped queue, immutable review records, accept/request-changes decisions, and learner-visible feedback. Trusted output bridges, automated grading, and runtime adapters beyond HTML/CSS/JavaScript remain unimplemented.
 - Assessment, grading, and certificates continue to use their existing server-side workflows; neither submission nor review automatically awards a grade, completes a lesson, or issues a certificate.
 
 ## Instructor review workflow
