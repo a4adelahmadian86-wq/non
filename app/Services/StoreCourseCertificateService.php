@@ -141,6 +141,30 @@ class StoreCourseCertificateService
         }, 3);
     }
 
+    public function revoke(StoreCourseCertificate $certificate, int $actorId, string $reason): StoreCourseCertificate
+    {
+        $reason = trim($reason);
+        if ($reason === '' || mb_strlen($reason) > 500) {
+            throw ValidationException::withMessages(['reason' => 'دلیل ابطال گواهی باید بین ۱ تا ۵۰۰ نویسه باشد.']);
+        }
+
+        return DB::transaction(function () use ($certificate, $actorId, $reason): StoreCourseCertificate {
+            $locked = StoreCourseCertificate::query()->whereKey($certificate->id)->lockForUpdate()->firstOrFail();
+            if ($locked->status !== StoreCourseCertificate::STATUS_ISSUED) {
+                throw ValidationException::withMessages(['certificate' => 'فقط گواهی صادرشده و معتبر قابل ابطال است.']);
+            }
+
+            $locked->forceFill([
+                'status' => StoreCourseCertificate::STATUS_REVOKED,
+                'revoked_by' => $actorId,
+                'revoked_at' => now(),
+                'revocation_reason' => $reason,
+            ])->save();
+
+            return $locked->fresh();
+        }, 3);
+    }
+
     public function approveAfterInstructorReview(StoreCourseCertificate $certificate, int $instructorId): StoreCourseCertificate
     {
         return DB::transaction(function () use ($certificate, $instructorId): StoreCourseCertificate {

@@ -228,6 +228,49 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertDatabaseHas('store_course_certificates', ['id' => $certificate->id]);
     }
 
+    public function test_authorized_store_manager_can_revoke_an_issued_certificate_and_public_verification_reflects_revocation(): void
+    {
+        [$user, $product, , $lesson, $enrollment] = $this->fixture('certificate-revocation');
+        $this->completeLesson($enrollment, $lesson);
+        $certificate = app(StoreCourseCertificateService::class)->request($enrollment);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.certificates.pending', $product))
+            ->assertOk()
+            ->assertSee('گواهی‌های صادرشده و معتبر')
+            ->assertSee($certificate->certificate_number);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.certificates.revoke', [$product, $certificate]), [
+                'reason' => 'احراز تخلف مستند در فرایند صدور گواهی',
+            ])
+            ->assertRedirect()
+            ->assertSessionHas('status');
+
+        $revoked = $certificate->fresh();
+        $this->assertSame(StoreCourseCertificate::STATUS_REVOKED, $revoked->status);
+        $this->assertSame($admin->id, $revoked->revoked_by);
+        $this->assertNotNull($revoked->revoked_at);
+        $this->assertSame('احراز تخلف مستند در فرایند صدور گواهی', $revoked->revocation_reason);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.certificates.pending', $product))
+            ->assertOk()
+            ->assertSee('گواهی‌های ابطال‌شده')
+            ->assertSee('احراز تخلف مستند در فرایند صدور گواهی');
+
+        $this->get(route('store.course.certificate.verify', $certificate->verification_code))
+            ->assertOk()
+            ->assertSee('گواهی ابطال‌شده')
+            ->assertSee('باطل‌شده')
+            ->assertDontSee('گواهی معتبر است');
+
+        $sameCertificate = app(StoreCourseCertificateService::class)->request($enrollment);
+        $this->assertSame($certificate->id, $sameCertificate->id);
+        $this->assertSame(StoreCourseCertificate::STATUS_REVOKED, $sameCertificate->status);
+    }
+
     public function test_instructor_approval_keeps_certificate_pending_without_public_code(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->fixture('certificate-approval');

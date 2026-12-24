@@ -37,6 +37,9 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.certificates.pending');
         Route::post('/store/{product}/course/certificates/{certificate}/approve', [\App\Http\Controllers\StoreCourseCertificateController::class, 'approve'])
             ->name('store.course.certificates.approve');
+        Route::post('/store/{product}/course/certificates/{certificate}/revoke', [\App\Http\Controllers\StoreCourseCertificateController::class, 'revoke'])
+            ->middleware('throttle:20,10')
+            ->name('store.course.certificates.revoke');
 
     });
 
