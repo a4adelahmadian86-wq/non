@@ -4,15 +4,15 @@
 
 This phase extends the original HTML/CSS/JavaScript browser lab with two local execution runtimes. It remains part of the existing NON/FARAST course and lesson system: it does not create another LMS, identity, enrollment, payment, progress, assessment, or certificate system.
 
-The activity runtime is versioned with the immutable activity definition. Existing records default to \`web\`; changing a runtime creates a new activity version and does not rewrite previous versions or learner submissions.
+The activity runtime is versioned with the immutable activity definition. Existing records default to `web`; changing a runtime creates a new activity version and does not rewrite previous versions or learner submissions.
 
 Supported runtime identifiers and entrypoints:
 
 | Runtime | Engine | Required entrypoint | Execution boundary |
 |---|---|---|---|
-| \`web\` | HTML/CSS/JavaScript preview | \`index.html\` | Sandboxed iframe |
-| \`sql\` | sql.js 1.17.0 / SQLite | \`main.sql\` | Dedicated classic Web Worker |
-| \`python\` | Pyodide 314.0.8 / Python 3.14 | \`main.py\` | Dedicated module Web Worker |
+| `web` | HTML/CSS/JavaScript preview | `index.html` | Sandboxed iframe |
+| `sql` | sql.js 1.17.0 / SQLite | `main.sql` | Dedicated classic Web Worker |
+| `python` | Pyodide 314.0.8 / Python 3.14 | `main.py` | Dedicated module Web Worker |
 
 ## Shared workspace contract
 
@@ -29,7 +29,7 @@ Supported runtime identifiers and entrypoints:
 
 - SQL executes in sql.js 1.17.0, a SQLite WebAssembly build, inside a dedicated Worker.
 - The database is in memory and persists between runs only while that Worker remains alive. Reset, timeout, page close or Worker termination discards the database.
-- A flat CSV file with a header row is imported as a table named after the filename without its \`.csv\` suffix. For example, \`learners.csv\` becomes table \`learners\`. CSV headers become column names; duplicate/blank headers are normalized to unique names.
+- A flat CSV file with a header row is imported as a table named after the filename without its `.csv` suffix. For example, `learners.csv` becomes table `learners`. CSV headers become column names; duplicate/blank headers are normalized to unique names.
 - CSV files are synchronized between runs: an unchanged file does not overwrite learner edits to its table; changed or removed files cause their owned tables to be rebuilt or removed. A new CSV file that would collide with a learner-created table is rejected rather than dropping that table.
 - Result display is bounded to 200 rows total, 10 result sets, 10 columns and 24 KB of cell/header text. BLOB values are represented by a short byte-count label.
 - SQLite is intended for SQL fundamentals and small local datasets. It is not MySQL, PostgreSQL, a remote database, a shared database, or evidence of production database performance.
@@ -39,7 +39,7 @@ Supported runtime identifiers and entrypoints:
 
 - Python executes through Pyodide 314.0.8 (Python 3.14) in a dedicated module Worker.
 - The bundled Python standard library is available. Arbitrary package installation and package-index access are not offered.
-- Supporting workspace files are written to the virtual \`/course\` directory before each run. Python can read them with normal file APIs and import flat local \`.py\` modules.
+- Supporting workspace files are written to the virtual `/course` directory before each run. Python can read them with normal file APIs and import flat local `.py` modules.
 - The virtual workspace files are refreshed from the submitted file map on every run. Python variables and imported standard-library state persist while the Worker remains alive; local modules are invalidated/reloaded between runs.
 - The Worker blocks fetch/network access after loading its own same-origin runtime assets and disables selected browser storage/communication APIs. No application credentials or parent-page DOM are exposed.
 - Standard output and standard error are capped at 32 KB combined and are rendered as text. Oversized output is truncated.
@@ -51,9 +51,9 @@ Supported runtime identifiers and entrypoints:
 The runtime is self-hosted; the learner browser does not load executable runtime code or package indexes from a third-party CDN.
 
 1. The release Build Runner must have Node.js 22 and npm.
-2. Run \`bash scripts/prepare-course-lab-runtime-assets.sh\`.
-3. The script downloads the exact pinned npm package versions, verifies their SHA-512 integrity values, extracts only the required runtime assets, includes the MIT/MPL-2.0 license texts, and emits \`VERSION\`, \`NPM_INTEGRITY\` and \`SHA256SUMS\`.
-4. Include the complete generated \`public/vendor/course-lab-runtime/\` directory in the release artifact. The generated directory is ignored by Git and must be produced for every release.
+2. Run `bash scripts/prepare-course-lab-runtime-assets.sh`.
+3. The script downloads the exact pinned npm package versions, verifies their SHA-512 integrity values, extracts only the required runtime assets, includes the MIT/MPL-2.0 license texts, and emits `VERSION`, `NPM_INTEGRITY` and `SHA256SUMS`.
+4. Include the complete generated `public/vendor/course-lab-runtime/` directory in the release artifact. The generated directory is ignored by Git and must be produced for every release.
 5. The post-deploy health check verifies the runtime versions, npm integrity manifest, and SHA-256 checksums of the required assets.
 
 No paid runtime service, cloud IDE, hosted database, or external execution API is introduced.
