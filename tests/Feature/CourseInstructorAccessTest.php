@@ -438,11 +438,20 @@ class CourseInstructorAccessTest extends TestCase
             ->assertSee('گزارش دوره');
 
         $this->actingAs($instructor)
+            ->get(route('instructor.store.course.content-access', $product))
+            ->assertOk()
+            ->assertSee('تاریخچه دسترسی به منابع دوره');
+
+        $this->actingAs($instructor)
             ->get(route('instructor.store.course.learners.index', $otherProduct))
             ->assertForbidden();
 
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.reports', $otherProduct))
+            ->assertForbidden();
+
+        $this->actingAs($instructor)
+            ->get(route('instructor.store.course.content-access', $otherProduct))
             ->assertForbidden();
     }
 
