@@ -1,3 +1,4 @@
+const postWorkerMessage = self.postMessage.bind(self);
 const runtimeBase = new URL('../vendor/course-lab-runtime/pyodide/', self.location.href).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
@@ -112,7 +113,7 @@ self.onmessage = async event => {
   const id = data.id;
   const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) ? data.token : null;
   if (!token) return;
-  const respond = message => self.postMessage({ ...message, id, token });
+  const respond = message => postWorkerMessage({ ...message, id, token });
   respond({ type: 'loading' });
 
   try {
