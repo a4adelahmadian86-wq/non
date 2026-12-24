@@ -15,15 +15,15 @@ A certificate request is evaluated against the existing course enrollment and pr
 - Each enrollment can have one certificate record.
 - Automatic issuance uses FARAST as issuer and generates a unique certificate number and unguessable verification code.
 - The public verification page exposes only the certificate snapshot and current validity status.
-- Certificate records are immutable and cannot be deleted. Revocation, where an authorized revocation operation is provided, must be a state transition rather than deletion.
+- Certificate snapshots cannot be edited or deleted. An issued certificate can be revoked only through a transactional state transition that records the manager, timestamp, and required reason; revoked certificates cannot be reissued for the same enrollment or restored to valid status.
 
 ## Authorization boundary
 
 - Learner requests and public verification are implemented.
 - Instructor approval is available in the assigned instructor workspace through the course-scoped `courses.certificates.approve` permission and active assignment to the exact course.
-- Store managers retain the existing management path. An instructor assignment alone is not sufficient if the instructor's role or effective permission is inactive.
+- Store managers retain the existing management path. Certificate revocation is deliberately restricted to the existing store-manager/admin authority; instructor approval permission does not imply revocation authority. An instructor assignment alone is not sufficient if the instructor's role or effective permission is inactive.
 - The approval operation records the approving user and timestamp and issues the public verification identifiers only after approval.
 
 ## Known boundary
 
-The current certificate workflow does not establish external accreditation or issue certificates on behalf of third-party organizations. FARAST is the issuer. Any additional certificate policy, appeal, or revocation workflow must be added to the existing certificate lifecycle rather than creating a parallel certificate record system.
+The current certificate workflow does not establish external accreditation or issue certificates on behalf of third-party organizations. FARAST is the issuer. Revocation uses the existing certificate record and public verification code; a revoked certificate is shown as invalid on the public verification page. No parallel certificate record system is introduced.
