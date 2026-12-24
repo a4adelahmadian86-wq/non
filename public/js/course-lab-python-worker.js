@@ -40,7 +40,7 @@ const disableNetworkAndBrowserStorage = () => {
 };
 
 const removePath = (filesystem, path) => {
-  const stat = filesystem.stat(path);
+  const stat = filesystem.lstat(path);
   if (filesystem.isDir(stat.mode)) {
     for (const child of filesystem.readdir(path)) {
       if (child === '.' || child === '..') continue;
