@@ -9,7 +9,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 class StoreProductFile extends Model
 {
     protected $fillable = [
-        'product_id','course_lesson_id','purpose','version','disk','path','original_name','mime',
+        'product_id','course_lesson_id','purpose','delivery_policy','version','disk','path','original_name','mime',
         'size_bytes','sha256','is_primary','is_active','scan_status','scan_engine','scanned_at',
     ];
 
