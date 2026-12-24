@@ -1,8 +1,8 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use Illuminate\\Validation\\ValidationException;
+use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 class CourseLabFileSet
@@ -49,7 +49,7 @@ class CourseLabFileSet
 
         try {
             $files = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
-        } catch (\\JsonException) {
+        } catch (\JsonException) {
             throw ValidationException::withMessages([
                 $errorField => 'ساختار فایل‌های تمرین معتبر نیست.',
             ]);
@@ -67,7 +67,7 @@ class CourseLabFileSet
 
         foreach ($files as $name => $contents) {
             if (! is_string($name)
-                || ! preg_match('/\\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\\.(?:html|css|js|json|txt|sql|py|csv)\\z/i', $name)
+                || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(?:html|css|js|json|txt|sql|py|csv)\z/i', $name)
                 || ! is_string($contents)) {
                 throw ValidationException::withMessages([
                     $errorField => 'نام یا محتوای یکی از فایل‌ها معتبر نیست. فقط نام ساده با پسوند HTML، CSS، JS، JSON، TXT، SQL، PY یا CSV مجاز است.',
