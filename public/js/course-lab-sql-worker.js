@@ -1,9 +1,7 @@
 'use strict';
 
 let runtimePort = null;
-const postWorkerMessage = message => {
-  if (runtimePort) runtimePort.postMessage(message);
-};
+let postWorkerMessage = null;
 
 importScripts(new URL('../vendor/course-lab-runtime/sqljs/sql-wasm.js', self.location.href).href);
 
@@ -229,6 +227,7 @@ self.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type !== 'course-lab-init' || !event.ports || !event.ports[0]) return;
   runtimePort = event.ports[0];
+  postWorkerMessage = runtimePort.postMessage.bind(runtimePort);
   runtimePort.addEventListener('message', handleRun);
   runtimePort.start();
 });
