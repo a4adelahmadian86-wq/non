@@ -6,21 +6,25 @@ test.describe('Course lab browser execution runtimes', () => {
 
     const result = await page.evaluate(async () => {
       const worker = new Worker('/js/course-lab-sql-worker.js');
+      const channel = new MessageChannel();
+      const port = channel.port1;
+      port.start();
+      worker.postMessage({ type: 'course-lab-init' }, [channel.port2]);
       const run = (id, code, files) => new Promise((resolve, reject) => {
         const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         const onMessage = event => {
           const message = event.data || {};
           if (message.id !== id || message.token !== token) return;
           if (message.type === 'result') {
-            worker.removeEventListener('message', onMessage);
+            port.removeEventListener('message', onMessage);
             resolve(message);
           } else if (message.type === 'error') {
             worker.removeEventListener('message', onMessage);
             reject(new Error(message.error || 'SQLite worker failed'));
           }
         };
-        worker.addEventListener('message', onMessage);
-        worker.postMessage({ type: 'run', id, token, code, files });
+        port.addEventListener('message', onMessage);
+        port.postMessage({ type: 'run', id, token, code, files });
       });
 
       try {
@@ -54,6 +58,7 @@ test.describe('Course lab browser execution runtimes', () => {
           textLimited: textLimited.results,
         };
       } finally {
+        port.close();
         worker.terminate();
       }
     });
@@ -78,11 +83,15 @@ test.describe('Course lab browser execution runtimes', () => {
       const runtimeAssetResponse = await fetch('/vendor/course-lab-runtime/pyodide/pyodide.mjs');
       const runtimeAssetContentType = runtimeAssetResponse.headers.get('content-type') || '';
       const worker = new Worker('/js/course-lab-python-worker.js', { type: 'module' });
+      const channel = new MessageChannel();
+      const port = channel.port1;
+      port.start();
+      worker.postMessage({ type: 'course-lab-init' }, [channel.port2]);
       const run = (id, code, files, timeoutMs = 90000) => new Promise((resolve, reject) => {
         const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         const cleanup = () => {
           clearTimeout(timeout);
-          worker.removeEventListener('message', onMessage);
+          port.removeEventListener('message', onMessage);
           worker.removeEventListener('error', onError);
         };
         const timeout = setTimeout(() => {
@@ -104,9 +113,9 @@ test.describe('Course lab browser execution runtimes', () => {
             reject(new Error(message.error || 'Python worker failed'));
           }
         };
-        worker.addEventListener('message', onMessage);
+        port.addEventListener('message', onMessage);
         worker.addEventListener('error', onError);
-        worker.postMessage({ type: 'run', id, token, code, files });
+        port.postMessage({ type: 'run', id, token, code, files });
       });
 
       try {
@@ -134,9 +143,6 @@ test.describe('Course lab browser execution runtimes', () => {
           };
           const onMessage = event => {
             const message = event.data || {};
-            if (message.id === id && message.type === 'result' && message.token === 'forged') {
-              forgedMessageReceived = true;
-            }
             if (message.id !== id || message.token !== token) return;
             if (message.type === 'result') {
               cleanup();
@@ -150,8 +156,12 @@ test.describe('Course lab browser execution runtimes', () => {
             cleanup();
             resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
           }, 5000);
-          worker.addEventListener('message', onMessage);
-          worker.postMessage({
+          port.addEventListener('message', onMessage);
+          worker.addEventListener('message', event => {
+            const message = event.data || {};
+            if (message.id === id && message.type === 'result' && message.token === 'forged') forgedMessageReceived = true;
+          });
+          port.postMessage({
             type: 'run',
             id,
             token,
@@ -173,6 +183,7 @@ test.describe('Course lab browser execution runtimes', () => {
           channelTamperOutput: channelTamper.output,
         };
       } finally {
+        port.close();
         worker.terminate();
       }
     });
