@@ -110,7 +110,10 @@ self.onmessage = async event => {
   if (data.type !== 'run') return;
 
   const id = data.id;
-  self.postMessage({ type: 'loading', id });
+  const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) ? data.token : null;
+  if (!token) return;
+  const respond = message => self.postMessage({ ...message, id, token });
+  respond({ type: 'loading' });
 
   try {
     const pyodide = await loadRuntime();
@@ -120,7 +123,7 @@ self.onmessage = async event => {
     disableNetworkAndBrowserStorage();
     await prepareWorkingDirectory(pyodide, data.files || {});
 
-    self.postMessage({ type: 'ready', id });
+    respond({ type: 'ready' });
     const result = await pyodide.runPythonAsync(String(data.code || ''));
     if (result !== undefined && result !== null) {
       try {
@@ -131,9 +134,8 @@ self.onmessage = async event => {
       }
     }
 
-    self.postMessage({
+    respond({
       type: 'result',
-      id,
       output: outputState.text,
       truncated: outputState.truncated,
     });
@@ -141,9 +143,8 @@ self.onmessage = async event => {
     const errorText = String(error && error.message ? error.message : error);
     const remaining = Math.max(0, MAX_OUTPUT_CHARACTERS - outputState.text.length);
     if (errorText.length > remaining) outputState.truncated = true;
-    self.postMessage({
+    respond({
       type: 'error',
-      id,
       error: errorText.slice(0, remaining),
       output: outputState.text,
       truncated: outputState.truncated,
