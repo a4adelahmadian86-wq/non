@@ -96,6 +96,19 @@ const tableExists = (db, tableName) => {
   }
 };
 
+const parseCsvValue = value => {
+  const text = String(value ?? '');
+  if (/^-?(?:0|[1-9]\\d*)$/.test(text)) {
+    const integer = Number(text);
+    if (Number.isSafeInteger(integer)) return integer;
+  }
+  if (/^-?(?:0|[1-9]\\d*)\\.\\d+(?:[eE][+-]?\\d+)?$/.test(text)) {
+    const decimal = Number(text);
+    if (Number.isFinite(decimal)) return decimal;
+  }
+  return text;
+};
+
 const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
   const tableName = filename.replace(/\.csv$/i, '');
   const rows = parseCsv(contents);
@@ -118,7 +131,7 @@ const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
     db.run('CREATE TABLE ' + table + ' (' + columns + ')');
     statement = db.prepare('INSERT INTO ' + table + ' VALUES (' + placeholders + ')');
     for (const sourceRow of rows.slice(1)) {
-      const row = headers.map((_, index) => sourceRow[index] ?? '');
+      const row = headers.map((_, index) => parseCsvValue(sourceRow[index] ?? ''));
       statement.run(row);
     }
     statement.free();
