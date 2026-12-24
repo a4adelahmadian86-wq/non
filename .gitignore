@@ -28,3 +28,6 @@ services/product-supervisor/.venv/
 services/product-supervisor/.venv-farast312/
 **/__pycache__/
 *.py[cod]
+
+/public/vendor/pdfjs/
+/public/vendor/course-lab-runtime/
