@@ -1,6 +1,6 @@
-@extends('layouts.app')
+@extends('layouts.admin')
 
-@section('content')
+@section('admin-content')
 @php
     $report = $report ?? ['agents' => [], 'totals' => [], 'from' => now(), 'to' => now()];
     $totals = $report['totals'] ?? [];
@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="{{ asset('css/support-messenger.css') }}?v=20261019csat">
 <link rel="stylesheet" href="{{ asset('css/support-tickets.css') }}?v=20261019csat">
 
-<div class="tk-page" dir="rtl">
+<div class="tk-page farast-support-page" dir="rtl">
     <nav class="tk-breadcrumb">
         <div class="tk-breadcrumb-inner">
             <a href="{{ route('admin.support.report') }}" class="tk-crumb-strong">گزارش پشتیبانی</a>
@@ -18,7 +18,7 @@
         </div>
     </nav>
 
-    <main class="tk-main tk-main-wide">
+    <div class="tk-main tk-main-wide">
         <article class="tk-card">
             <div class="tk-card-head">
                 <hgroup>
@@ -129,6 +129,6 @@
                 @endif
             </div>
         </article>
-    </main>
+    </div>
 </div>
 @endsection
