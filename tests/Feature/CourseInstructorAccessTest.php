@@ -6,6 +6,8 @@ use App\Models\StoreCategory;
 use App\Models\StoreCourse;
 use App\Models\StoreCourseInstructor;
 use App\Models\StoreCourseSection;
+use App\Models\StoreCourseLesson;
+use App\Models\StoreProductFile;
 use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\AuthorizationService;
@@ -442,6 +444,82 @@ class CourseInstructorAccessTest extends TestCase
         $this->actingAs($instructor)
             ->get(route('instructor.store.course.reports', $otherProduct))
             ->assertForbidden();
+    }
+
+    public function test_assigned_instructor_can_set_course_media_defaults_and_per_resource_delivery_policy(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create(['name' => 'مدرس سیاست محتوا']);
+        $product = $this->makeCourse($admin, 'course-media-policy');
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $product->course->update(['settings' => ['unrelated_existing_setting' => 'preserve-me']]);
+        $section = StoreCourseSection::query()->create([
+            'course_id' => $product->course->id,
+            'title' => 'فصل رسانه',
+            'sort_order' => 1,
+        ]);
+        $lesson = StoreCourseLesson::query()->create([
+            'section_id' => $section->id,
+            'title' => 'جلسه رسانه',
+            'slug' => 'course-media-policy-lesson',
+            'lesson_type' => 'video',
+            'is_published' => true,
+            'sort_order' => 1,
+        ]);
+        $file = StoreProductFile::query()->create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'delivery_policy' => 'legacy',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'course-resources/policy-video.mp4',
+            'original_name' => 'policy-video.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => 128,
+            'sha256' => str_repeat('d', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $this->actingAs($instructor)
+            ->put(route('instructor.store.course.update', $product), [
+                'subtitle' => 'زیرعنوان',
+                'instructor_name' => 'مدرس سیاست محتوا',
+                'level' => 'beginner',
+                'language' => 'fa',
+                'certificate_min_completion_percent' => 100,
+                'default_media_delivery_policy' => 'stream_only',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('preserve-me', data_get($product->course->fresh()->settings, 'unrelated_existing_setting'));
+        $this->assertSame('stream_only', data_get($product->course->fresh()->settings, 'default_media_delivery_policy'));
+
+        $this->actingAs($instructor)
+            ->put(route('instructor.store.course.resources.delivery-policy', [$product, $lesson, $file]), [
+                'delivery_policy' => 'downloadable',
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_product_files', [
+            'id' => $file->id,
+            'delivery_policy' => 'downloadable',
+        ]);
+
+        $this->actingAs($instructor)
+            ->put(route('instructor.store.course.resources.delivery-policy', [$product, $lesson, $file]), [
+                'delivery_policy' => 'invalid-policy',
+            ])
+            ->assertSessionHasErrors('delivery_policy');
     }
 
     public function test_course_pricing_requires_a_separate_explicit_permission_and_uses_the_central_margin_policy(): void
