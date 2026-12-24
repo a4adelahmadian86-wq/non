@@ -1442,6 +1442,7 @@ class StoreCourseLearningTest extends TestCase
             'product_id' => $product->id,
             'course_lesson_id' => $lesson->id,
             'purpose' => 'lesson_resource',
+            'delivery_policy' => 'stream_only',
             'version' => $product->version,
             'disk' => 'private',
             'path' => 'course-resources/lesson-video.mp4',
@@ -1541,6 +1542,50 @@ class StoreCourseLearningTest extends TestCase
         } catch (\LogicException $exception) {
             $this->assertSame('course_watermark_enrollment_owner_mismatch', $exception->getMessage());
         }
+    }
+
+    public function test_downloadable_course_video_policy_changes_the_stream_and_learner_action(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('downloadable-course-video');
+        $this->grantCourse($user, $product);
+
+        $contents = "FARAST-COURSE-VIDEO-DOWNLOAD\0\x01";
+        $path = 'course-resources/downloadable-video.mp4';
+        Storage::fake('private');
+        Storage::disk('private')->put($path, $contents);
+
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'delivery_policy' => 'downloadable',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => $path,
+            'original_name' => 'ویدئوی آموزشی.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $lessonPage = $this->actingAs($user)->get(route('store.course.lesson', [$product, $lesson]));
+        $lessonPage->assertOk()
+            ->assertSee('دریافت فایل آموزشی')
+            ->assertSee(route('store.course.resource', [$product, $lesson, $file]), false)
+            ->assertDontSee('<video', false);
+
+        $download = $this->actingAs($user)->get(route('store.course.resource', [$product, $lesson, $file]));
+        $download->assertOk()
+            ->assertHeader('Content-Type', 'video/mp4')
+            ->assertHeader('Content-Type', 'video/mp4');
+        $disposition = $download->headers->get('Content-Disposition');
+        $this->assertStringContainsString("filename*=utf-8''", $disposition);
+        $this->assertMatchesRegularExpression('/filename="?[A-Za-z0-9._-]+/', $disposition);
+        $this->assertSame($contents, $download->streamedContent());
     }
 
     public function test_protected_course_video_resource_streams_inline_after_integrity_verification(): void

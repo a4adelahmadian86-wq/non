@@ -13,7 +13,13 @@
           <h2>فایل‌ها و منابع جلسه</h2>
           @foreach($lesson->resources as $resource)
             @php($resourceUrl = route('store.course.resource', [$product, $lesson, $resource]))
-            @if(str_starts_with((string) $resource->mime, 'video/'))
+            @if((str_starts_with((string) $resource->mime, 'video/') || str_starts_with((string) $resource->mime, 'audio/')) && ($resource->delivery_policy ?? 'legacy') === 'downloadable')
+              <div class="course-resource-media">
+                <div class="course-resource-meta"><strong>{{ $resource->original_name }}</strong><small>{{ number_format($resource->size_bytes/1024,1) }} KB</small></div>
+                <a class="store-outline-btn" href="{{ $resourceUrl }}">دریافت فایل آموزشی</a>
+                <p class="course-resource-attribution">این منبع طبق سیاست تعیین‌شده توسط مدیر دوره قابل دریافت است.</p>
+              </div>
+            @elseif(str_starts_with((string) $resource->mime, 'video/'))
               <div class="course-resource-media">
                 <div class="course-resource-player">
                   <video class="course-resource-video" controls preload="none" playsinline controlsList="nodownload nofullscreen noremoteplayback" disablePictureInPicture aria-label="{{ $resource->original_name }}">

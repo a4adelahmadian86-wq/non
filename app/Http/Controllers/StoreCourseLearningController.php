@@ -18,7 +18,9 @@ use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class StoreCourseLearningController extends Controller
 {
@@ -189,7 +191,14 @@ class StoreCourseLearningController extends Controller
             throw $exception;
         }
 
-        $inline = str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/');
+        $isMedia = str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/');
+        $downloadable = $isMedia && ($file->delivery_policy ?? 'legacy') === 'downloadable';
+        $inline = $isMedia && ! $downloadable;
+        $downloadName = $file->original_name ?: basename($file->path);
+        $downloadFallback = preg_replace('/[^A-Za-z0-9._-]+/', '-', Str::ascii($downloadName)) ?: 'download';
+        $contentDisposition = $downloadable
+            ? HeaderUtils::makeDisposition('attachment', $downloadName, $downloadFallback)
+            : ($inline ? 'inline' : 'attachment');
         return response()->stream(function () use ($temporary) {
             $stream = fopen($temporary, 'rb');
             try {
@@ -204,7 +213,7 @@ class StoreCourseLearningController extends Controller
             'Cache-Control' => 'private, no-store, max-age=0',
             'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
-            'Content-Disposition' => $inline ? 'inline' : 'attachment',
+            'Content-Disposition' => $contentDisposition,
         ]);
     }
 }
