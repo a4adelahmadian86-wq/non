@@ -19,7 +19,7 @@ test.describe('Course lab browser execution runtimes', () => {
             port.removeEventListener('message', onMessage);
             resolve(message);
           } else if (message.type === 'error') {
-            worker.removeEventListener('message', onMessage);
+            port.removeEventListener('message', onMessage);
             reject(new Error(message.error || 'SQLite worker failed'));
           }
         };
@@ -139,7 +139,12 @@ test.describe('Course lab browser execution runtimes', () => {
           let forgedMessageReceived = false;
           const cleanup = () => {
             clearTimeout(timeout);
-            worker.removeEventListener('message', onMessage);
+            port.removeEventListener('message', onMessage);
+            worker.removeEventListener('message', forgedMessageListener);
+          };
+          const forgedMessageListener = event => {
+            const message = event.data || {};
+            if (message.id === id && message.type === 'result' && message.token === 'forged') forgedMessageReceived = true;
           };
           const onMessage = event => {
             const message = event.data || {};
@@ -157,10 +162,7 @@ test.describe('Course lab browser execution runtimes', () => {
             resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
           }, 5000);
           port.addEventListener('message', onMessage);
-          worker.addEventListener('message', event => {
-            const message = event.data || {};
-            if (message.id === id && message.type === 'result' && message.token === 'forged') forgedMessageReceived = true;
-          });
+          worker.addEventListener('message', forgedMessageListener);
           port.postMessage({
             type: 'run',
             id,
