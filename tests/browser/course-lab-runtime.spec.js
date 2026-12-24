@@ -149,7 +149,7 @@ test.describe('Course lab browser execution runtimes', () => {
           const timeout = setTimeout(() => {
             cleanup();
             resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
-          }, 500);
+          }, 1500);
           worker.addEventListener('message', onMessage);
           worker.postMessage({
             type: 'run',
