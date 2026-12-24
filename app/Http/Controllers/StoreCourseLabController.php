@@ -26,7 +26,7 @@ class StoreCourseLabController extends Controller
 
         $data = $request->validate([
             'source_html' => 'required|string|max:50000',
-            'source_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
+            'source_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'activity_version' => 'required|integer|min:1',
         ]);
         [$submission, $enrollment, $runtime, $sourceFiles] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress, $fileSet): array {
