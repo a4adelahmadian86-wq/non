@@ -6,11 +6,11 @@
 
 ## Phase A implementation status
 
-The current implementation provides one HTML/CSS/JavaScript activity per existing lesson, authoring by store managers and assigned instructors with effective course-scoped permission, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity/version draft from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
+The current implementation provides one HTML/CSS/JavaScript activity per existing lesson with a bounded multi-file workspace (up to 20 flat files; 50 KB per file; 200 KB total; HTML/CSS/JS/JSON/TXT; canonical `index.html` entrypoint). It includes authoring by store managers and assigned instructors with effective course-scoped permission, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity/version draft from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
 
 The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation.
 
-The current implementation does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, multi-file workspace, trusted output bridge/limits, or automatic grading. The dedicated instructor review/return queue is implemented: assigned instructors with the existing course-scoped `courses.assess` permission and authorized store administrators can review submissions, record an immutable accept/request-changes decision, and provide learner-visible feedback. Review does not automatically grade, complete a lesson, or issue a certificate.
+The current implementation does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, a trusted output bridge with bounded output, or automatic grading. Multi-file authoring, learner editing, linked local CSS/JavaScript preview assembly, bounded file snapshots, and display of file sets in learner/instructor history are implemented. The dedicated instructor review/return queue is implemented: assigned instructors with the existing course-scoped `courses.assess` permission and authorized store administrators can review submissions, record an immutable accept/request-changes decision, and provide learner-visible feedback. Review does not automatically grade, complete a lesson, or issue a certificate.
 
 ## 1. Product contract
 
@@ -69,7 +69,7 @@ A submission record should be associated with:
 - The existing course, lesson/lab definition, enrollment, and authenticated learner.
 - An immutable version of the activity definition used for the attempt.
 - A bounded source-file snapshot and its content hashes.
-- Submission time and a lifecycle state. The current Phase A stores immutable submissions but does not provide a dedicated instructor review/return lifecycle for lab work.
+- Submission time and a lifecycle state. Immutable submission revisions and a separate immutable instructor review record are implemented; review decisions remain instructional feedback and do not award grades or complete lessons.
 - Optional client execution metadata, explicitly labeled untrusted.
 
 Do not store secrets, authentication tokens, or arbitrary runtime environment state in a submission. Do not execute submitted code on the Laravel server. Do not mark an assessment or certificate requirement as passed solely because client-side JavaScript reports success. The lab-review action uses the existing canonical instructor assignment and course-scoped `courses.assess` authorization model rather than introducing a parallel teacher role.
