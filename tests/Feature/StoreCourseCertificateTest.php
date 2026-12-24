@@ -236,6 +236,12 @@ class StoreCourseCertificateTest extends TestCase
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
 
         $this->actingAs($admin)
+            ->get(route('admin.store.course.certificates.pending', $product))
+            ->assertOk()
+            ->assertSee('گواهی‌های صادرشده و معتبر')
+            ->assertSee($certificate->certificate_number);
+
+        $this->actingAs($admin)
             ->post(route('admin.store.course.certificates.revoke', [$product, $certificate]), [
                 'reason' => 'احراز تخلف مستند در فرایند صدور گواهی',
             ])
