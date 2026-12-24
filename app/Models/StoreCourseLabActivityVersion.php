@@ -19,7 +19,7 @@ class StoreCourseLabActivityVersion extends Model
 
     protected $fillable = [
         'activity_id', 'version', 'title', 'device_requirement',
-        'instructions', 'starter_html', 'starter_files', 'created_by',
+        'instructions', 'runtime', 'starter_html', 'starter_files', 'created_by',
     ];
 
     protected $casts = [
