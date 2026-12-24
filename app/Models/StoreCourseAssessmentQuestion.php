@@ -11,7 +11,12 @@ class StoreCourseAssessmentQuestion extends Model
     protected static function booted(): void
     {
         $assertAssessmentMutable = static function (StoreCourseAssessmentQuestion $question): void {
-            if ($question->assessment()->whereHas('attempts')->exists()) {
+            $assessmentIds = array_values(array_unique(array_filter([
+                $question->assessment_id,
+                $question->getOriginal('assessment_id'),
+            ], fn ($id): bool => $id !== null)));
+
+            if ($assessmentIds !== [] && StoreCourseAssessmentAttempt::query()->whereIn('assessment_id', $assessmentIds)->exists()) {
                 throw new LogicException('course_assessment_questions_locked_after_attempts');
             }
         };
