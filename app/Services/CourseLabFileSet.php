@@ -43,6 +43,12 @@ class CourseLabFileSet
         }
 
         $entrypoint = self::ENTRYPOINTS[$runtime];
+        if ($json !== null && strlen($json) > self::MAX_JSON_CHARACTERS) {
+            throw ValidationException::withMessages([
+                $errorField => 'حجم ساختار فایل‌های تمرین بیش از حد مجاز است.',
+            ]);
+        }
+
         if ($json === null || trim($json) === '') {
             return [$entrypoint => $legacySource];
         }
