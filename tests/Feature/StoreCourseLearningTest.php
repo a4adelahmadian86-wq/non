@@ -1682,6 +1682,15 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('data-runtime="python"', false)
             ->assertSee('data-entrypoint="main.py"', false)
             ->assertSee('/js/course-lab-python-worker.js', false);
+
+        $runtimeMigration = require database_path('migrations/2026_12_24_000001_add_runtime_to_store_course_lab_activity_versions.php');
+        try {
+            $runtimeMigration->down();
+            $this->fail('Runtime rollback must be blocked while Python activity history exists.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertStringContainsString('Cannot remove course lab runtime support', $exception->getMessage());
+        }
+        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasColumn('store_course_lab_activity_versions', 'runtime'));
     }
 
 }
