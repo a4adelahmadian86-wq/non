@@ -40,7 +40,7 @@ class AdminCourseLabController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
-            'runtime' => ['nullable', Rule::in(['web', 'sql', 'python'])],
+            'runtime' => ['nullable', Rule::in(array_keys(CourseLabFileSet::ENTRYPOINTS))],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
             'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
