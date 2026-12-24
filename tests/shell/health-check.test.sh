@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
 
-ROOT_DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")/../.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 mkdir -p "$TMP_DIR/bin"
@@ -19,17 +19,17 @@ while (($#)); do
     *) url="$1"; shift ;;
   esac
 done
-[[ "\${FAKE_CURL_ERROR:-0}" != "1" ]] || exit 7
-path="\${url#https://health.example}"
-path="\${path#http://127.0.0.1:8001}"
+[[ "${FAKE_CURL_ERROR:-0}" != "1" ]] || exit 7
+path="${url#https://health.example}"
+path="${path#http://127.0.0.1:8001}"
 status=200
 body="asset"
 case "$path" in
   /up) body="ok" ;;
   /ready)
-    if [[ "\${FAKE_NOT_READY:-0}" == "1" ]]; then body='{"status":"not_ready"}'; else body='{"status":"ready"}'; fi
+    if [[ "${FAKE_NOT_READY:-0}" == "1" ]]; then body='{"status":"not_ready"}'; else body='{"status":"ready"}'; fi
     ;;
-  /vendor/pdfjs/VERSION) body="\${FAKE_PDFJS_VERSION:-6.5.438}" ;;
+  /vendor/pdfjs/VERSION) body="${FAKE_PDFJS_VERSION:-6.5.438}" ;;
   /vendor/pdfjs/NPM_INTEGRITY) body="sha512-vg8Pw1x+AFKy4AMDvhuWl5cOYV8d698UoEANoFFhc79hqXDnZQqnOXoxw3HG907WHOg1JYOvLhP756boddFxpA==" ;;
   /vendor/pdfjs/SHA256SUMS)
     hash="d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718"
@@ -42,7 +42,7 @@ $hash  ./cmaps/Adobe-GB1-UCS2.bcmap
 $hash  ./standard_fonts/LiberationSans-Regular.ttf"
     ;;
   /vendor/course-lab-runtime/VERSION)
-    body="\${FAKE_RUNTIME_VERSION:-sql.js=1.17.0
+    body="${FAKE_RUNTIME_VERSION:-sql.js=1.17.0
 pyodide=314.0.8}"
     ;;
   /vendor/course-lab-runtime/NPM_INTEGRITY)
@@ -62,8 +62,8 @@ $hash  ./LICENSES/SQLJS-MIT.txt
 $hash  ./LICENSES/PYODIDE-MPL-2.0.txt"
     ;;
 esac
-if [[ "\${FAKE_FAIL_PATH:-}" == "$path" ]]; then status=404; body="missing"; fi
-if [[ "\${FAKE_CORRUPT_PATH:-}" == "$path" ]]; then body="corrupted asset"; fi
+if [[ "${FAKE_FAIL_PATH:-}" == "$path" ]]; then status=404; body="missing"; fi
+if [[ "${FAKE_CORRUPT_PATH:-}" == "$path" ]]; then body="corrupted asset"; fi
 printf '%s' "$body" > "$output"
 printf '%s' "$status"
 CURL
