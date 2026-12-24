@@ -9,11 +9,121 @@ const sqlRuntimeReady = initSqlJs({
   locateFile: filename => new URL('/vendor/course-lab-runtime/sqljs/' + filename, self.location.origin).href,
 });
 let database = null;
+const loadedCsvFiles = new Map();
 
 const safeCell = value => {
   if (value instanceof Uint8Array) return '[BLOB ' + value.byteLength + ' bytes]';
   if (typeof value === 'bigint') return value.toString();
   return value;
+};
+
+const quoteIdentifier = value => '"' + String(value).replace(/"/g, '""') + '"';
+
+const parseCsv = input => {
+  const text = String(input).replace(/^\uFEFF/, '');
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+
+  for (let index = 0; index < text.length; index += 1) {
+    const character = text[index];
+    if (quoted) {
+      if (character === '"' && text[index + 1] === '"') {
+        field += '"';
+        index += 1;
+      } else if (character === '"') {
+        quoted = false;
+      } else {
+        field += character;
+      }
+    } else if (character === '"' && field.length === 0) {
+      quoted = true;
+    } else if (character === ',') {
+      row.push(field);
+      field = '';
+    } else if (character === '\n' || character === '\r') {
+      if (character === '\r' && text[index + 1] === '\n') index += 1;
+      row.push(field);
+      field = '';
+      if (row.some(value => value !== '')) rows.push(row);
+      row = [];
+    } else {
+      field += character;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    if (row.some(value => value !== '')) rows.push(row);
+  }
+  return rows;
+};
+
+const uniqueHeaders = headers => {
+  const used = new Set();
+  return headers.map((header, index) => {
+    const base = String(header).trim() || 'column_' + (index + 1);
+    let candidate = base;
+    let suffix = 2;
+    while (used.has(candidate.toLowerCase())) {
+      candidate = base + '_' + suffix;
+      suffix += 1;
+    }
+    used.add(candidate.toLowerCase());
+    return candidate;
+  });
+};
+
+const importCsvFile = (db, filename, contents) => {
+  const tableName = filename.replace(/\.csv$/i, '');
+  const rows = parseCsv(contents);
+  if (rows.length === 0 || rows[0].length === 0) {
+    throw new Error('CSV file ' + filename + ' must contain a header row.');
+  }
+
+  const headers = uniqueHeaders(rows[0]);
+  const table = quoteIdentifier(tableName);
+  const columns = headers.map(header => quoteIdentifier(header)).join(', ');
+  const placeholders = headers.map(() => '?').join(', ');
+  let statement = null;
+
+  db.run('BEGIN TRANSACTION');
+  try {
+    db.run('DROP TABLE IF EXISTS ' + table);
+    db.run('CREATE TABLE ' + table + ' (' + columns + ')');
+    statement = db.prepare('INSERT INTO ' + table + ' VALUES (' + placeholders + ')');
+    for (const sourceRow of rows.slice(1)) {
+      const row = headers.map((_, index) => sourceRow[index] ?? '');
+      statement.run(row);
+    }
+    statement.free();
+    statement = null;
+    db.run('COMMIT');
+  } catch (error) {
+    if (statement) statement.free();
+    db.run('ROLLBACK');
+    throw error;
+  }
+
+  loadedCsvFiles.set(filename, contents);
+};
+
+const syncCsvFiles = (db, files) => {
+  const csvEntries = Object.entries(files).filter(([name, value]) => /\.csv$/i.test(name) && typeof value === 'string');
+  const currentNames = new Set(csvEntries.map(([name]) => name));
+
+  for (const [name] of loadedCsvFiles) {
+    if (!currentNames.has(name)) {
+      db.run('DROP TABLE IF EXISTS ' + quoteIdentifier(name.replace(/\.csv$/i, '')));
+      loadedCsvFiles.delete(name);
+    }
+  }
+
+  for (const [name, contents] of csvEntries) {
+    if (loadedCsvFiles.get(name) === contents) continue;
+    importCsvFile(db, name, contents);
+  }
 };
 
 self.onmessage = async event => {
@@ -28,6 +138,9 @@ self.onmessage = async event => {
     if (!database) database = new SQL.Database();
 
     self.postMessage({ type: 'ready', id });
+    const files = data.files && typeof data.files === 'object' && !Array.isArray(data.files) ? data.files : {};
+    syncCsvFiles(database, files);
+
     const resultSets = database.exec(String(data.code || ''));
     const results = [];
     let rowsRemaining = MAX_DISPLAY_ROWS;
