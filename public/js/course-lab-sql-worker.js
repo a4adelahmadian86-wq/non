@@ -1,5 +1,8 @@
 'use strict';
 
+let runtimePort = null;
+let postWorkerMessage = null;
+
 importScripts(new URL('../vendor/course-lab-runtime/sqljs/sql-wasm.js', self.location.href).href);
 
 const MAX_DISPLAY_ROWS = 200;
@@ -175,18 +178,21 @@ const syncCsvFiles = (db, files) => {
   }
 };
 
-self.onmessage = async event => {
+const handleRun = async event => {
   const data = event.data || {};
   if (data.type !== 'run') return;
 
   const id = data.id;
-  self.postMessage({ type: 'loading', id });
+  const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) ? data.token : null;
+  if (!token) return;
+  const respond = message => postWorkerMessage({ ...message, id, token });
+  respond({ type: 'loading' });
 
   try {
     const SQL = await sqlRuntimeReady;
     if (!database) database = new SQL.Database();
 
-    self.postMessage({ type: 'ready', id });
+    respond({ type: 'ready' });
     const files = data.files && typeof data.files === 'object' && !Array.isArray(data.files) ? data.files : {};
     syncCsvFiles(database, files);
 
@@ -207,12 +213,21 @@ self.onmessage = async event => {
     }
     if ((resultSets.length > results.length || outputTruncated) && results.length > 0) results[results.length - 1].truncated = true;
 
-    self.postMessage({ type: 'result', id, results });
+    respond({ type: 'result', results });
   } catch (error) {
-    self.postMessage({
+    respond({
       type: 'error',
-      id,
       error: String(error && error.message ? error.message : error),
     });
   }
 };
+
+self.addEventListener('message', event => {
+  if (!event.isTrusted || runtimePort) return;
+  const data = event.data || {};
+  if (data.type !== 'course-lab-init' || !event.ports || !event.ports[0]) return;
+  runtimePort = event.ports[0];
+  postWorkerMessage = runtimePort.postMessage.bind(runtimePort);
+  runtimePort.addEventListener('message', handleRun);
+  runtimePort.start();
+});

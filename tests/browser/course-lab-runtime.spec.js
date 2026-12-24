@@ -6,20 +6,25 @@ test.describe('Course lab browser execution runtimes', () => {
 
     const result = await page.evaluate(async () => {
       const worker = new Worker('/js/course-lab-sql-worker.js');
+      const channel = new MessageChannel();
+      const port = channel.port1;
+      port.start();
+      worker.postMessage({ type: 'course-lab-init' }, [channel.port2]);
       const run = (id, code, files) => new Promise((resolve, reject) => {
+        const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         const onMessage = event => {
           const message = event.data || {};
-          if (message.id !== id) return;
+          if (message.id !== id || message.token !== token) return;
           if (message.type === 'result') {
-            worker.removeEventListener('message', onMessage);
+            port.removeEventListener('message', onMessage);
             resolve(message);
           } else if (message.type === 'error') {
-            worker.removeEventListener('message', onMessage);
+            port.removeEventListener('message', onMessage);
             reject(new Error(message.error || 'SQLite worker failed'));
           }
         };
-        worker.addEventListener('message', onMessage);
-        worker.postMessage({ type: 'run', id, code, files });
+        port.addEventListener('message', onMessage);
+        port.postMessage({ type: 'run', id, token, code, files });
       });
 
       try {
@@ -53,6 +58,7 @@ test.describe('Course lab browser execution runtimes', () => {
           textLimited: textLimited.results,
         };
       } finally {
+        port.close();
         worker.terminate();
       }
     });
@@ -77,23 +83,28 @@ test.describe('Course lab browser execution runtimes', () => {
       const runtimeAssetResponse = await fetch('/vendor/course-lab-runtime/pyodide/pyodide.mjs');
       const runtimeAssetContentType = runtimeAssetResponse.headers.get('content-type') || '';
       const worker = new Worker('/js/course-lab-python-worker.js', { type: 'module' });
-      const run = (id, code, files) => new Promise((resolve, reject) => {
+      const channel = new MessageChannel();
+      const port = channel.port1;
+      port.start();
+      worker.postMessage({ type: 'course-lab-init' }, [channel.port2]);
+      const run = (id, code, files, timeoutMs = 90000) => new Promise((resolve, reject) => {
+        const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         const cleanup = () => {
           clearTimeout(timeout);
-          worker.removeEventListener('message', onMessage);
+          port.removeEventListener('message', onMessage);
           worker.removeEventListener('error', onError);
         };
         const timeout = setTimeout(() => {
           cleanup();
           reject(new Error('Python worker did not finish within 90 seconds.'));
-        }, 90000);
+        }, timeoutMs);
         const onError = event => {
           cleanup();
           reject(new Error(event.message || 'Python worker module failed to load.'));
         };
         const onMessage = event => {
           const message = event.data || {};
-          if (message.id !== id) return;
+          if (message.id !== id || message.token !== token) return;
           if (message.type === 'result') {
             cleanup();
             resolve(message);
@@ -102,9 +113,9 @@ test.describe('Course lab browser execution runtimes', () => {
             reject(new Error(message.error || 'Python worker failed'));
           }
         };
-        worker.addEventListener('message', onMessage);
+        port.addEventListener('message', onMessage);
         worker.addEventListener('error', onError);
-        worker.postMessage({ type: 'run', id, code, files });
+        port.postMessage({ type: 'run', id, token, code, files });
       });
 
       try {
@@ -122,6 +133,46 @@ test.describe('Course lab browser execution runtimes', () => {
           networkError = error.message || String(error);
         }
         const largeOutput = await run(4, "print('x' * 40000)", files);
+        const spoofOutcome = await new Promise(resolve => {
+          const id = 5;
+          const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+          let forgedMessageReceived = false;
+          const cleanup = () => {
+            clearTimeout(timeout);
+            port.removeEventListener('message', onMessage);
+            worker.removeEventListener('message', forgedMessageListener);
+          };
+          const forgedMessageListener = event => {
+            const message = event.data || {};
+            if (message.id === id && message.type === 'result' && message.token === 'forged') forgedMessageReceived = true;
+          };
+          const onMessage = event => {
+            const message = event.data || {};
+            if (message.id !== id || message.token !== token) return;
+            if (message.type === 'result') {
+              cleanup();
+              resolve({ forgedMessageReceived, authenticatedResultAccepted: true });
+            } else if (message.type === 'error') {
+              cleanup();
+              resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
+            }
+          };
+          const timeout = setTimeout(() => {
+            cleanup();
+            resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
+          }, 5000);
+          port.addEventListener('message', onMessage);
+          worker.addEventListener('message', forgedMessageListener);
+          port.postMessage({
+            type: 'run',
+            id,
+            token,
+            files,
+            code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nawait js.eval('new Promise(resolve => setTimeout(resolve, 100))')\nprint('forged message sent')",
+          });
+        });
+        const channelTamper = await run(6, "import js\njs.eval(\"globalThis.__courseLabOriginalPortPost = MessagePort.prototype.postMessage; MessagePort.prototype.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; return globalThis.__courseLabOriginalPortPost.call(this, message); }; self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }; self.onmessage = function(event) { if (event.data && event.data.type === 'run') self.postMessage({type:'result',id:event.data.id,token:event.data.token,output:'spoofed'}); }; self.addEventListener('message', function(event) { if (event.data && event.data.type === 'run') self.postMessage({type:'result',id:event.data.id,token:event.data.token,output:'spoofed'}); });\")\nprint('worker global message channel tampering attempted')", files, 5000);
+        const privatePortFollowup = await run(7, "print('private port survived global message handler tampering')", files, 5000);
         return {
           runtimeAssetStatus: runtimeAssetResponse.status,
           runtimeAssetContentType,
@@ -130,8 +181,13 @@ test.describe('Course lab browser execution runtimes', () => {
           networkError,
           largeOutput: largeOutput.output,
           truncated: largeOutput.truncated,
+          forgedMessageReceived: spoofOutcome.forgedMessageReceived,
+          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,
+          channelTamperOutput: channelTamper.output,
+          privatePortFollowupOutput: privatePortFollowup.output,
         };
       } finally {
+        port.close();
         worker.terminate();
       }
     });
@@ -144,5 +200,9 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.networkError).toContain('Network access is disabled');
     expect(result.truncated).toBe(true);
     expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
+    expect(result.forgedMessageReceived).toBe(true);
+    expect(result.authenticatedResultAccepted).toBe(true);
+    expect(result.channelTamperOutput).toContain('worker global message channel tampering attempted');
+    expect(result.privatePortFollowupOutput).toContain('private port survived global message handler tampering');
   });
 });
