@@ -12,8 +12,8 @@ return new class extends Migration
         Schema::create('store_course_content_access_events', function (Blueprint $table): void {
             $table->id();
             $table->foreignId('enrollment_id')->constrained('store_course_enrollments')->cascadeOnDelete();
-            $table->foreignId('product_id')->constrained('store_products')->cascadeOnDelete();
-            $table->foreignId('lesson_id')->constrained('store_course_lessons')->cascadeOnDelete();
+            $table->foreignId('product_id')->constrained('store_products')->restrictOnDelete();
+            $table->foreignId('lesson_id')->constrained('store_course_lessons')->restrictOnDelete();
             $table->foreignId('resource_id')->nullable()->constrained('store_product_files')->nullOnDelete();
             $table->char('session_key', 64)->nullable();
             $table->char('device_key_hash', 64)->nullable();
