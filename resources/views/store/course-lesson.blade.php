@@ -14,37 +14,51 @@
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
           @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
+          @php($labRuntime = in_array($labVersion->runtime ?? 'web', ['web', 'sql', 'python'], true) ? ($labVersion->runtime ?? 'web') : 'web')
+          @php($labEntryPoint = \\App\\Services\\CourseLabFileSet::entrypointForRuntime($labRuntime))
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
-          <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          @if($labRuntime === 'sql')
+            <p class="course-muted">محیط SQLite در مرورگر شما و داخل Web Worker اجرا می‌شود. پایگاه داده موقت و حافظه‌ای است و با بازنشانی یا بستن صفحه از بین می‌رود.</p>
+          @elseif($labRuntime === 'python')
+            <p class="course-muted">محیط Python 3.14 با کتابخانه استاندارد در Web Worker اجرا می‌شود. نصب بسته‌های اضافی و دسترسی شبکه غیرفعال است؛ وضعیت متغیرها تا زمان بازنشانی محیط حفظ می‌شود.</p>
+          @else
+            <p class="course-muted">پیش‌نمایش HTML/CSS/JavaScript در iframe ایزوله مرورگر اجرا می‌شود؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          @endif
           <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
           <p class="course-muted">پیش‌نویس در همین مرورگر و دستگاه، با تفکیک حساب و نسخه تمرین ذخیره می‌شود و پس از ثبت موفق ارسال پاک خواهد شد. پاک‌کردن داده‌های مرورگر یا استفاده از حالت خصوصی می‌تواند پیش‌نویس را از بین ببرد. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
           <p class="course-muted" role="note">کد تمرین در محیط ایزوله اجرا می‌شود، اما حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند. دکمه بازنشانی فقط در صورت پاسخ‌گو بودن مرورگر عمل می‌کند؛ فقط کد محتوای آموزشی مورداعتماد را اجرا کنید.</p>
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
-            @php($starterFiles = $labVersion->starter_files ?: ['index.html' => $labVersion->starter_html])
-            @php($latestFiles = $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? ($latestLabSubmission->source_files ?: ['index.html' => $latestLabSubmission->source_html]) : $starterFiles)
+            @php($starterFiles = $labVersion->starter_files ?: [$labEntryPoint => $labVersion->starter_html])
+            @php($latestFiles = $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? ($latestLabSubmission->source_files ?: [$labEntryPoint => $latestLabSubmission->source_html]) : $starterFiles)
             @php($initialFiles = old('source_files_json') ? (json_decode(old('source_files_json'), true) ?: $latestFiles) : $latestFiles)
-            <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles['index.html'] ?? '' }}">
+            @if(!isset($initialFiles[$labEntryPoint])) @php($initialFiles = [$labEntryPoint => ($starterFiles[$labEntryPoint] ?? $labVersion->starter_html)] + $initialFiles) @endif
+            <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles[$labEntryPoint] ?? '' }}">
             <input type="hidden" name="source_files_json" id="courseLabSourceFilesJson">
-            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
+            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-runtime="{{ $labRuntime }}" data-entrypoint="{{ $labEntryPoint }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong>فایل‌های پروژه</strong><button type="button" class="store-outline-btn" id="courseLabAddFile">افزودن فایل</button></div>
-              <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل index.html نقطه شروع اجراست.</p>
+              <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل شروع این محیط <code dir="ltr">{{ $labEntryPoint }}</code> است.</p>
               <div id="courseLabFiles" style="display:grid;gap:12px">
                 @foreach($initialFiles as $fileName => $fileContent)
-                  <label data-file-field style="display:grid;gap:6px"><span dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</span><textarea data-file-name="{{ $fileName }}" rows="12" dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ $fileContent }}</textarea>@if($fileName !== 'index.html')<button type="button" class="store-outline-btn" data-remove-file>حذف فایل</button>@endif</label>
+                  <label data-file-field style="display:grid;gap:6px"><span dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</span><textarea data-file-name="{{ $fileName }}" rows="12" dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ $fileContent }}</textarea>@if($fileName !== $labEntryPoint)<button type="button" class="store-outline-btn" data-remove-file>حذف فایل</button>@endif</label>
                 @endforeach
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-              <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
-              <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
+              <button type="button" class="store-outline-btn" id="courseLabRun">{{ $labRuntime === 'web' ? 'اجرای پیش‌نمایش' : 'اجرای کد' }}</button>
+              <button type="button" class="store-outline-btn" id="courseLabStop">{{ $labRuntime === 'web' ? 'بازنشانی پیش‌نمایش' : 'بازنشانی محیط اجرا' }}</button>
               <button type="submit" class="store-primary-btn">ثبت نسخه تمرین</button>
             </div>
           </form>
-          <p class="course-muted">بازنشانی پیش‌نمایش تضمین توقف کد حلقهٔ بی‌نهایت نیست؛ در صورت قفل‌شدن مرورگر، زبانه را ببندید. این فاز مرورگری سقف سخت CPU یا kill-switch تضمین‌شده ندارد.</p>
-          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
+          @if($labRuntime === 'web')
+            <p class="course-muted">پیش‌نمایش وب داخل iframe با sandbox اجرا می‌شود؛ این روش محدودیت سخت CPU یا توقف تضمین‌شده برای کد JavaScript غیرقابل‌توقف فراهم نمی‌کند.</p>
+          @else
+            <p class="course-muted">اجرای Python و SQL در Worker جدا از رابط صفحه انجام می‌شود؛ هر اجرا سقف زمانی دارد و بازنشانی، Worker را terminate می‌کند. خروجی محدود است؛ محدودیت سخت حافظه در سطح مرورگر تضمین نمی‌شود.</p>
+          @endif
+          <pre id="courseLabOutput" dir="ltr" role="status" aria-live="polite" style="display:{{ $labRuntime === 'web' ? 'none' : 'block' }};white-space:pre-wrap;overflow:auto;max-height:420px;min-height:80px;background:#0b1220;color:#e5edf8;border-radius:10px;padding:14px;text-align:left"></pre>
+          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="display:{{ $labRuntime === 'web' ? 'block' : 'none' }};width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
           @if($labSubmissions->isNotEmpty())
             <div class="course-lesson-resources"><h3>سوابق ارسال شما</h3>
               @foreach($labSubmissions as $submission)
