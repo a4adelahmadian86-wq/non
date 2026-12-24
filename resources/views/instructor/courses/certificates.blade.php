@@ -46,6 +46,23 @@
       @endforeach
       {{ $issuedCertificates->links() }}
     @endif
+
+    @if($revokedCertificates->isNotEmpty())
+      <div class="store-section-head" style="margin-top:30px">
+        <div><span class="eyebrow">سوابق غیرقابل بازگشت</span><h2>گواهی‌های ابطال‌شده</h2><p>{{ $revokedCertificates->total() }} سابقه ابطال</p></div>
+      </div>
+      @foreach($revokedCertificates as $revokedCertificate)
+        <article class="store-panel" style="display:grid;gap:8px;margin-bottom:14px">
+          <div><strong>{{ $revokedCertificate->issued_to_name }}</strong><small> · {{ $revokedCertificate->user?->mobile ?? 'شماره همراه در دسترس نیست' }}</small></div>
+          <p>شماره گواهی: <strong dir="ltr">{{ $revokedCertificate->certificate_number }}</strong> · تاریخ ابطال: {{ $revokedCertificate->revoked_at?->format('Y/m/d H:i') ?? '—' }}</p>
+          <p>ابطال‌کننده: {{ $revokedCertificate->revoker?->name ?? 'حساب مدیریتی حذف‌شده' }}</p>
+          <p>دلیل ثبت‌شده: {{ $revokedCertificate->revocation_reason }}</p>
+          <p><a href="{{ route('store.course.certificate.verify', $revokedCertificate->verification_code) }}" target="_blank" rel="noopener noreferrer">مشاهده نتیجه استعلام عمومی</a></p>
+          <span class="course-pill">باطل‌شده · غیرقابل بازگردانی</span>
+        </article>
+      @endforeach
+      {{ $revokedCertificates->links() }}
+    @endif
   </div>
 </section>
 @endsection
