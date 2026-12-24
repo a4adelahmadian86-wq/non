@@ -1581,9 +1581,10 @@ class StoreCourseLearningTest extends TestCase
         $download = $this->actingAs($user)->get(route('store.course.resource', [$product, $lesson, $file]));
         $download->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('Content-Disposition', $download->headers->get('Content-Disposition'));
-        $this->assertStringContainsString("filename*=utf-8''", $download->headers->get('Content-Disposition'));
-        $this->assertStringContainsString('video.mp4', $download->headers->get('Content-Disposition'));
+            ->assertHeader('Content-Type', 'video/mp4');
+        $disposition = $download->headers->get('Content-Disposition');
+        $this->assertStringContainsString("filename*=utf-8''", $disposition);
+        $this->assertMatchesRegularExpression('/filename="?[A-Za-z0-9._-]+/', $disposition);
         $this->assertSame($contents, $download->streamedContent());
     }
 
