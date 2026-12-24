@@ -25,6 +25,11 @@ const safeText = value => {
 
 const safeCell = value => {
   if (value instanceof Uint8Array) return safeText('[BLOB ' + value.byteLength + ' bytes]');
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    const rendered = String(value);
+    const visible = safeText(rendered);
+    return visible.length === rendered.length ? value : visible;
+  }
   return safeText(value);
 };
 
