@@ -61,6 +61,14 @@ test -s public/vendor/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap
 test -s public/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf
 (cd public/vendor/pdfjs && sha256sum -c SHA256SUMS)
 
+# Build pinned, self-hosted SQLite and Python WebAssembly runtimes.
+# Runtime execution never fetches code or packages from a third-party CDN.
+bash -n scripts/prepare-course-lab-runtime-assets.sh
+bash scripts/prepare-course-lab-runtime-assets.sh
+grep -Fxq 'sql.js=1.17.0' public/vendor/course-lab-runtime/VERSION
+grep -Fxq 'pyodide=314.0.8' public/vendor/course-lab-runtime/VERSION
+(cd public/vendor/course-lab-runtime && sha256sum -c SHA256SUMS)
+
 # Build dependencies in a new, inactive release directory; do not mutate the live vendor tree.
 composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
 

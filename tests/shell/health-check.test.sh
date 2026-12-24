@@ -41,7 +41,23 @@ $hash  ./web/pdf_viewer.css
 $hash  ./cmaps/Adobe-GB1-UCS2.bcmap
 $hash  ./standard_fonts/LiberationSans-Regular.ttf"
     ;;
-
+  /vendor/course-lab-runtime/VERSION) body="${FAKE_RUNTIME_VERSION:-sql.js=1.17.0
+pyodide=314.0.8}" ;;
+  /vendor/course-lab-runtime/NPM_INTEGRITY)
+    body="sql.js@1.17.0 sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==
+pyodide@314.0.8 sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==" ;;
+  /vendor/course-lab-runtime/SHA256SUMS)
+    hash="d59386e0ae435e292fbe0ebcdb954b75ed5fb3922091277cb19f798fc5d50718"
+    body="$hash  ./sqljs/sql-wasm.js
+$hash  ./sqljs/sql-wasm.wasm
+$hash  ./pyodide/pyodide.mjs
+$hash  ./pyodide/pyodide.asm.mjs
+$hash  ./pyodide/pyodide.asm.wasm
+$hash  ./pyodide/python_stdlib.zip
+$hash  ./pyodide/pyodide-lock.json
+$hash  ./LICENSES/SQLJS-MIT.txt
+$hash  ./LICENSES/PYODIDE-MPL-2.0.txt"
+    ;;
 esac
 if [[ "${FAKE_FAIL_PATH:-}" == "$path" ]]; then status=404; body="missing"; fi
 if [[ "${FAKE_CORRUPT_PATH:-}" == "$path" ]]; then body="corrupted asset"; fi
@@ -77,6 +93,35 @@ if FAKE_CORRUPT_PATH="/vendor/pdfjs/legacy/build/pdf.worker.mjs" run_health_chec
   exit 1
 fi
 echo "PASS: corrupted PDF.js asset checksum is rejected"
+
+if FAKE_FAIL_PATH="/vendor/course-lab-runtime/pyodide/pyodide.asm.wasm" run_health_check >/dev/null 2>&1; then
+  echo "FAIL: missing Pyodide runtime was accepted" >&2
+  exit 1
+fi
+echo "PASS: missing Pyodide runtime is rejected"
+
+if FAKE_RUNTIME_VERSION= run_health_check >/dev/null 2>&1; then
+  echo "FAIL: database readiness failure was accepted" >&2
+  exit 1
+fi
+echo "PASS: application readiness failure is rejected"
+
+if FAKE_CURL_ERROR=1 run_health_check >/dev/null 2>&1; then
+  echo "FAIL: network failure was accepted" >&2
+  exit 1
+fi
+echo "PASS: network failure is rejected"
+sql.js=0.0.0\npyodide=314.0.8' run_health_check >/dev/null 2>&1; then
+  echo "FAIL: unexpected course-lab runtime version was accepted" >&2
+  exit 1
+fi
+echo "PASS: wrong course-lab runtime version is rejected"
+
+if FAKE_CORRUPT_PATH="/vendor/course-lab-runtime/pyodide/pyodide.asm.wasm" run_health_check >/dev/null 2>&1; then
+  echo "FAIL: corrupted Pyodide runtime checksum was accepted" >&2
+  exit 1
+fi
+echo "PASS: corrupted course-lab runtime checksum is rejected"
 
 if FAKE_NOT_READY=1 run_health_check >/dev/null 2>&1; then
   echo "FAIL: database readiness failure was accepted" >&2

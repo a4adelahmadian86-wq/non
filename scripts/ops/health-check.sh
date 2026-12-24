@@ -100,4 +100,44 @@ for asset in "${required_assets[@]}"; do
 done
 
 echo "PDF.js runtime assets: OK (6.5.438, SHA-256 verified)"
+
+# Verify both self-hosted execution runtimes. These are served only from this
+# origin; no third-party CDN is required when a learner runs Python or SQL.
+check_public_asset "/vendor/course-lab-runtime/VERSION"
+if ! grep -Fxq "sql.js=1.17.0" "$response_file" || ! grep -Fxq "pyodide=314.0.8" "$response_file"; then
+  echo "Unexpected or missing course-lab runtime versions." >&2
+  exit 1
+fi
+
+check_public_asset "/vendor/course-lab-runtime/NPM_INTEGRITY"
+if ! grep -Fxq "sql.js@1.17.0 sha512-HNdo5+2eSTEm7iLcfXUd2mjZX3Oe+5mJ0uDgIpirS7gSLHhZIw9kWDWxNcDVeFGEIBxJlkgo525g0CZJoH8GgA==" "$response_file" \
+  || ! grep -Fxq "pyodide@314.0.8 sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ05dYB+F4e46AdnGo0oq7YHSVUpHsoarLQ==" "$response_file"; then
+  echo "Unexpected or missing course-lab runtime npm integrity manifest." >&2
+  exit 1
+fi
+
+check_public_asset "/vendor/course-lab-runtime/SHA256SUMS"
+cp "$response_file" "$manifest_file"
+required_runtime_assets=( \
+  "sqljs/sql-wasm.js" \
+  "sqljs/sql-wasm.wasm" \
+  "pyodide/pyodide.mjs" \
+  "pyodide/pyodide.asm.mjs" \
+  "pyodide/pyodide.asm.wasm" \
+  "pyodide/python_stdlib.zip" \
+  "pyodide/pyodide-lock.json" \
+  "LICENSES/SQLJS-MIT.txt" \
+  "LICENSES/PYODIDE-MPL-2.0.txt" \
+)
+for asset in "${required_runtime_assets[@]}"; do
+  check_public_asset "/vendor/course-lab-runtime/$asset"
+  actual_hash="$(sha256sum "$response_file" | awk '{print $1}')"
+  expected_hash="$(awk -v path="./$asset" '$2 == path {print $1}' "$manifest_file")"
+  if [[ -z "$expected_hash" || "$actual_hash" != "$expected_hash" ]]; then
+    echo "Course-lab runtime asset checksum mismatch: $asset" >&2
+    exit 1
+  fi
+done
+
+echo "Course-lab runtimes: OK (sql.js 1.17.0, Pyodide 314.0.8; SHA-256 verified)"
 echo "FARAST post-deploy health checks passed."
