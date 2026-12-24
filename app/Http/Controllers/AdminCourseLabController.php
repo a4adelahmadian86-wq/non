@@ -42,7 +42,7 @@ class AdminCourseLabController extends Controller
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
-            'starter_files_json' => 'nullable|string|max:250000',
+            'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
             'is_active' => 'nullable|boolean',
         ]);
         $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html']);

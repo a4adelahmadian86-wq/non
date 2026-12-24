@@ -26,7 +26,7 @@ class StoreCourseLabController extends Controller
 
         $data = $request->validate([
             'source_html' => 'required|string|max:50000',
-            'source_files_json' => 'nullable|string|max:250000',
+            'source_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
             'activity_version' => 'required|integer|min:1',
         ]);
         $sourceFiles = $fileSet->normalize($data['source_files_json'] ?? null, $data['source_html'], 'source_files_json');
