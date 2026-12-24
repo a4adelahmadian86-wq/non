@@ -86,7 +86,7 @@ class AdminCourseController extends Controller
             'default_media_delivery_policy' => ['sometimes', 'required', Rule::in(['legacy', 'stream_only', 'downloadable'])],
         ]);
 
-        $defaultMediaPolicy = $data['default_media_delivery_policy'] ?? data_get($course->settings, 'default_media_delivery_policy', 'legacy');
+        $defaultMediaPolicy = $data['default_media_delivery_policy'] ?? data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
         unset($data['default_media_delivery_policy']);
         $course->settings = array_merge((array) $course->settings, [
             'default_media_delivery_policy' => $defaultMediaPolicy,
@@ -246,7 +246,7 @@ class AdminCourseController extends Controller
                     'product_id' => $lockedProduct->id,
                     'course_lesson_id' => $lesson->id,
                     'purpose' => 'lesson_resource',
-                    'delivery_policy' => $isMediaResource ? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'legacy') : 'legacy',
+                    'delivery_policy' => $isMediaResource ? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only') : 'legacy',
                     'version' => $lockedProduct->version,
                     'disk' => $managed['disk'],
                     'path' => $managed['path'],
