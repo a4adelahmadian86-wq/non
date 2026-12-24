@@ -160,6 +160,7 @@
   const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
   let isRunning = false;
   let runtimeWorker = null;
+  let runtimePort = null;
   let activeRunId = 0;
   let activeRunToken = '';
   let loadTimer = null;
@@ -335,6 +336,8 @@
   };
   const terminateRuntimeWorker = () => {
     clearRuntimeTimers();
+    if (runtimePort) runtimePort.close();
+    runtimePort = null;
     if (runtimeWorker) runtimeWorker.terminate();
     runtimeWorker = null;
     activeRunToken = '';
@@ -346,7 +349,9 @@
     runtimeWorker = runtime === 'python'
       ? new Worker(workspace.dataset.pythonWorkerUrl, { type: 'module' })
       : new Worker(workspace.dataset.sqlWorkerUrl);
-    runtimeWorker.onmessage = event => {
+    const channel = new MessageChannel();
+    runtimePort = channel.port1;
+    runtimePort.onmessage = event => {
       const data = event.data || {};
       if (data.id !== activeRunId || data.token !== activeRunToken) return;
       if (data.type === 'loading') {
@@ -379,6 +384,8 @@
         output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا') + (data.truncated ? '\n… ادامه خروجی نمایش داده نشد.' : '');
       }
     };
+    runtimePort.start();
+    runtimeWorker.postMessage({ type: 'course-lab-init' }, [channel.port2]);
     runtimeWorker.onerror = event => {
       const message = event.message || 'بارگذاری محیط اجرا ناموفق بود.';
       terminateRuntimeWorker();
@@ -396,13 +403,13 @@
     try {
       const token = createRunToken();
       activeRunToken = token;
-      const worker = ensureRuntimeWorker();
+      ensureRuntimeWorker();
       loadTimer = setTimeout(() => {
         if (id !== activeRunId || token !== activeRunToken) return;
         terminateRuntimeWorker();
         output.textContent = 'بارگذاری محیط اجرا بیش از حد طول کشید؛ Worker متوقف شد.';
       }, runtime === 'python' ? 60000 : 15000);
-      worker.postMessage({ type: 'run', id, token, code: files[entrypoint], files });
+      runtimePort.postMessage({ type: 'run', id, token, code: files[entrypoint], files });
     } catch (error) {
       terminateRuntimeWorker();
       output.textContent = error.message || 'ساخت محیط اجرا ناموفق بود.';
