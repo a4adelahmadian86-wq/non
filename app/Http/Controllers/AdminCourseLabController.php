@@ -37,6 +37,8 @@ class AdminCourseLabController extends Controller
     {
         $fileSet ??= app(CourseLabFileSet::class);
         $course = $this->assertLesson($product, $lesson);
+        $existingActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->first();
+        $existingVersion = $existingActivity?->currentVersionRecord();
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
@@ -46,7 +48,7 @@ class AdminCourseLabController extends Controller
             'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'is_active' => 'nullable|boolean',
         ]);
-        $runtime = $data['runtime'] ?? $version?->runtime ?? 'web';
+        $runtime = $data['runtime'] ?? $existingVersion?->runtime ?? 'web';
         $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
         $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html'], 'starter_files_json', $runtime);
         $starterHtml = $starterFiles[$entrypoint];
