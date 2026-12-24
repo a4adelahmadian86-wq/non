@@ -1687,10 +1687,10 @@ class StoreCourseLearningTest extends TestCase
         try {
             $runtimeMigration->down();
             $this->fail('Runtime rollback must be blocked while Python activity history exists.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertStringContainsString('Cannot remove course lab runtime support', $exception->getMessage());
         }
-        $this->assertTrue(\\Illuminate\\Support\\Facades\\Schema::hasColumn('store_course_lab_activity_versions', 'runtime'));
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('store_course_lab_activity_versions', 'runtime'));
     }
 
 }
