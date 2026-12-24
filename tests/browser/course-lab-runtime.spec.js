@@ -159,7 +159,7 @@ test.describe('Course lab browser execution runtimes', () => {
             code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nprint('forged message sent')",
           });
         });
-        const channelTamper = await run(6, "import js\\njs.eval(\"self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }\")\\nprint('worker response channel tamper attempted')", files, 5000);
+        const channelTamper = await run(6, "import js\njs.eval(\"self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }\")\nprint('worker response channel tamper attempted')", files, 5000);
         return {
           runtimeAssetStatus: runtimeAssetResponse.status,
           runtimeAssetContentType,
@@ -169,7 +169,8 @@ test.describe('Course lab browser execution runtimes', () => {
           largeOutput: largeOutput.output,
           truncated: largeOutput.truncated,
           forgedMessageReceived: spoofOutcome.forgedMessageReceived,
-          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,\n          channelTamperOutput: channelTamper.output,
+          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,
+          channelTamperOutput: channelTamper.output,
         };
       } finally {
         worker.terminate();
@@ -185,6 +186,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.truncated).toBe(true);
     expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
     expect(result.forgedMessageReceived).toBe(true);
-    expect(result.authenticatedResultAccepted).toBe(true);\n    expect(result.channelTamperOutput).toContain('worker response channel tamper attempted');
+    expect(result.authenticatedResultAccepted).toBe(true);
+    expect(result.channelTamperOutput).toContain('worker response channel tamper attempted');
   });
 });
