@@ -111,8 +111,11 @@ class ProductPublicationReadiness
 
     public function isDeliverableFile(StoreProduct $product, $file): bool
     {
-        return $file
-            && $file->is_active
+        if (! $file) {
+            return false;
+        }
+
+        return $file->is_active
             && in_array($file->scan_status, $this->acceptedScanStatuses($product, true), true);
     }
 
