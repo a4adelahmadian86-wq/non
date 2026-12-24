@@ -192,12 +192,14 @@
     filesContainer.append(label);
   };
 
-  const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion + ':' + runtime;
+  const legacyStorageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
+  const storageKey = legacyStorageKey + ':' + runtime;
   try {
     if (workspace.dataset.submissionSucceeded === '1') {
       localStorage.removeItem(storageKey);
+      localStorage.removeItem(legacyStorageKey);
     } else if (workspace.dataset.hasOldInput !== '1') {
-      const saved = localStorage.getItem(storageKey);
+      const saved = localStorage.getItem(storageKey) || (runtime === 'web' ? localStorage.getItem(legacyStorageKey) : null);
       if (saved !== null && saved.length <= 1250000) {
         const map = JSON.parse(saved);
         if (map && typeof map === 'object' && !Array.isArray(map) && typeof map[entrypoint] === 'string') {
