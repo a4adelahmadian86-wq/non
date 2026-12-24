@@ -43,7 +43,7 @@ class AdminCourseLabController extends Controller
             'runtime' => ['nullable', Rule::in(['web', 'sql', 'python'])],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
-            'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
+            'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'is_active' => 'nullable|boolean',
         ]);
         $runtime = $data['runtime'] ?? $version?->runtime ?? 'web';
