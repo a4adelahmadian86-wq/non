@@ -97,7 +97,7 @@ test.describe('Course lab browser execution runtimes', () => {
         const second = await run(2, 'import helper\nprint(answer + helper.answer())', files);
         let networkError = '';
         try {
-          await run(3, 'import js\nassert js.typeof(js.importScripts) == "undefined"\nassert js.typeof(js.WebTransport) == "undefined"\nawait js.fetch("https://example.com")', files);
+          await run(3, 'import js\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof WebTransport") == "undefined"\nawait js.fetch("https://example.com")', files);
         } catch (error) {
           networkError = error.message || String(error);
         }
