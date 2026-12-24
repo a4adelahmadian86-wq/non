@@ -19,6 +19,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
 
 class StoreCourseLearningController extends Controller
 {
@@ -192,6 +193,9 @@ class StoreCourseLearningController extends Controller
         $isMedia = str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/');
         $downloadable = $isMedia && ($file->delivery_policy ?? 'legacy') === 'downloadable';
         $inline = $isMedia && ! $downloadable;
+        $contentDisposition = $downloadable
+            ? HeaderUtils::makeDisposition('attachment', $file->original_name ?: basename($file->path))
+            : ($inline ? 'inline' : 'attachment');
         return response()->stream(function () use ($temporary) {
             $stream = fopen($temporary, 'rb');
             try {
@@ -206,7 +210,7 @@ class StoreCourseLearningController extends Controller
             'Cache-Control' => 'private, no-store, max-age=0',
             'Pragma' => 'no-cache',
             'X-Content-Type-Options' => 'nosniff',
-            'Content-Disposition' => $inline ? 'inline' : 'attachment',
+            'Content-Disposition' => $contentDisposition,
         ]);
     }
 }
