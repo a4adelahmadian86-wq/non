@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test.describe('Course lab browser execution runtimes', () => {
-  test('SQLite worker imports CSV tables and preserves its in-memory database between runs', async ({ page }) => {
+  test('SQLite worker imports CSV tables, preserves its database, and caps returned rows', async ({ page }) => {
     await page.goto('/');
 
     const result = await page.evaluate(async () => {
@@ -26,10 +26,12 @@ test.describe('Course lab browser execution runtimes', () => {
         const files = {
           'main.sql': 'SELECT name, score FROM learners ORDER BY score DESC;',
           'learners.csv': 'name,score\n"Ada, Lovelace",100\n"Grace ""Amazing"" Hopper",99\n',
+          'bigdata.csv': 'id\n' + Array.from({ length: 250 }, (_, index) => String(index + 1)).join('\n'),
         };
         const first = await run(1, files['main.sql'], files);
         const second = await run(2, "UPDATE learners SET score = 101 WHERE name = 'Ada, Lovelace'; SELECT name, score FROM learners ORDER BY score DESC;", files);
-        return { first: first.results, second: second.results };
+        const large = await run(3, 'SELECT id FROM bigdata ORDER BY id;', files);
+        return { first: first.results, second: second.results, large: large.results };
       } finally {
         worker.terminate();
       }
@@ -39,9 +41,11 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.first[0].columns).toEqual(['name', 'score']);
     expect(result.first[0].values).toEqual([['Ada, Lovelace', '100'], ['Grace "Amazing" Hopper', '99']]);
     expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
+    expect(result.large[0].values).toHaveLength(200);
+    expect(result.large[0].truncated).toBe(true);
   });
 
-  test('Python worker runs standard-library code, reads workspace files, preserves state, and blocks network access', async ({ page }) => {
+  test('Python worker runs standard-library code, reads workspace files, preserves state, blocks network, and caps output', async ({ page }) => {
     test.setTimeout(120000);
     await page.goto('/');
 
@@ -78,7 +82,13 @@ test.describe('Course lab browser execution runtimes', () => {
           networkError = error.message || String(error);
         }
         const largeOutput = await run(4, "print('x' * 40000)", files);
-        return { first: first.output, second: second.output, networkError, largeOutput: largeOutput.output, truncated: largeOutput.truncated };
+        return {
+          first: first.output,
+          second: second.output,
+          networkError,
+          largeOutput: largeOutput.output,
+          truncated: largeOutput.truncated,
+        };
       } finally {
         worker.terminate();
       }
