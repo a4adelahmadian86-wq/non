@@ -190,3 +190,7 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 - رزروهای `cleanup_pending` و `cleaning` تا زمان تأیید حذف شیء remote همچنان ظرفیت را اشغال‌شده حساب می‌کنند. آن‌ها را دستی از پایگاه داده حذف نکنید.
 - تغییر endpoint، bucket یا کلیدهای اتصال و نیز حذف volume تا تعیین تکلیف رزروهای آن مسدود است. اگر هویت اتصال در میانهٔ کار تغییر کند، پاک‌سازی خودکار از اتصال جدید برای حذف شیء قدیمی استفاده نمی‌کند؛ ابتدا اتصال قبلی را بازگردانید یا شیء قدیمی را به‌صورت کنترل‌شده بررسی کنید.
 - بکاپ رمزنگاری‌شده ابتدا در فضای محلی ساخته و رمزگشایی/موجودی آن همان‌جا بررسی می‌شود؛ پس از آپلود، مقصد S3 با یک درخواست metadata-only `HEAD` و checksum/size تأیید می‌شود. برای صرفاً تأیید آپلود، آرشیو کامل دوباره از مقصد دانلود نمی‌شود.
+
+## MIME types for browser runtimes
+
+Serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and `.zip` as `application/zip`. `public/.htaccess` configures these for Apache; Nginx deployments must use a current `mime.types` mapping.
