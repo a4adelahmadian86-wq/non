@@ -40,16 +40,19 @@ class AdminCourseLabController extends Controller
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
+            'runtime' => ['nullable', Rule::in(['web', 'sql', 'python'])],
             'instructions' => 'nullable|string|max:10000',
             'starter_html' => 'required|string|max:50000',
             'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
             'is_active' => 'nullable|boolean',
         ]);
-        $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html']);
-        $starterHtml = $starterFiles['index.html'];
+        $runtime = $data['runtime'] ?? $version?->runtime ?? 'web';
+        $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
+        $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html'], 'starter_files_json', $runtime);
+        $starterHtml = $starterFiles[$entrypoint];
         $active = $request->boolean('is_active');
 
-        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $active, $course, $lesson, $request): StoreCourseLabActivity {
+        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $runtime, $entrypoint, $active, $course, $lesson, $request): StoreCourseLabActivity {
             // Lock the lesson row before looking up its activity. Locking a
             // missing activity row is not portable across database engines;
             // the lesson lock serializes first-time creation for this lesson.
@@ -76,10 +79,13 @@ class AdminCourseLabController extends Controller
                 abort_unless((int) $activity->course_id === (int) $course->id, 409);
 
                 $current = $activity->currentVersionRecord();
-                $currentFiles = $current?->starter_files ?: ['index.html' => ($current?->starter_html ?? '')];
+                $currentRuntime = $current?->runtime ?? 'web';
+                $currentEntrypoint = CourseLabFileSet::entrypointForRuntime($currentRuntime);
+                $currentFiles = $current?->starter_files ?: [$currentEntrypoint => ($current?->starter_html ?? '')];
                 $changed = ! $current
                     || $current->title !== $data['title']
                     || $current->device_requirement !== $data['device_requirement']
+                    || $currentRuntime !== $runtime
                     || $current->instructions !== ($data['instructions'] ?? null)
                     || $currentFiles !== $starterFiles
                     || $activity->is_active !== $active;
@@ -97,6 +103,7 @@ class AdminCourseLabController extends Controller
                 'version' => $version,
                 'title' => $data['title'],
                 'device_requirement' => $data['device_requirement'],
+                'runtime' => $runtime,
                 'instructions' => $data['instructions'] ?? null,
                 'starter_html' => $starterHtml,
                 'starter_files' => $starterFiles,
@@ -112,7 +119,7 @@ class AdminCourseLabController extends Controller
             null,
             'store_product',
             $product->id,
-            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'is_active' => $activity->is_active, 'file_count' => count($starterFiles)],
+            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'runtime' => $runtime, 'is_active' => $activity->is_active, 'file_count' => count($starterFiles)],
             'admin_console'
         );
 
