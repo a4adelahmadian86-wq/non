@@ -58,8 +58,12 @@ class StoreCourseProgressService
                 ->orderByDesc('revision')
                 ->first();
 
-            if (! $latestSubmission || $latestSubmission->review?->decision !== 'accepted') {
-                return 'برای تکمیل این جلسه، آخرین ارسال تمرین عملی باید توسط مدرس پذیرفته شود.';
+            if (
+                ! $latestSubmission
+                || (int) $latestSubmission->activity_version !== (int) $activity->current_version
+                || $latestSubmission->review?->decision !== 'accepted'
+            ) {
+                return 'برای تکمیل این جلسه، آخرین ارسال از نسخه فعلی تمرین باید توسط مدرس پذیرفته شود.';
             }
         }
 
