@@ -9,7 +9,7 @@ return new class extends Migration
     public function up(): void
     {
         if (! Schema::hasTable('store_course_lab_activity_versions')) {
-            throw new \\RuntimeException('Course lab activity versions table is required before adding runtime support.');
+            throw new \RuntimeException('Course lab activity versions table is required before adding runtime support.');
         }
 
         if (Schema::hasColumn('store_course_lab_activity_versions', 'runtime')) {
@@ -28,7 +28,7 @@ return new class extends Migration
         }
 
         if (DB::table('store_course_lab_activity_versions')->where('runtime', '!=', 'web')->exists()) {
-            throw new \\RuntimeException('Cannot remove course lab runtime support while SQL or Python activity versions exist.');
+            throw new \RuntimeException('Cannot remove course lab runtime support while SQL or Python activity versions exist.');
         }
 
         Schema::table('store_course_lab_activity_versions', function (Blueprint $table): void {
