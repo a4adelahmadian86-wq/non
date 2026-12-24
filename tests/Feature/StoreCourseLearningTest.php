@@ -1442,6 +1442,7 @@ class StoreCourseLearningTest extends TestCase
             'product_id' => $product->id,
             'course_lesson_id' => $lesson->id,
             'purpose' => 'lesson_resource',
+            'delivery_policy' => 'stream_only',
             'version' => $product->version,
             'disk' => 'private',
             'path' => 'course-resources/lesson-video.mp4',
