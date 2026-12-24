@@ -50,6 +50,14 @@ return [
         'key' => env('GROQ_API_KEY'),
     ],
 
+    // OpenAI Responses API (default model: GPT-6.3 Astra). Configured on the
+    // deployment via env; the existing assistant and editor paths use it first.
+    'openai' => [
+        'key' => env('OPENAI_API_KEY', env('FARAST_OPENAI_API_KEY', '')),
+        'model' => env('OPENAI_MODEL', 'gpt-6.3-astra'),
+        'base_url' => env('OPENAI_BASE_URL', 'https://api.openai.com/v1'),
+    ],
+
     // A successful manual provider probe expires after this many seconds.
     'provider_health_freshness_seconds' => max(60, (int) env('PROVIDER_HEALTH_FRESHNESS_SECONDS', 86400)),
 
