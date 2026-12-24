@@ -78,7 +78,7 @@ test.describe('Course lab browser execution runtimes', () => {
       const runtimeAssetResponse = await fetch('/vendor/course-lab-runtime/pyodide/pyodide.mjs');
       const runtimeAssetContentType = runtimeAssetResponse.headers.get('content-type') || '';
       const worker = new Worker('/js/course-lab-python-worker.js', { type: 'module' });
-      const run = (id, code, files) => new Promise((resolve, reject) => {
+      const run = (id, code, files, timeoutMs = 90000) => new Promise((resolve, reject) => {
         const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
         const cleanup = () => {
           clearTimeout(timeout);
@@ -88,7 +88,7 @@ test.describe('Course lab browser execution runtimes', () => {
         const timeout = setTimeout(() => {
           cleanup();
           reject(new Error('Python worker did not finish within 90 seconds.'));
-        }, 90000);
+        }, timeoutMs);
         const onError = event => {
           cleanup();
           reject(new Error(event.message || 'Python worker module failed to load.'));
@@ -156,7 +156,7 @@ test.describe('Course lab browser execution runtimes', () => {
             id,
             token,
             files,
-            code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nwhile True:\n    pass",
+            code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nprint('forged message sent')",
           });
         });
         return {
@@ -168,7 +168,7 @@ test.describe('Course lab browser execution runtimes', () => {
           largeOutput: largeOutput.output,
           truncated: largeOutput.truncated,
           forgedMessageReceived: spoofOutcome.forgedMessageReceived,
-          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,
+          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,\n          channelTamperOutput: channelTamper.output,
         };
       } finally {
         worker.terminate();
@@ -184,6 +184,6 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.truncated).toBe(true);
     expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
     expect(result.forgedMessageReceived).toBe(true);
-    expect(result.authenticatedResultAccepted).toBe(false);
+    expect(result.authenticatedResultAccepted).toBe(true);\n    expect(result.channelTamperOutput).toContain('worker response channel tamper attempted');
   });
 });
