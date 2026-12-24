@@ -503,7 +503,6 @@ class CourseInstructorAccessTest extends TestCase
                 'level' => 'beginner',
                 'language' => 'fa',
                 'certificate_min_completion_percent' => 100,
-                'default_media_delivery_policy' => 'stream_only',
             ])
             ->assertRedirect();
 
