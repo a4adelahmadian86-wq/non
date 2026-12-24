@@ -30,11 +30,10 @@ class StoreCourseLabController extends Controller
             'activity_version' => 'required|integer|min:1',
         ]);
         [$submission, $enrollment, $runtime, $sourceFiles] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress, $fileSet): array {
-            // The canonical resolver verifies the same paid order, library
-            // entitlement, enrollment ownership and active access window used
-            // by the learner area and course-review policy.
+            // Resolve and hold the canonical paid entitlement locks for the
+            // entire submission transaction so revocation cannot race a write.
             $enrollment = app(StoreCourseEnrollmentService::class)
-                ->activeEnrollmentFor($request->user(), $product);
+                ->lockActiveEnrollmentFor($request->user(), $product);
 
             abort_if(! $enrollment, 404);
             abort_unless($progress->lessonAvailable($enrollment, $lesson), 403, 'این تمرین هنوز طبق برنامه آموزشی آزاد نشده است.');
