@@ -704,6 +704,59 @@ class StoreCourseLearningTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_assessment_questions_remain_frozen_after_an_attempt_even_if_the_assessment_is_unpublished(): void
+    {
+        $learner = $this->makeUser();
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        [$product, $course] = $this->makeCourse('assessment-question-history-freeze', 10000);
+        $libraryItem = $this->grantCourse($learner, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'title' => 'آزمون دارای سابقه',
+            'is_published' => true,
+        ]);
+        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'prompt' => 'سؤال اولیه',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
+            'correct_answers' => ['1'],
+            'points' => 1,
+        ]);
+
+        app(\\App\\Services\\StoreCourseAssessmentService::class)->start($assessment, $enrollment);
+        $assessment->update(['is_published' => false]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.questions.store', [$product, $assessment]), [
+                'prompt' => 'سؤال جدید',
+                'question_type' => 'single_choice',
+                'options' => ['گزینه اول', 'گزینه دوم'],
+                'correct_options' => [0],
+                'points' => 1,
+            ])
+            ->assertStatus(409);
+
+        try {
+            \\App\\Models\\StoreCourseAssessmentQuestion::create([
+                'assessment_id' => $assessment->id,
+                'prompt' => 'تغییر مستقیم خارج از کنترلر',
+                'question_type' => 'single_choice',
+                'options' => [['id' => '1', 'text' => 'الف'], ['id' => '2', 'text' => 'ب']],
+                'correct_answers' => ['1'],
+                'points' => 1,
+            ]);
+            $this->fail('Assessment questions must remain frozen after any learner attempt.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_assessment_questions_locked_after_attempts', $exception->getMessage());
+        }
+
+        $this->assertSame(1, $assessment->questions()->count());
+        $this->assertSame('سؤال اولیه', $question->fresh()->prompt);
+    }
+
     public function test_submitted_course_assessment_attempt_history_cannot_be_rewritten(): void
     {
         $user = $this->makeUser();
