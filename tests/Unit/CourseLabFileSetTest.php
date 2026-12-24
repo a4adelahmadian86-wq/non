@@ -73,6 +73,13 @@ class CourseLabFileSetTest extends TestCase
         ], JSON_THROW_ON_ERROR));
     }
 
+    public function test_multi_file_snapshot_rejects_oversized_json_payloads(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(str_repeat('x', CourseLabFileSet::MAX_JSON_CHARACTERS + 1));
+    }
+
     public function test_multi_file_snapshot_rejects_more_than_twenty_files(): void
     {
         $files = ['index.html' => '<h1>Project</h1>'];
