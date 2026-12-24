@@ -52,7 +52,7 @@ class AdminCourseLabController extends Controller
         $starterHtml = $starterFiles[$entrypoint];
         $active = $request->boolean('is_active');
 
-        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $runtime, $entrypoint, $active, $course, $lesson, $request): StoreCourseLabActivity {
+        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $runtime, $active, $course, $lesson, $request): StoreCourseLabActivity {
             // Lock the lesson row before looking up its activity. Locking a
             // missing activity row is not portable across database engines;
             // the lesson lock serializes first-time creation for this lesson.
