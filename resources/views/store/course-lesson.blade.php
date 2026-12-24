@@ -119,7 +119,7 @@
   const deviceStatus = document.getElementById('courseLabDeviceStatus');
   if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !output || !run || !stop || !form || !submit || !deviceStatus) return;
 
-  const runtimeEntrypoints = @json(\\App\\Services\\CourseLabFileSet::ENTRYPOINTS);
+  const runtimeEntrypoints = @json(\App\Services\CourseLabFileSet::ENTRYPOINTS);
   const runtime = Object.prototype.hasOwnProperty.call(runtimeEntrypoints, workspace.dataset.runtime) ? workspace.dataset.runtime : 'web';
   const entrypoint = workspace.dataset.entrypoint || runtimeEntrypoints[runtime];
   const requirement = @json($labVersion?->device_requirement ?? 'any');
