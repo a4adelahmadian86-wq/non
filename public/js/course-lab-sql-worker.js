@@ -3,18 +3,29 @@
 importScripts('/vendor/course-lab-runtime/sqljs/sql-wasm.js');
 
 const MAX_DISPLAY_ROWS = 200;
-const MAX_RESULT_SETS = 20;
-const MAX_RESULT_COLUMNS = 50;
+const MAX_RESULT_SETS = 10;
+const MAX_RESULT_COLUMNS = 10;
+const MAX_OUTPUT_CHARACTERS = 24000;
 const sqlRuntimeReady = initSqlJs({
   locateFile: filename => new URL('/vendor/course-lab-runtime/sqljs/' + filename, self.location.origin).href,
 });
 let database = null;
 const loadedCsvFiles = new Map();
 
+let outputCharactersRemaining = MAX_OUTPUT_CHARACTERS;
+let outputTruncated = false;
+
+const safeText = value => {
+  const text = String(value === null ? 'NULL' : value);
+  const visible = text.slice(0, outputCharactersRemaining);
+  outputCharactersRemaining -= visible.length;
+  if (visible.length < text.length) outputTruncated = true;
+  return visible;
+};
+
 const safeCell = value => {
-  if (value instanceof Uint8Array) return '[BLOB ' + value.byteLength + ' bytes]';
-  if (typeof value === 'bigint') return value.toString();
-  return value;
+  if (value instanceof Uint8Array) return safeText('[BLOB ' + value.byteLength + ' bytes]');
+  return safeText(value);
 };
 
 const quoteIdentifier = value => '"' + String(value).replace(/"/g, '""') + '"';
@@ -158,19 +169,21 @@ self.onmessage = async event => {
     syncCsvFiles(database, files);
 
     const resultSets = database.exec(String(data.code || ''));
+    outputCharactersRemaining = MAX_OUTPUT_CHARACTERS;
+    outputTruncated = false;
     const results = [];
     let rowsRemaining = MAX_DISPLAY_ROWS;
     for (const result of resultSets.slice(0, MAX_RESULT_SETS)) {
       const rows = result.values.slice(0, rowsRemaining);
       rowsRemaining -= rows.length;
       results.push({
-        columns: result.columns.slice(0, MAX_RESULT_COLUMNS),
+        columns: result.columns.slice(0, MAX_RESULT_COLUMNS).map(safeText),
         values: rows.map(row => row.slice(0, MAX_RESULT_COLUMNS).map(safeCell)),
-        truncated: rows.length < result.values.length || result.columns.length > MAX_RESULT_COLUMNS,
+        truncated: rows.length < result.values.length || result.columns.length > MAX_RESULT_COLUMNS || outputTruncated,
       });
       if (rowsRemaining <= 0) break;
     }
-    if (resultSets.length > results.length && results.length > 0) results[results.length - 1].truncated = true;
+    if ((resultSets.length > results.length || outputTruncated) && results.length > 0) results[results.length - 1].truncated = true;
 
     self.postMessage({ type: 'result', id, results });
   } catch (error) {
