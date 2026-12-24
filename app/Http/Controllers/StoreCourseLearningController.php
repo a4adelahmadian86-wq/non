@@ -16,6 +16,7 @@ use App\Services\StoreCourseProgressService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class StoreCourseLearningController extends Controller
 {
@@ -102,6 +103,13 @@ class StoreCourseLearningController extends Controller
             'last_position_seconds' => 'sometimes|integer|min:0|max:86400',
             'completed' => 'sometimes|boolean',
         ]);
+
+        if (array_key_exists('completed', $data) && $request->boolean('completed')) {
+            $completionBlockReason = $courseProgress->completionBlockReason($enrollment, $lesson);
+            if ($completionBlockReason !== null) {
+                throw ValidationException::withMessages(['completed' => $completionBlockReason]);
+            }
+        }
 
         $current = StoreCourseLessonProgress::query()
             ->where('enrollment_id', $enrollment->id)
