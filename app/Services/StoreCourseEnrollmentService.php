@@ -12,6 +12,7 @@ use App\Models\StoreProduct;
 use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
+use LogicException;
 
 class StoreCourseEnrollmentService
 {
@@ -123,6 +124,74 @@ class StoreCourseEnrollmentService
             ]);
         }, 3);
     }
+    /**
+     * Resolve and lock the canonical enrollment for a learner mutation.
+     *
+     * Must be called inside the same transaction that performs the mutation.
+     * activeEnrollmentFor() revalidates the paid order and locks Order ->
+     * LibraryItem -> OrderItem -> Payment -> Course -> Enrollment. Those locks
+     * remain held by the caller's transaction, preventing a concurrent
+     * entitlement revocation from racing a write.
+     */
+    public function lockActiveEnrollmentFor(User $user, StoreProduct $product): ?StoreCourseEnrollment
+    {
+        $this->assertMutationTransaction();
+
+        return $this->resolveAndLockActiveEnrollment($user, $product);
+    }
+
+    /**
+     * Re-resolve an enrollment passed from a prior read and lock its current
+     * entitlement inside the caller's mutation transaction.
+     */
+    public function lockActiveEnrollment(StoreCourseEnrollment $enrollment): ?StoreCourseEnrollment
+    {
+        $this->assertMutationTransaction();
+
+        $user = User::query()->find($enrollment->user_id);
+        $product = StoreProduct::query()->find($enrollment->product_id);
+
+        if (! $user || ! $product) {
+            return null;
+        }
+
+        return $this->resolveAndLockActiveEnrollment($user, $product, (int) $enrollment->id);
+    }
+
+    private function resolveAndLockActiveEnrollment(
+        User $user,
+        StoreProduct $product,
+        ?int $expectedEnrollmentId = null
+    ): ?StoreCourseEnrollment {
+        $active = $this->activeEnrollmentFor($user, $product);
+
+        if (! $active || ($expectedEnrollmentId !== null && (int) $active->id !== $expectedEnrollmentId)) {
+            return null;
+        }
+
+        $locked = StoreCourseEnrollment::query()
+            ->whereKey($active->id)
+            ->lockForUpdate()
+            ->first();
+
+        if (
+            ! $locked
+            || ($locked->starts_at && $locked->starts_at->isFuture())
+            || ($locked->expires_at && ! $locked->expires_at->isFuture())
+        ) {
+            return null;
+        }
+
+        return $locked;
+    }
+
+    private function assertMutationTransaction(): void
+    {
+        if (DB::transactionLevel() < 1) {
+            throw new LogicException('course_entitlement_lock_requires_transaction');
+        }
+    }
+
     /**
      * Resolve the user's canonical, currently active enrollment for a course.
      * The same entitlement validation and enrollment issuance path is used by
