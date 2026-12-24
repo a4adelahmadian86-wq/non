@@ -8,8 +8,15 @@ PYODIDE_INTEGRITY="sha512-74Wq1kXOC+CCEzAfxuRAO701nAcCMLjf8NrwvWpu8S41dVMXwXmLQ0
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$(mktemp -d)"
-trap 'rm -rf "$TMP_DIR"' EXIT
 TARGET_DIR="$ROOT_DIR/public/vendor/course-lab-runtime"
+TARGET_PARENT="$(dirname "$TARGET_DIR")"
+STAGING_DIR=""
+cleanup() {
+  rm -rf "$TMP_DIR"
+  if [ -n "${STAGING_DIR:-}" ] && [ -d "$STAGING_DIR" ]; then rm -rf "$STAGING_DIR"; fi
+}
+trap cleanup EXIT
+mkdir -p "$TARGET_PARENT"
 
 SQL_PACK_JSON="$(npm pack --ignore-scripts --json --pack-destination "$TMP_DIR" "sql.js@${SQLJS_VERSION}")"
 PYODIDE_PACK_JSON="$(npm pack --ignore-scripts --json --pack-destination "$TMP_DIR" "pyodide@${PYODIDE_VERSION}")"
@@ -61,7 +68,7 @@ for required in \
   fi
 done
 
-STAGING_DIR="$TMP_DIR/course-lab-runtime"
+STAGING_DIR="$(mktemp -d "$TARGET_PARENT/.course-lab-runtime.XXXXXX")"
 mkdir -p "$STAGING_DIR/sqljs" "$STAGING_DIR/pyodide" "$STAGING_DIR/LICENSES"
 cp "$SQL_PACKAGE_DIR/dist/sql-wasm.js" "$STAGING_DIR/sqljs/sql-wasm.js"
 cp "$SQL_PACKAGE_DIR/dist/sql-wasm.wasm" "$STAGING_DIR/sqljs/sql-wasm.wasm"
@@ -98,13 +105,16 @@ for required in \
   fi
 done
 
-mkdir -p "$(dirname "$TARGET_DIR")"
-BACKUP_DIR="$TMP_DIR/course-lab-runtime-previous"
+BACKUP_DIR="$TARGET_PARENT/.course-lab-runtime-backup.$"
+rm -rf "$BACKUP_DIR"
 if [ -d "$TARGET_DIR" ]; then mv "$TARGET_DIR" "$BACKUP_DIR"; fi
 if ! mv "$STAGING_DIR" "$TARGET_DIR"; then
+  rm -rf "$TARGET_DIR"
   if [ -d "$BACKUP_DIR" ]; then mv "$BACKUP_DIR" "$TARGET_DIR"; fi
   echo "Could not activate the verified browser runtime payload." >&2
   exit 1
 fi
+STAGING_DIR=""
+rm -rf "$BACKUP_DIR"
 
 echo "Prepared verified, self-hosted sql.js $SQLJS_VERSION and Pyodide $PYODIDE_VERSION in public/vendor/course-lab-runtime"
