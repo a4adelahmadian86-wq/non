@@ -8,6 +8,7 @@ use App\Http\Controllers\AdminCourseLiveSessionController;
 use App\Http\Controllers\InstructorCourseLabReviewController;
 use App\Http\Controllers\AdminCoursePrerequisiteController;
 use App\Http\Controllers\InstructorCourseController;
+use App\Http\Controllers\InstructorCourseContentAccessController;
 use App\Http\Controllers\InstructorCoursePricingController;
 use Illuminate\Support\Facades\Route;
 
@@ -26,6 +27,8 @@ Route::middleware(['auth', 'admin', 'admin.section:store'])
             ->name('store.course.learners.index');
         Route::get('/store/{product}/course/reports', [InstructorCourseController::class, 'reports'])
             ->name('store.course.reports');
+        Route::get('/store/{product}/course/content-access', [InstructorCourseContentAccessController::class, 'index'])
+            ->name('store.course.content-access');
         Route::get('/store/{product}/course/pricing', [InstructorCoursePricingController::class, 'edit'])
             ->name('store.course.pricing.edit');
         Route::put('/store/{product}/course/pricing', [InstructorCoursePricingController::class, 'update'])
@@ -75,6 +78,7 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
 
     Route::middleware('course.instructor:courses.reports.view')->group(function (): void {
         Route::get('/courses/{product}/course/reports', [InstructorCourseController::class, 'reports'])->name('store.course.reports');
+        Route::get('/courses/{product}/course/content-access', [InstructorCourseContentAccessController::class, 'index'])->name('store.course.content-access');
     });
 
     Route::middleware('course.instructor:courses.certificates.approve')->group(function (): void {
