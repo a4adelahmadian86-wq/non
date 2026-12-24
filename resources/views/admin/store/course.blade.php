@@ -49,7 +49,7 @@
         <label>سیاست پیش‌فرض پخش منابع صوتی و ویدئویی
           <select name="default_media_delivery_policy">
             @foreach(['legacy'=>'رفتار فعلی (سازگاری با منابع قدیمی)','stream_only'=>'فقط پخش آنلاین (بدون دکمه دریافت)','downloadable'=>'دریافت فایل مجاز'] as $policy=>$label)
-              <option value="{{ $policy }}" @selected(old('default_media_delivery_policy',data_get($course->settings,'default_media_delivery_policy','legacy'))===$policy)>{{ $label }}</option>
+              <option value="{{ $policy }}" @selected(old('default_media_delivery_policy',data_get($course->settings,'default_media_delivery_policy','stream_only'))===$policy)>{{ $label }}</option>
             @endforeach
           </select>
         </label>
