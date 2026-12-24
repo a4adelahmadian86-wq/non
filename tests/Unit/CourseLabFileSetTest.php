@@ -136,6 +136,13 @@ class CourseLabFileSetTest extends TestCase
         $this->assertSame(['main.py', 'data.csv', 'config.json'], array_keys($files));
     }
 
+    public function test_legacy_source_still_obeys_the_per_file_size_limit(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(null, str_repeat('x', CourseLabFileSet::MAX_FILE_BYTES + 1));
+    }
+
     public function test_legacy_source_is_mapped_to_the_runtime_specific_entrypoint(): void
     {
         $this->assertSame(
