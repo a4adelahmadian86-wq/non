@@ -584,6 +584,28 @@ class StoreCourseLearningTest extends TestCase
 
 
 
+    public function test_learner_cannot_write_lesson_progress_after_library_entitlement_is_revoked(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('progress-revoked-entitlement', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $libraryItem->update(['revoked_at' => now()]);
+
+        $this->actingAs($user)
+            ->postJson(route('store.course.progress', [$product, $lesson]), [
+                'last_position_seconds' => 120,
+                'completed' => true,
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('store_course_lesson_progress', [
+            'enrollment_id' => StoreCourseEnrollment::query()
+                ->where('library_item_id', $libraryItem->id)
+                ->value('id'),
+            'lesson_id' => $lesson->id,
+        ]);
+    }
+
     public function test_assessment_attempt_cannot_start_or_submit_after_library_entitlement_is_revoked(): void
     {
         $user = $this->makeUser();
