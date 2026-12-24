@@ -344,7 +344,7 @@
     return runtimeWorker;
   };
 
-  const executeRuntime = code => {
+  const executeRuntime = files => {
     activeRunId += 1;
     const id = activeRunId;
     isRunning = true;
@@ -357,7 +357,7 @@
         terminateRuntimeWorker();
         output.textContent = 'بارگذاری محیط اجرا بیش از حد طول کشید؛ Worker متوقف شد.';
       }, runtime === 'python' ? 60000 : 15000);
-      worker.postMessage({ type: 'run', id, code });
+      worker.postMessage({ type: 'run', id, code: files[entrypoint], files });
     } catch (error) {
       terminateRuntimeWorker();
       output.textContent = error.message || 'ساخت محیط اجرا ناموفق بود.';
@@ -367,7 +367,7 @@
   const render = () => {
     const map = collectFiles();
     if (runtime === 'web') renderWebPreview(map);
-    else executeRuntime(map[entrypoint]);
+    else executeRuntime(map);
   };
   run.addEventListener('click', () => {
     if (!isCompatible()) { updateDeviceGate(); return; }
