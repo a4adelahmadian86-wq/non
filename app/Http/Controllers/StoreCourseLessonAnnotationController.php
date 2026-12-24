@@ -5,7 +5,9 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonAnnotation;
+use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
+use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -21,19 +23,38 @@ class StoreCourseLessonAnnotationController extends Controller
             'is_bookmarked' => 'nullable|boolean',
         ]);
 
-        DB::transaction(function () use ($request, $product, $lesson, $progress, $data): void {
-            $enrollment = StoreCourseEnrollment::query()
-                ->where('product_id', $product->id)
+        $enrollment = app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(), $product);
+        abort_unless($enrollment, 404);
+
+        DB::transaction(function () use ($request, $product, $lesson, $progress, $data, $enrollment): void {
+            // Lock the canonical library entitlement before the enrollment row.
+            // A revoked purchase must not keep write access through a stale enrollment.
+            $libraryItem = StoreLibraryItem::query()
+                ->whereKey($enrollment->library_item_id)
                 ->where('user_id', $request->user()->id)
-                ->where('starts_at', '<=', now())
-                ->where(fn ($query) => $query->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+                ->where('product_id', $product->id)
+                ->whereNull('revoked_at')
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedEnrollment = StoreCourseEnrollment::query()
+                ->whereKey($enrollment->id)
+                ->where('library_item_id', $libraryItem->id)
+                ->where('user_id', $request->user()->id)
+                ->where('product_id', $product->id)
                 ->lockForUpdate()
                 ->firstOrFail();
 
             abort_unless(
-                $lesson->section()->where('course_id', $enrollment->course_id)->exists()
+                (! $lockedEnrollment->starts_at || $lockedEnrollment->starts_at->lte(now()))
+                    && (! $lockedEnrollment->expires_at || $lockedEnrollment->expires_at->isFuture()),
+                404
+            );
+
+            abort_unless(
+                $lesson->section()->where('course_id', $lockedEnrollment->course_id)->exists()
                     && $lesson->is_published
-                    && $progress->lessonAvailable($enrollment, $lesson),
+                    && $progress->lessonAvailable($lockedEnrollment, $lesson),
                 404
             );
 
@@ -49,7 +70,7 @@ class StoreCourseLessonAnnotationController extends Controller
             }
 
             StoreCourseLessonAnnotation::query()->updateOrCreate(
-                ['enrollment_id' => $enrollment->id, 'lesson_id' => $lesson->id],
+                ['enrollment_id' => $lockedEnrollment->id, 'lesson_id' => $lesson->id],
                 ['note' => $note !== '' ? $note : null, 'is_bookmarked' => $bookmarked]
             );
         }, 3);
