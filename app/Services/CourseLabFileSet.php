@@ -1,8 +1,9 @@
 <?php
 
-namespace App\Services;
+namespace App\\Services;
 
-use Illuminate\Validation\ValidationException;
+use Illuminate\\Validation\\ValidationException;
+use InvalidArgumentException;
 
 class CourseLabFileSet
 {
@@ -11,21 +12,44 @@ class CourseLabFileSet
     public const MAX_TOTAL_BYTES = 200000;
     public const MAX_JSON_CHARACTERS = 1250000;
 
+    public const ENTRYPOINTS = [
+        'web' => 'index.html',
+        'sql' => 'main.sql',
+        'python' => 'main.py',
+    ];
+
+    public static function entrypointForRuntime(string $runtime): string
+    {
+        return self::ENTRYPOINTS[$runtime]
+            ?? throw new InvalidArgumentException('Unsupported course lab runtime: '.$runtime);
+    }
+
     /**
      * Decode and validate a browser-lab file map. Keys are flat filenames;
      * directory traversal and nested paths are intentionally not supported.
      *
      * @return array<string, string>
      */
-    public function normalize(?string $json, string $legacyHtml = '', string $errorField = 'starter_files_json'): array
-    {
+    public function normalize(
+        ?string $json,
+        string $legacySource = '',
+        string $errorField = 'starter_files_json',
+        string $runtime = 'web'
+    ): array {
+        if (! array_key_exists($runtime, self::ENTRYPOINTS)) {
+            throw ValidationException::withMessages([
+                $errorField => 'نوع محیط اجرای تمرین معتبر نیست.',
+            ]);
+        }
+
+        $entrypoint = self::ENTRYPOINTS[$runtime];
         if ($json === null || trim($json) === '') {
-            return ['index.html' => $legacyHtml];
+            return [$entrypoint => $legacySource];
         }
 
         try {
             $files = json_decode($json, true, 32, JSON_THROW_ON_ERROR);
-        } catch (\JsonException) {
+        } catch (\\JsonException) {
             throw ValidationException::withMessages([
                 $errorField => 'ساختار فایل‌های تمرین معتبر نیست.',
             ]);
@@ -43,10 +67,10 @@ class CourseLabFileSet
 
         foreach ($files as $name => $contents) {
             if (! is_string($name)
-                || ! preg_match('/\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(?:html|css|js|json|txt)\z/i', $name)
+                || ! preg_match('/\\A[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\\.(?:html|css|js|json|txt|sql|py|csv)\\z/i', $name)
                 || ! is_string($contents)) {
                 throw ValidationException::withMessages([
-                    $errorField => 'نام یا محتوای یکی از فایل‌ها معتبر نیست. فقط نام فایل ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.',
+                    $errorField => 'نام یا محتوای یکی از فایل‌ها معتبر نیست. فقط نام ساده با پسوند HTML، CSS، JS، JSON، TXT، SQL، PY یا CSV مجاز است.',
                 ]);
             }
 
@@ -63,9 +87,9 @@ class CourseLabFileSet
             $normalized[$name] = $contents;
         }
 
-        if ($totalBytes > self::MAX_TOTAL_BYTES || ! array_key_exists('index.html', $normalized)) {
+        if ($totalBytes > self::MAX_TOTAL_BYTES || ! array_key_exists($entrypoint, $normalized)) {
             throw ValidationException::withMessages([
-                $errorField => 'مجموع فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد و فایل index.html الزامی است.',
+                $errorField => "مجموع فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد و فایل شروع {$entrypoint} برای این محیط الزامی است.",
             ]);
         }
 
