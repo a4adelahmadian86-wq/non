@@ -16,8 +16,10 @@ class StoreCourseCertificateService
     public function request(StoreCourseEnrollment $enrollment): StoreCourseCertificate
     {
         return DB::transaction(function () use ($enrollment): StoreCourseCertificate {
-            $lockedEnrollment = StoreCourseEnrollment::query()
-                ->whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
+            $lockedEnrollment = app(StoreCourseEnrollmentService::class)->lockActiveEnrollment($enrollment);
+            if (! $lockedEnrollment) {
+                throw ValidationException::withMessages(['certificate' => 'ثبت‌نام معتبر و فعال برای این دوره پیدا نشد.']);
+            }
             $course = $lockedEnrollment->course()->lockForUpdate()->firstOrFail();
 
             if (! $course->certificate_enabled) {

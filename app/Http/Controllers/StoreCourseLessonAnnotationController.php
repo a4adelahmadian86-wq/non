@@ -2,10 +2,8 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonAnnotation;
-use App\Models\StoreLibraryItem;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
@@ -23,33 +21,10 @@ class StoreCourseLessonAnnotationController extends Controller
             'is_bookmarked' => 'nullable|boolean',
         ]);
 
-        $enrollment = app(StoreCourseEnrollmentService::class)->activeEnrollmentFor($request->user(), $product);
-        abort_unless($enrollment, 404);
-
-        DB::transaction(function () use ($request, $product, $lesson, $progress, $data, $enrollment): void {
-            // Lock the canonical library entitlement before the enrollment row.
-            // A revoked purchase must not keep write access through a stale enrollment.
-            $libraryItem = StoreLibraryItem::query()
-                ->whereKey($enrollment->library_item_id)
-                ->where('user_id', $request->user()->id)
-                ->where('product_id', $product->id)
-                ->whereNull('revoked_at')
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            $lockedEnrollment = StoreCourseEnrollment::query()
-                ->whereKey($enrollment->id)
-                ->where('library_item_id', $libraryItem->id)
-                ->where('user_id', $request->user()->id)
-                ->where('product_id', $product->id)
-                ->lockForUpdate()
-                ->firstOrFail();
-
-            abort_unless(
-                (! $lockedEnrollment->starts_at || $lockedEnrollment->starts_at->lte(now()))
-                    && (! $lockedEnrollment->expires_at || $lockedEnrollment->expires_at->isFuture()),
-                404
-            );
+        DB::transaction(function () use ($request, $product, $lesson, $progress, $data): void {
+            $lockedEnrollment = app(StoreCourseEnrollmentService::class)
+                ->lockActiveEnrollmentFor($request->user(), $product);
+            abort_unless($lockedEnrollment, 404);
 
             abort_unless(
                 $lesson->section()->where('course_id', $lockedEnrollment->course_id)->exists()

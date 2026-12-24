@@ -584,6 +584,74 @@ class StoreCourseLearningTest extends TestCase
 
 
 
+    public function test_learner_cannot_write_lesson_progress_after_library_entitlement_is_revoked(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('progress-revoked-entitlement', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $libraryItem->update(['revoked_at' => now()]);
+
+        $this->actingAs($user)
+            ->postJson(route('store.course.progress', [$product, $lesson]), [
+                'last_position_seconds' => 120,
+                'completed' => true,
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('store_course_lesson_progress', [
+            'enrollment_id' => StoreCourseEnrollment::query()
+                ->where('library_item_id', $libraryItem->id)
+                ->value('id'),
+            'lesson_id' => $lesson->id,
+        ]);
+    }
+
+    public function test_assessment_attempt_cannot_start_or_submit_after_library_entitlement_is_revoked(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-revoked-entitlement', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+
+        $assessment = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'title' => 'آزمون دسترسی لغوشده',
+            'is_published' => true,
+        ]);
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'prompt' => 'سؤال',
+            'question_type' => 'single_choice',
+            'options' => [['id' => 'yes', 'text' => 'بله']],
+            'correct_answers' => ['yes'],
+            'points' => 1,
+        ]);
+
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $enrollment);
+        $libraryItem->update(['revoked_at' => now()]);
+
+        try {
+            $service->submit($attempt, $enrollment, [$question->id => 'yes']);
+            $this->fail('A revoked entitlement must not submit an assessment attempt.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('assessment_enrollment_not_active', $exception->getMessage());
+        }
+
+        $this->assertNull($attempt->fresh()->submitted_at);
+
+        try {
+            $service->start($assessment, $enrollment);
+            $this->fail('A revoked entitlement must not start another assessment attempt.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('assessment_enrollment_not_active', $exception->getMessage());
+        }
+
+        $this->assertSame(1, \App\Models\StoreCourseAssessmentAttempt::query()
+            ->where('enrollment_id', $enrollment->id)
+            ->count());
+    }
+
     public function test_published_course_assessment_is_auto_graded_and_attempt_limit_is_enforced(): void
     {
         $user = $this->makeUser();
@@ -863,6 +931,41 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_browser_lab_submission_is_rejected_after_library_entitlement_is_revoked(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-revoked-entitlement');
+        $libraryItem = $this->grantCourse($user, $product);
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین دسترسی لغوشده',
+            'instructions' => 'یک صفحه ساده بسازید.',
+            'starter_html' => '<h1>شروع</h1>',
+            'created_by' => $user->id,
+        ]);
+        $libraryItem->update(['revoked_at' => now()]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => '<h1>نباید ثبت شود</h1>',
+                'activity_version' => 1,
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('store_course_lab_submissions', [
+            'activity_id' => $activity->id,
+            'user_id' => $user->id,
+            'source_html' => '<h1>نباید ثبت شود</h1>',
+        ]);
+    }
 
     public function test_browser_lab_submission_is_versioned_immutable_and_scoped_to_active_enrollment(): void
     {

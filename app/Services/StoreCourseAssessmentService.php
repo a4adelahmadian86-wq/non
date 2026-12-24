@@ -13,7 +13,10 @@ class StoreCourseAssessmentService
     public function start(StoreCourseAssessment $assessment, StoreCourseEnrollment $enrollment): StoreCourseAssessmentAttempt
     {
         return DB::transaction(function () use ($assessment, $enrollment): StoreCourseAssessmentAttempt {
-            $lockedEnrollment = StoreCourseEnrollment::query()->whereKey($enrollment->id)->lockForUpdate()->firstOrFail();
+            $lockedEnrollment = app(StoreCourseEnrollmentService::class)->lockActiveEnrollment($enrollment);
+            if (! $lockedEnrollment) {
+                throw new RuntimeException('assessment_enrollment_not_active');
+            }
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
             $this->assertEligible($lockedAssessment, $lockedEnrollment);
 
@@ -57,12 +60,17 @@ class StoreCourseAssessmentService
     public function submit(StoreCourseAssessmentAttempt $attempt, StoreCourseEnrollment $enrollment, array $answers): StoreCourseAssessmentAttempt
     {
         return DB::transaction(function () use ($attempt, $enrollment, $answers): StoreCourseAssessmentAttempt {
+            $lockedEnrollment = app(StoreCourseEnrollmentService::class)->lockActiveEnrollment($enrollment);
+            if (! $lockedEnrollment) {
+                throw new RuntimeException('assessment_enrollment_not_active');
+            }
+
             $lockedAttempt = StoreCourseAssessmentAttempt::query()->whereKey($attempt->id)->lockForUpdate()->firstOrFail();
             $assessment = StoreCourseAssessment::query()->with('questions')->whereKey($lockedAttempt->assessment_id)->firstOrFail();
 
             if (
-                (int) $lockedAttempt->enrollment_id !== (int) $enrollment->id
-                || (int) $lockedAttempt->user_id !== (int) $enrollment->user_id
+                (int) $lockedAttempt->enrollment_id !== (int) $lockedEnrollment->id
+                || (int) $lockedAttempt->user_id !== (int) $lockedEnrollment->user_id
                 || (int) $lockedAttempt->assessment_id !== (int) $assessment->id
             ) {
                 throw new RuntimeException('assessment_attempt_owner_mismatch');
@@ -70,7 +78,7 @@ class StoreCourseAssessmentService
             if ($lockedAttempt->submitted_at !== null) {
                 throw new RuntimeException('assessment_attempt_already_submitted');
             }
-            $this->assertEligible($assessment, $enrollment);
+            $this->assertEligible($assessment, $lockedEnrollment);
             if ($this->isExpired($assessment, $lockedAttempt)) {
                 return $this->expire($lockedAttempt, $assessment);
             }
