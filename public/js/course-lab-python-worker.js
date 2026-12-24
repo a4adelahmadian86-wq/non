@@ -1,6 +1,6 @@
-import { loadPyodide } from '/vendor/course-lab-runtime/pyodide/pyodide.mjs';
+import { loadPyodide } from '../vendor/course-lab-runtime/pyodide/pyodide.mjs';
 
-const runtimeBase = new URL('/vendor/course-lab-runtime/pyodide/', self.location.origin).href;
+const runtimeBase = new URL('../vendor/course-lab-runtime/pyodide/', self.location.href).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
 const MAX_FILES = 20;
