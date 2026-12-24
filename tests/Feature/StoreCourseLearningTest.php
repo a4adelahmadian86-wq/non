@@ -24,6 +24,7 @@ use App\Services\StoreCourseEnrollmentService;
 use App\Services\WorkflowEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 use Mockery;
 use Tests\TestCase;
 
@@ -1326,6 +1327,92 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee("form-action 'none'", false);
     }
 
+
+    public function test_lesson_renders_inline_players_for_clean_video_and_audio_resources(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('inline-media-playback');
+        $this->grantCourse($user, $product);
+
+        $video = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'course-resources/lesson-video.mp4',
+            'original_name' => 'lesson-video.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => 1024,
+            'sha256' => str_repeat('a', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+        $audio = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'course-resources/lesson-audio.mp3',
+            'original_name' => 'lesson-audio.mp3',
+            'mime' => 'audio/mpeg',
+            'size_bytes' => 512,
+            'sha256' => str_repeat('b', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('store.course.lesson', [$product, $lesson]));
+
+        $response->assertOk()
+            ->assertSee('<video', false)
+            ->assertSee('<audio', false)
+            ->assertSee('preload="none"', false)
+            ->assertSee('controlsList="nodownload"', false)
+            ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false)
+            ->assertSee(route('store.course.resource', [$product, $lesson, $audio]), false)
+            ->assertSee('lesson-video.mp4')
+            ->assertSee('lesson-audio.mp3');
+    }
+
+    public function test_protected_course_video_resource_streams_inline_after_integrity_verification(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('protected-inline-video');
+        $this->grantCourse($user, $product);
+
+        $contents = "FARAST-COURSE-VIDEO-STREAM\0\x01\x02";
+        $path = 'course-resources/protected-video.mp4';
+        Storage::fake('private');
+        Storage::disk('private')->put($path, $contents);
+
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => $path,
+            'original_name' => 'protected-video.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => strlen($contents),
+            'sha256' => hash('sha256', $contents),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('store.course.resource', [$product, $lesson, $file]));
+
+        $response->assertOk()
+            ->assertHeader('Content-Type', 'video/mp4')
+            ->assertHeader('Content-Disposition', 'inline')
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
+        $this->assertSame($contents, $response->streamedContent());
+    }
 
     public function test_lesson_hides_structurally_scanned_resources_until_antivirus_clean(): void
     {
