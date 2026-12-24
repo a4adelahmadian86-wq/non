@@ -8,7 +8,12 @@ let pyodidePromise = null;
 let outputState = { text: '', truncated: false };
 
 self.fetch = (input, init = {}) => {
-  const rawUrl = typeof input === 'string' ? input : input.url;
+  const rawUrl = typeof input === 'string'
+    ? input
+    : (input instanceof URL ? input.href : input?.url);
+  if (typeof rawUrl !== 'string' || rawUrl === '') {
+    return Promise.reject(new TypeError('Only runtime asset URLs are allowed during Python startup.'));
+  }
   const url = new URL(rawUrl, self.location.href);
   if (url.origin === self.location.origin && url.href.startsWith(runtimeBase)) {
     return nativeFetch(input, { ...init, credentials: 'omit' });
