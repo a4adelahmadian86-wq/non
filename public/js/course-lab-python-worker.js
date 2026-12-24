@@ -35,7 +35,11 @@ const loadRuntime = () => {
 const disableNetworkAndBrowserStorage = () => {
   self.fetch = () => Promise.reject(new TypeError('Network access is disabled in this practice environment.'));
   for (const name of ['XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'WebTransport', 'RTCPeerConnection', 'Worker', 'SharedWorker', 'BroadcastChannel', 'importScripts', 'indexedDB', 'caches']) {
-    try { self[name] = undefined; } catch (error) { /* Read-only browser globals stay unavailable to the worker sandbox. */ }
+    try {
+      Object.defineProperty(self, name, { value: undefined, configurable: false, writable: false });
+    } catch (error) {
+      try { self[name] = undefined; } catch (ignored) { /* A non-configurable browser global cannot be shadowed. */ }
+    }
   }
 };
 
