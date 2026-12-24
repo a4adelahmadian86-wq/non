@@ -126,10 +126,13 @@ self.onmessage = async event => {
       truncated: outputState.truncated,
     });
   } catch (error) {
+    const errorText = String(error && error.message ? error.message : error);
+    const remaining = Math.max(0, MAX_OUTPUT_CHARACTERS - outputState.text.length);
+    if (errorText.length > remaining) outputState.truncated = true;
     self.postMessage({
       type: 'error',
       id,
-      error: String(error && error.message ? error.message : error).slice(0, MAX_OUTPUT_CHARACTERS),
+      error: errorText.slice(0, remaining),
       output: outputState.text,
       truncated: outputState.truncated,
     });
