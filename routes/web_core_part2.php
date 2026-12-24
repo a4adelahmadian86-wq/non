@@ -83,6 +83,7 @@ Route::middleware('auth')->group(function () {
     Route::delete('/workspace/shares/{id}', [PlatformCompletionController::class, 'revokeShare'])->name('platform.documents.shares.destroy');
     // Notification routes are owned by routes/notifications.php and NotificationController.
     Route::get('/workspace/workflows', [PlatformCompletionController::class, 'workflow'])->name('platform.workflows');
+    Route::get('/workspace/usage', [PlatformCompletionController::class, 'usage'])->middleware('throttle:30,1')->name('platform.usage');
     Route::post('/workspace/workflows', [PlatformCompletionController::class, 'saveWorkflow'])->middleware('throttle:20,1')->name('platform.workflows.save');
     Route::post('/workspace/workflows/{id}/run', [PlatformCompletionController::class, 'runWorkflow'])->middleware('throttle:20,1')->name('platform.workflows.run');
     Route::get('/workspace/security', [AccountSecurityController::class, 'index'])->name('platform.security');

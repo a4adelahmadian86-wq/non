@@ -82,9 +82,6 @@ class PlatformCompletionController extends Controller {
  public function share(Request $r,$id){$this->authorizeDocumentAction($r,'documents.share');$this->doc($r,$id);$x=$r->validate(['permission'=>'nullable|in:view','expires_at'=>'nullable|date|after:now']);$token=Str::random(48);DB::table('farast_document_shares')->insert(['document_id'=>$id,'owner_id'=>auth()->id(),'token'=>$token,'permission'=>'view','expires_at'=>$x['expires_at']??null,'created_at'=>now(),'updated_at'=>now()]);return response()->json(['url'=>url('/shared/documents/'.$token),'permission'=>'view']);}
  public function revokeShare(Request $r,$id){$this->authorizeDocumentAction($r,'documents.share');$deleted=DB::table('farast_document_shares')->where('id',$id)->where('owner_id',auth()->id())->delete();abort_unless($deleted,404);return back()->with('status','لینک اشتراک لغو شد.');}
  public function shared($token, EditorDocumentService $documents){$s=DB::table('farast_document_shares')->where('token',$token)->where('permission','view')->first();abort_unless($s && (!$s->expires_at || now()->lt($s->expires_at)),404);$d=DB::table('farast_documents')->where('id',$s->document_id)->where('user_id',$s->owner_id)->where('status','active')->whereNull('trashed_at')->first();abort_unless($d,404);return view('platform.shared-document',['d'=>$d,'s'=>$s,'contentHtml'=>$documents->sanitizeHtml((string)($d->content??''))]);}
- /** اعلان‌ها — واگذاری به کنترلر یکپارچه */
- public function notifications(Request $r){return app(NotificationController::class)->index($r);}
- public function readNotification(Request $r,$id){return app(NotificationController::class)->read($r,(int)$id);}
  public function workflow(Request $r){
   abort_unless(app(AuthorizationService::class)->allows($r->user(),'workflows.view'),403);
   $items=DB::table('farast_workflows')->where('user_id',$r->user()->id)->orderByDesc('updated_at')->get();
@@ -139,10 +136,6 @@ class PlatformCompletionController extends Controller {
   $context['user_id']=$r->user()->id;
   $run=$engine->run((int)$id,$context);
   return response()->json(['run_id'=>$run,'status'=>'completed']);
- }
- public function security(Request $r){
-  abort_unless(app(AuthorizationService::class)->allows($r->user(),'audit.view'),403);
-  return view('platform.security',['events'=>DB::table('farast_security_events')->where('user_id',$r->user()->id)->latest()->limit(50)->get()]);
  }
  public function ocr(Request $r){
   abort_unless(app(AuthorizationService::class)->allows($r->user(),'ocr.use'),403);
@@ -248,19 +241,7 @@ class PlatformCompletionController extends Controller {
   DB::table('farast_commercial_plans')->updateOrInsert(['code'=>$x['code']],$values);
   return back()->with('status','پلن تجاری در کاتالوگ اصلی ذخیره شد.');
  }
- public function adminSupport(Request $request){
-  abort_unless(auth()->user()->isAdmin(),403);
-  $query=Ticket::with(['messages'=>fn($q)=>$q->orderBy('created_at'),'user','relatedProduct']);
-  if($request->filled('status')&&$request->status!=='all'){$query->where('status',$request->status);}
-  if($request->filled('q')){$q=$request->string('q');$query->where(function($w)use($q){$w->where('subject','like','%'.$q.'%')->orWhere('id',$q)->orWhere('guest_email','like','%'.$q.'%')->orWhere('guest_name','like','%'.$q.'%');});}
-  $tickets=$query->orderByDesc('updated_at')->paginate(30)->withQueryString();
-  $active=null;
-  if($request->filled('ticket')){$active=Ticket::with(['messages'=>fn($q)=>$q->orderBy('created_at'),'user','relatedProduct'])->find($request->integer('ticket'));}
-  if(!$active){$active=$tickets->getCollection()->first();}
-  $stats=['open'=>Ticket::whereIn('status',['open','user_replied'])->count(),'answered'=>Ticket::where('status','answered')->count(),'pending'=>Ticket::where('status','pending')->count(),'closed'=>Ticket::where('status','closed')->count()];
-  return view('admin.support',compact('tickets','active','stats'));
- }
- public function usage(Request $r){abort_unless(app(AuthorizationService::class)->allows($r->user(),'reports.view'),403);return response()->json(DB::table('farast_usage_counters')->where('user_id',$r->user()->id)->orderByDesc('period_start')->get());}
+ public function usage(Request $r){abort_unless(app(AuthorizationService::class)->allows($r->user(),'reports.view'),403);if(!DB::getSchemaBuilder()->hasTable('farast_usage_counters'))return response()->json([]);return response()->json(DB::table('farast_usage_counters')->where('user_id',$r->user()->id)->orderByDesc('period_start')->get());}
  public function createFolder(Request $r){$this->authorizeDocumentAction($r,'documents.create');$x=$r->validate(['name'=>'required|string|max:120','parent_id'=>'nullable|integer']);$this->assertFolderOwnership(isset($x['parent_id'])?(int)$x['parent_id']:null);DB::table('document_folders')->insert(['user_id'=>auth()->id(),'name'=>$x['name'],'parent_id'=>$x['parent_id']??null,'created_at'=>now(),'updated_at'=>now()]);return back()->with('status','پوشه ایجاد شد.');}
  public function teamMembers(Request $r,$team){abort_unless(auth()->user()->isAdmin(),403);$t=DB::table('teams')->find($team);abort_unless($t,404);return response()->json(DB::table('team_user')->join('users','users.id','=','team_user.user_id')->where('team_id',$team)->select('users.id','users.name','users.email','team_user.team_role')->get());}
  public function addTeamMember(Request $r,$team){abort_unless(auth()->user()->isAdmin(),403);$x=$r->validate(['user_id'=>'required|integer','team_role'=>'required|in:'.implode(',', Team::ALL_ROLES)]);DB::table('team_user')->updateOrInsert(['team_id'=>$team,'user_id'=>$x['user_id']],['team_role'=>$x['team_role'],'created_at'=>now(),'updated_at'=>now()]);return back()->with('status','عضو تیم به‌روزرسانی شد.');}

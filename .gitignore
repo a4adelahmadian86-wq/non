@@ -31,3 +31,10 @@ services/product-supervisor/.venv-farast312/
 
 /public/vendor/pdfjs/
 /public/vendor/course-lab-runtime/
+
+# User-uploaded/private storage must never be committed (contains user files).
+/storage/app/private/*
+!/storage/app/private/.gitkeep
+/storage/app/public/*
+!/storage/app/public/.gitkeep
+/storage/app/remote-archive/

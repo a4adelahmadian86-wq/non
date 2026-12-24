@@ -72,6 +72,50 @@ class ProductPublicationReadiness
         return $blockers;
     }
 
+    /**
+     * Whether a manager manually approved publication of this product even
+     * though its primary file (or a published lesson resource) only passed
+     * the static structural checks ('structural' scan status). The approval
+     * is audited with approver, timestamp and mandatory reason in the
+     * publication workflow metadata (see AdminStoreController).
+     */
+    public function hasManualStructuralScanOverride(StoreProduct $product): bool
+    {
+        return (bool) data_get($product->metadata ?? [], 'publication_workflow.manual_structural_scan_override', false);
+    }
+
+    /**
+     * Single delivery policy for file scan statuses:
+     * - 'clean' always, for every surface;
+     * - 'legacy' (files that predate the scanner) only for product-download
+     *   delivery to existing buyers, never for reader/lesson surfaces;
+     * - 'structural' only when a manager recorded the audited manual
+     *   override above. Automated publication still requires 'clean'.
+     *
+     * @return array<int, string>
+     */
+    public function acceptedScanStatuses(StoreProduct $product, bool $includeLegacy = false): array
+    {
+        $statuses = ['clean'];
+
+        if ($includeLegacy) {
+            $statuses[] = 'legacy';
+        }
+
+        if ($this->hasManualStructuralScanOverride($product)) {
+            $statuses[] = 'structural';
+        }
+
+        return $statuses;
+    }
+
+    public function isDeliverableFile(StoreProduct $product, $file): bool
+    {
+        return $file
+            && $file->is_active
+            && in_array($file->scan_status, $this->acceptedScanStatuses($product, true), true);
+    }
+
     public function courseOwnershipBlockers(StoreProduct $product): array
     {
         if ($product->type !== 'course') {

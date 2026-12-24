@@ -220,7 +220,7 @@ trait PaysWithZarinpal
                             : ($product->files()->where('purpose', 'product_download')->where('is_primary', true)->first()
                                 ?: $product->files()->where('purpose', 'product_download')->where('is_active', true)->first());
 
-                        if (! $file || ! $file->is_active || ! in_array($file->scan_status, ['clean', 'legacy'], true)) {
+                        if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
                             throw new \RuntimeException('فایل محصول برای تحویل آماده نیست.');
                         }
                         $expectedHash = trim((string) ($snapshot['file_sha256'] ?? ''));

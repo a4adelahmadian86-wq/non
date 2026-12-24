@@ -89,7 +89,7 @@ class StoreLibraryController extends Controller
                 && $libraryItem->file->is_active
                 && (int) $libraryItem->file->product_id === (int) $libraryItem->product_id
                 && $libraryItem->file->purpose === 'product_download'
-                && in_array($libraryItem->file->scan_status, ['clean', 'legacy'], true),
+                && in_array($libraryItem->file->scan_status, app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($libraryItem->product, true), true),
             404,
             'فایل فعال نیست.'
         );
@@ -147,12 +147,13 @@ class StoreLibraryController extends Controller
                 403
             );
 
+            $streamProduct = StoreProduct::query()->whereKey($libraryItem->product_id)->first(['id', 'metadata']);
             $file = StoreProductFile::query()
                 ->whereKey($lockedDownload->product_file_id)
                 ->where('product_id', $libraryItem->product_id)
                 ->where('purpose', 'product_download')
                 ->where('is_active', true)
-                ->whereIn('scan_status', ['clean', 'legacy'])
+                ->whereIn('scan_status', $streamProduct ? app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($streamProduct, true) : ['clean', 'legacy'])
                 ->first();
             abort_unless($file, 404, 'فایل فعال نیست.');
 

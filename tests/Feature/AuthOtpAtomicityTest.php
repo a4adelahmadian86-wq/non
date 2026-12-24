@@ -79,4 +79,60 @@ class AuthOtpAtomicityTest extends TestCase
             ->post('/login/register/verify', ['code' => '123456'])
             ->assertStatus(429);
     }
+
+    public function test_email_mobile_otp_verification_logs_the_bound_user_in(): void
+    {
+        $user = User::create([
+            'name' => 'Email Mobile QA',
+            'mobile' => '09123456789',
+            'email' => 'email-mobile-qa@example.test',
+            'password' => 'secret',
+        ]);
+
+        OtpChallenge::create([
+            'mobile' => '09123456789',
+            'code_hash' => Hash::make('654321'),
+            'expires_at' => now()->addMinutes(3),
+        ]);
+
+        $this->withSession([
+            'email_login.user_id' => $user->id,
+            'email_login.mobile' => '09123456789',
+        ])
+            ->post('/login/email/mobile/verify', ['code' => '654321'])
+            ->assertRedirect(route('editor'))
+            ->assertSessionMissing('email_login.user_id');
+
+        $this->assertAuthenticatedAs($user);
+        $this->assertNotNull(OtpChallenge::query()->firstOrFail()->fresh()->consumed_at);
+    }
+
+    public function test_email_mobile_otp_verification_rejects_wrong_code_and_unbound_session(): void
+    {
+        $user = User::create([
+            'name' => 'Email Mobile QA 2',
+            'mobile' => '09123456789',
+            'email' => 'email-mobile-qa2@example.test',
+            'password' => 'secret',
+        ]);
+
+        OtpChallenge::create([
+            'mobile' => '09123456789',
+            'code_hash' => Hash::make('654321'),
+            'expires_at' => now()->addMinutes(3),
+        ]);
+
+        $this->withSession([
+            'email_login.user_id' => $user->id,
+            'email_login.mobile' => '09123456789',
+        ])
+            ->post('/login/email/mobile/verify', ['code' => '000000'])
+            ->assertStatus(422);
+
+        $this->assertGuest();
+
+        $this->withSession([])
+            ->post('/login/email/mobile/verify', ['code' => '654321'])
+            ->assertStatus(404);
+    }
 }
