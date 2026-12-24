@@ -468,8 +468,15 @@ test.describe('Real admin product workflow', () => {
       has: page.getByRole('heading', { name: 'کارمند', exact: true }),
     });
     const permission = employeeRole.locator('input[name="permissions[]"][value="reports.ai"]');
-    await expect(permission).not.toBeChecked();
-    await permission.check();
+    // The test database may carry a permission changed by an earlier browser run.
+    // Capture and restore the baseline instead of assuming seeded state is always false.
+    const wasChecked = await permission.isChecked();
+    if (wasChecked) {
+      await permission.uncheck();
+    } else {
+      await permission.check();
+    }
+    const expectedAfterChange = !wasChecked;
 
     const saveResponsePromise = page.waitForResponse(result =>
       new URL(result.url()).pathname === '/admin/access/roles/employee' &&
@@ -478,15 +485,20 @@ test.describe('Real admin product workflow', () => {
     await employeeRole.getByRole('button', { name: 'ذخیره مجوزهای کارمند' }).click();
     const saveResponse = await saveResponsePromise;
     expect(saveResponse.status()).toBe(302);
-    await expect(page.getByText('مجوزهای نقش ذخیره شد.')).toBeVisible();
+    await expect(page.getByText('مجوزهای نقش ذخیره شد.').first()).toBeVisible();
 
     await page.reload();
     const persistedRole = page.locator('.role-access-role').filter({
       has: page.getByRole('heading', { name: 'کارمند', exact: true }),
     });
     const persistedPermission = persistedRole.locator('input[name="permissions[]"][value="reports.ai"]');
-    await expect(persistedPermission).toBeChecked();
-    await persistedPermission.uncheck();
+    if (expectedAfterChange) {
+      await expect(persistedPermission).toBeChecked();
+      await persistedPermission.uncheck();
+    } else {
+      await expect(persistedPermission).not.toBeChecked();
+      await persistedPermission.check();
+    }
 
     const restoreResponsePromise = page.waitForResponse(result =>
       new URL(result.url()).pathname === '/admin/access/roles/employee' &&
@@ -495,7 +507,11 @@ test.describe('Real admin product workflow', () => {
     await persistedRole.getByRole('button', { name: 'ذخیره مجوزهای کارمند' }).click();
     const restoreResponse = await restoreResponsePromise;
     expect(restoreResponse.status()).toBe(302);
-    await expect(persistedPermission).not.toBeChecked();
+    if (wasChecked) {
+      await expect(persistedPermission).toBeChecked();
+    } else {
+      await expect(persistedPermission).not.toBeChecked();
+    }
   });
 
   test('admin sidebar destinations render without client-visible server errors', async ({ page }) => {
