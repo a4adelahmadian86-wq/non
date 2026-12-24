@@ -4,7 +4,7 @@
 **Scope:** A browser-first practical environment integrated into the existing NON/FARAST course, lesson, enrollment, assessment, and learner-history domains.  
 **Non-negotiable constraints:** No new paid service or paid runtime dependency; learners must be able to complete compatible practical activities without owning a personal computer; device support is activity-specific rather than identical on every device.
 
-## Phase A implementation status
+## Current implementation status
 
 The current implementation supports three immutable activity runtimes on existing course lessons: `web` (HTML/CSS/JavaScript with `index.html`), `sql` (SQLite with `main.sql`), and `python` (Python 3.14 with `main.py`). The shared flat-file workspace accepts up to 20 files, 50 KB per file and 200 KB total, with HTML/CSS/JS/JSON/TXT/SQL/PY/CSV extensions. It includes authoring by store managers and assigned instructors with effective course-scoped permission, immutable runtime/activity versions, a sandboxed web preview, SQL.js and Pyodide Web Workers, active-enrollment/access checks, and immutable submission revisions. It also applies the existing viewport-width compatibility gate for tablet/desktop-required activities, restores bounded per-user/per-activity/version drafts from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when non-web runtime versions or lab history would be lost.
 
@@ -28,9 +28,9 @@ A practical activity must:
 
 ## 2. Runtime strategy: capability-based, not one universal IDE
 
-Use a registry of runtime adapters. Each lesson activity declares a runtime identifier and capability requirements. The registry chooses only a runtime that is bundled and enabled by the application; it must not load arbitrary URLs or packages supplied by a lesson or learner.
+Use a central allowlisted runtime contract. Each activity declares a runtime identifier and required entrypoint; the application maps it to a bundled preview or Worker and never loads arbitrary URLs or packages supplied by a lesson or learner. The current allowlist is intentionally a small fixed contract, not a general plugin registry; adding a runtime requires explicit implementation, security review and tests.
 
-| Activity family | Candidate runtime | Execution location | Fit and limits |
+| Activity family | Runtime / implementation | Execution location | Fit and limits |
 |---|---|---|---|
 | HTML/CSS/JavaScript, DOM and web UI exercises | Sandboxed iframe preview | Browser | Best first vertical slice; works without a remote execution service. No server-side execution. |
 | SQL and relational-query exercises | sql.js 1.17.0 (SQLite compiled to WebAssembly) in a Web Worker | Browser | Implemented; in-memory database, CSV-to-table import, bounded result display; not MySQL/PostgreSQL or a shared database. |
@@ -116,7 +116,7 @@ The lab should extend these existing records and flows. It must not create anoth
 2. A compatible activity can run in the browser without local software installation or a new paid service.
 3. A learner without a personal computer can complete the subset explicitly marked mobile/tablet suitable.
 4. An incompatible device receives a clear explanation and does not lose saved work.
-5. The web preview cannot read the parent application DOM or credentials; SQL/Python run in Workers with network APIs disabled after runtime loading. These are defense-in-depth boundaries, not hard memory isolation.
+5. The web preview cannot read the parent application DOM or credentials; Python's Worker blocks network APIs after loading, while the SQL Worker exposes only SQLite statements and no user-controlled JavaScript or network extension. These are defense-in-depth boundaries, not hard memory isolation.
 6. Learner code is never executed on the Laravel application server.
 7. Submission snapshots are linked to the existing enrollment and learner and can be reopened from learning history.
 8. Browser-reported output or tests are never represented as trusted proof of skill.
