@@ -1475,7 +1475,7 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('<video', false)
             ->assertSee('<audio', false)
             ->assertSee('preload="none"', false)
-            ->assertSee('controlsList="nodownload"', false)
+            ->assertSee('controlsList="nodownload nofullscreen noremoteplayback"', false)
             ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false)
             ->assertSee(route('store.course.resource', [$product, $lesson, $audio]), false)
             ->assertSee('lesson-video.mp4')
