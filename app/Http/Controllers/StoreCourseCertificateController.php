@@ -112,7 +112,7 @@ class StoreCourseCertificateController extends Controller
         ]);
 
         $revoked = $certificates->revoke($certificate, (int) $request->user()->id, $data['reason']);
-        app(\\App\\Services\\AuditEventService::class)->record(
+        app(\App\\Services\\AuditEventService::class)->record(
             'store.course.certificate_revoked',
             $request->user()->id,
             null,
