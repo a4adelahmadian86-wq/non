@@ -9,9 +9,9 @@
 - The video player hides download/fullscreen/remote-playback controls where the browser supports `controlsList`; a custom fullscreen action keeps the overlay inside the fullscreen wrapper where the browser supports the Fullscreen API.
 - Audio playback shows the same learner-specific attribution label beside the player.
 - The watermark respects `prefers-reduced-motion` and is a deterrence/attribution measure, not DRM.
-- Course owners can set a default media-delivery policy for new lesson uploads and override it per uploaded audio/video resource: `legacy`, `stream_only`, or `downloadable`.
+- Course owners can set a default media-delivery policy for new lesson uploads and override it per uploaded audio/video resource: `legacy`, `stream_only`, or `downloadable`. When a course has no explicit setting, newly uploaded or newly attached lesson audio/video defaults to `stream_only`; `downloadable` is an explicit exception.
 - The learner resource endpoint enforces `downloadable` with an attachment response. `stream_only` is delivered inline through the authenticated, checksum-verified, no-store route; it is not represented as DRM.
-- Existing resources and pre-existing course settings default to `legacy`, preserving their previous behavior. Course-level default is merged into the existing `settings` JSON instead of replacing unrelated settings. Intake-attached resources explicitly retain `legacy` unless changed by the course owner.
+- Existing resource rows receive `legacy` from the migration, preserving their previous behavior until reviewed. A missing course-level setting resolves to `stream_only` for future media uploads/attachments; it is stored only when the owner saves course settings. Course-level default is merged into the existing `settings` JSON instead of replacing unrelated settings.
 
 ## Explicit limitations
 
