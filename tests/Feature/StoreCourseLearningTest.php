@@ -591,12 +591,12 @@ class StoreCourseLearningTest extends TestCase
         $libraryItem = $this->grantCourse($user, $product);
         $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
 
-        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+        $assessment = \App\Models\StoreCourseAssessment::create([
             'course_id' => $course->id,
             'title' => 'آزمون دسترسی لغوشده',
             'is_published' => true,
         ]);
-        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id,
             'prompt' => 'سؤال',
             'question_type' => 'single_choice',
@@ -605,7 +605,7 @@ class StoreCourseLearningTest extends TestCase
             'points' => 1,
         ]);
 
-        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
         $attempt = $service->start($assessment, $enrollment);
         $libraryItem->update(['revoked_at' => now()]);
 
@@ -625,7 +625,7 @@ class StoreCourseLearningTest extends TestCase
             $this->assertSame('assessment_enrollment_not_active', $exception->getMessage());
         }
 
-        $this->assertSame(1, \\App\\Models\\StoreCourseAssessmentAttempt::query()
+        $this->assertSame(1, \App\Models\StoreCourseAssessmentAttempt::query()
             ->where('enrollment_id', $enrollment->id)
             ->count());
     }
