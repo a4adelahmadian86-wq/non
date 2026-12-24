@@ -3,6 +3,9 @@ import { loadPyodide } from '/vendor/course-lab-runtime/pyodide/pyodide.mjs';
 const runtimeBase = new URL('/vendor/course-lab-runtime/pyodide/', self.location.origin).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
+const MAX_FILES = 20;
+const MAX_FILE_BYTES = 50000;
+const MAX_TOTAL_BYTES = 200000;
 let pyodidePromise = null;
 let outputState = { text: '', truncated: false };
 
@@ -30,16 +33,62 @@ const loadRuntime = () => {
 };
 
 const disableNetworkAndBrowserStorage = () => {
-  const deny = () => Promise.reject(new TypeError('Network access is disabled in this practice environment.'));
-  self.fetch = deny;
-  self.XMLHttpRequest = undefined;
-  self.WebSocket = undefined;
-  self.EventSource = undefined;
-  self.Worker = undefined;
-  self.SharedWorker = undefined;
-  self.BroadcastChannel = undefined;
-  self.indexedDB = undefined;
-  self.caches = undefined;
+  self.fetch = () => Promise.reject(new TypeError('Network access is disabled in this practice environment.'));
+  for (const name of ['XMLHttpRequest', 'WebSocket', 'EventSource', 'Worker', 'SharedWorker', 'BroadcastChannel', 'indexedDB', 'caches']) {
+    try { self[name] = undefined; } catch (error) { /* Read-only browser globals stay unavailable to the worker sandbox. */ }
+  }
+};
+
+const removePath = (filesystem, path) => {
+  const stat = filesystem.stat(path);
+  if (filesystem.isDir(stat.mode)) {
+    for (const child of filesystem.readdir(path)) {
+      if (child === '.' || child === '..') continue;
+      removePath(filesystem, path + '/' + child);
+    }
+    filesystem.rmdir(path);
+  } else {
+    filesystem.unlink(path);
+  }
+};
+
+const prepareWorkingDirectory = async (pyodide, files) => {
+  const entries = Object.entries(files && typeof files === 'object' && !Array.isArray(files) ? files : {});
+  if (entries.length > MAX_FILES) throw new Error('A practice workspace may contain at most 20 files.');
+
+  let totalBytes = 0;
+  for (const [name, contents] of entries) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name) || typeof contents !== 'string') {
+      throw new Error('The workspace contains an invalid filename or file value.');
+    }
+    const bytes = new TextEncoder().encode(contents).length;
+    if (bytes > MAX_FILE_BYTES) throw new Error('A workspace file exceeds 50 KB.');
+    totalBytes += bytes;
+    if (totalBytes > MAX_TOTAL_BYTES) throw new Error('The workspace exceeds 200 KB in total.');
+  }
+
+  const filesystem = pyodide.FS;
+  const directory = '/course';
+  try { filesystem.mkdir(directory); } catch (error) { /* The directory already exists. */ }
+  for (const child of filesystem.readdir(directory)) {
+    if (child === '.' || child === '..') continue;
+    removePath(filesystem, directory + '/' + child);
+  }
+  for (const [name, contents] of entries) {
+    filesystem.writeFile(directory + '/' + name, contents);
+  }
+
+  const moduleNames = entries
+    .map(([name]) => name)
+    .filter(name => name.toLowerCase().endsWith('.py'))
+    .map(name => name.slice(0, -3))
+    .filter(name => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name));
+  const prelude = "import importlib, os, sys\n"
+    + "os.chdir('/course')\n"
+    + "importlib.invalidate_caches()\n"
+    + "for _course_lab_module in " + JSON.stringify(moduleNames) + ":\n"
+    + "    sys.modules.pop(_course_lab_module, None)\n";
+  await pyodide.runPythonAsync(prelude);
 };
 
 self.onmessage = async event => {
@@ -55,6 +104,7 @@ self.onmessage = async event => {
     pyodide.setStdout({ batched: appendOutput });
     pyodide.setStderr({ batched: appendOutput });
     disableNetworkAndBrowserStorage();
+    await prepareWorkingDirectory(pyodide, data.files || {});
 
     self.postMessage({ type: 'ready', id });
     const result = await pyodide.runPythonAsync(String(data.code || ''));
@@ -77,7 +127,7 @@ self.onmessage = async event => {
     self.postMessage({
       type: 'error',
       id,
-      error: String(error && error.message ? error.message : error),
+      error: String(error && error.message ? error.message : error).slice(0, MAX_OUTPUT_CHARACTERS),
       output: outputState.text,
       truncated: outputState.truncated,
     });
