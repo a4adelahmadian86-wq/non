@@ -96,17 +96,21 @@ const tableExists = (db, tableName) => {
   }
 };
 
-const parseCsvValue = value => {
-  const text = String(value ?? '');
-  if (/^-?(?:0|[1-9]\d*)$/.test(text)) {
-    const integer = Number(text);
-    if (Number.isSafeInteger(integer)) return integer;
-  }
-  if (/^-?(?:0|[1-9]\d*)\.\d+(?:[eE][+-]?\d+)?$/.test(text)) {
-    const decimal = Number(text);
-    if (Number.isFinite(decimal)) return decimal;
-  }
-  return text;
+const inferColumnAffinity = (rows, index) => {
+  const values = rows
+    .map(row => String(row[index] ?? '').trim())
+    .filter(value => value !== '');
+  if (values.length === 0) return 'TEXT';
+
+  const numericPattern = /^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$/;
+  const allNumeric = values.every(value => {
+    if (!numericPattern.test(value)) return false;
+    const parsed = Number(value);
+    if (!Number.isFinite(parsed)) return false;
+    return /[.eE]/.test(value) || Number.isSafeInteger(parsed);
+  });
+
+  return allNumeric ? 'NUMERIC' : 'TEXT';
 };
 
 const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
@@ -121,7 +125,7 @@ const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
   if (!replaceOwnedTable && tableExists(db, tableName)) {
     throw new Error('CSV file ' + filename + ' conflicts with an existing SQL table. Rename the CSV file or the table.');
   }
-  const columns = headers.map(header => quoteIdentifier(header)).join(', ');
+  const columns = headers.map((header, index) => quoteIdentifier(header) + ' ' + inferColumnAffinity(rows.slice(1), index)).join(', ');
   const placeholders = headers.map(() => '?').join(', ');
   let statement = null;
 
@@ -131,7 +135,7 @@ const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
     db.run('CREATE TABLE ' + table + ' (' + columns + ')');
     statement = db.prepare('INSERT INTO ' + table + ' VALUES (' + placeholders + ')');
     for (const sourceRow of rows.slice(1)) {
-      const row = headers.map((_, index) => parseCsvValue(sourceRow[index] ?? ''));
+      const row = headers.map((_, index) => sourceRow[index] ?? '');
       statement.run(row);
     }
     statement.free();
