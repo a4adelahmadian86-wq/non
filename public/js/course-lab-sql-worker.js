@@ -98,11 +98,11 @@ const tableExists = (db, tableName) => {
 
 const parseCsvValue = value => {
   const text = String(value ?? '');
-  if (/^-?(?:0|[1-9]\\d*)$/.test(text)) {
+  if (/^-?(?:0|[1-9]\d*)$/.test(text)) {
     const integer = Number(text);
     if (Number.isSafeInteger(integer)) return integer;
   }
-  if (/^-?(?:0|[1-9]\\d*)\\.\\d+(?:[eE][+-]?\\d+)?$/.test(text)) {
+  if (/^-?(?:0|[1-9]\d*)\.\d+(?:[eE][+-]?\d+)?$/.test(text)) {
     const decimal = Number(text);
     if (Number.isFinite(decimal)) return decimal;
   }
