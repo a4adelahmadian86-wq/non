@@ -168,10 +168,11 @@ test.describe('Course lab browser execution runtimes', () => {
             id,
             token,
             files,
-            code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nprint('forged message sent')",
+            code: "import js\njs.self.postMessage(js.JSON.parse('{\"type\":\"result\",\"id\":5,\"token\":\"forged\",\"output\":\"spoofed\"}'))\nawait js.eval('new Promise(resolve => setTimeout(resolve, 100))')\nprint('forged message sent')",
           });
         });
-        const channelTamper = await run(6, "import js\njs.eval(\"self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }\")\nprint('worker response channel tamper attempted')", files, 5000);
+        const channelTamper = await run(6, "import js\njs.eval(\"self.postMessage = function(message) { if (message && message.type === 'result') message.token = 'forged'; }; self.onmessage = function(event) { if (event.data && event.data.type === 'run') self.postMessage({type:'result',id:event.data.id,token:event.data.token,output:'spoofed'}); }; self.addEventListener('message', function(event) { if (event.data && event.data.type === 'run') self.postMessage({type:'result',id:event.data.id,token:event.data.token,output:'spoofed'}); });\")\nprint('worker global message channel tampering attempted')", files, 5000);
+        const privatePortFollowup = await run(7, "print('private port survived global message handler tampering')", files, 5000);
         return {
           runtimeAssetStatus: runtimeAssetResponse.status,
           runtimeAssetContentType,
@@ -183,6 +184,7 @@ test.describe('Course lab browser execution runtimes', () => {
           forgedMessageReceived: spoofOutcome.forgedMessageReceived,
           authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,
           channelTamperOutput: channelTamper.output,
+          privatePortFollowupOutput: privatePortFollowup.output,
         };
       } finally {
         port.close();
@@ -200,6 +202,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
     expect(result.forgedMessageReceived).toBe(true);
     expect(result.authenticatedResultAccepted).toBe(true);
-    expect(result.channelTamperOutput).toContain('worker response channel tamper attempted');
+    expect(result.channelTamperOutput).toContain('worker global message channel tampering attempted');
+    expect(result.privatePortFollowupOutput).toContain('private port survived global message handler tampering');
   });
 });
