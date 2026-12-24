@@ -88,7 +88,7 @@ const importCsvFile = (db, filename, contents) => {
   const placeholders = headers.map(() => '?').join(', ');
   let statement = null;
 
-  db.run('BEGIN TRANSACTION');
+  db.run('SAVEPOINT farast_csv_import');
   try {
     db.run('DROP TABLE IF EXISTS ' + table);
     db.run('CREATE TABLE ' + table + ' (' + columns + ')');
@@ -99,10 +99,11 @@ const importCsvFile = (db, filename, contents) => {
     }
     statement.free();
     statement = null;
-    db.run('COMMIT');
+    db.run('RELEASE SAVEPOINT farast_csv_import');
   } catch (error) {
     if (statement) statement.free();
-    db.run('ROLLBACK');
+    db.run('ROLLBACK TO SAVEPOINT farast_csv_import');
+    db.run('RELEASE SAVEPOINT farast_csv_import');
     throw error;
   }
 
