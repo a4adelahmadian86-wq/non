@@ -72,7 +72,7 @@ class StoreCourseLearningController extends Controller
         return view('store.course-learning', compact('product', 'enrollment', 'sections', 'liveSessions', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
     }
 
-    public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
+    public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress, CourseContentProtectionService $contentProtection)
     {
         $enrollment = $this->enrollment($request, $product);
         abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
@@ -91,7 +91,7 @@ class StoreCourseLearningController extends Controller
             ->where('enrollment_id', $enrollment->id)
             ->where('lesson_id', $lesson->id)
             ->first();
-        $contentWatermark = app(CourseContentProtectionService::class)->watermarkFor($request->user(), $enrollment);
+        $contentWatermark = $contentProtection->watermarkFor($request->user(), $enrollment);
 
         return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions', 'contentWatermark'));
     }
