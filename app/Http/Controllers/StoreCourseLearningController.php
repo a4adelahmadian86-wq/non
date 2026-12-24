@@ -90,8 +90,9 @@ class StoreCourseLearningController extends Controller
             ->where('enrollment_id', $enrollment->id)
             ->where('lesson_id', $lesson->id)
             ->first();
+        $contentWatermark = app(CourseContentProtectionService::class)->watermarkFor($request->user(), $enrollment);
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions', 'contentWatermark'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
