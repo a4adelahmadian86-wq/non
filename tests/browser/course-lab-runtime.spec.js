@@ -177,6 +177,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.second).toContain('42');
     expect(result.networkError).toContain('Network access is disabled');
     expect(result.truncated).toBe(true);
-    expect(result.largeOutput.length).toBeLessThanOrEqual(32000);\n    expect(result.spoofedResultAccepted).toBe(false);
+    expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
+    expect(result.spoofedResultAccepted).toBe(false);
   });
 });
