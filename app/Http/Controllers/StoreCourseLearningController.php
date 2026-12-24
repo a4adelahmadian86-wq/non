@@ -189,7 +189,9 @@ class StoreCourseLearningController extends Controller
             throw $exception;
         }
 
-        $inline = str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/');
+        $isMedia = str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/');
+        $downloadable = $isMedia && ($file->delivery_policy ?? 'legacy') === 'downloadable';
+        $inline = $isMedia && ! $downloadable;
         return response()->stream(function () use ($temporary) {
             $stream = fopen($temporary, 'rb');
             try {
