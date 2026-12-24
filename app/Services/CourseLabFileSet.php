@@ -10,7 +10,7 @@ class CourseLabFileSet
     public const MAX_FILES = 20;
     public const MAX_FILE_BYTES = 50000;
     public const MAX_TOTAL_BYTES = 200000;
-    public const MAX_JSON_CHARACTERS = 1250000;
+    public const MAX_JSON_BYTES = 1250000;
 
     public const ENTRYPOINTS = [
         'web' => 'index.html',
@@ -43,7 +43,7 @@ class CourseLabFileSet
         }
 
         $entrypoint = self::ENTRYPOINTS[$runtime];
-        if ($json !== null && strlen($json) > self::MAX_JSON_CHARACTERS) {
+        if ($json !== null && strlen($json) > self::MAX_JSON_BYTES) {
             throw ValidationException::withMessages([
                 $errorField => 'حجم ساختار فایل‌های تمرین بیش از حد مجاز است.',
             ]);
