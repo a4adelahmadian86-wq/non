@@ -132,13 +132,32 @@
   });
 
   const collectFiles = () => {
-    const map = {};
-    filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => { map[field.dataset.fileName] = field.value; });
-    if (typeof map['index.html'] !== 'string') throw new Error('فایل index.html الزامی است.');
-    const names = Object.keys(map);
-    const total = names.reduce((sum, name) => sum + new Blob([map[name]]).size, 0);
-    if (names.length > 20 || total > 200000 || names.some(name => new Blob([map[name]]).size > 50000)) {
-      throw new Error('تعداد یا حجم فایل‌ها از محدودیت تمرین بیشتر است.');
+    const map = Object.create(null);
+    const seenNames = new Set();
+    const fields = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'));
+    if (fields.length < 1 || fields.length > 20) {
+      throw new Error('هر تمرین باید بین ۱ تا ۲۰ فایل داشته باشد.');
+    }
+    let totalBytes = 0;
+    for (const field of fields) {
+      const name = field.dataset.fileName;
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name)) {
+        throw new Error('نام فایل معتبر نیست. فقط نام ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.');
+      }
+      const canonicalName = name.toLowerCase();
+      if (seenNames.has(canonicalName)) {
+        throw new Error('نام فایل‌ها نباید تکراری باشد؛ بزرگی و کوچکی حروف تفاوتی ندارد.');
+      }
+      seenNames.add(canonicalName);
+      const contents = field.value;
+      const bytes = new Blob([contents]).size;
+      if (bytes > 50000) throw new Error('حجم هر فایل نباید از ۵۰ کیلوبایت بیشتر باشد.');
+      totalBytes += bytes;
+      if (totalBytes > 200000) throw new Error('مجموع حجم فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد.');
+      map[name] = contents;
+    }
+    if (typeof map['index.html'] !== 'string') {
+      throw new Error('فایل index.html با همین نام و حروف کوچک الزامی است.');
     }
     legacyHtmlInput.value = map['index.html'];
     sourceFilesInput.value = JSON.stringify(map);
@@ -170,8 +189,11 @@
             if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName)) field.value = map[field.dataset.fileName];
           });
           Object.keys(map).forEach(name => {
-            if (filesContainer.querySelector('textarea[data-file-name="' + CSS.escape(name) + '"]')) return;
+            const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
+              .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
+            if (duplicateName) return;
             if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || typeof map[name] !== 'string') return;
+            if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) return;
             addFileField(name, map[name]);
           });
         }
@@ -187,9 +209,10 @@
   document.getElementById('courseLabAddFile')?.addEventListener('click', () => {
     const name = window.prompt('نام فایل با پسوند مجاز (برای نمونه styles.css یا app.js):');
     if (!name) return;
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name)
-      || filesContainer.querySelector('textarea[data-file-name="' + CSS.escape(name) + '"]')) {
-      window.alert('نام فایل معتبر نیست یا تکراری است.'); return;
+    const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
+      .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || duplicateName) {
+      window.alert('نام فایل معتبر نیست یا با نام فایل دیگری (بدون توجه به بزرگی حروف) تکرار شده است.'); return;
     }
     if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) { window.alert('حداکثر ۲۰ فایل مجاز است.'); return; }
     addFileField(name); saveDraft();
