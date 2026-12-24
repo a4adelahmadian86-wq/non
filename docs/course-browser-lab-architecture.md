@@ -4,13 +4,13 @@
 **Scope:** A browser-first practical environment integrated into the existing NON/FARAST course, lesson, enrollment, assessment, and learner-history domains.  
 **Non-negotiable constraints:** No new paid service or paid runtime dependency; learners must be able to complete compatible practical activities without owning a personal computer; device support is activity-specific rather than identical on every device.
 
-## Phase A implementation status
+## Current implementation status
 
-The current implementation provides one HTML/CSS/JavaScript activity per existing lesson with a bounded multi-file workspace (up to 20 flat files; 50 KB per file; 200 KB total; HTML/CSS/JS/JSON/TXT; canonical `index.html` entrypoint). It includes authoring by store managers and assigned instructors with effective course-scoped permission, immutable activity versions, a sandboxed browser preview, active-enrollment/access checks, and immutable submission revisions. It also applies a viewport-width compatibility gate for tablet/desktop-required activities, restores a bounded per-user/per-activity/version draft from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when any lab history exists.
+The current implementation supports three immutable activity runtimes on existing course lessons: `web` (HTML/CSS/JavaScript with `index.html`), `sql` (SQLite with `main.sql`), and `python` (Python 3.14 with `main.py`). The shared flat-file workspace accepts up to 20 files, 50 KB per file and 200 KB total, with HTML/CSS/JS/JSON/TXT/SQL/PY/CSV extensions. It includes authoring by store managers and assigned instructors with effective course-scoped permission, immutable runtime/activity versions, a sandboxed web preview, SQL.js and Pyodide Web Workers, active-enrollment/access checks, and immutable submission revisions. It also applies the existing viewport-width compatibility gate for tablet/desktop-required activities, restores bounded per-user/per-activity/version drafts from browser localStorage, tests cross-user/cross-course enrollment isolation, and refuses migration rollback when non-web runtime versions or lab history would be lost.
 
-The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The browser preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript, and this phase does not enforce a hard CPU/time budget. Learners are warned about that limitation.
+The viewport gate is a learner-experience compatibility control, not a security boundary or proof of physical device type; clients can alter viewport dimensions or bypass client-side checks. The web preview remains best-effort: resetting the iframe is not a guaranteed kill switch for non-yielding JavaScript. SQL and Python execute in dedicated Workers with a 10-second execution watchdog after runtime initialization; the parent terminates the Worker on timeout or reset. Worker termination is a practical stop control, not a hard memory quota or a hardened hostile-code service. Learners are warned about these limits.
 
-The current implementation does not yet deliver the full runtime-adapter registry, SQL/Python runtimes, a trusted output bridge with bounded output, or automatic grading. Multi-file authoring, learner editing, linked local CSS/JavaScript preview assembly, bounded file snapshots, and display of file sets in learner/instructor history are implemented. The dedicated instructor review/return queue is implemented: assigned instructors with the existing course-scoped `courses.assess` permission and authorized store administrators can review submissions, record an immutable accept/request-changes decision, and provide learner-visible feedback. Review does not automatically grade, complete a lesson, or issue a certificate.
+SQL uses sql.js 1.17.0 and an in-memory SQLite database. Flat `.csv` files with a header row are imported as tables named after their filename stem; the database persists only while its Worker remains alive. Python uses Pyodide 314.0.8 (Python 3.14) and its bundled standard library only; workspace files are written to the virtual `/course` directory for file reads and local module imports. Runtime assets are pinned, integrity-checked at build time, served from the application's own origin, and do not require a CDN or paid execution service. Python network access and browser storage APIs are disabled in the Worker; arbitrary package installation is not offered. Output is bounded (32 KB for Python; 200 rows, 10 result sets, 10 columns and 24 KB of cell/header text for SQL). A hard memory limit is not available. Automated grading and a trusted output bridge remain unimplemented; browser output is untrusted. The dedicated instructor review/return queue is implemented: assigned instructors with the existing course-scoped `courses.assess` permission and authorized store administrators can review submissions, record an immutable accept/request-changes decision, and provide learner-visible feedback. Review does not automatically grade, complete a lesson, or issue a certificate.
 
 ## 1. Product contract
 
@@ -28,13 +28,13 @@ A practical activity must:
 
 ## 2. Runtime strategy: capability-based, not one universal IDE
 
-Use a registry of runtime adapters. Each lesson activity declares a runtime identifier and capability requirements. The registry chooses only a runtime that is bundled and enabled by the application; it must not load arbitrary URLs or packages supplied by a lesson or learner.
+Use a central allowlisted runtime contract. Each activity declares a runtime identifier and required entrypoint; the application maps it to a bundled preview or Worker and never loads arbitrary URLs or packages supplied by a lesson or learner. The current allowlist is intentionally a small fixed contract, not a general plugin registry; adding a runtime requires explicit implementation, security review and tests.
 
-| Activity family | Candidate runtime | Execution location | Fit and limits |
+| Activity family | Runtime / implementation | Execution location | Fit and limits |
 |---|---|---|---|
 | HTML/CSS/JavaScript, DOM and web UI exercises | Sandboxed iframe preview | Browser | Best first vertical slice; works without a remote execution service. No server-side execution. |
-| SQL and relational-query exercises | sql.js (SQLite compiled to WebAssembly) in a Web Worker | Browser | Good for SQL fundamentals and deterministic local datasets; not a replacement for a remote database server or multi-user database. |
-| Python fundamentals and data exercises | Pyodide in a Web Worker; optionally a curated JupyterLite interface for notebook-style courses | Browser | Supports a substantial Python subset, but not a general desktop/server Python environment. No ordinary sockets, threading or multiprocessing; package/network behavior is browser-constrained. |
+| SQL and relational-query exercises | sql.js 1.17.0 (SQLite compiled to WebAssembly) in a Web Worker | Browser | Implemented; in-memory database, CSV-to-table import, bounded result display; not MySQL/PostgreSQL or a shared database. |
+| Python fundamentals and data exercises | Pyodide 314.0.8 (Python 3.14) in a module Web Worker | Browser | Implemented with the bundled standard library and local workspace files; no package installation or network access; not a general desktop/server Python environment. |
 | OS administration, Windows desktop applications, GPU workloads, raw networking, multi-process services, or resource-heavy workloads | No browser-only promise | Requires separate feasibility decision | Do not pretend that WebAssembly or an iframe can reproduce an arbitrary desktop or server environment. Any remote compute proposal must prove an existing no-additional-cost capacity before it can be adopted. |
 
 The runtime registry should permit additional adapters later without coupling course lessons to a specific vendor or runtime.
@@ -49,13 +49,13 @@ The runtime registry should permit additional adapters later without coupling co
 - Enforce input-size and output-size limits; provide a stop/reset action and rebuild the iframe for each run.
 - Treat preview output as untrusted display content and render it as text, never as trusted HTML in the parent application.
 
-### Phase B — SQL and Python runtimes
-- Bundle pinned, reviewed runtime assets with the application and serve them from the application's own origin. Do not load runtime code or package indexes from a third-party CDN at runtime.
-- Run CPU-intensive work in Web Workers so the lesson UI remains responsive.
-- Pin runtime and package versions; publish an allowlisted package set per activity rather than allowing arbitrary package installation.
-- Use bounded datasets and execution limits appropriate to mobile devices.
-- For notebook-style Python, evaluate a curated JupyterLite build as a presentation/runtime option, not as the underlying learning-record system.
-- Keep submission snapshots, enrollment identity, review state, and certificate eligibility in the existing server-side learning records.
+### Phase B — SQL and Python runtimes (implemented)
+- Build-time asset preparation uses pinned npm packages: sql.js 1.17.0 and Pyodide 314.0.8. The build script verifies npm SHA-512 integrity, emits a SHA-256 manifest, preserves MIT/MPL-2.0 license texts, and places assets under `public/vendor/course-lab-runtime`. Learner execution uses same-origin assets only; no runtime CDN or paid service is introduced.
+- SQL runs in a dedicated classic Web Worker. CSV files with a header row are imported as in-memory SQLite tables named from the file stem. The database is preserved across runs in that Worker; resetting or terminating it discards the database.
+- Python runs in a dedicated module Web Worker. Pyodide's bundled standard library is available; supporting workspace files are refreshed in the virtual `/course` directory before each run, and Python variables persist while the Worker remains alive. External package installation is not enabled.
+- Python fetch/network APIs and selected browser storage/communication APIs are disabled after runtime initialization. Output is bounded and rendered as text. A 10-second execution watchdog terminates the Worker; Python cold-start has a separate 60-second loading bound and SQL a 15-second loading bound.
+- The browser does not expose a hard memory quota. This is a practice environment for bounded course tasks, not a hostile-code execution service, shared database, or server Python environment.
+- Keep submission snapshots, enrollment identity, review state, and certificate eligibility in the existing server-side learning records. For notebook-style Python, JupyterLite remains a future presentation option, not the underlying learning-record system.
 
 ### Phase C — advanced environments
 - Evaluate each requested activity against browser APIs, device memory/CPU, storage, network requirements, and existing hosting capacity.
@@ -97,7 +97,7 @@ Use Persian RTL interface text around the code editor, but preserve code directi
 - Store only bounded, necessary learner artifacts. Define retention and deletion behavior before enabling large project uploads.
 - Log security-relevant submission events using existing audit conventions without logging full source code or sensitive content.
 - Measure asset download size, cold-start time, memory use, and mobile performance before enabling a runtime for all learners.
-- No production migration, deployment, or third-party service activation is implied by this proposal.
+- Runtime assets are generated by the release build script and must be included in the deployed release; the post-deploy health check verifies their versions and hashes. No third-party execution service is activated.
 
 ## 7. Integration points in the current repository
 
@@ -108,7 +108,7 @@ The current learning implementation provides:
 - Existing assessment attempts and certificate eligibility/verification.
 - Canonical instructor assignment and scoped authorization for course/lab authoring and browser-lab submission review.
 
-The lab should extend these existing records and flows. It must not create another learner identity, course enrollment, payment path, progress engine, or certificate engine.
+The lab should extend these existing records and flows. It must not create another learner identity, course enrollment, payment path, progress engine, or certificate engine. The runtime selector is stored on the immutable activity version; existing rows are backfilled to `web`, and runtime changes create a new version rather than rewriting history.
 
 ## 8. Acceptance criteria
 
@@ -116,12 +116,12 @@ The lab should extend these existing records and flows. It must not create anoth
 2. A compatible activity can run in the browser without local software installation or a new paid service.
 3. A learner without a personal computer can complete the subset explicitly marked mobile/tablet suitable.
 4. An incompatible device receives a clear explanation and does not lose saved work.
-5. The preview cannot read the parent application DOM or credentials; CSP blocks network APIs and external resources by default, while the implementation documents browser-specific navigation limitations.
+5. The web preview cannot read the parent application DOM or credentials; Python's Worker blocks network APIs after loading, while the SQL Worker exposes only SQLite statements and no user-controlled JavaScript or network extension. These are defense-in-depth boundaries, not hard memory isolation.
 6. Learner code is never executed on the Laravel application server.
 7. Submission snapshots are linked to the existing enrollment and learner and can be reopened from learning history.
 8. Browser-reported output or tests are never represented as trusted proof of skill.
 9. Existing lesson, assessment, course progress, enrollment, and certificate behavior remains compatible.
-10. Automated tests cover access control, ownership, rate/size limits, immutable submission history, and runtime isolation assumptions.
+10. Automated tests cover access control, ownership, size limits, immutable runtime/submission history, SQL CSV import and result caps, Python workspace files/network denial/output caps, and browser runtime loading.
 
 ## 9. References checked
 

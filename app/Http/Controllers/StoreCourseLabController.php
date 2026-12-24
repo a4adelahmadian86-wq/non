@@ -26,13 +26,10 @@ class StoreCourseLabController extends Controller
 
         $data = $request->validate([
             'source_html' => 'required|string|max:50000',
-            'source_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_CHARACTERS,
+            'source_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'activity_version' => 'required|integer|min:1',
         ]);
-        $sourceFiles = $fileSet->normalize($data['source_files_json'] ?? null, $data['source_html'], 'source_files_json');
-        $sourceHtml = $sourceFiles['index.html'];
-
-        [$submission, $enrollment] = DB::transaction(function () use ($product, $lesson, $request, $data, $sourceFiles, $sourceHtml, $progress): array {
+        [$submission, $enrollment, $runtime, $sourceFiles] = DB::transaction(function () use ($product, $lesson, $request, $data, $progress, $fileSet): array {
             // The canonical resolver verifies the same paid order, library
             // entitlement, enrollment ownership and active access window used
             // by the learner area and course-review policy.
@@ -50,12 +47,23 @@ class StoreCourseLabController extends Controller
                 ->lockForUpdate()
                 ->firstOrFail();
 
-            abort_unless($activity->is_active && $activity->currentVersionRecord(), 404);
+            $currentVersion = $activity->currentVersionRecord();
+            abort_unless($activity->is_active && $currentVersion, 404);
             if ((int) $data['activity_version'] !== (int) $activity->current_version) {
                 throw \Illuminate\Validation\ValidationException::withMessages([
                     'activity_version' => 'نسخه تمرین تغییر کرده است؛ صفحه را تازه‌سازی کنید و سپس پاسخ را دوباره ثبت کنید.',
                 ]);
             }
+
+            $runtime = $currentVersion->runtime ?? 'web';
+            $sourceFiles = $fileSet->normalize(
+                $data['source_files_json'] ?? null,
+                $data['source_html'],
+                'source_files_json',
+                $runtime
+            );
+            $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
+            $sourceHtml = $sourceFiles[$entrypoint];
 
             $revision = ((int) StoreCourseLabSubmission::query()
                 ->where('activity_id', $activity->id)
@@ -74,7 +82,7 @@ class StoreCourseLabController extends Controller
                 'submitted_at' => now(),
             ]);
 
-            return [$submission, $enrollment];
+            return [$submission, $enrollment, $runtime, $sourceFiles];
         }, 3);
 
         app(\App\Services\AuditEventService::class)->record(
@@ -83,7 +91,7 @@ class StoreCourseLabController extends Controller
             null,
             'store_product',
             $product->id,
-            ['lesson_id' => $lesson->id, 'enrollment_id' => $enrollment->id, 'submission_id' => $submission->id, 'revision' => $submission->revision, 'activity_version' => $submission->activity_version, 'file_count' => count($sourceFiles)],
+            ['lesson_id' => $lesson->id, 'enrollment_id' => $enrollment->id, 'submission_id' => $submission->id, 'revision' => $submission->revision, 'activity_version' => $submission->activity_version, 'runtime' => $runtime, 'file_count' => count($sourceFiles)],
             'learner_portal'
         );
 

@@ -14,37 +14,55 @@
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
           @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
+          @php($labRuntime = is_string($labVersion->runtime ?? 'web') && array_key_exists($labVersion->runtime ?? 'web', \App\Services\CourseLabFileSet::ENTRYPOINTS) ? ($labVersion->runtime ?? 'web') : 'web')
+          @php($labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime))
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
-          <p class="course-muted">کد در مرورگر شما و در محیط ایزوله اجرا می‌شود. این محیط برای تمرین‌های سازگار با HTML، CSS و JavaScript است؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          @if($labRuntime === 'sql')
+            <p class="course-muted">محیط SQLite در مرورگر و داخل Web Worker اجرا می‌شود. CSVهای دارای سرستون به جدول‌هایی با نام فایل تبدیل می‌شوند؛ پایگاه داده موقت است و با بازنشانی یا بستن صفحه از بین می‌رود.</p>
+          @elseif($labRuntime === 'python')
+            <p class="course-muted">محیط Python 3.14 با کتابخانه استاندارد در Web Worker اجرا می‌شود. فایل‌های جانبی در پوشه /course قابل خواندن و import هستند؛ نصب بسته‌های اضافی و دسترسی شبکه غیرفعال است و وضعیت متغیرها تا بازنشانی حفظ می‌شود.</p>
+          @else
+            <p class="course-muted">پیش‌نمایش HTML/CSS/JavaScript در iframe ایزوله مرورگر اجرا می‌شود؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
+          @endif
           <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
           <p class="course-muted">پیش‌نویس در همین مرورگر و دستگاه، با تفکیک حساب و نسخه تمرین ذخیره می‌شود و پس از ثبت موفق ارسال پاک خواهد شد. پاک‌کردن داده‌های مرورگر یا استفاده از حالت خصوصی می‌تواند پیش‌نویس را از بین ببرد. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
-          <p class="course-muted" role="note">کد تمرین در محیط ایزوله اجرا می‌شود، اما حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند. دکمه بازنشانی فقط در صورت پاسخ‌گو بودن مرورگر عمل می‌کند؛ فقط کد محتوای آموزشی مورداعتماد را اجرا کنید.</p>
+          @if($labRuntime === 'web')
+            <p class="course-muted" role="note">کد JavaScript در iframe sandbox اجرا می‌شود؛ حلقه بی‌نهایت ممکن است زبانه را متوقف کند و بازنشانی آن توقف سخت اجرای CPU را تضمین نمی‌کند.</p>
+          @else
+            <p class="course-muted" role="note">کد در Worker جدا اجرا می‌شود؛ در صورت عبور از سقف زمانی، Worker terminate می‌شود. برای حفظ امنیت و پایداری، اطلاعات محرمانه یا رمزها را در کد قرار ندهید.</p>
+          @endif
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
-            @php($starterFiles = $labVersion->starter_files ?: ['index.html' => $labVersion->starter_html])
-            @php($latestFiles = $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? ($latestLabSubmission->source_files ?: ['index.html' => $latestLabSubmission->source_html]) : $starterFiles)
+            @php($starterFiles = $labVersion->starter_files ?: [$labEntryPoint => $labVersion->starter_html])
+            @php($latestFiles = $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? ($latestLabSubmission->source_files ?: [$labEntryPoint => $latestLabSubmission->source_html]) : $starterFiles)
             @php($initialFiles = old('source_files_json') ? (json_decode(old('source_files_json'), true) ?: $latestFiles) : $latestFiles)
-            <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles['index.html'] ?? '' }}">
+            @if(!isset($initialFiles[$labEntryPoint])) @php($initialFiles = [$labEntryPoint => ($starterFiles[$labEntryPoint] ?? $labVersion->starter_html)] + $initialFiles) @endif
+            <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles[$labEntryPoint] ?? '' }}">
             <input type="hidden" name="source_files_json" id="courseLabSourceFilesJson">
-            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
+            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-runtime="{{ $labRuntime }}" data-entrypoint="{{ $labEntryPoint }}" data-sql-worker-url="{{ asset('js/course-lab-sql-worker.js') }}" data-python-worker-url="{{ asset('js/course-lab-python-worker.js') }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong>فایل‌های پروژه</strong><button type="button" class="store-outline-btn" id="courseLabAddFile">افزودن فایل</button></div>
-              <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل index.html نقطه شروع اجراست.</p>
+              <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل شروع این محیط <code dir="ltr">{{ $labEntryPoint }}</code> است.</p>
               <div id="courseLabFiles" style="display:grid;gap:12px">
                 @foreach($initialFiles as $fileName => $fileContent)
-                  <label data-file-field style="display:grid;gap:6px"><span dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</span><textarea data-file-name="{{ $fileName }}" rows="12" dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ $fileContent }}</textarea>@if($fileName !== 'index.html')<button type="button" class="store-outline-btn" data-remove-file>حذف فایل</button>@endif</label>
+                  <label data-file-field style="display:grid;gap:6px"><span dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</span><textarea data-file-name="{{ $fileName }}" rows="12" dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ $fileContent }}</textarea>@if($fileName !== $labEntryPoint)<button type="button" class="store-outline-btn" data-remove-file>حذف فایل</button>@endif</label>
                 @endforeach
               </div>
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
-              <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
-              <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
+              <button type="button" class="store-outline-btn" id="courseLabRun">{{ $labRuntime === 'web' ? 'اجرای پیش‌نمایش' : 'اجرای کد' }}</button>
+              <button type="button" class="store-outline-btn" id="courseLabStop">{{ $labRuntime === 'web' ? 'بازنشانی پیش‌نمایش' : 'بازنشانی محیط اجرا' }}</button>
               <button type="submit" class="store-primary-btn">ثبت نسخه تمرین</button>
             </div>
           </form>
-          <p class="course-muted">بازنشانی پیش‌نمایش تضمین توقف کد حلقهٔ بی‌نهایت نیست؛ در صورت قفل‌شدن مرورگر، زبانه را ببندید. این فاز مرورگری سقف سخت CPU یا kill-switch تضمین‌شده ندارد.</p>
-          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
+          @if($labRuntime === 'web')
+            <p class="course-muted">پیش‌نمایش وب داخل iframe با sandbox اجرا می‌شود؛ این روش محدودیت سخت CPU یا توقف تضمین‌شده برای کد JavaScript غیرقابل‌توقف فراهم نمی‌کند.</p>
+          @else
+            <p class="course-muted">اجرای Python و SQL در Worker جدا از رابط صفحه انجام می‌شود؛ هر اجرا سقف زمانی دارد و بازنشانی، Worker را terminate می‌کند. خروجی محدود است؛ محدودیت سخت حافظه در سطح مرورگر تضمین نمی‌شود.</p>
+          @endif
+          <pre id="courseLabOutput" dir="ltr" role="status" aria-live="polite" style="display:{{ $labRuntime === 'web' ? 'none' : 'block' }};white-space:pre-wrap;overflow:auto;max-height:420px;min-height:80px;background:#0b1220;color:#e5edf8;border-radius:10px;padding:14px;text-align:left"></pre>
+          <iframe id="courseLabPreview" title="پیش‌نمایش ایزوله تمرین" sandbox="allow-scripts" allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; usb 'none'; serial 'none'; bluetooth 'none'; clipboard-read 'none'; clipboard-write 'none'; fullscreen 'none'" referrerpolicy="no-referrer" loading="lazy" style="display:{{ $labRuntime === 'web' ? 'block' : 'none' }};width:100%;height:340px;border:1px solid #dbe3ee;border-radius:12px;background:#fff"></iframe>
           @if($labSubmissions->isNotEmpty())
             <div class="course-lesson-resources"><h3>سوابق ارسال شما</h3>
               @foreach($labSubmissions as $submission)
@@ -93,19 +111,29 @@
   const sourceFilesInput = document.getElementById('courseLabSourceFilesJson');
   const legacyHtmlInput = document.getElementById('courseLabLegacyHtml');
   const frame = document.getElementById('courseLabPreview');
+  const output = document.getElementById('courseLabOutput');
   const run = document.getElementById('courseLabRun');
   const stop = document.getElementById('courseLabStop');
   const form = document.getElementById('courseLabSubmissionForm');
   const submit = form?.querySelector('button[type="submit"]');
   const deviceStatus = document.getElementById('courseLabDeviceStatus');
-  if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
+  if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !output || !run || !stop || !form || !submit || !deviceStatus) return;
 
+  const runtimeEntrypoints = @json(\App\Services\CourseLabFileSet::ENTRYPOINTS);
+  const runtime = Object.prototype.hasOwnProperty.call(runtimeEntrypoints, workspace.dataset.runtime) ? workspace.dataset.runtime : 'web';
+  const entrypoint = workspace.dataset.entrypoint || runtimeEntrypoints[runtime];
   const requirement = @json($labVersion?->device_requirement ?? 'any');
   const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
+  let isRunning = false;
+  let runtimeWorker = null;
+  let activeRunId = 0;
+  let loadTimer = null;
+  let executionTimer = null;
+
   const isCompatible = () => minWidth === 0 || window.matchMedia('(min-width: ' + minWidth + 'px)').matches;
   const updateDeviceGate = () => {
     const compatible = isCompatible();
-    run.disabled = !compatible;
+    run.disabled = !compatible || isRunning;
     submit.disabled = !compatible;
     if (!compatible) {
       deviceStatus.textContent = requirement === 'desktop_required'
@@ -119,35 +147,20 @@
   };
   updateDeviceGate();
   window.addEventListener('resize', updateDeviceGate);
-  form.addEventListener('submit', event => {
-    if (!isCompatible()) {
-      event.preventDefault();
-      updateDeviceGate();
-      return;
-    }
-    try { collectFiles(); } catch (error) {
-      event.preventDefault();
-      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
-    }
-  });
 
   const collectFiles = () => {
     const map = Object.create(null);
     const seenNames = new Set();
     const fields = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'));
-    if (fields.length < 1 || fields.length > 20) {
-      throw new Error('هر تمرین باید بین ۱ تا ۲۰ فایل داشته باشد.');
-    }
+    if (fields.length < 1 || fields.length > 20) throw new Error('هر تمرین باید بین ۱ تا ۲۰ فایل داشته باشد.');
     let totalBytes = 0;
     for (const field of fields) {
       const name = field.dataset.fileName;
-      if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name)) {
-        throw new Error('نام فایل معتبر نیست. فقط نام ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.');
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name)) {
+        throw new Error('نام فایل معتبر نیست. پسوندهای HTML، CSS، JS، JSON، TXT، SQL، PY و CSV مجازند.');
       }
       const canonicalName = name.toLowerCase();
-      if (seenNames.has(canonicalName)) {
-        throw new Error('نام فایل‌ها نباید تکراری باشد؛ بزرگی و کوچکی حروف تفاوتی ندارد.');
-      }
+      if (seenNames.has(canonicalName)) throw new Error('نام فایل‌ها نباید تکراری باشد؛ بزرگی و کوچکی حروف تفاوتی ندارد.');
       seenNames.add(canonicalName);
       const contents = field.value;
       const bytes = new Blob([contents]).size;
@@ -156,13 +169,12 @@
       if (totalBytes > 200000) throw new Error('مجموع حجم فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد.');
       map[name] = contents;
     }
-    if (typeof map['index.html'] !== 'string') {
-      throw new Error('فایل index.html با همین نام و حروف کوچک الزامی است.');
-    }
-    legacyHtmlInput.value = map['index.html'];
+    if (typeof map[entrypoint] !== 'string') throw new Error('فایل شروع ' + entrypoint + ' برای این محیط الزامی است.');
+    legacyHtmlInput.value = map[entrypoint];
     sourceFilesInput.value = JSON.stringify(map);
     return map;
   };
+
   const addFileField = (name, value = '') => {
     const label = document.createElement('label');
     label.dataset.fileField = '';
@@ -172,27 +184,36 @@
     const editor = document.createElement('textarea');
     editor.dataset.fileName = name; editor.rows = 12; editor.dir = 'ltr'; editor.spellcheck = false; editor.value = value;
     editor.style.cssText = 'width:100%;font-family:monospace;text-align:left';
-    const remove = document.createElement('button');
-    remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
-    label.append(title, editor, remove); filesContainer.append(label);
+    label.append(title, editor);
+    if (name !== entrypoint) {
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
+      label.append(remove);
+    }
+    filesContainer.append(label);
   };
-  const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
+
+  const legacyStorageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
+  const storageKey = legacyStorageKey + ':' + runtime;
   try {
     if (workspace.dataset.submissionSucceeded === '1') {
       localStorage.removeItem(storageKey);
+      localStorage.removeItem(legacyStorageKey);
     } else if (workspace.dataset.hasOldInput !== '1') {
-      const saved = localStorage.getItem(storageKey);
+      const saved = localStorage.getItem(storageKey) || (runtime === 'web' ? localStorage.getItem(legacyStorageKey) : null);
       if (saved !== null && saved.length <= 1250000) {
         const map = JSON.parse(saved);
-        if (map && typeof map === 'object' && !Array.isArray(map) && typeof map['index.html'] === 'string') {
+        if (map && typeof map === 'object' && !Array.isArray(map) && typeof map[entrypoint] === 'string') {
           filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => {
-            if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName)) field.value = map[field.dataset.fileName];
+            if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName) && typeof map[field.dataset.fileName] === 'string') {
+              field.value = map[field.dataset.fileName];
+            }
           });
           Object.keys(map).forEach(name => {
             const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
               .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
             if (duplicateName) return;
-            if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || typeof map[name] !== 'string') return;
+            if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name) || typeof map[name] !== 'string') return;
             if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) return;
             addFileField(name, map[name]);
           });
@@ -202,17 +223,22 @@
   } catch (error) {
     // Storage restrictions or malformed drafts must not block the exercise.
   }
+
   const saveDraft = () => {
-    try { localStorage.setItem(storageKey, JSON.stringify(collectFiles())); }
+    let map;
+    try { map = collectFiles(); }
+    catch (error) { deviceStatus.textContent = error.message || 'ساختار فایل‌ها معتبر نیست.'; return; }
+    try { localStorage.setItem(storageKey, JSON.stringify(map)); }
     catch (error) { deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.'; }
   };
+
   document.getElementById('courseLabAddFile')?.addEventListener('click', () => {
-    const name = window.prompt('نام فایل با پسوند مجاز (برای نمونه styles.css یا app.js):');
+    const name = window.prompt('نام فایل با پسوند مجاز (HTML, CSS, JS, JSON, TXT, SQL, PY یا CSV):');
     if (!name) return;
     const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
       .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || duplicateName) {
-      window.alert('نام فایل معتبر نیست یا با نام فایل دیگری (بدون توجه به بزرگی حروف) تکرار شده است.'); return;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name) || duplicateName) {
+      window.alert('نام فایل معتبر نیست یا با نام فایل دیگری تکرار شده است.'); return;
     }
     if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) { window.alert('حداکثر ۲۰ فایل مجاز است.'); return; }
     addFileField(name); saveDraft();
@@ -222,9 +248,9 @@
     const button = event.target.closest('[data-remove-file]');
     if (button) { button.closest('[data-file-field]')?.remove(); saveDraft(); }
   });
+
   const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
-  const render = () => {
-    const map = collectFiles();
+  const renderWebPreview = map => {
     let html = map['index.html'];
     const linkedCss = new Set();
     html = html.replace(/<link\b[^>]*href=["']([^"']+\.css)["'][^>]*>/gi, (tag, href) => {
@@ -244,20 +270,133 @@
     const baseStyle = '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</sty' + 'le>';
     if (/<html\b/i.test(html)) {
       const headAssets = policy + baseStyle + inlineCss;
-      if (/<head\b[^>]*>/i.test(html)) {
-        html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
-      } else {
-        html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
-      }
+      if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
+      else html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
       frame.srcdoc = html;
     } else {
       frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + baseStyle + inlineCss + '</head><body>' + html + '</body></html>';
     }
   };
-  run.addEventListener('click', render);
-  stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
-  // Reset is best-effort; a non-yielding infinite loop may freeze the browser renderer.
+
+  const formatSqlResults = results => {
+    if (!Array.isArray(results) || results.length === 0) return 'دستور SQL اجرا شد؛ خروجی جدولی ندارد.';
+    return results.map((result, index) => {
+      const lines = [(result.columns || []).join(' | ')];
+      (result.values || []).forEach(row => lines.push(row.map(value => value === null ? 'NULL' : String(value)).join(' | ')));
+      if (result.truncated) lines.push('… ادامه ردیف‌ها برای جلوگیری از خروجی بسیار بزرگ نمایش داده نشد.');
+      return 'نتیجه ' + (index + 1) + '\n' + lines.join('\n');
+    }).join('\n\n');
+  };
+
+  const clearRuntimeTimers = () => {
+    if (loadTimer) clearTimeout(loadTimer);
+    if (executionTimer) clearTimeout(executionTimer);
+    loadTimer = null;
+    executionTimer = null;
+  };
+  const terminateRuntimeWorker = () => {
+    clearRuntimeTimers();
+    if (runtimeWorker) runtimeWorker.terminate();
+    runtimeWorker = null;
+    isRunning = false;
+    updateDeviceGate();
+  };
+  const ensureRuntimeWorker = () => {
+    if (runtimeWorker) return runtimeWorker;
+    runtimeWorker = runtime === 'python'
+      ? new Worker(workspace.dataset.pythonWorkerUrl, { type: 'module' })
+      : new Worker(workspace.dataset.sqlWorkerUrl);
+    runtimeWorker.onmessage = event => {
+      const data = event.data || {};
+      if (data.id !== activeRunId) return;
+      if (data.type === 'loading') {
+        output.textContent = runtime === 'python' ? 'در حال بارگذاری Python 3.14…' : 'در حال آماده‌سازی SQLite…';
+        return;
+      }
+      if (data.type === 'ready') {
+        if (loadTimer) clearTimeout(loadTimer);
+        loadTimer = null;
+        executionTimer = setTimeout(() => {
+          if (data.id !== activeRunId) return;
+          terminateRuntimeWorker();
+          output.textContent = 'زمان اجرای مجاز تمام شد؛ Worker متوقف شد. برای اجرای دوباره، کد را اصلاح کنید.';
+        }, 10000);
+        return;
+      }
+      if (data.type === 'result') {
+        clearRuntimeTimers();
+        isRunning = false;
+        run.disabled = !isCompatible();
+        output.textContent = runtime === 'sql' ? formatSqlResults(data.results) : ((data.output || 'اجرا انجام شد؛ خروجی متنی تولید نشد.') + (data.truncated ? '\n… ادامه خروجی برای جلوگیری از مصرف بیش‌ازحد نمایش داده نشد.' : ''));
+        return;
+      }
+      if (data.type === 'error') {
+        clearRuntimeTimers();
+        isRunning = false;
+        run.disabled = !isCompatible();
+        output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا') + (data.truncated ? '\n… ادامه خروجی نمایش داده نشد.' : '');
+      }
+    };
+    runtimeWorker.onerror = event => {
+      const message = event.message || 'بارگذاری محیط اجرا ناموفق بود.';
+      terminateRuntimeWorker();
+      output.textContent = message;
+    };
+    return runtimeWorker;
+  };
+
+  const executeRuntime = files => {
+    activeRunId += 1;
+    const id = activeRunId;
+    isRunning = true;
+    run.disabled = true;
+    output.textContent = runtime === 'python' ? 'در حال آماده‌سازی Python 3.14…' : 'در حال آماده‌سازی SQLite…';
+    try {
+      const worker = ensureRuntimeWorker();
+      loadTimer = setTimeout(() => {
+        if (id !== activeRunId) return;
+        terminateRuntimeWorker();
+        output.textContent = 'بارگذاری محیط اجرا بیش از حد طول کشید؛ Worker متوقف شد.';
+      }, runtime === 'python' ? 60000 : 15000);
+      worker.postMessage({ type: 'run', id, code: files[entrypoint], files });
+    } catch (error) {
+      terminateRuntimeWorker();
+      output.textContent = error.message || 'ساخت محیط اجرا ناموفق بود.';
+    }
+  };
+
+  const render = () => {
+    const map = collectFiles();
+    if (runtime === 'web') renderWebPreview(map);
+    else executeRuntime(map);
+  };
+  run.addEventListener('click', () => {
+    if (!isCompatible()) { updateDeviceGate(); return; }
+    try { render(); } catch (error) { deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.'; }
+  });
+  stop.addEventListener('click', () => {
+    if (runtime === 'web') {
+      frame.srcdoc = '<!doctype html><html><body></body></html>';
+    } else {
+      activeRunId += 1;
+      terminateRuntimeWorker();
+      output.textContent = 'محیط اجرا بازنشانی شد؛ اجرای بعدی از یک محیط تازه آغاز می‌شود.';
+    }
+  });
+  form.addEventListener('submit', event => {
+    if (!isCompatible()) {
+      event.preventDefault();
+      updateDeviceGate();
+      return;
+    }
+    try { collectFiles(); } catch (error) {
+      event.preventDefault();
+      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
+    }
+  });
+  window.addEventListener('pagehide', terminateRuntimeWorker, { once: true });
 })();
+
 </script>
 <script>
 (()=>{const button=document.getElementById('completeLesson');if(!button)return;button.addEventListener('click',async()=>{button.disabled=true;const label=button.innerHTML;button.innerHTML='در حال ثبت...';try{const response=await fetch(button.dataset.url,{method:'POST',headers:{'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||'','Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({completed:true})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||'ثبت پیشرفت انجام نشد.');button.innerHTML='<i class="fa-solid fa-check"></i> تکمیل شده';}catch(error){button.disabled=false;button.innerHTML=label;alert(error.message||'خطا در ثبت پیشرفت');}});})();

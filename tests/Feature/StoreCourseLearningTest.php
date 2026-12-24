@@ -940,7 +940,7 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('localStorage.setItem(storageKey', false)
             ->assertSee('data-draft-source="submission"', false)
             ->assertSee('پس از ثبت موفق ارسال پاک خواهد شد')
-            ->assertSee('حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند');
+            ->assertSee('حلقه بی‌نهایت ممکن است زبانه را متوقف کند');
     }
 
 
@@ -1134,6 +1134,52 @@ class StoreCourseLearningTest extends TestCase
         ]);
     }
 
+
+    public function test_legacy_course_lab_authoring_request_preserves_existing_runtime(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-legacy-runtime');
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین Python',
+            'runtime' => 'python',
+            'starter_html' => 'print("old")',
+            'starter_files' => ['main.py' => 'print("old")'],
+            'created_by' => $admin->id,
+        ]);
+
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین Python به‌روزشده',
+            'device_requirement' => 'any',
+            'instructions' => 'فایل اصلی را اصلاح کنید.',
+            'starter_html' => 'print("new")',
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+
+        $response = app(\App\Http\Controllers\AdminCourseLabController::class)
+            ->update($request, $product, $lesson);
+
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(2, (int) $activity->fresh()->current_version);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'runtime' => 'python',
+            'starter_html' => 'print("new")',
+        ]);
+        $this->assertSame(
+            ['main.py' => 'print("new")'],
+            $activity->fresh()->currentVersionRecord()->starter_files
+        );
+    }
 
     public function test_browser_lab_submission_rechecks_revoked_library_entitlement(): void
     {
@@ -1500,7 +1546,7 @@ class StoreCourseLearningTest extends TestCase
         ];
         $encodedFiles = json_encode($files, JSON_THROW_ON_ERROR);
         $this->assertGreaterThan(250000, strlen($encodedFiles));
-        $this->assertLessThanOrEqual(CourseLabFileSet::MAX_JSON_CHARACTERS, strlen($encodedFiles));
+        $this->assertLessThanOrEqual(CourseLabFileSet::MAX_JSON_BYTES, strlen($encodedFiles));
 
         $this->actingAs($user)
             ->post(route('store.course.lab.submit', [$product, $lesson]), [
@@ -1574,5 +1620,123 @@ class StoreCourseLearningTest extends TestCase
         $this->assertSame($submittedFiles['index.html'], $submission->source_html);
     }
 
+
+
+    public function test_sql_runtime_is_versioned_and_learner_submissions_use_main_sql(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-sql-runtime');
+        $starterFiles = [
+            'main.sql' => "CREATE TABLE learners (name TEXT NOT NULL);\nINSERT INTO learners VALUES ('Ada');",
+            'seed.csv' => "name\nAda\n",
+        ];
+
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین SQL',
+            'runtime' => 'sql',
+            'device_requirement' => 'any',
+            'instructions' => 'جدول را ایجاد و پرس‌وجو کنید.',
+            'starter_html' => $starterFiles['main.sql'],
+            'starter_files_json' => json_encode($starterFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
+
+        $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
+        $sqlVersion = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $activity->id)
+            ->where('version', 1)
+            ->firstOrFail();
+        $this->assertSame('sql', $sqlVersion->runtime);
+        $this->assertSame($starterFiles, $sqlVersion->starter_files);
+        $this->assertSame($starterFiles['main.sql'], $sqlVersion->starter_html);
+
+        $learner = User::create([
+            'name' => 'SQL Learner',
+            'mobile' => '09123456781',
+            'password' => 'secret',
+        ]);
+        $this->grantCourse($learner, $product);
+        $submittedFiles = [
+            'main.sql' => "CREATE TABLE scores (score INTEGER);\nINSERT INTO scores VALUES (100);\nSELECT * FROM scores;",
+            'notes.txt' => 'SQLite',
+        ];
+
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $submittedFiles['main.sql'],
+                'source_files_json' => json_encode($submittedFiles, JSON_THROW_ON_ERROR),
+                'activity_version' => 1,
+            ])
+            ->assertRedirect();
+
+        $submission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->firstOrFail();
+        $this->assertSame($submittedFiles, $submission->source_files);
+        $this->assertSame($submittedFiles['main.sql'], $submission->source_html);
+
+        $pythonFiles = [
+            'main.py' => "print('hello from Python')",
+            'notes.txt' => 'Python 3.14',
+        ];
+        $nextRequest = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین Python',
+            'runtime' => 'python',
+            'device_requirement' => 'any',
+            'instructions' => 'تابع را تکمیل کنید.',
+            'starter_html' => $pythonFiles['main.py'],
+            'starter_files_json' => json_encode($pythonFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $nextRequest->setUserResolver(fn () => $admin);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($nextRequest, $product, $lesson);
+
+        $pythonVersion = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $activity->id)
+            ->where('version', 2)
+            ->firstOrFail();
+        $this->assertSame('python', $pythonVersion->runtime);
+        $this->assertSame($pythonFiles, $pythonVersion->starter_files);
+        $this->assertSame('sql', $sqlVersion->fresh()->runtime);
+        $this->assertSame(2, (int) $activity->fresh()->current_version);
+        $this->assertSame($submittedFiles, $submission->fresh()->source_files);
+
+        $pythonSubmissionFiles = [
+            'main.py' => "print('hello from Python')",
+            'notes.txt' => 'standard library only',
+        ];
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $pythonSubmissionFiles['main.py'],
+                'source_files_json' => json_encode($pythonSubmissionFiles, JSON_THROW_ON_ERROR),
+                'activity_version' => 2,
+            ])
+            ->assertRedirect();
+
+        $pythonSubmission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->where('activity_version', 2)
+            ->firstOrFail();
+        $this->assertSame($pythonSubmissionFiles, $pythonSubmission->source_files);
+        $this->assertSame($pythonSubmissionFiles['main.py'], $pythonSubmission->source_html);
+
+        $this->actingAs($learner)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('data-runtime="python"', false)
+            ->assertSee('data-entrypoint="main.py"', false)
+            ->assertSee('/js/course-lab-python-worker.js', false);
+
+        $runtimeMigration = require database_path('migrations/2026_12_24_000001_add_runtime_to_store_course_lab_activity_versions.php');
+        try {
+            $runtimeMigration->down();
+            $this->fail('Runtime rollback must be blocked while Python activity history exists.');
+        } catch (\RuntimeException $exception) {
+            $this->assertStringContainsString('Cannot remove course lab runtime support', $exception->getMessage());
+        }
+        $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('store_course_lab_activity_versions', 'runtime'));
+    }
 
 }

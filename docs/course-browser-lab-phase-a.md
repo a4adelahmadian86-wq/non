@@ -1,5 +1,7 @@
 # Browser Lab — Phase A (HTML/CSS/JavaScript)
 
+> This document records the original web-preview slice. The current SQL/Python runtime extension is documented in [Phase B](course-browser-lab-phase-b.md).
+
 ## Scope
 This slice adds a browser-native practice activity to an existing published course lesson. It reuses the canonical course, lesson, enrollment, learner identity, access window, lesson-release policy, instructor assignment, and audit event service. It does not create a separate LMS, account, grading engine, runtime service, or paid dependency.
 
@@ -23,7 +25,7 @@ This slice adds a browser-native practice activity to an existing published cour
 ## Submission record and current boundary
 - Each save creates a new immutable revision linked to the activity version, enrollment, and authenticated learner.
 - Client-side output and code are untrusted learner submissions, not proof of identity or high-stakes assessment.
-- The Phase A submission is a durable learner snapshot containing the complete bounded file set. The instructor-review slice adds a course-scoped queue, immutable review records, accept/request-changes decisions, and learner-visible feedback. Trusted output bridges, automated grading, and runtime adapters beyond HTML/CSS/JavaScript remain unimplemented.
+- The Phase A submission is a durable learner snapshot containing the complete bounded file set. The instructor-review slice adds a course-scoped queue, immutable review records, accept/request-changes decisions, and learner-visible feedback. Trusted output bridges and automated grading remain unimplemented. SQL/Python browser runtimes are implemented in the follow-up Phase B slice; see [course-browser-lab-phase-b.md](course-browser-lab-phase-b.md).
 - Assessment, grading, and certificates continue to use their existing server-side workflows; neither submission nor review automatically awards a grade, completes a lesson, or issues a certificate.
 
 ## Instructor review workflow

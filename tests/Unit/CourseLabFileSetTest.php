@@ -73,6 +73,13 @@ class CourseLabFileSetTest extends TestCase
         ], JSON_THROW_ON_ERROR));
     }
 
+    public function test_multi_file_snapshot_rejects_oversized_json_payloads(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(str_repeat('x', CourseLabFileSet::MAX_JSON_BYTES + 1));
+    }
+
     public function test_multi_file_snapshot_rejects_more_than_twenty_files(): void
     {
         $files = ['index.html' => '<h1>Project</h1>'];
@@ -91,7 +98,7 @@ class CourseLabFileSetTest extends TestCase
 
         app(CourseLabFileSet::class)->normalize(json_encode([
             'index.html' => '<h1>Project</h1>',
-            'program.py' => 'print("not enabled")',
+            'program.exe' => 'not enabled',
         ], JSON_THROW_ON_ERROR));
     }
 
@@ -105,5 +112,71 @@ class CourseLabFileSetTest extends TestCase
         $this->expectException(ValidationException::class);
 
         app(CourseLabFileSet::class)->normalize(json_encode($files, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_unknown_runtime_is_rejected(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(null, 'code', 'starter_files_json', 'node');
+    }
+
+    public function test_sql_runtime_accepts_sql_and_csv_files_with_main_sql_entrypoint(): void
+    {
+        $files = app(CourseLabFileSet::class)->normalize(json_encode([
+            'main.sql' => 'CREATE TABLE learners (name TEXT);',
+            'seed.csv' => "name\nAda\n",
+            'notes.txt' => 'SQLite practice',
+        ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'sql');
+
+        $this->assertSame(['main.sql', 'seed.csv', 'notes.txt'], array_keys($files));
+    }
+
+    public function test_python_runtime_accepts_python_and_csv_files_with_main_py_entrypoint(): void
+    {
+        $files = app(CourseLabFileSet::class)->normalize(json_encode([
+            'main.py' => 'print("hello")',
+            'data.csv' => "name\nAda\n",
+            'config.json' => '{"enabled": true}',
+        ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'python');
+
+        $this->assertSame(['main.py', 'data.csv', 'config.json'], array_keys($files));
+    }
+
+    public function test_legacy_source_still_obeys_the_per_file_size_limit(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(null, str_repeat('x', CourseLabFileSet::MAX_FILE_BYTES + 1));
+    }
+
+    public function test_legacy_source_is_mapped_to_the_runtime_specific_entrypoint(): void
+    {
+        $this->assertSame(
+            ['main.py' => 'print("hello")'],
+            app(CourseLabFileSet::class)->normalize(null, 'print("hello")', 'starter_files_json', 'python')
+        );
+
+        $this->assertSame(
+            ['main.sql' => 'SELECT 1;'],
+            app(CourseLabFileSet::class)->normalize(null, 'SELECT 1;', 'starter_files_json', 'sql')
+        );
+    }
+
+    public function test_sql_and_python_runtimes_require_their_own_entrypoint(): void
+    {
+        try {
+            app(CourseLabFileSet::class)->normalize(json_encode([
+                'index.html' => '<h1>not a SQL entrypoint</h1>',
+            ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'sql');
+            $this->fail('A SQL activity without main.sql must be rejected.');
+        } catch (ValidationException) {
+            $this->assertTrue(true);
+        }
+
+        $this->expectException(ValidationException::class);
+        app(CourseLabFileSet::class)->normalize(json_encode([
+            'main.sql' => 'SELECT 1;',
+        ], JSON_THROW_ON_ERROR), '', 'starter_files_json', 'python');
     }
 }

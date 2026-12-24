@@ -6,7 +6,7 @@
 
 - PHP 8.2+ با افزونه‌های موردنیاز Composer و ZipArchive
 - Composer
-- Node.js 22 و npm روی Build Runner برای ساخت دارایی‌های PDF.js (روی سرور Production لازم نیست، اگر پوشهٔ ساخته‌شده همراه Release منتشر شود)
+- Node.js 22 و npm روی Build Runner برای ساخت دارایی‌های PDF.js و runtimeهای مرورگری Python/SQLite (روی سرور Production لازم نیست، اگر پوشه‌های ساخته‌شده همراه Release منتشر شوند)
 - MySQL یا PostgreSQL؛ SQLite فقط برای تست و محیط‌های سبک
 - وب‌سرور با document root دقیقاً روی پوشه `public/`
 - دسترسی نوشتن محدود برای `storage/` و `bootstrap/cache/`
@@ -60,6 +60,14 @@ test -s public/vendor/pdfjs/legacy/build/pdf.worker.mjs
 test -s public/vendor/pdfjs/cmaps/Adobe-GB1-UCS2.bcmap
 test -s public/vendor/pdfjs/standard_fonts/LiberationSans-Regular.ttf
 (cd public/vendor/pdfjs && sha256sum -c SHA256SUMS)
+
+# Build pinned, self-hosted SQLite and Python WebAssembly runtimes.
+# Runtime execution never fetches code or packages from a third-party CDN.
+bash -n scripts/prepare-course-lab-runtime-assets.sh
+bash scripts/prepare-course-lab-runtime-assets.sh
+grep -Fxq 'sql.js=1.17.0' public/vendor/course-lab-runtime/VERSION
+grep -Fxq 'pyodide=314.0.8' public/vendor/course-lab-runtime/VERSION
+(cd public/vendor/course-lab-runtime && sha256sum -c SHA256SUMS)
 
 # Build dependencies in a new, inactive release directory; do not mutate the live vendor tree.
 composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
@@ -134,7 +142,7 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 - پس از Deploy، HTTP، ورود، مسیرهای اصلی، DB، صف‌های pending/failed، Scheduler، Storage و لاگ‌های 5xx بررسی شوند.
 - `php artisan schedule:list` را برای اطمینان از بارگذاری زمان‌بندی‌ها اجرا کنید.
 - `php artisan queue:failed` و `php artisan migrate:status` را بررسی کنید.
-- آزمون بیرونی پس از Deploy: `FARAST_BASE_URL=https://your-domain.example bash scripts/ops/health-check.sh`؛ این اسکریپت HTTPS، `/up`، پاسخ JSON `/ready` و فایل‌های runtime نسخه‌بندی‌شده PDF.js را کنترل می‌کند. برای محیط توسعه فقط loopbackهای `localhost`، `127.0.0.1` و `::1` می‌توانند HTTP باشند.
+- آزمون بیرونی پس از Deploy: `FARAST_BASE_URL=https://your-domain.example bash scripts/ops/health-check.sh`؛ این اسکریپت HTTPS، `/up`، پاسخ JSON `/ready` و نسخه/یکپارچگی/checksum دارایی‌های PDF.js و runtimeهای SQLite/Python را کنترل می‌کند. برای محیط توسعه فقط loopbackهای `localhost`، `127.0.0.1` و `::1` می‌توانند HTTP باشند.
 - در Windows CMD، انتساب متغیر به‌شکل Bash (`FARAST_BASE_URL=... command`) معتبر نیست. برای محیط محلی، از `scripts\\ops\\health-check-local.cmd` استفاده کنید؛ برای اجرای دستی در CMD: `set "FARAST_BASE_URL=http://127.0.0.1:8001" && bash scripts/ops/health-check.sh` (نیازمند Git Bash).
 - موفقیت `/ready` به‌تنهایی سلامت Redis، Storage خارجی، سرویس صوت یا ارائه‌دهندگان AI را تضمین نمی‌کند.
 
@@ -182,3 +190,7 @@ php artisan queue:work backups --queue=backups --sleep=3 --tries=1 --timeout=144
 - رزروهای `cleanup_pending` و `cleaning` تا زمان تأیید حذف شیء remote همچنان ظرفیت را اشغال‌شده حساب می‌کنند. آن‌ها را دستی از پایگاه داده حذف نکنید.
 - تغییر endpoint، bucket یا کلیدهای اتصال و نیز حذف volume تا تعیین تکلیف رزروهای آن مسدود است. اگر هویت اتصال در میانهٔ کار تغییر کند، پاک‌سازی خودکار از اتصال جدید برای حذف شیء قدیمی استفاده نمی‌کند؛ ابتدا اتصال قبلی را بازگردانید یا شیء قدیمی را به‌صورت کنترل‌شده بررسی کنید.
 - بکاپ رمزنگاری‌شده ابتدا در فضای محلی ساخته و رمزگشایی/موجودی آن همان‌جا بررسی می‌شود؛ پس از آپلود، مقصد S3 با یک درخواست metadata-only `HEAD` و checksum/size تأیید می‌شود. برای صرفاً تأیید آپلود، آرشیو کامل دوباره از مقصد دانلود نمی‌شود.
+
+## MIME types for browser runtimes
+
+Serve `.wasm` as `application/wasm`, `.mjs` as JavaScript, and `.zip` as `application/zip`. `public/.htaccess` configures these for Apache; Nginx deployments must use a current `mime.types` mapping.

@@ -1,0 +1,148 @@
+const { test, expect } = require('@playwright/test');
+
+test.describe('Course lab browser execution runtimes', () => {
+  test('SQLite worker imports CSV tables, preserves its database, protects table collisions, and caps returned rows', async ({ page }) => {
+    await page.goto('/');
+
+    const result = await page.evaluate(async () => {
+      const worker = new Worker('/js/course-lab-sql-worker.js');
+      const run = (id, code, files) => new Promise((resolve, reject) => {
+        const onMessage = event => {
+          const message = event.data || {};
+          if (message.id !== id) return;
+          if (message.type === 'result') {
+            worker.removeEventListener('message', onMessage);
+            resolve(message);
+          } else if (message.type === 'error') {
+            worker.removeEventListener('message', onMessage);
+            reject(new Error(message.error || 'SQLite worker failed'));
+          }
+        };
+        worker.addEventListener('message', onMessage);
+        worker.postMessage({ type: 'run', id, code, files });
+      });
+
+      try {
+        const files = {
+          'main.sql': 'SELECT name, score, zip_code FROM learners ORDER BY score DESC;',
+          'learners.csv': 'name,score,zip_code\n"Ada, Lovelace",100,00123\n"Grace ""Amazing"" Hopper",99,00456\n',
+          'bigdata.csv': 'id\n' + Array.from({ length: 250 }, (_, index) => String(index + 1)).join('\n'),
+        };
+        const first = await run(1, files['main.sql'], files);
+        const second = await run(2, "UPDATE learners SET score = 101 WHERE name = 'Ada, Lovelace'; SELECT name, score FROM learners ORDER BY score DESC;", files);
+        const large = await run(3, 'SELECT id FROM bigdata ORDER BY id;', files);
+        await run(4, "CREATE TABLE protected_table (value TEXT); INSERT INTO protected_table VALUES ('kept');", files);
+
+        let collisionError = '';
+        try {
+          await run(5, 'SELECT * FROM protected_table;', {
+            ...files,
+            'protected_table.csv': 'value\nshould not overwrite\n',
+          });
+        } catch (error) {
+          collisionError = error.message || String(error);
+        }
+        const preserved = await run(6, 'SELECT * FROM protected_table;', files);
+        const textLimited = await run(7, "SELECT printf('%30000s', 'x') AS large_text;", files);
+        return {
+          first: first.results,
+          second: second.results,
+          large: large.results,
+          collisionError,
+          preserved: preserved.results,
+          textLimited: textLimited.results,
+        };
+      } finally {
+        worker.terminate();
+      }
+    });
+
+    expect(result.first).toHaveLength(1);
+    expect(result.first[0].columns).toEqual(['name', 'score', 'zip_code']);
+    expect(result.first[0].values).toEqual([['Ada, Lovelace', 100, '00123'], ['Grace "Amazing" Hopper', 99, '00456']]);
+    expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', 99]]);
+    expect(result.large[0].values).toHaveLength(200);
+    expect(result.large[0].truncated).toBe(true);
+    expect(result.collisionError).toContain('conflicts with an existing SQL table');
+    expect(result.preserved[0].values).toEqual([['kept']]);
+    expect(result.textLimited[0].values[0][0].length).toBeLessThan(30000);
+    expect(result.textLimited[0].truncated).toBe(true);
+  });
+
+  test('Python worker runs standard-library code, reads workspace files, preserves state, blocks network, and caps output', async ({ page }) => {
+    test.setTimeout(120000);
+    await page.goto('/');
+
+    const result = await page.evaluate(async () => {
+      const runtimeAssetResponse = await fetch('/vendor/course-lab-runtime/pyodide/pyodide.mjs');
+      const runtimeAssetContentType = runtimeAssetResponse.headers.get('content-type') || '';
+      const worker = new Worker('/js/course-lab-python-worker.js', { type: 'module' });
+      const run = (id, code, files) => new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timeout);
+          worker.removeEventListener('message', onMessage);
+          worker.removeEventListener('error', onError);
+        };
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('Python worker did not finish within 90 seconds.'));
+        }, 90000);
+        const onError = event => {
+          cleanup();
+          reject(new Error(event.message || 'Python worker module failed to load.'));
+        };
+        const onMessage = event => {
+          const message = event.data || {};
+          if (message.id !== id) return;
+          if (message.type === 'result') {
+            cleanup();
+            resolve(message);
+          } else if (message.type === 'error') {
+            cleanup();
+            reject(new Error(message.error || 'Python worker failed'));
+          }
+        };
+        worker.addEventListener('message', onMessage);
+        worker.addEventListener('error', onError);
+        worker.postMessage({ type: 'run', id, code, files });
+      });
+
+      try {
+        const files = {
+          'main.py': 'import helper\nfrom pathlib import Path\nanswer = 40\nprint(Path("data.txt").read_text())\nprint(helper.answer())',
+          'helper.py': 'def answer():\n    return 2',
+          'data.txt': 'loaded from a workspace file',
+        };
+        const first = await run(1, files['main.py'], files);
+        const second = await run(2, 'import helper\nprint(answer + helper.answer())', files);
+        let networkError = '';
+        try {
+          await run(3, 'import js\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof XMLHttpRequest") == "undefined"\nassert js.eval("typeof WebSocket") == "undefined"\nassert js.eval("typeof WebSocketStream") == "undefined"\nassert js.eval("typeof EventSource") == "undefined"\nassert js.eval("typeof WebTransport") == "undefined"\nassert js.eval("typeof RTCPeerConnection") == "undefined"\nassert js.eval("typeof Worker") == "undefined"\nassert js.eval("typeof SharedWorker") == "undefined"\nassert js.eval("typeof BroadcastChannel") == "undefined"\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof indexedDB") == "undefined"\nassert js.eval("typeof caches") == "undefined"\nawait js.fetch("https://example.com")', files);
+        } catch (error) {
+          networkError = error.message || String(error);
+        }
+        const largeOutput = await run(4, "print('x' * 40000)", files);
+        return {
+          runtimeAssetStatus: runtimeAssetResponse.status,
+          runtimeAssetContentType,
+          first: first.output,
+          second: second.output,
+          networkError,
+          largeOutput: largeOutput.output,
+          truncated: largeOutput.truncated,
+        };
+      } finally {
+        worker.terminate();
+      }
+    });
+
+    expect(result.runtimeAssetStatus).toBe(200);
+    expect(result.runtimeAssetContentType).toMatch(/javascript|ecmascript/i);
+    expect(result.first).toContain('loaded from a workspace file');
+    expect(result.first).toContain('2');
+    expect(result.second).toContain('42');
+    expect(result.networkError).toContain('Network access is disabled');
+    expect(result.truncated).toBe(true);
+    expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
+  });
+});
