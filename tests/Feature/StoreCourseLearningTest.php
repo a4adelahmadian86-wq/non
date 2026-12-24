@@ -1575,4 +1575,87 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+
+    public function test_sql_runtime_is_versioned_and_learner_submissions_use_main_sql(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-sql-runtime');
+        $starterFiles = [
+            'main.sql' => "CREATE TABLE learners (name TEXT NOT NULL);\\nINSERT INTO learners VALUES ('Ada');",
+            'seed.csv' => "name\\nAda\\n",
+        ];
+
+        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین SQL',
+            'runtime' => 'sql',
+            'device_requirement' => 'any',
+            'instructions' => 'جدول را ایجاد و پرس‌وجو کنید.',
+            'starter_html' => $starterFiles['main.sql'],
+            'starter_files_json' => json_encode($starterFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+
+        $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
+        $sqlVersion = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $activity->id)
+            ->where('version', 1)
+            ->firstOrFail();
+        $this->assertSame('sql', $sqlVersion->runtime);
+        $this->assertSame($starterFiles, $sqlVersion->starter_files);
+        $this->assertSame($starterFiles['main.sql'], $sqlVersion->starter_html);
+
+        $learner = User::create([
+            'name' => 'SQL Learner',
+            'mobile' => '09123456781',
+            'password' => 'secret',
+        ]);
+        $this->grantCourse($learner, $product);
+        $submittedFiles = [
+            'main.sql' => "CREATE TABLE scores (score INTEGER);\\nINSERT INTO scores VALUES (100);\\nSELECT * FROM scores;",
+            'notes.txt' => 'SQLite',
+        ];
+
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $submittedFiles['main.sql'],
+                'source_files_json' => json_encode($submittedFiles, JSON_THROW_ON_ERROR),
+                'activity_version' => 1,
+            ])
+            ->assertRedirect();
+
+        $submission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->firstOrFail();
+        $this->assertSame($submittedFiles, $submission->source_files);
+        $this->assertSame($submittedFiles['main.sql'], $submission->source_html);
+
+        $pythonFiles = [
+            'main.py' => "print('hello from Python')",
+            'notes.txt' => 'Python 3.14',
+        ];
+        $nextRequest = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین Python',
+            'runtime' => 'python',
+            'device_requirement' => 'any',
+            'instructions' => 'تابع را تکمیل کنید.',
+            'starter_html' => $pythonFiles['main.py'],
+            'starter_files_json' => json_encode($pythonFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $nextRequest->setUserResolver(fn () => $admin);
+        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($nextRequest, $product, $lesson);
+
+        $pythonVersion = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $activity->id)
+            ->where('version', 2)
+            ->firstOrFail();
+        $this->assertSame('python', $pythonVersion->runtime);
+        $this->assertSame($pythonFiles, $pythonVersion->starter_files);
+        $this->assertSame('sql', $sqlVersion->fresh()->runtime);
+        $this->assertSame(2, (int) $activity->fresh()->current_version);
+        $this->assertSame($submittedFiles, $submission->fresh()->source_files);
+    }
+
 }
