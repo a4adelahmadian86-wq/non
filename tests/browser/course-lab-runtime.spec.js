@@ -60,7 +60,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.first).toHaveLength(1);
     expect(result.first[0].columns).toEqual(['name', 'score', 'zip_code']);
     expect(result.first[0].values).toEqual([['Ada, Lovelace', 100, '00123'], ['Grace "Amazing" Hopper', 99, '00456']]);
-    expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
+    expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', 99]]);
     expect(result.large[0].values).toHaveLength(200);
     expect(result.large[0].truncated).toBe(true);
     expect(result.collisionError).toContain('conflicts with an existing SQL table');
@@ -74,20 +74,36 @@ test.describe('Course lab browser execution runtimes', () => {
     await page.goto('/');
 
     const result = await page.evaluate(async () => {
+      const runtimeAssetResponse = await fetch('/vendor/course-lab-runtime/pyodide/pyodide.mjs');
+      const runtimeAssetContentType = runtimeAssetResponse.headers.get('content-type') || '';
       const worker = new Worker('/js/course-lab-python-worker.js', { type: 'module' });
       const run = (id, code, files) => new Promise((resolve, reject) => {
+        const cleanup = () => {
+          clearTimeout(timeout);
+          worker.removeEventListener('message', onMessage);
+          worker.removeEventListener('error', onError);
+        };
+        const timeout = setTimeout(() => {
+          cleanup();
+          reject(new Error('Python worker did not finish within 90 seconds.'));
+        }, 90000);
+        const onError = event => {
+          cleanup();
+          reject(new Error(event.message || 'Python worker module failed to load.'));
+        };
         const onMessage = event => {
           const message = event.data || {};
           if (message.id !== id) return;
           if (message.type === 'result') {
-            worker.removeEventListener('message', onMessage);
+            cleanup();
             resolve(message);
           } else if (message.type === 'error') {
-            worker.removeEventListener('message', onMessage);
+            cleanup();
             reject(new Error(message.error || 'Python worker failed'));
           }
         };
         worker.addEventListener('message', onMessage);
+        worker.addEventListener('error', onError);
         worker.postMessage({ type: 'run', id, code, files });
       });
 
@@ -107,6 +123,8 @@ test.describe('Course lab browser execution runtimes', () => {
         }
         const largeOutput = await run(4, "print('x' * 40000)", files);
         return {
+          runtimeAssetStatus: runtimeAssetResponse.status,
+          runtimeAssetContentType,
           first: first.output,
           second: second.output,
           networkError,
@@ -118,6 +136,8 @@ test.describe('Course lab browser execution runtimes', () => {
       }
     });
 
+    expect(result.runtimeAssetStatus).toBe(200);
+    expect(result.runtimeAssetContentType).toMatch(/javascript|ecmascript/i);
     expect(result.first).toContain('loaded from a workspace file');
     expect(result.first).toContain('2');
     expect(result.second).toContain('42');
