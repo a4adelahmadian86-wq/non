@@ -1675,6 +1675,13 @@ class StoreCourseLearningTest extends TestCase
             ->firstOrFail();
         $this->assertSame($pythonSubmissionFiles, $pythonSubmission->source_files);
         $this->assertSame($pythonSubmissionFiles['main.py'], $pythonSubmission->source_html);
+
+        $this->actingAs($learner)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertSee('data-runtime="python"', false)
+            ->assertSee('data-entrypoint="main.py"', false)
+            ->assertSee('/js/course-lab-python-worker.js', false);
     }
 
 }
