@@ -6,7 +6,7 @@ $defaultHtml = '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلا�
 $defaultSql = "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\nSELECT * FROM learners;";
 $defaultPython = "def greet(name):\n    return f'سلام، {name}!'\n\nprint(greet('فراگیر'))";
 $requestedRuntime = old('runtime', $version?->runtime ?? 'web');
-$labRuntime = in_array($requestedRuntime, ['web', 'sql', 'python'], true) ? $requestedRuntime : 'web';
+$labRuntime = is_string($requestedRuntime) && array_key_exists($requestedRuntime, \\App\\Services\\CourseLabFileSet::ENTRYPOINTS) ? $requestedRuntime : 'web';
 $labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime);
 $defaultEntryPointContent = match ($labRuntime) {
     'sql' => $defaultSql,
