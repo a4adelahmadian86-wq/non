@@ -1,7 +1,5 @@
 let runtimePort = null;
-const postWorkerMessage = message => {
-  if (runtimePort) runtimePort.postMessage(message);
-};
+let postWorkerMessage = null;
 const runtimeBase = new URL('../vendor/course-lab-runtime/pyodide/', self.location.href).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
@@ -161,6 +159,7 @@ self.addEventListener('message', event => {
   const data = event.data || {};
   if (data.type !== 'course-lab-init' || !event.ports || !event.ports[0]) return;
   runtimePort = event.ports[0];
+  postWorkerMessage = runtimePort.postMessage.bind(runtimePort);
   runtimePort.addEventListener('message', handleRun);
   runtimePort.start();
 });
