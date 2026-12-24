@@ -34,7 +34,7 @@ return new class extends Migration
     {
         if (Schema::hasTable('store_course_content_access_events')
             && DB::table('store_course_content_access_events')->exists()) {
-            throw new \\RuntimeException('Cannot roll back course content access history while audit records exist.');
+            throw new \RuntimeException('Cannot roll back course content access history while audit records exist.');
         }
 
         Schema::dropIfExists('store_course_content_access_events');
