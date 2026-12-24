@@ -27,7 +27,11 @@
           @endif
           <p id="courseLabDeviceStatus" class="course-muted" role="status" aria-live="polite"></p>
           <p class="course-muted">پیش‌نویس در همین مرورگر و دستگاه، با تفکیک حساب و نسخه تمرین ذخیره می‌شود و پس از ثبت موفق ارسال پاک خواهد شد. پاک‌کردن داده‌های مرورگر یا استفاده از حالت خصوصی می‌تواند پیش‌نویس را از بین ببرد. برای کد تمرین، اطلاعات محرمانه یا رمزها را وارد نکنید.</p>
-          <p class="course-muted" role="note">کد تمرین در محیط ایزوله اجرا می‌شود، اما حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند. دکمه بازنشانی فقط در صورت پاسخ‌گو بودن مرورگر عمل می‌کند؛ فقط کد محتوای آموزشی مورداعتماد را اجرا کنید.</p>
+          @if($labRuntime === 'web')
+            <p class="course-muted" role="note">کد JavaScript در iframe sandbox اجرا می‌شود؛ حلقه بی‌نهایت ممکن است زبانه را متوقف کند و بازنشانی آن توقف سخت اجرای CPU را تضمین نمی‌کند.</p>
+          @else
+            <p class="course-muted" role="note">کد در Worker جدا اجرا می‌شود؛ در صورت عبور از سقف زمانی، Worker terminate می‌شود. برای حفظ امنیت و پایداری، اطلاعات محرمانه یا رمزها را در کد قرار ندهید.</p>
+          @endif
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
