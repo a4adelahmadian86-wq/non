@@ -26,6 +26,26 @@
       <div class="store-panel"><p>در حال حاضر گواهی‌ای در انتظار تأیید مدرس نیست.</p></div>
     @endforelse
     {{ $certificates->links() }}
+
+    @if($issuedCertificates->isNotEmpty())
+      <div class="store-section-head" style="margin-top:30px">
+        <div><span class="eyebrow">مدیریت اعتبار</span><h2>گواهی‌های صادرشده و معتبر</h2><p>{{ $issuedCertificates->total() }} گواهی فعال</p></div>
+      </div>
+      @foreach($issuedCertificates as $issuedCertificate)
+        <article class="store-panel" style="display:grid;gap:12px;margin-bottom:14px">
+          <div><strong>{{ $issuedCertificate->issued_to_name }}</strong><small> · {{ $issuedCertificate->user?->mobile ?? 'شماره همراه در دسترس نیست' }}</small></div>
+          <p>شماره گواهی: <strong dir="ltr">{{ $issuedCertificate->certificate_number }}</strong> · تاریخ صدور: {{ $issuedCertificate->issued_at?->format('Y/m/d H:i') ?? '—' }}</p>
+          <p><a href="{{ route('store.course.certificate.verify', $issuedCertificate->verification_code) }}" target="_blank" rel="noopener noreferrer">مشاهده نتیجه استعلام عمومی</a></p>
+          <form method="post" action="{{ route('admin.store.course.certificates.revoke', [$product, $issuedCertificate]) }}" style="display:grid;gap:8px" onsubmit="return confirm('ابطال گواهی غیرقابل بازگشت است. دلیل را بررسی کرده‌اید و از ابطال مطمئن هستید؟')">
+            @csrf
+            <label for="certificate-revoke-reason-{{ $issuedCertificate->id }}">دلیل ابطال (در سابقه مدیریتی ثبت می‌شود)</label>
+            <textarea id="certificate-revoke-reason-{{ $issuedCertificate->id }}" name="reason" rows="2" maxlength="500" required placeholder="دلیل مستند ابطال را بنویسید..."></textarea>
+            <button type="submit" class="store-outline-btn">ابطال گواهی</button>
+          </form>
+        </article>
+      @endforeach
+      {{ $issuedCertificates->links() }}
+    @endif
   </div>
 </section>
 @endsection
