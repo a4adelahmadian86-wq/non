@@ -1570,6 +1570,45 @@ class StoreCourseLearningTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_lesson_shows_structurally_scanned_resources_after_audited_manual_override(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('structural-override-course');
+        $this->grantCourse($user, $product);
+
+        $product->update(['metadata' => [
+            'publication_workflow' => [
+                'manual_structural_scan_override' => true,
+                'manual_structural_scan_override_by' => $user->id,
+                'manual_structural_scan_override_at' => now()->toISOString(),
+                'manual_structural_scan_override_reason' => 'بررسی دستی مدیر و تأیید منابع دوره',
+            ],
+        ]]);
+
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'course-resources/structural-override.pdf',
+            'original_name' => 'structural-override.pdf',
+            'mime' => 'application/pdf',
+            'size_bytes' => 128,
+            'sha256' => str_repeat('a', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'structural',
+            'scan_engine' => 'farast_static_v1',
+            'scanned_at' => now(),
+        ]);
+
+        $this->actingAs($user)
+            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->assertOk()
+            ->assertViewHas('lesson', fn ($loadedLesson): bool => $loadedLesson->resources->contains('id', $file->id));
+    }
+
 
     public function test_lesson_with_course_discussion_is_archived_to_preserve_lesson_context(): void
     {

@@ -400,6 +400,36 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         ]);
     }
 
+    public function test_structurally_scanned_files_need_an_audited_manual_override_before_delivery(): void
+    {
+        Storage::fake('private');
+        $user = $this->makeUser('09123456783');
+        [$product, $file] = $this->makeProduct('structural-delivery-product');
+        [$libraryItem] = $this->makeDownload($user, $product, $file);
+
+        $file->update(['scan_status' => 'structural']);
+
+        // Without the audited manager override, a structurally-scanned file
+        // must not be issued even when the product is published.
+        $this->actingAs($user)
+            ->post(route('library.download.issue', $libraryItem))
+            ->assertNotFound();
+
+        $product->update(['metadata' => [
+            'publication_workflow' => [
+                'manual_structural_scan_override' => true,
+                'manual_structural_scan_override_by' => $user->id,
+                'manual_structural_scan_override_at' => now()->toISOString(),
+                'manual_structural_scan_override_reason' => 'بررسی دستی مدیر و تأیید محتوا',
+            ],
+        ]]);
+
+        $response = $this->post(route('library.download.issue', $libraryItem))->assertOk();
+        $url = $response->json('url');
+        $this->assertIsString($url);
+        $this->get($url)->assertOk();
+    }
+
     public function test_download_limit_stops_at_ten_successful_streams(): void
     {
         Storage::fake('private');

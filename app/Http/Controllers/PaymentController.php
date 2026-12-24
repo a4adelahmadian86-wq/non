@@ -259,11 +259,11 @@ class PaymentController extends Controller
                                 ->first()
                             : $product->files()->where('purpose', 'product_download')
                                 ->where('is_active', true)
-                                ->whereIn('scan_status', ['clean', 'legacy'])
+                                ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product, true))
                                 ->orderByDesc('is_primary')
                                 ->first();
 
-                        if (! $file || ! $file->is_active || ! in_array($file->scan_status, ['clean', 'legacy'], true)) {
+                        if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
                             throw new \RuntimeException('فایل اصلی محصول پس از اسکن امنیتی برای تحویل آماده نیست.');
                         }
 

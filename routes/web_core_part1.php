@@ -147,6 +147,8 @@ Route::get('/reset-password',[AuthController::class,'resetPasswordForm'])->name(
 Route::post('/reset-password',[AuthController::class,'resetPassword'])->middleware('throttle:10,10')->name('password.update');
 Route::get('/login/email/mobile',[AuthController::class,'emailMobileForm'])->name('login.email.mobile');
 Route::post('/login/email/mobile',[AuthController::class,'requestEmailMobileOtp'])->middleware('throttle:5,10')->name('login.email.mobile.request');
+Route::post('/login/email/mobile/verify',[AuthController::class,'verifyEmailMobileOtp'])->middleware('throttle:10,10')->name('login.email.mobile.verify');
+Route::get('/readiness', \App\Http\Controllers\ReadinessController::class)->name('readiness');
 Route::post('/logout',[AuthController::class,'logout'])->middleware('auth')->name('logout');
 
 Route::middleware('auth')->group(function () {

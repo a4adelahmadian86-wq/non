@@ -108,6 +108,10 @@ class StoreController extends Controller
             ->where('slug', $slug)
             ->firstOrFail();
 
+        if (! app(\App\Services\ProductPublicationReadiness::class)->hasManualStructuralScanOverride($product)) {
+            $product->setRelation('files', $product->files->reject(fn ($file) => $file->scan_status === 'structural')->values());
+        }
+
         $smartOffer = null;
         if ($request->user()) {
             app(MarketingSignalService::class)->record($request->user(), 'product_viewed', (int) $product->id);
@@ -508,6 +512,10 @@ class StoreController extends Controller
                 ->where('is_primary', true)->where('is_active', true)->whereIn('scan_status', ['clean', 'structural'])->orderByDesc('id'),
         ])->published()->where('slug', $slug)->firstOrFail();
 
+        if (! app(\App\Services\ProductPublicationReadiness::class)->hasManualStructuralScanOverride($product)) {
+            $product->setRelation('files', $product->files->reject(fn ($file) => $file->scan_status === 'structural')->values());
+        }
+
         $user = request()->user();
         $samplePreviews = $product->previews->where('access_level', '!=', 'full')->values();
         $hasReaderEntitlement = $user
@@ -826,7 +834,7 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->whereIn('scan_status', ['clean', 'structural'])
+            ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product))
             ->firstOrFail();
         $document = $file->document()->first();
         abort_unless(
@@ -948,7 +956,7 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->whereIn('scan_status', ['clean', 'structural'])
+            ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product))
             ->firstOrFail();
         $document = $file->document;
         if ($document) {
@@ -1044,7 +1052,7 @@ class StoreController extends Controller
             ->where('purpose', 'product_download')
             ->where('is_primary', true)
             ->where('is_active', true)
-            ->whereIn('scan_status', ['clean', 'structural'])
+            ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product))
             ->firstOrFail();
         abort_unless(
             (int) $document->product_id === (int) $product->id
