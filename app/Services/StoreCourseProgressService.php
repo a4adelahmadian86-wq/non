@@ -4,6 +4,9 @@ namespace App\Services;
 
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
+use App\Models\StoreCourseLiveSession;
 use Illuminate\Support\Collection;
 
 class StoreCourseProgressService
@@ -29,6 +32,64 @@ class StoreCourseProgressService
         return now()->greaterThanOrEqualTo(
             $enrollment->starts_at->copy()->addDays((int) $lesson->drip_after_days)
         );
+    }
+
+    /**
+     * Return a learner-facing reason when a lesson has required completion
+     * evidence that has not yet been recorded.
+     *
+     * Text, article, video, audio and file lessons retain their existing
+     * learner-confirmed completion behavior. Practical labs and explicitly
+     * linked live sessions require their canonical review/attendance records.
+     */
+    public function completionBlockReason(StoreCourseEnrollment $enrollment, StoreCourseLesson $lesson): ?string
+    {
+        $activity = StoreCourseLabActivity::query()
+            ->where('lesson_id', $lesson->id)
+            ->where('course_id', $enrollment->course_id)
+            ->where('is_active', true)
+            ->first();
+
+        if ($activity) {
+            $latestSubmission = StoreCourseLabSubmission::query()
+                ->where('activity_id', $activity->id)
+                ->where('enrollment_id', $enrollment->id)
+                ->with('review')
+                ->orderByDesc('revision')
+                ->first();
+
+            if (
+                ! $latestSubmission
+                || (int) $latestSubmission->activity_version !== (int) $activity->current_version
+                || $latestSubmission->review?->decision !== 'accepted'
+            ) {
+                return 'برای تکمیل این جلسه، آخرین ارسال از نسخه فعلی تمرین باید توسط مدرس پذیرفته شود.';
+            }
+        }
+
+        if ($lesson->lesson_type === 'live') {
+            $linkedSessions = StoreCourseLiveSession::query()
+                ->where('course_id', $enrollment->course_id)
+                ->where('lesson_id', $lesson->id);
+
+            // Older course-level live sessions may intentionally have no
+            // lesson link. Preserve their existing manual completion behavior.
+            if ((clone $linkedSessions)->exists()) {
+                $attendedCompletedSession = (clone $linkedSessions)
+                    ->where('status', StoreCourseLiveSession::STATUS_COMPLETED)
+                    ->where('ends_at', '<=', now())
+                    ->whereHas('attendance', fn ($query) => $query
+                        ->where('enrollment_id', $enrollment->id)
+                        ->whereIn('status', ['present', 'late']))
+                    ->exists();
+
+                if (! $attendedCompletedSession) {
+                    return 'تکمیل این جلسه پس از پایان کلاس و ثبت حضور شما توسط مدرس امکان‌پذیر است.';
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
