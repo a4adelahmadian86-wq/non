@@ -50,6 +50,12 @@ class CourseLabFileSet
         }
 
         if ($json === null || trim($json) === '') {
+            if (strlen($legacySource) > self::MAX_FILE_BYTES) {
+                throw ValidationException::withMessages([
+                    $errorField => 'حجم فایل شروع تمرین نباید از ۵۰ کیلوبایت بیشتر باشد.',
+                ]);
+            }
+
             return [$entrypoint => $legacySource];
         }
 
