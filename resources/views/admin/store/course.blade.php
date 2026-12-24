@@ -22,6 +22,9 @@
       @if($courseAuthorization->allows(auth()->user(), 'courses.reports.view'))
         <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.reports',$product) }}">گزارش عملکرد دوره</a>
       @endif
+      @if($courseAuthorization->allows(auth()->user(), 'courses.reports.view'))
+        <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.content-access',$product) }}">تاریخچه دسترسی محتوای دوره</a>
+      @endif
       @if($courseAuthorization->allows(auth()->user(), 'courses.certificates.approve'))
         <a class="store-outline-btn" href="{{ route($routePrefix.'.store.course.certificates.pending',$product) }}">صف تأیید گواهی‌ها</a>
       @endif

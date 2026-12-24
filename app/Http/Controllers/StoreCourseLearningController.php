@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseContentAccessEvent;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLessonProgress;
 use App\Models\StoreCourseLessonAnnotation;
@@ -18,6 +19,8 @@ use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\HeaderUtils;
@@ -163,6 +166,48 @@ class StoreCourseLearningController extends Controller
         return response()->json(['ok' => true, 'completed' => (bool) $progress->completed_at]);
     }
 
+    private function recordContentAccessEvent(
+        Request $request,
+        StoreCourseEnrollment $enrollment,
+        StoreProduct $product,
+        StoreCourseLesson $lesson,
+        StoreProductFile $file,
+        string $accessType
+    ): void {
+        $sessionKey = hash('sha256', $request->session()->getId());
+
+        try {
+            $trackedSession = null;
+            if (Schema::hasTable('farast_account_sessions')) {
+                $trackedSession = DB::table('farast_account_sessions')
+                    ->where('user_id', $request->user()->id)
+                    ->where('session_key', $sessionKey)
+                    ->first(['device_key_hash', 'device_label']);
+            }
+
+            StoreCourseContentAccessEvent::query()->create([
+                'enrollment_id' => $enrollment->id,
+                'product_id' => $product->id,
+                'lesson_id' => $lesson->id,
+                'resource_id' => $file->id,
+                'session_key' => $sessionKey,
+                'device_key_hash' => $trackedSession?->device_key_hash,
+                'device_label' => $trackedSession?->device_label,
+                'access_type' => $accessType,
+                'delivery_policy' => $file->delivery_policy ?: 'legacy',
+                'content_bytes' => max(0, (int) $file->size_bytes),
+                'accessed_at' => now(),
+            ]);
+        } catch (\Throwable $exception) {
+            // Access logging must not make an otherwise authorized lesson unavailable.
+            Log::warning('Course content access event could not be recorded.', [
+                'product_id' => $product->id,
+                'resource_id' => $file->id,
+                'exception' => get_class($exception),
+            ]);
+        }
+    }
+
     public function resource(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file, StorageManager $storage, StoreCourseProgressService $courseProgress)
     {
         $enrollment = $this->enrollment($request, $product);
@@ -199,6 +244,8 @@ class StoreCourseLearningController extends Controller
         $contentDisposition = $downloadable
             ? HeaderUtils::makeDisposition('attachment', $downloadName, $downloadFallback)
             : ($inline ? 'inline' : 'attachment');
+        $this->recordContentAccessEvent($request, $enrollment, $product, $lesson, $file, $inline ? 'stream' : 'download');
+
         return response()->stream(function () use ($temporary) {
             $stream = fopen($temporary, 'rb');
             try {
