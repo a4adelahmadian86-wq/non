@@ -83,15 +83,22 @@ class AdminCourseController extends Controller
             'certificate_min_attendance_percent' => 'sometimes|required|integer|min:0|max:100',
             'certificate_requires_instructor_approval' => 'sometimes|boolean',
             'drip_enabled' => 'nullable|boolean',
+            'default_media_delivery_policy' => ['sometimes', 'required', Rule::in(['legacy', 'stream_only', 'downloadable'])],
         ]);
 
+        $defaultMediaPolicy = $data['default_media_delivery_policy'] ?? data_get($course->settings, 'default_media_delivery_policy', 'legacy');
+        unset($data['default_media_delivery_policy']);
+        $course->settings = array_merge((array) $course->settings, [
+            'default_media_delivery_policy' => $defaultMediaPolicy,
+        ]);
         $data['certificate_enabled'] = $request->boolean('certificate_enabled');
         if ($request->has('certificate_requires_instructor_approval')) {
             $data['certificate_requires_instructor_approval'] = $request->boolean('certificate_requires_instructor_approval');
         }
         $data['drip_enabled'] = $request->boolean('drip_enabled');
-        $course->update($data);
-        $this->audit('store.course.settings_updated', $product, ['course_id' => $course->id]);
+        $course->fill($data);
+        $course->save();
+        $this->audit('store.course.settings_updated', $product, ['course_id' => $course->id, 'default_media_delivery_policy' => $defaultMediaPolicy]);
 
         return back()->with('status', 'تنظیمات دوره ذخیره شد.');
     }
@@ -237,6 +244,7 @@ class AdminCourseController extends Controller
                     'product_id' => $lockedProduct->id,
                     'course_lesson_id' => $lesson->id,
                     'purpose' => 'lesson_resource',
+                    'delivery_policy' => data_get($course->settings, 'default_media_delivery_policy', 'legacy'),
                     'version' => $lockedProduct->version,
                     'disk' => $managed['disk'],
                     'path' => $managed['path'],
@@ -332,11 +340,54 @@ class AdminCourseController extends Controller
 
             $lockedFile->update([
                 'purpose' => 'lesson_resource',
+                'delivery_policy' => 'legacy',
                 'course_lesson_id' => $lesson->id,
             ]);
         }, 3);
 
         return back()->with('status', 'منبع اولیه دوره به جلسه انتخاب‌شده متصل شد؛ فایل دوباره بارگذاری یا کپی نشد.');
+    }
+
+    public function updateResourceDeliveryPolicy(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file)
+    {
+        $course = $this->assertCourse($product);
+        abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
+        abort_unless(
+            (int) $file->product_id === (int) $product->id
+                && (int) $file->course_lesson_id === (int) $lesson->id
+                && $file->purpose === 'lesson_resource'
+                && $file->is_active,
+            404
+        );
+        abort_unless(
+            str_starts_with((string) $file->mime, 'video/') || str_starts_with((string) $file->mime, 'audio/'),
+            422,
+            'سیاست پخش/دریافت فقط برای منابع صوتی و ویدئویی قابل تنظیم است.'
+        );
+
+        $data = $request->validate([
+            'delivery_policy' => ['required', Rule::in(['legacy', 'stream_only', 'downloadable'])],
+        ]);
+
+        DB::transaction(function () use ($file, $data, $product, $lesson): void {
+            $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
+            abort_unless(
+                (int) $lockedFile->product_id === (int) $product->id
+                    && (int) $lockedFile->course_lesson_id === (int) $lesson->id
+                    && $lockedFile->purpose === 'lesson_resource'
+                    && $lockedFile->is_active,
+                404
+            );
+            $lockedFile->update($data);
+        }, 3);
+
+        $this->audit('store.course.resource_delivery_policy_updated', $product, [
+            'lesson_id' => $lesson->id,
+            'file_id' => $file->id,
+            'delivery_policy' => $data['delivery_policy'],
+        ]);
+
+        return back()->with('status', 'سیاست پخش و دریافت منبع ذخیره شد.');
     }
 
     public function deleteResource(StoreProduct $product, StoreCourseLesson $lesson, StoreProductFile $file, StorageManager $storage)
