@@ -65,11 +65,12 @@ test.describe('Course lab browser execution runtimes', () => {
 
       try {
         const files = {
-          'main.py': 'answer = 40\nfrom pathlib import Path\nprint(Path("data.txt").read_text())',
+          'main.py': 'import helper\nfrom pathlib import Path\nanswer = 40\nprint(Path("data.txt").read_text())\nprint(helper.answer())',
+          'helper.py': 'def answer():\n    return 2',
           'data.txt': 'loaded from a workspace file',
         };
         const first = await run(1, files['main.py'], files);
-        const second = await run(2, 'print(answer + 2)', files);
+        const second = await run(2, 'import helper\nprint(answer + helper.answer())', files);
         let networkError = '';
         try {
           await run(3, 'import js\nawait js.fetch("https://example.com")', files);
@@ -83,6 +84,7 @@ test.describe('Course lab browser execution runtimes', () => {
     });
 
     expect(result.first).toContain('loaded from a workspace file');
+    expect(result.first).toContain('2');
     expect(result.second).toContain('42');
     expect(result.networkError).toContain('Network access is disabled');
   });
