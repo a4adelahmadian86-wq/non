@@ -5,6 +5,7 @@ const MAX_FILES = 20;
 const MAX_FILE_BYTES = 50000;
 const MAX_TOTAL_BYTES = 200000;
 let pyodidePromise = null;
+let runtimeLoading = true;
 let outputState = { text: '', truncated: false };
 
 self.fetch = (input, init = {}) => {
@@ -15,7 +16,7 @@ self.fetch = (input, init = {}) => {
     return Promise.reject(new TypeError('Only runtime asset URLs are allowed during Python startup.'));
   }
   const url = new URL(rawUrl, self.location.href);
-  if (url.origin === self.location.origin && url.href.startsWith(runtimeBase)) {
+  if (runtimeLoading && url.origin === self.location.origin && url.href.startsWith(runtimeBase)) {
     return nativeFetch(input, { ...init, credentials: 'omit' });
   }
   return Promise.reject(new TypeError('Network access is disabled in this practice environment.'));
@@ -39,6 +40,7 @@ const loadRuntime = () => {
 };
 
 const disableNetworkAndBrowserStorage = () => {
+  runtimeLoading = false;
   self.fetch = () => Promise.reject(new TypeError('Network access is disabled in this practice environment.'));
   for (const name of ['XMLHttpRequest', 'WebSocket', 'WebSocketStream', 'EventSource', 'WebTransport', 'RTCPeerConnection', 'Worker', 'SharedWorker', 'BroadcastChannel', 'importScripts', 'indexedDB', 'caches']) {
     try {
