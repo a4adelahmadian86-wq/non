@@ -753,6 +753,18 @@ class StoreCourseLearningTest extends TestCase
             $this->assertSame('course_assessment_questions_locked_after_attempts', $exception->getMessage());
         }
 
+        foreach ([
+            fn () => $question->update(['prompt' => 'متن تغییر یافته']),
+            fn () => $question->delete(),
+        ] as $mutation) {
+            try {
+                $mutation();
+                $this->fail('Existing assessment questions must not be changed or deleted after attempts.');
+            } catch (\LogicException $exception) {
+                $this->assertSame('course_assessment_questions_locked_after_attempts', $exception->getMessage());
+            }
+        }
+
         $this->assertSame(1, $assessment->questions()->count());
         $this->assertSame('سؤال اولیه', $question->fresh()->prompt);
     }
