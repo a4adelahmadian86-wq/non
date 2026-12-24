@@ -612,7 +612,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $service->submit($attempt, $enrollment, [$question->id => 'yes']);
             $this->fail('A revoked entitlement must not submit an assessment attempt.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('assessment_enrollment_not_active', $exception->getMessage());
         }
 
@@ -621,7 +621,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $service->start($assessment, $enrollment);
             $this->fail('A revoked entitlement must not start another assessment attempt.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('assessment_enrollment_not_active', $exception->getMessage());
         }
 
