@@ -1,13 +1,13 @@
 'use strict';
 
-importScripts('/vendor/course-lab-runtime/sqljs/sql-wasm.js');
+importScripts(new URL('../vendor/course-lab-runtime/sqljs/sql-wasm.js', self.location.href).href);
 
 const MAX_DISPLAY_ROWS = 200;
 const MAX_RESULT_SETS = 10;
 const MAX_RESULT_COLUMNS = 10;
 const MAX_OUTPUT_CHARACTERS = 24000;
 const sqlRuntimeReady = initSqlJs({
-  locateFile: filename => new URL('/vendor/course-lab-runtime/sqljs/' + filename, self.location.origin).href,
+  locateFile: filename => new URL('../vendor/course-lab-runtime/sqljs/' + filename, self.location.href).href,
 });
 let database = null;
 const loadedCsvFiles = new Map();
