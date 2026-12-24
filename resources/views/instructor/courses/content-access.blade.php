@@ -51,7 +51,7 @@
       <div class="course-access-heading"><div><h2>تاریخچه ۳۰ روز اخیر</h2><p>هر ردیف نشان‌دهنده یک درخواست موفق برای دریافت یا پخش منبع است.</p></div></div>
       <div class="table-responsive">
         <table class="store-table">
-          <thead><tr><th>شناسه ثبت‌نام</th><th>درس و منبع</th><th>نوع دسترسی</th><th>سیاست منبع</th><th>دستگاه ثبت‌شده</th><th>حجم</th><th>زمان</th></tr></thead>
+          <thead><tr><th>شناسه ثبت‌نام</th><th>درس و منبع</th><th>نوع دسترسی</th><th>سیاست منبع</th><th>دستگاه ثبت‌شده</th><th>حجم منبع</th><th>زمان</th></tr></thead>
           <tbody>
             @forelse($events as $event)
               <tr>
