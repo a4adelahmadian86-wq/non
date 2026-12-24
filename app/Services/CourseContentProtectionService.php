@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Models\\StoreCourseEnrollment;
-use App\\Models\\User;
-use Illuminate\\Support\\Str;
+use App\Models\StoreCourseEnrollment;
+use App\Models\User;
+use Illuminate\Support\Str;
 use LogicException;
 
 class CourseContentProtectionService
