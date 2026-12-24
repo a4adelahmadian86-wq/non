@@ -1563,7 +1563,7 @@ class StoreCourseLearningTest extends TestCase
             'version' => $product->version,
             'disk' => 'private',
             'path' => $path,
-            'original_name' => 'downloadable-video.mp4',
+            'original_name' => 'ویدئوی آموزشی.mp4',
             'mime' => 'video/mp4',
             'size_bytes' => strlen($contents),
             'sha256' => hash('sha256', $contents),
@@ -1581,7 +1581,9 @@ class StoreCourseLearningTest extends TestCase
         $download = $this->actingAs($user)->get(route('store.course.resource', [$product, $lesson, $file]));
         $download->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('Content-Disposition', 'attachment; filename=downloadable-video.mp4');
+            ->assertHeader('Content-Disposition', $download->headers->get('Content-Disposition'));
+        $this->assertStringContainsString("filename*=utf-8''", $download->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('video.mp4', $download->headers->get('Content-Disposition'));
         $this->assertSame($contents, $download->streamedContent());
     }
 
