@@ -61,6 +61,7 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
         Route::post('/courses/{product}/course/lessons/{lesson}/resources', [AdminCourseController::class, 'uploadResource'])->middleware('throttle:10,10')->name('store.course.resources.upload');
         Route::post('/courses/{product}/course/lessons/{lesson}/resources/{file}/attach-intake', [AdminCourseController::class, 'attachIntakeResource'])->middleware('throttle:20,10')->name('store.course.resources.attach-intake');
         Route::delete('/courses/{product}/course/lessons/{lesson}/resources/{file}', [AdminCourseController::class, 'deleteResource'])->name('store.course.resources.delete');
+        Route::put('/courses/{product}/course/lessons/{lesson}/resources/{file}/delivery-policy', [AdminCourseController::class, 'updateResourceDeliveryPolicy'])->name('store.course.resources.delivery-policy');
 
         Route::get('/courses/{product}/course/labs/{lesson}', [AdminCourseLabController::class, 'edit'])->name('store.course.labs.edit');
         Route::put('/courses/{product}/course/labs/{lesson}', [AdminCourseLabController::class, 'update'])->middleware('throttle:20,10')->name('store.course.labs.update');
