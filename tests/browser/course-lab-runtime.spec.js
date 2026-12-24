@@ -43,12 +43,14 @@ test.describe('Course lab browser execution runtimes', () => {
           collisionError = error.message || String(error);
         }
         const preserved = await run(6, 'SELECT * FROM protected_table;', files);
+        const textLimited = await run(7, "SELECT printf('%30000s', 'x') AS large_text;", files);
         return {
           first: first.results,
           second: second.results,
           large: large.results,
           collisionError,
           preserved: preserved.results,
+          textLimited: textLimited.results,
         };
       } finally {
         worker.terminate();
@@ -58,11 +60,13 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.first).toHaveLength(1);
     expect(result.first[0].columns).toEqual(['name', 'score']);
     expect(result.first[0].values).toEqual([['Ada, Lovelace', '100'], ['Grace "Amazing" Hopper', '99']]);
-    expect(result.second[0].values).toEqual([['Ada, Lovelace', '101'], ['Grace "Amazing" Hopper', '99']]);
+    expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
     expect(result.large[0].values).toHaveLength(200);
     expect(result.large[0].truncated).toBe(true);
     expect(result.collisionError).toContain('conflicts with an existing SQL table');
     expect(result.preserved[0].values).toEqual([['kept']]);
+    expect(result.textLimited[0].values[0][0].length).toBeLessThan(30000);
+    expect(result.textLimited[0].truncated).toBe(true);
   });
 
   test('Python worker runs standard-library code, reads workspace files, preserves state, blocks network, and caps output', async ({ page }) => {
