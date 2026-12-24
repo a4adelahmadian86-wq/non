@@ -16,7 +16,8 @@
 - The watermark is applied to uploaded video playback in the NON/FARAST lesson page. External video URLs open in their provider's player and cannot receive this watermark from FARAST.
 - The watermark on audio is a visible attribution label, not an audio signal embedded in the recording.
 - Generic lesson attachments (such as PDF, Office documents, and archives) do not yet have personalized rendering/watermarking.
-- Per-course and per-resource download policy controls, concurrent-session/account-sharing detection, and a violation-review workflow are not implemented by this slice. No automatic account blocking or device limit is inferred.
+- FARAST already has a shared account-security layer that tracks authenticated devices/sessions and lets the account owner revoke or block a device. This course-content slice does not yet correlate individual resource playback with those existing session records, flag concurrent content use, or provide a course-specific violation-review workflow. No automatic account blocking or device limit is inferred.
+- Per-course and per-resource download policy controls are not implemented by this slice.
 - This slice does not add a paid DRM, transcoding, CDN, or video-hosting dependency.
 
 ## Required next work
