@@ -1,15 +1,25 @@
 @extends('layouts.admin')
 @section('admin-content')
-@php($routePrefix = $routePrefix ?? (request()->routeIs('instructor.*') ? 'instructor' : 'admin'))
-@php($defaultHtml = '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلام!</h1><p>تمرین خود را از اینجا شروع کنید.</p></html>')
-@php($defaultSql = "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\nSELECT * FROM learners;")
-@php($defaultPython = "def greet(name):\n    return f'سلام، {name}!'\n\nprint(greet('فراگیر'))")
-@php($requestedRuntime = old('runtime', $version?->runtime ?? 'web'))
-@php($labRuntime = in_array($requestedRuntime, ['web', 'sql', 'python'], true) ? $requestedRuntime : 'web')
-@php($labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime))
-@php($defaultEntryPointContent = match($labRuntime) { 'sql' => $defaultSql, 'python' => $defaultPython, default => $defaultHtml })
-@php($labFiles = old('starter_files_json') ? (json_decode(old('starter_files_json'), true) ?: []) : ($version?->starter_files ?: [$labEntryPoint => ($version?->starter_html ?? $defaultEntryPointContent)]))
-@if(!isset($labFiles[$labEntryPoint])) @php($labFiles = [$labEntryPoint => $defaultEntryPointContent] + $labFiles) @endif
+@php
+$routePrefix = $routePrefix ?? (request()->routeIs('instructor.*') ? 'instructor' : 'admin');
+$defaultHtml = '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلام!</h1><p>تمرین خود را از اینجا شروع کنید.</p></html>';
+$defaultSql = "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\nSELECT * FROM learners;";
+$defaultPython = "def greet(name):\n    return f'سلام، {name}!'\n\nprint(greet('فراگیر'))";
+$requestedRuntime = old('runtime', $version?->runtime ?? 'web');
+$labRuntime = in_array($requestedRuntime, ['web', 'sql', 'python'], true) ? $requestedRuntime : 'web';
+$labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime);
+$defaultEntryPointContent = match ($labRuntime) {
+    'sql' => $defaultSql,
+    'python' => $defaultPython,
+    default => $defaultHtml,
+};
+$labFiles = old('starter_files_json')
+    ? (json_decode(old('starter_files_json'), true) ?: [])
+    : ($version?->starter_files ?: [$labEntryPoint => ($version?->starter_html ?? $defaultEntryPointContent)]);
+if (! isset($labFiles[$labEntryPoint])) {
+    $labFiles = [$labEntryPoint => $defaultEntryPointContent] + $labFiles;
+}
+@endphp
 <section class="store-page" dir="rtl">
   <div class="store-container">
     <div class="store-section-head">
