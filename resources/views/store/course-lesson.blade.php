@@ -151,7 +151,15 @@ document.querySelectorAll('[data-course-video-fullscreen]').forEach((button) => 
       if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
       return;
     }
-    if (player.requestFullscreen) player.requestFullscreen().catch(() => {});
+    const fallbackFullscreen = () => {
+      const video = player.querySelector('video');
+      if (video && typeof video.webkitEnterFullscreen === 'function') video.webkitEnterFullscreen();
+    };
+    if (player.requestFullscreen) {
+      player.requestFullscreen().catch(fallbackFullscreen);
+    } else {
+      fallbackFullscreen();
+    }
   });
   document.addEventListener('fullscreenchange', () => {
     const active = document.fullscreenElement === player;
