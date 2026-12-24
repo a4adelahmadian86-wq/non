@@ -124,27 +124,31 @@ test.describe('Course lab browser execution runtimes', () => {
           networkError = error.message || String(error);
         }
         const largeOutput = await run(4, "print('x' * 40000)", files);
-        const spoofedResultAccepted = await new Promise(resolve => {
+        const spoofOutcome = await new Promise(resolve => {
           const id = 5;
           const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
+          let forgedMessageReceived = false;
           const cleanup = () => {
             clearTimeout(timeout);
             worker.removeEventListener('message', onMessage);
           };
           const onMessage = event => {
             const message = event.data || {};
+            if (message.id === id && message.type === 'result' && message.token === 'forged') {
+              forgedMessageReceived = true;
+            }
             if (message.id !== id || message.token !== token) return;
             if (message.type === 'result') {
               cleanup();
-              resolve(true);
+              resolve({ forgedMessageReceived, authenticatedResultAccepted: true });
             } else if (message.type === 'error') {
               cleanup();
-              resolve(false);
+              resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
             }
           };
           const timeout = setTimeout(() => {
             cleanup();
-            resolve(false);
+            resolve({ forgedMessageReceived, authenticatedResultAccepted: false });
           }, 500);
           worker.addEventListener('message', onMessage);
           worker.postMessage({
@@ -152,7 +156,7 @@ test.describe('Course lab browser execution runtimes', () => {
             id,
             token,
             files,
-            code: "import js\njs.self.postMessage({'type': 'result', 'id': 5, 'token': 'forged', 'output': 'spoofed'})\nwhile True:\n    pass",
+            code: "import js\\njs.self.postMessage({'type': 'result', 'id': 5, 'token': 'forged', 'output': 'spoofed'})\\nwhile True:\\n    pass",
           });
         });
         return {
@@ -163,7 +167,8 @@ test.describe('Course lab browser execution runtimes', () => {
           networkError,
           largeOutput: largeOutput.output,
           truncated: largeOutput.truncated,
-          spoofedResultAccepted,
+          forgedMessageReceived: spoofOutcome.forgedMessageReceived,
+          authenticatedResultAccepted: spoofOutcome.authenticatedResultAccepted,
         };
       } finally {
         worker.terminate();
@@ -178,6 +183,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.networkError).toContain('Network access is disabled');
     expect(result.truncated).toBe(true);
     expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
-    expect(result.spoofedResultAccepted).toBe(false);
+    expect(result.forgedMessageReceived).toBe(true);
+    expect(result.authenticatedResultAccepted).toBe(false);
   });
 });
