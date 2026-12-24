@@ -102,7 +102,7 @@ const inferColumnAffinity = (rows, index) => {
     .filter(value => value !== '');
   if (values.length === 0) return 'TEXT';
 
-  const numericPattern = /^-?(?:0|[1-9]\\d*)(?:\\.\\d+)?(?:[eE][+-]?\\d+)?$/;
+  const numericPattern = /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/;
   const allNumeric = values.every(value => {
     if (!numericPattern.test(value)) return false;
     const parsed = Number(value);
