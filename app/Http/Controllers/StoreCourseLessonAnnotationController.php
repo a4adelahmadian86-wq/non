@@ -62,7 +62,7 @@ class StoreCourseLessonAnnotationController extends Controller
             $bookmarked = $request->boolean('is_bookmarked');
             if ($note === '' && ! $bookmarked) {
                 StoreCourseLessonAnnotation::query()
-                    ->where('enrollment_id', $enrollment->id)
+                    ->where('enrollment_id', $lockedEnrollment->id)
                     ->where('lesson_id', $lesson->id)
                     ->delete();
 
