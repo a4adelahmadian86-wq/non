@@ -59,7 +59,7 @@ test.describe('Course lab browser execution runtimes', () => {
 
     expect(result.first).toHaveLength(1);
     expect(result.first[0].columns).toEqual(['name', 'score']);
-    expect(result.first[0].values).toEqual([['Ada, Lovelace', '100'], ['Grace "Amazing" Hopper', '99']]);
+    expect(result.first[0].values).toEqual([['Ada, Lovelace', 100], ['Grace "Amazing" Hopper', 99]]);
     expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
     expect(result.large[0].values).toHaveLength(200);
     expect(result.large[0].truncated).toBe(true);
