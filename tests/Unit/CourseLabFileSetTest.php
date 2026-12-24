@@ -77,7 +77,7 @@ class CourseLabFileSetTest extends TestCase
     {
         $this->expectException(ValidationException::class);
 
-        app(CourseLabFileSet::class)->normalize(str_repeat('x', CourseLabFileSet::MAX_JSON_CHARACTERS + 1));
+        app(CourseLabFileSet::class)->normalize(str_repeat('x', CourseLabFileSet::MAX_JSON_BYTES + 1));
     }
 
     public function test_multi_file_snapshot_rejects_more_than_twenty_files(): void
