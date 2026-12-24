@@ -6,7 +6,7 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
     <article class="store-panel course-lesson-content">
-      @if($lesson->video_url)<div class="course-external-media"><i class="fa-solid fa-circle-play"></i><span>محتوای ویدئویی این جلسه</span><a href="{{ $lesson->video_url }}" target="_blank" rel="noopener noreferrer">باز کردن پخش‌کننده امن در تب جدید</a></div>@endif
+      @if($lesson->video_url)<div class="course-external-media"><i class="fa-solid fa-circle-play"></i><span>محتوای ویدئویی این جلسه</span><a href="{{ $lesson->video_url }}" target="_blank" rel="noopener noreferrer">باز کردن پخش‌کننده خارجی</a><small>واترمارک اختصاصی FARAST فقط روی ویدئوهای میزبانی‌شده در این سامانه اعمال می‌شود.</small></div>@endif
       @if($lesson->content)<div class="body">{!! nl2br(e($lesson->content)) !!}</div>@endif
       @if($lesson->resources->isNotEmpty())
         <div class="course-lesson-resources">
@@ -15,15 +15,19 @@
             @php($resourceUrl = route('store.course.resource', [$product, $lesson, $resource]))
             @if(str_starts_with((string) $resource->mime, 'video/'))
               <div class="course-resource-media">
-                <video class="course-resource-video" controls preload="none" playsinline controlsList="nodownload" disablePictureInPicture aria-label="{{ $resource->original_name }}">
-                  <source src="{{ $resourceUrl }}" type="{{ $resource->mime }}">
-                  مرورگر شما از پخش این فایل ویدئویی پشتیبانی نمی‌کند.
-                </video>
+                <div class="course-resource-player">
+                  <video class="course-resource-video" controls preload="none" playsinline controlsList="nodownload nofullscreen noremoteplayback" disablePictureInPicture aria-label="{{ $resource->original_name }}">
+                    <source src="{{ $resourceUrl }}" type="{{ $resource->mime }}">
+                    مرورگر شما از پخش این فایل ویدئویی پشتیبانی نمی‌کند.
+                  </video>
+                  <div class="course-resource-watermark" aria-hidden="true"><span>{{ $contentWatermark['label'] }}</span></div>
+                  <button type="button" class="course-resource-fullscreen" data-course-video-fullscreen aria-label="نمایش تمام‌صفحه" title="نمایش تمام‌صفحه"><i class="fa-solid fa-expand"></i></button>
+                </div>
                 <div class="course-resource-meta">
                   <span>{{ $resource->original_name }}</span>
-                  <a href="{{ $resourceUrl }}" target="_blank" rel="noopener noreferrer">بازکردن پخش‌کننده در تب جدید</a>
                   <small>{{ number_format($resource->size_bytes/1024,1) }} KB</small>
                 </div>
+                <p class="course-resource-attribution">واترمارک اختصاصی این پخش: <bdi>{{ $contentWatermark['label'] }}</bdi></p>
               </div>
             @elseif(str_starts_with((string) $resource->mime, 'audio/'))
               <div class="course-resource-media">
@@ -33,9 +37,9 @@
                 </audio>
                 <div class="course-resource-meta">
                   <span>{{ $resource->original_name }}</span>
-                  <a href="{{ $resourceUrl }}" target="_blank" rel="noopener noreferrer">بازکردن پخش‌کننده در تب جدید</a>
                   <small>{{ number_format($resource->size_bytes/1024,1) }} KB</small>
                 </div>
+                <p class="course-resource-attribution">محتوای اختصاصی فراگیر: <bdi>{{ $contentWatermark['label'] }}</bdi></p>
               </div>
             @else
               <a href="{{ $resourceUrl }}"><i class="fa-solid fa-paperclip"></i> {{ $resource->original_name }} <small>{{ number_format($resource->size_bytes/1024,1) }} KB</small></a>
@@ -133,12 +137,28 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261107lesson1">
 <style>
-.course-lesson-page{max-width:980px}.course-lesson-content{padding:24px}.course-lesson-content .body{font-size:.88rem;line-height:2.1;color:#40536d;white-space:normal}.course-external-media{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px;background:#f4f8fd;border:1px solid var(--st-line);border-radius:12px;margin-bottom:18px}.course-external-media>i{font-size:1.5rem;color:var(--st-blue)}.course-external-media span{font-weight:800;font-size:.82rem;flex:1}.course-external-media a{color:var(--st-blue);font-size:.75rem}.course-lesson-resources{border-top:1px solid var(--st-line);margin-top:20px;padding-top:16px}.course-lesson-resources h2{font-size:.9rem}.course-lesson-resources a{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--st-line);border-radius:9px;text-decoration:none;color:var(--st-ink);margin-top:7px;font-size:.76rem}.course-lesson-resources small{margin-right:auto;color:var(--st-muted)}.course-resource-media{display:grid;gap:8px;padding:12px;margin-top:10px;border:1px solid var(--st-line);border-radius:12px;background:#f8fafc}.course-resource-video{display:block;width:100%;max-height:520px;background:#0b1220;border-radius:9px}.course-resource-audio{display:block;width:100%}.course-resource-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:.74rem}.course-resource-meta span{font-weight:700;overflow-wrap:anywhere}.course-resource-meta a{margin:0;padding:0;border:0;color:var(--st-blue);font-size:.72rem}.course-resource-meta small{margin-right:auto}.course-lesson-personal-notes{display:grid;gap:9px;border-top:1px solid var(--st-line);margin-top:20px;padding-top:18px}.course-lesson-personal-notes h2{font-size:.9rem;margin:0}.course-lesson-personal-notes>label{font-size:.75rem;color:var(--st-muted)}.course-lesson-personal-notes textarea{width:100%;min-height:110px;box-sizing:border-box;border:1px solid var(--st-line);border-radius:10px;padding:12px;font:inherit;line-height:1.9;resize:vertical}.course-bookmark-toggle{display:flex;align-items:center;gap:8px}.course-lesson-completion{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--st-line);margin-top:22px;padding-top:16px}.course-lesson-completion span{font-size:.75rem;color:var(--st-muted)}.course-lesson-completion button{border:0;border-radius:10px;background:#0f9f6e;color:#fff;padding:11px 16px;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}.course-lesson-completion button:disabled{opacity:.65;cursor:default}@media(max-width:600px){.course-lesson-content{padding:15px}}
+.course-lesson-page{max-width:980px}.course-lesson-content{padding:24px}.course-lesson-content .body{font-size:.88rem;line-height:2.1;color:#40536d;white-space:normal}.course-external-media{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:18px;background:#f4f8fd;border:1px solid var(--st-line);border-radius:12px;margin-bottom:18px}.course-external-media>i{font-size:1.5rem;color:var(--st-blue)}.course-external-media span{font-weight:800;font-size:.82rem;flex:1}.course-external-media a{color:var(--st-blue);font-size:.75rem}.course-lesson-resources{border-top:1px solid var(--st-line);margin-top:20px;padding-top:16px}.course-lesson-resources h2{font-size:.9rem}.course-lesson-resources a{display:flex;gap:8px;align-items:center;padding:10px;border:1px solid var(--st-line);border-radius:9px;text-decoration:none;color:var(--st-ink);margin-top:7px;font-size:.76rem}.course-lesson-resources small{margin-right:auto;color:var(--st-muted)}.course-resource-media{display:grid;gap:8px;padding:12px;margin-top:10px;border:1px solid var(--st-line);border-radius:12px;background:#f8fafc}.course-resource-player{position:relative;isolation:isolate;overflow:hidden;background:#0b1220;border-radius:9px}.course-resource-video{display:block;width:100%;max-height:520px;background:#0b1220;border-radius:9px}.course-resource-watermark{position:absolute;inset:0;z-index:2;overflow:hidden;pointer-events:none}.course-resource-watermark span{position:absolute;left:4%;top:8%;max-width:90%;padding:5px 9px;border:1px solid rgba(255,255,255,.24);border-radius:5px;background:rgba(0,0,0,.28);color:rgba(255,255,255,.76);font-size:clamp(10px,1.3vw,14px);font-weight:700;letter-spacing:.02em;text-shadow:0 1px 3px #000;white-space:nowrap;animation:course-resource-watermark-drift 30s ease-in-out infinite alternate}.course-resource-fullscreen{position:absolute;top:10px;left:10px;z-index:3;display:grid;place-items:center;width:34px;height:34px;border:1px solid rgba(255,255,255,.32);border-radius:8px;background:rgba(0,0,0,.48);color:#fff;cursor:pointer}.course-resource-player:fullscreen{display:flex;align-items:center;justify-content:center;width:100vw;height:100vh;background:#000}.course-resource-player:fullscreen .course-resource-video{width:100%;height:100%;max-height:100vh;object-fit:contain;border-radius:0}.course-resource-player:fullscreen .course-resource-watermark{position:absolute}.course-resource-attribution{margin:0;color:var(--st-muted);font-size:.68rem;line-height:1.7;overflow-wrap:anywhere}.course-resource-attribution bdi{font-weight:700;color:var(--st-ink)}@keyframes course-resource-watermark-drift{0%{left:4%;top:8%;transform:translate(0,0)}25%{left:96%;top:18%;transform:translate(-100%,0)}50%{left:96%;top:88%;transform:translate(-100%,-100%)}75%{left:4%;top:88%;transform:translate(0,-100%)}100%{left:50%;top:50%;transform:translate(-50%,-50%)}}@media(prefers-reduced-motion:reduce){.course-resource-watermark span{animation:none;left:4%;top:auto;bottom:8%;transform:none}}.course-resource-meta span{font-weight:700;overflow-wrap:anywhere}.course-resource-meta a{margin:0;padding:0;border:0;color:var(--st-blue);font-size:.72rem}.course-resource-meta small{margin-right:auto}.course-lesson-personal-notes{display:grid;gap:9px;border-top:1px solid var(--st-line);margin-top:20px;padding-top:18px}.course-lesson-personal-notes h2{font-size:.9rem;margin:0}.course-lesson-personal-notes>label{font-size:.75rem;color:var(--st-muted)}.course-lesson-personal-notes textarea{width:100%;min-height:110px;box-sizing:border-box;border:1px solid var(--st-line);border-radius:10px;padding:12px;font:inherit;line-height:1.9;resize:vertical}.course-bookmark-toggle{display:flex;align-items:center;gap:8px}.course-lesson-completion{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border-top:1px solid var(--st-line);margin-top:22px;padding-top:16px}.course-lesson-completion span{font-size:.75rem;color:var(--st-muted)}.course-lesson-completion button{border:0;border-radius:10px;background:#0f9f6e;color:#fff;padding:11px 16px;font:inherit;font-size:.75rem;font-weight:800;cursor:pointer}.course-lesson-completion button:disabled{opacity:.65;cursor:default}@media(max-width:600px){.course-lesson-content{padding:15px}}
 </style>
 
 @endpush
 @push('scripts')
 <script>
+document.querySelectorAll('[data-course-video-fullscreen]').forEach((button) => {
+  const player = button.closest('.course-resource-player');
+  if (!player) return;
+  button.addEventListener('click', () => {
+    if (document.fullscreenElement === player) {
+      if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      return;
+    }
+    if (player.requestFullscreen) player.requestFullscreen().catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const active = document.fullscreenElement === player;
+    button.setAttribute('aria-label', active ? 'خروج از تمام‌صفحه' : 'نمایش تمام‌صفحه');
+    button.title = active ? 'خروج از تمام‌صفحه' : 'نمایش تمام‌صفحه';
+  });
+});
 (()=> {
   const workspace = document.getElementById('courseLabFileWorkspace');
   const filesContainer = document.getElementById('courseLabFiles');
