@@ -1538,7 +1538,7 @@ class StoreCourseLearningTest extends TestCase
         try {
             $protection->watermarkFor($otherUser, $enrollment);
             $this->fail('A learner must not receive another enrollment watermark.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_watermark_enrollment_owner_mismatch', $exception->getMessage());
         }
     }
