@@ -1581,7 +1581,7 @@ class StoreCourseLearningTest extends TestCase
         $download = $this->actingAs($user)->get(route('store.course.resource', [$product, $lesson, $file]));
         $download->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
-            ->assertHeader('Content-Disposition', 'attachment; filename="downloadable-video.mp4"');
+            ->assertHeader('Content-Disposition', 'attachment; filename=downloadable-video.mp4');
         $this->assertSame($contents, $download->streamedContent());
     }
 
