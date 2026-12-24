@@ -1656,6 +1656,25 @@ class StoreCourseLearningTest extends TestCase
         $this->assertSame('sql', $sqlVersion->fresh()->runtime);
         $this->assertSame(2, (int) $activity->fresh()->current_version);
         $this->assertSame($submittedFiles, $submission->fresh()->source_files);
+
+        $pythonSubmissionFiles = [
+            'main.py' => "print('hello from Python')",
+            'notes.txt' => 'standard library only',
+        ];
+        $this->actingAs($learner)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $pythonSubmissionFiles['main.py'],
+                'source_files_json' => json_encode($pythonSubmissionFiles, JSON_THROW_ON_ERROR),
+                'activity_version' => 2,
+            ])
+            ->assertRedirect();
+
+        $pythonSubmission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->where('activity_version', 2)
+            ->firstOrFail();
+        $this->assertSame($pythonSubmissionFiles, $pythonSubmission->source_files);
+        $this->assertSame($pythonSubmissionFiles['main.py'], $pythonSubmission->source_html);
     }
 
 }
