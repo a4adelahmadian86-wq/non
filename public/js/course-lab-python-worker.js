@@ -88,7 +88,8 @@ const prepareWorkingDirectory = async (pyodide, files) => {
     + "importlib.invalidate_caches()\n"
     + "for _course_lab_module in " + JSON.stringify(moduleNames) + ":\n"
     + "    sys.modules.pop(_course_lab_module, None)\n";
-  await pyodide.runPythonAsync(prelude);
+  const preludeResult = await pyodide.runPythonAsync(prelude);
+  if (preludeResult && typeof preludeResult.destroy === 'function') preludeResult.destroy();
 };
 
 self.onmessage = async event => {
