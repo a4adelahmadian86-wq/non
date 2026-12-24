@@ -30,7 +30,7 @@ Supported runtime identifiers and entrypoints:
 - SQL executes in sql.js 1.17.0, a SQLite WebAssembly build, inside a dedicated Worker.
 - The database is in memory and persists between runs only while that Worker remains alive. Reset, timeout, page close or Worker termination discards the database.
 - A flat CSV file with a header row is imported as a table named after the filename without its \`.csv\` suffix. For example, \`learners.csv\` becomes table \`learners\`. CSV headers become column names; duplicate/blank headers are normalized to unique names.
-- CSV files are synchronized between runs: an unchanged file does not overwrite learner edits to its table; changed or removed files cause their owned tables to be rebuilt or removed.
+- CSV files are synchronized between runs: an unchanged file does not overwrite learner edits to its table; changed or removed files cause their owned tables to be rebuilt or removed. A new CSV file that would collide with a learner-created table is rejected rather than dropping that table.
 - Result display is bounded to 200 rows total, 20 result sets and 50 columns. BLOB values are represented by a short byte-count label.
 - SQLite is intended for SQL fundamentals and small local datasets. It is not MySQL, PostgreSQL, a remote database, a shared database, or evidence of production database performance.
 - The execution watchdog is 10 seconds after the Worker reports ready; SQL runtime loading has a separate 15-second bound.
