@@ -90,6 +90,7 @@ Route::middleware(['auth','admin','admin.section:store','throttle:120,1'])->pref
     Route::post('/store/{product}/course/lessons/{lesson}/resources',[AdminCourseController::class,'uploadResource'])->middleware('throttle:10,10')->name('store.course.resources.upload');
     Route::post('/store/{product}/course/lessons/{lesson}/resources/{file}/attach-intake',[AdminCourseController::class,'attachIntakeResource'])->middleware('throttle:20,10')->name('store.course.resources.attach-intake');
     Route::delete('/store/{product}/course/lessons/{lesson}/resources/{file}',[AdminCourseController::class,'deleteResource'])->name('store.course.resources.delete');
+    Route::put('/store/{product}/course/lessons/{lesson}/resources/{file}/delivery-policy',[AdminCourseController::class,'updateResourceDeliveryPolicy'])->name('store.course.resources.delivery-policy');
     Route::post('/store/{product}/course/lessons/{lesson}/resources/{file}/review',[AdminProductSupervisorController::class,'reviewCourseResource'])->middleware('throttle:5,10')->name('store.course.resources.review');
 
     Route::post('/store/categories',[AdminStoreController::class,'storeCategory'])->name('store.categories.store');
