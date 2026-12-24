@@ -940,7 +940,7 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('localStorage.setItem(storageKey', false)
             ->assertSee('data-draft-source="submission"', false)
             ->assertSee('پس از ثبت موفق ارسال پاک خواهد شد')
-            ->assertSee('حلقه بی‌نهایت یا مصرف بیش‌ازحد منابع ممکن است مرورگر را متوقف کند');
+            ->assertSee('حلقه بی‌نهایت ممکن است زبانه را متوقف کند');
     }
 
 
@@ -1546,7 +1546,7 @@ class StoreCourseLearningTest extends TestCase
         ];
         $encodedFiles = json_encode($files, JSON_THROW_ON_ERROR);
         $this->assertGreaterThan(250000, strlen($encodedFiles));
-        $this->assertLessThanOrEqual(CourseLabFileSet::MAX_JSON_CHARACTERS, strlen($encodedFiles));
+        $this->assertLessThanOrEqual(CourseLabFileSet::MAX_JSON_BYTES, strlen($encodedFiles));
 
         $this->actingAs($user)
             ->post(route('store.course.lab.submit', [$product, $lesson]), [
