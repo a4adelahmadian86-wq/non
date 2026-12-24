@@ -1581,11 +1581,11 @@ class StoreCourseLearningTest extends TestCase
         $admin = $this->makeUser();
         [$product, $course, , $lesson] = $this->makeCourse('browser-lab-sql-runtime');
         $starterFiles = [
-            'main.sql' => "CREATE TABLE learners (name TEXT NOT NULL);\\nINSERT INTO learners VALUES ('Ada');",
-            'seed.csv' => "name\\nAda\\n",
+            'main.sql' => "CREATE TABLE learners (name TEXT NOT NULL);\nINSERT INTO learners VALUES ('Ada');",
+            'seed.csv' => "name\nAda\n",
         ];
 
-        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین SQL',
             'runtime' => 'sql',
             'device_requirement' => 'any',
@@ -1595,7 +1595,7 @@ class StoreCourseLearningTest extends TestCase
             'is_active' => '1',
         ]);
         $request->setUserResolver(fn () => $admin);
-        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($request, $product, $lesson);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
 
         $activity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->firstOrFail();
         $sqlVersion = StoreCourseLabActivityVersion::query()
@@ -1613,7 +1613,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
         $this->grantCourse($learner, $product);
         $submittedFiles = [
-            'main.sql' => "CREATE TABLE scores (score INTEGER);\\nINSERT INTO scores VALUES (100);\\nSELECT * FROM scores;",
+            'main.sql' => "CREATE TABLE scores (score INTEGER);\nINSERT INTO scores VALUES (100);\nSELECT * FROM scores;",
             'notes.txt' => 'SQLite',
         ];
 
@@ -1635,7 +1635,7 @@ class StoreCourseLearningTest extends TestCase
             'main.py' => "print('hello from Python')",
             'notes.txt' => 'Python 3.14',
         ];
-        $nextRequest = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $nextRequest = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین Python',
             'runtime' => 'python',
             'device_requirement' => 'any',
@@ -1645,7 +1645,7 @@ class StoreCourseLearningTest extends TestCase
             'is_active' => '1',
         ]);
         $nextRequest->setUserResolver(fn () => $admin);
-        app(\\App\\Http\\Controllers\\AdminCourseLabController::class)->update($nextRequest, $product, $lesson);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($nextRequest, $product, $lesson);
 
         $pythonVersion = StoreCourseLabActivityVersion::query()
             ->where('activity_id', $activity->id)
