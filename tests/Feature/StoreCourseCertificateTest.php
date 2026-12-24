@@ -254,6 +254,12 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertNotNull($revoked->revoked_at);
         $this->assertSame('احراز تخلف مستند در فرایند صدور گواهی', $revoked->revocation_reason);
 
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.certificates.pending', $product))
+            ->assertOk()
+            ->assertSee('گواهی‌های ابطال‌شده')
+            ->assertSee('احراز تخلف مستند در فرایند صدور گواهی');
+
         $this->get(route('store.course.certificate.verify', $certificate->verification_code))
             ->assertOk()
             ->assertSee('گواهی ابطال‌شده')
