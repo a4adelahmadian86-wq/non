@@ -491,6 +491,12 @@ class CourseInstructorAccessTest extends TestCase
         ]);
 
         $this->actingAs($instructor)
+            ->get(route('instructor.store.course.edit', $product))
+            ->assertOk()
+            ->assertSee('سیاست پیش‌فرض پخش منابع صوتی و ویدئویی')
+            ->assertSee('سیاست این منبع');
+
+        $this->actingAs($instructor)
             ->put(route('instructor.store.course.update', $product), [
                 'subtitle' => 'زیرعنوان',
                 'instructor_name' => 'مدرس سیاست محتوا',
