@@ -9,11 +9,11 @@ class StoreCourseContentAccessEvent extends Model
 {
     protected static function booted(): void
     {
-        static::updating(function (): void {
+        static::updating(function (StoreCourseContentAccessEvent $event): void {
             throw new LogicException('course_content_access_events_are_immutable');
         });
 
-        static::deleting(function (): void {
+        static::deleting(function (StoreCourseContentAccessEvent $event): void {
             throw new LogicException('course_content_access_events_are_immutable');
         });
     }
