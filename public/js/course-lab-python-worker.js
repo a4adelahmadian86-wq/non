@@ -85,6 +85,7 @@ const prepareWorkingDirectory = async (pyodide, files) => {
     .filter(name => /^[A-Za-z_][A-Za-z0-9_]*$/.test(name));
   const prelude = "import importlib, os, sys\n"
     + "os.chdir('/course')\n"
+    + "if '/course' not in sys.path: sys.path.insert(0, '/course')\n"
     + "importlib.invalidate_caches()\n"
     + "for _course_lab_module in " + JSON.stringify(moduleNames) + ":\n"
     + "    sys.modules.pop(_course_lab_module, None)\n";
