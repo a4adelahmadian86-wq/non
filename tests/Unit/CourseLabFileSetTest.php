@@ -72,4 +72,38 @@ class CourseLabFileSetTest extends TestCase
             'INDEX.HTML' => '<h1>Wrong casing</h1>',
         ], JSON_THROW_ON_ERROR));
     }
+
+    public function test_multi_file_snapshot_rejects_more_than_twenty_files(): void
+    {
+        $files = ['index.html' => '<h1>Project</h1>'];
+        for ($i = 1; $i <= CourseLabFileSet::MAX_FILES; $i++) {
+            $files["file-{$i}.txt"] = 'content';
+        }
+
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(json_encode($files, JSON_THROW_ON_ERROR));
+    }
+
+    public function test_multi_file_snapshot_rejects_unsupported_extensions(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(json_encode([
+            'index.html' => '<h1>Project</h1>',
+            'program.py' => 'print("not enabled")',
+        ], JSON_THROW_ON_ERROR));
+    }
+
+    public function test_multi_file_snapshot_enforces_total_size_limit(): void
+    {
+        $files = ['index.html' => str_repeat('a', 45000)];
+        foreach (['one.css', 'two.css', 'three.css', 'four.css'] as $name) {
+            $files[$name] = str_repeat('b', 45000);
+        }
+
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(json_encode($files, JSON_THROW_ON_ERROR));
+    }
 }
