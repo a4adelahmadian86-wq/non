@@ -166,12 +166,20 @@ class CourseLessonCompletionEvidenceTest extends TestCase
             'feedback' => 'Accepted',
             'reviewed_at' => now()->subSeconds(30),
         ]);
+        $activity->update(['current_version' => 2]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'title' => 'Practical exercise revision',
+            'starter_html' => '<p>Updated start</p>',
+            'created_by' => $user->id,
+        ]);
 
         $second = StoreCourseLabSubmission::create([
             'activity_id' => $activity->id,
             'enrollment_id' => $enrollment->id,
             'user_id' => $user->id,
-            'activity_version' => 1,
+            'activity_version' => 2,
             'revision' => 2,
             'source_html' => '<p>Updated attempt</p>',
             'source_files' => ['index.html' => '<p>Updated attempt</p>'],
