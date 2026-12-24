@@ -14,7 +14,7 @@
           <div class="course-panel-title"><div><span>تمرین عملی در مرورگر · نسخه {{ $labVersion->version }}</span><h2>{{ $labVersion->title }}</h2></div></div>
           @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
-          @php($labRuntime = is_string($labVersion->runtime ?? 'web') && array_key_exists($labVersion->runtime ?? 'web', \\App\\Services\\CourseLabFileSet::ENTRYPOINTS) ? ($labVersion->runtime ?? 'web') : 'web')
+          @php($labRuntime = is_string($labVersion->runtime ?? 'web') && array_key_exists($labVersion->runtime ?? 'web', \App\Services\CourseLabFileSet::ENTRYPOINTS) ? ($labVersion->runtime ?? 'web') : 'web')
           @php($labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime))
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
