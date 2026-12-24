@@ -93,7 +93,7 @@ if (! isset($labFiles[$labEntryPoint])) {
   const runtimeHelp = document.getElementById('courseLabRuntimeHelp');
   if (!form || !files || !hidden || !legacy || !add || !runtimeSelect) return;
 
-  const entrypoints = @json(\\App\\Services\\CourseLabFileSet::ENTRYPOINTS);
+  const entrypoints = @json(\App\Services\CourseLabFileSet::ENTRYPOINTS);
   const defaults = {
     web: '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلام!</h1><p>تمرین خود را از اینجا شروع کنید.</p></html>',
     sql: "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\nSELECT * FROM learners;",
