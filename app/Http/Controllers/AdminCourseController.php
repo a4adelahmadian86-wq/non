@@ -240,11 +240,13 @@ class AdminCourseController extends Controller
                 : (((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider');
             DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus, $scanStatus, $securityFailureCode, $course) {
                 $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+                $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+                $isMediaResource = str_starts_with((string) $inspection['mime'], 'video/') || str_starts_with((string) $inspection['mime'], 'audio/');
                 $resource = StoreProductFile::create([
                     'product_id' => $lockedProduct->id,
                     'course_lesson_id' => $lesson->id,
                     'purpose' => 'lesson_resource',
-                    'delivery_policy' => data_get($course->settings, 'default_media_delivery_policy', 'legacy'),
+                    'delivery_policy' => $isMediaResource ? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'legacy') : 'legacy',
                     'version' => $lockedProduct->version,
                     'disk' => $managed['disk'],
                     'path' => $managed['path'],
@@ -377,6 +379,11 @@ class AdminCourseController extends Controller
                     && $lockedFile->purpose === 'lesson_resource'
                     && $lockedFile->is_active,
                 404
+            );
+            abort_unless(
+                str_starts_with((string) $lockedFile->mime, 'video/') || str_starts_with((string) $lockedFile->mime, 'audio/'),
+                422,
+                'سیاست پخش/دریافت فقط برای منابع صوتی و ویدئویی قابل تنظیم است.'
             );
             $lockedFile->update($data);
         }, 3);
