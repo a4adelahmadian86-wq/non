@@ -48,11 +48,12 @@
         <label>مدت اعتبار دسترسی (روز)<input type="number" min="1" name="access_duration_days" value="{{ old('access_duration_days',$course->access_duration_days) }}" placeholder="خالی = بدون انقضا"></label>
         <label>سیاست پیش‌فرض پخش منابع صوتی و ویدئویی
           <select name="default_media_delivery_policy">
-            @foreach(['legacy'=>'رفتار فعلی (سازگاری با منابع قدیمی)','stream_only'=>'فقط پخش آنلاین (بدون مسیر دانلود)','downloadable'=>'دریافت فایل مجاز'] as $policy=>$label)
+            @foreach(['legacy'=>'رفتار فعلی (سازگاری با منابع قدیمی)','stream_only'=>'فقط پخش آنلاین (بدون دکمه دریافت)','downloadable'=>'دریافت فایل مجاز'] as $policy=>$label)
               <option value="{{ $policy }}" @selected(old('default_media_delivery_policy',data_get($course->settings,'default_media_delivery_policy','legacy'))===$policy)>{{ $label }}</option>
             @endforeach
           </select>
         </label>
+        <small class="course-wide">حالت «فقط پخش آنلاین» مسیر دریافت در رابط کاربری را غیرفعال می‌کند؛ این قابلیت DRM نیست و ضبط صفحه یا استخراج فنی مرورگر را به‌طور قطعی متوقف نمی‌کند.</small>
         <label>حداقل تکمیل برای گواهی (%)<input type="number" min="1" max="100" name="certificate_min_completion_percent" value="{{ old('certificate_min_completion_percent',$course->certificate_min_completion_percent) }}"></label>
         <label>حداقل حضور در کلاس زنده برای گواهی (%)<input type="number" min="0" max="100" name="certificate_min_attendance_percent" value="{{ old('certificate_min_attendance_percent',$course->certificate_min_attendance_percent) }}"></label>
       </div>
