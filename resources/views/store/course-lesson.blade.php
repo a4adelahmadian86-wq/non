@@ -182,7 +182,7 @@
       localStorage.removeItem(storageKey);
     } else if (workspace.dataset.hasOldInput !== '1') {
       const saved = localStorage.getItem(storageKey);
-      if (saved !== null && saved.length <= 250000) {
+      if (saved !== null && saved.length <= 1250000) {
         const map = JSON.parse(saved);
         if (map && typeof map === 'object' && !Array.isArray(map) && typeof map['index.html'] === 'string') {
           filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => {

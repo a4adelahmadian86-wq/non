@@ -9,6 +9,7 @@ class CourseLabFileSet
     public const MAX_FILES = 20;
     public const MAX_FILE_BYTES = 50000;
     public const MAX_TOTAL_BYTES = 200000;
+    public const MAX_JSON_CHARACTERS = 1250000;
 
     /**
      * Decode and validate a browser-lab file map. Keys are flat filenames;

@@ -19,6 +19,7 @@ use App\Models\StoreProductFile;
 use App\Models\Wallet;
 use App\Models\StoreOrderItem;
 use App\Models\User;
+use App\Services\CourseLabFileSet;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\WorkflowEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1468,6 +1469,54 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('لطفاً ساختار عنوان را اصلاح کنید.');
     }
 
+
+    public function test_browser_lab_submission_accepts_json_escaped_files_within_file_size_limits(): void
+    {
+        $user = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-json-expansion');
+        $this->grantCourse($user, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین با محتوای دارای escape',
+            'starter_html' => '<h1>شروع</h1>',
+            'created_by' => $user->id,
+        ]);
+
+        // JSON.stringify expands each quote into two characters. The raw files
+        // remain within the 200 KB policy while the encoded JSON exceeds 250 KB.
+        $quotedContent = str_repeat('"', 50000);
+        $files = [
+            'index.html' => $quotedContent,
+            'one.js' => $quotedContent,
+            'two.css' => $quotedContent,
+        ];
+        $encodedFiles = json_encode($files, JSON_THROW_ON_ERROR);
+        $this->assertGreaterThan(250000, strlen($encodedFiles));
+        $this->assertLessThanOrEqual(CourseLabFileSet::MAX_JSON_CHARACTERS, strlen($encodedFiles));
+
+        $this->actingAs($user)
+            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+                'source_html' => $files['index.html'],
+                'source_files_json' => $encodedFiles,
+                'activity_version' => 1,
+            ])
+            ->assertRedirect();
+
+        $submission = StoreCourseLabSubmission::query()
+            ->where('activity_id', $activity->id)
+            ->firstOrFail();
+
+        $this->assertSame($files, $submission->source_files);
+        $this->assertSame($files['index.html'], $submission->source_html);
+    }
 
     public function test_browser_lab_authoring_and_submission_preserve_multiple_files(): void
     {
