@@ -1,4 +1,7 @@
-const postWorkerMessage = self.postMessage.bind(self);
+let runtimePort = null;
+const postWorkerMessage = message => {
+  if (runtimePort) runtimePort.postMessage(message);
+};
 const runtimeBase = new URL('../vendor/course-lab-runtime/pyodide/', self.location.href).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
@@ -106,7 +109,7 @@ const prepareWorkingDirectory = async (pyodide, files) => {
   if (preludeResult && typeof preludeResult.destroy === 'function') preludeResult.destroy();
 };
 
-self.onmessage = async event => {
+const handleRun = async event => {
   const data = event.data || {};
   if (data.type !== 'run') return;
 
@@ -152,3 +155,12 @@ self.onmessage = async event => {
     });
   }
 };
+
+self.addEventListener('message', event => {
+  if (!event.isTrusted || runtimePort) return;
+  const data = event.data || {};
+  if (data.type !== 'course-lab-init' || !event.ports || !event.ports[0]) return;
+  runtimePort = event.ports[0];
+  runtimePort.addEventListener('message', handleRun);
+  runtimePort.start();
+});
