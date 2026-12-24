@@ -1,6 +1,9 @@
 'use strict';
 
-const postWorkerMessage = self.postMessage.bind(self);
+let runtimePort = null;
+const postWorkerMessage = message => {
+  if (runtimePort) runtimePort.postMessage(message);
+};
 
 importScripts(new URL('../vendor/course-lab-runtime/sqljs/sql-wasm.js', self.location.href).href);
 
@@ -177,7 +180,7 @@ const syncCsvFiles = (db, files) => {
   }
 };
 
-self.onmessage = async event => {
+const handleRun = async event => {
   const data = event.data || {};
   if (data.type !== 'run') return;
 
@@ -220,3 +223,12 @@ self.onmessage = async event => {
     });
   }
 };
+
+self.addEventListener('message', event => {
+  if (!event.isTrusted || runtimePort) return;
+  const data = event.data || {};
+  if (data.type !== 'course-lab-init' || !event.ports || !event.ports[0]) return;
+  runtimePort = event.ports[0];
+  runtimePort.addEventListener('message', handleRun);
+  runtimePort.start();
+});
