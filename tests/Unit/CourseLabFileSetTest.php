@@ -114,6 +114,13 @@ class CourseLabFileSetTest extends TestCase
         app(CourseLabFileSet::class)->normalize(json_encode($files, JSON_THROW_ON_ERROR));
     }
 
+    public function test_unknown_runtime_is_rejected(): void
+    {
+        $this->expectException(ValidationException::class);
+
+        app(CourseLabFileSet::class)->normalize(null, 'code', 'starter_files_json', 'node');
+    }
+
     public function test_sql_runtime_accepts_sql_and_csv_files_with_main_sql_entrypoint(): void
     {
         $files = app(CourseLabFileSet::class)->normalize(json_encode([
