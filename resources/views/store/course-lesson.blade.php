@@ -15,7 +15,7 @@
           @if($labVersion->instructions)<div class="body">{!! nl2br(e($labVersion->instructions)) !!}</div>@endif
           @php($deviceLabels = ['any' => 'قابل استفاده روی هر دستگاه دارای مرورگر سازگار', 'tablet_or_larger' => 'نیازمند تبلت یا رایانه', 'desktop_recommended' => 'استفاده از رایانه پیشنهاد می‌شود', 'desktop_required' => 'برای انجام این فعالیت رایانه لازم است'])
           @php($labRuntime = in_array($labVersion->runtime ?? 'web', ['web', 'sql', 'python'], true) ? ($labVersion->runtime ?? 'web') : 'web')
-          @php($labEntryPoint = \\App\\Services\\CourseLabFileSet::entrypointForRuntime($labRuntime))
+          @php($labEntryPoint = \App\Services\CourseLabFileSet::entrypointForRuntime($labRuntime))
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
           @if($labRuntime === 'sql')
