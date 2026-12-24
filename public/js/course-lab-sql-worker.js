@@ -75,7 +75,17 @@ const uniqueHeaders = headers => {
   });
 };
 
-const importCsvFile = (db, filename, contents) => {
+const tableExists = (db, tableName) => {
+  const statement = db.prepare('SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?');
+  try {
+    statement.bind(['table', tableName]);
+    return statement.step();
+  } finally {
+    statement.free();
+  }
+};
+
+const importCsvFile = (db, filename, contents, replaceOwnedTable) => {
   const tableName = filename.replace(/\.csv$/i, '');
   const rows = parseCsv(contents);
   if (rows.length === 0 || rows[0].length === 0) {
@@ -84,13 +94,16 @@ const importCsvFile = (db, filename, contents) => {
 
   const headers = uniqueHeaders(rows[0]);
   const table = quoteIdentifier(tableName);
+  if (!replaceOwnedTable && tableExists(db, tableName)) {
+    throw new Error('CSV file ' + filename + ' conflicts with an existing SQL table. Rename the CSV file or the table.');
+  }
   const columns = headers.map(header => quoteIdentifier(header)).join(', ');
   const placeholders = headers.map(() => '?').join(', ');
   let statement = null;
 
   db.run('SAVEPOINT farast_csv_import');
   try {
-    db.run('DROP TABLE IF EXISTS ' + table);
+    if (replaceOwnedTable) db.run('DROP TABLE IF EXISTS ' + table);
     db.run('CREATE TABLE ' + table + ' (' + columns + ')');
     statement = db.prepare('INSERT INTO ' + table + ' VALUES (' + placeholders + ')');
     for (const sourceRow of rows.slice(1)) {
@@ -122,8 +135,10 @@ const syncCsvFiles = (db, files) => {
   }
 
   for (const [name, contents] of csvEntries) {
-    if (loadedCsvFiles.get(name) === contents) continue;
-    importCsvFile(db, name, contents);
+    const tableName = name.replace(/\\.csv$/i, '');
+    const isOwnedCsvTable = loadedCsvFiles.has(name);
+    if (isOwnedCsvTable && loadedCsvFiles.get(name) === contents && tableExists(db, tableName)) continue;
+    importCsvFile(db, name, contents, isOwnedCsvTable);
   }
 };
 
