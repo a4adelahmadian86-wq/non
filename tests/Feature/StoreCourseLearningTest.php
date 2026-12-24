@@ -1410,7 +1410,7 @@ class StoreCourseLearningTest extends TestCase
         $response->assertOk()
             ->assertHeader('Content-Type', 'video/mp4')
             ->assertHeader('Content-Disposition', 'inline')
-            ->assertHeader('Cache-Control', 'private, no-store, max-age=0');
+            ->assertHeader('Cache-Control', 'max-age=0, no-store, private');
         $this->assertSame($contents, $response->streamedContent());
     }
 
