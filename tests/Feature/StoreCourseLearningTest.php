@@ -20,6 +20,7 @@ use App\Models\Wallet;
 use App\Models\StoreOrderItem;
 use App\Models\User;
 use App\Services\CourseLabFileSet;
+use App\Services\CourseContentProtectionService;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\WorkflowEngine;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -1474,11 +1475,72 @@ class StoreCourseLearningTest extends TestCase
             ->assertSee('<video', false)
             ->assertSee('<audio', false)
             ->assertSee('preload="none"', false)
-            ->assertSee('controlsList="nodownload"', false)
+            ->assertSee('controlsList="nodownload nofullscreen noremoteplayback"', false)
             ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false)
             ->assertSee(route('store.course.resource', [$product, $lesson, $audio]), false)
             ->assertSee('lesson-video.mp4')
             ->assertSee('lesson-audio.mp3');
+    }
+
+    public function test_inline_course_video_has_stable_enrollment_specific_watermark(): void
+    {
+        $user = $this->makeUser();
+        $user->update(['name' => 'فراگیر واترمارک']);
+        [$product, , , $lesson] = $this->makeCourse('course-video-watermark');
+        $libraryItem = $this->grantCourse($user, $product);
+        $enrollment = StoreCourseEnrollment::query()
+            ->where('library_item_id', $libraryItem->id)
+            ->firstOrFail();
+
+        $protection = app(CourseContentProtectionService::class);
+        $watermark = $protection->watermarkFor($user, $enrollment);
+        $this->assertSame($watermark, $protection->watermarkFor($user, $enrollment));
+        $this->assertMatchesRegularExpression('/^[A-F0-9]{12}$/', $watermark['reference']);
+
+        $video = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'version' => $product->version,
+            'disk' => 'private',
+            'path' => 'course-resources/watermarked-video.mp4',
+            'original_name' => 'watermarked-video.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => 1024,
+            'sha256' => str_repeat('c', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+        ]);
+
+        $response = $this->actingAs($user)->get(route('store.course.lesson', [$product, $lesson]));
+
+        $response->assertOk()
+            ->assertSee('course-resource-watermark')
+            ->assertSee('data-course-video-fullscreen', false)
+            ->assertSee('controlsList="nodownload nofullscreen noremoteplayback"', false)
+            ->assertSee($watermark['label'])
+            ->assertSee(route('store.course.resource', [$product, $lesson, $video]), false);
+        $this->assertStringNotContainsString($user->mobile, $watermark['label']);
+
+        $otherUser = User::create([
+            'name' => 'فراگیر دوم',
+            'mobile' => '09123456780',
+            'password' => 'secret',
+        ]);
+        $otherLibraryItem = $this->grantCourse($otherUser, $product);
+        $otherEnrollment = StoreCourseEnrollment::query()
+            ->where('library_item_id', $otherLibraryItem->id)
+            ->firstOrFail();
+        $otherWatermark = $protection->watermarkFor($otherUser, $otherEnrollment);
+        $this->assertNotSame($watermark['reference'], $otherWatermark['reference']);
+
+        try {
+            $protection->watermarkFor($otherUser, $enrollment);
+            $this->fail('A learner must not receive another enrollment watermark.');
+        } catch (\LogicException $exception) {
+            $this->assertSame('course_watermark_enrollment_owner_mismatch', $exception->getMessage());
+        }
     }
 
     public function test_protected_course_video_resource_streams_inline_after_integrity_verification(): void

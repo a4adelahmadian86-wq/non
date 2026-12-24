@@ -13,6 +13,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
+use App\Services\CourseContentProtectionService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -71,7 +72,7 @@ class StoreCourseLearningController extends Controller
         return view('store.course-learning', compact('product', 'enrollment', 'sections', 'liveSessions', 'assessments', 'bookmarkedLessons', 'total', 'completed', 'progressPercent'));
     }
 
-    public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
+    public function lesson(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress, CourseContentProtectionService $contentProtection)
     {
         $enrollment = $this->enrollment($request, $product);
         abort_unless($lesson->section()->where('course_id', $enrollment->course_id)->exists() && $lesson->is_published, 404);
@@ -90,8 +91,9 @@ class StoreCourseLearningController extends Controller
             ->where('enrollment_id', $enrollment->id)
             ->where('lesson_id', $lesson->id)
             ->first();
+        $contentWatermark = $contentProtection->watermarkFor($request->user(), $enrollment);
 
-        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions'));
+        return view('store.course-lesson', compact('product', 'enrollment', 'lesson', 'progress', 'annotation', 'labActivity', 'labVersion', 'labSubmissions', 'contentWatermark'));
     }
 
     public function progress(Request $request, StoreProduct $product, StoreCourseLesson $lesson, StoreCourseProgressService $courseProgress)
