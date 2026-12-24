@@ -264,6 +264,24 @@ class StoreCourseCertificateTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_certificate_service_rejects_a_revoked_library_entitlement(): void
+    {
+        [, , , $lesson, $enrollment] = $this->fixture('certificate-revoked-entitlement');
+        $this->completeLesson($enrollment, $lesson);
+
+        StoreLibraryItem::query()->whereKey($enrollment->library_item_id)
+            ->update(['revoked_at' => now()]);
+
+        try {
+            app(StoreCourseCertificateService::class)->request($enrollment);
+            $this->fail('A revoked library entitlement must not issue a course certificate.');
+        } catch (ValidationException $exception) {
+            $this->assertArrayHasKey('certificate', $exception->errors());
+        }
+
+        $this->assertDatabaseCount('store_course_certificates', 0);
+    }
+
     public function test_certificate_request_rejects_an_enrollment_that_has_not_started(): void
     {
         [$user, $product, , , $enrollment] = $this->fixture('certificate-future-start');
