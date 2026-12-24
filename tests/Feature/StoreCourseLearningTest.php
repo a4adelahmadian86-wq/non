@@ -1135,6 +1135,52 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+    public function test_legacy_course_lab_authoring_request_preserves_existing_runtime(): void
+    {
+        $admin = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-legacy-runtime');
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین Python',
+            'runtime' => 'python',
+            'starter_html' => 'print("old")',
+            'starter_files' => ['main.py' => 'print("old")'],
+            'created_by' => $admin->id,
+        ]);
+
+        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+            'title' => 'تمرین Python به‌روزشده',
+            'device_requirement' => 'any',
+            'instructions' => 'فایل اصلی را اصلاح کنید.',
+            'starter_html' => 'print("new")',
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+
+        $response = app(\\App\\Http\\Controllers\\AdminCourseLabController::class)
+            ->update($request, $product, $lesson);
+
+        $this->assertSame(302, $response->getStatusCode());
+        $this->assertSame(2, (int) $activity->fresh()->current_version);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 2,
+            'runtime' => 'python',
+            'starter_html' => 'print("new")',
+        ]);
+        $this->assertSame(
+            ['main.py' => 'print("new")'],
+            $activity->fresh()->currentVersionRecord()->starter_files
+        );
+    }
+
     public function test_browser_lab_submission_rechecks_revoked_library_entitlement(): void
     {
         $user = $this->makeUser();
