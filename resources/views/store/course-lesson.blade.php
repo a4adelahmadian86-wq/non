@@ -107,19 +107,28 @@
   const sourceFilesInput = document.getElementById('courseLabSourceFilesJson');
   const legacyHtmlInput = document.getElementById('courseLabLegacyHtml');
   const frame = document.getElementById('courseLabPreview');
+  const output = document.getElementById('courseLabOutput');
   const run = document.getElementById('courseLabRun');
   const stop = document.getElementById('courseLabStop');
   const form = document.getElementById('courseLabSubmissionForm');
   const submit = form?.querySelector('button[type="submit"]');
   const deviceStatus = document.getElementById('courseLabDeviceStatus');
-  if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
+  if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !output || !run || !stop || !form || !submit || !deviceStatus) return;
 
+  const runtime = ['web', 'sql', 'python'].includes(workspace.dataset.runtime) ? workspace.dataset.runtime : 'web';
+  const entrypoint = workspace.dataset.entrypoint || ({web:'index.html',sql:'main.sql',python:'main.py'}[runtime]);
   const requirement = @json($labVersion?->device_requirement ?? 'any');
   const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
+  let isRunning = false;
+  let runtimeWorker = null;
+  let activeRunId = 0;
+  let loadTimer = null;
+  let executionTimer = null;
+
   const isCompatible = () => minWidth === 0 || window.matchMedia('(min-width: ' + minWidth + 'px)').matches;
   const updateDeviceGate = () => {
     const compatible = isCompatible();
-    run.disabled = !compatible;
+    run.disabled = !compatible || isRunning;
     submit.disabled = !compatible;
     if (!compatible) {
       deviceStatus.textContent = requirement === 'desktop_required'
@@ -133,35 +142,20 @@
   };
   updateDeviceGate();
   window.addEventListener('resize', updateDeviceGate);
-  form.addEventListener('submit', event => {
-    if (!isCompatible()) {
-      event.preventDefault();
-      updateDeviceGate();
-      return;
-    }
-    try { collectFiles(); } catch (error) {
-      event.preventDefault();
-      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
-    }
-  });
 
   const collectFiles = () => {
     const map = Object.create(null);
     const seenNames = new Set();
     const fields = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'));
-    if (fields.length < 1 || fields.length > 20) {
-      throw new Error('هر تمرین باید بین ۱ تا ۲۰ فایل داشته باشد.');
-    }
+    if (fields.length < 1 || fields.length > 20) throw new Error('هر تمرین باید بین ۱ تا ۲۰ فایل داشته باشد.');
     let totalBytes = 0;
     for (const field of fields) {
       const name = field.dataset.fileName;
-      if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name)) {
-        throw new Error('نام فایل معتبر نیست. فقط نام ساده با پسوند HTML، CSS، JS، JSON یا TXT مجاز است.');
+      if (typeof name !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name)) {
+        throw new Error('نام فایل معتبر نیست. پسوندهای HTML، CSS، JS، JSON، TXT، SQL، PY و CSV مجازند.');
       }
       const canonicalName = name.toLowerCase();
-      if (seenNames.has(canonicalName)) {
-        throw new Error('نام فایل‌ها نباید تکراری باشد؛ بزرگی و کوچکی حروف تفاوتی ندارد.');
-      }
+      if (seenNames.has(canonicalName)) throw new Error('نام فایل‌ها نباید تکراری باشد؛ بزرگی و کوچکی حروف تفاوتی ندارد.');
       seenNames.add(canonicalName);
       const contents = field.value;
       const bytes = new Blob([contents]).size;
@@ -170,13 +164,12 @@
       if (totalBytes > 200000) throw new Error('مجموع حجم فایل‌ها نباید از ۲۰۰ کیلوبایت بیشتر باشد.');
       map[name] = contents;
     }
-    if (typeof map['index.html'] !== 'string') {
-      throw new Error('فایل index.html با همین نام و حروف کوچک الزامی است.');
-    }
-    legacyHtmlInput.value = map['index.html'];
+    if (typeof map[entrypoint] !== 'string') throw new Error('فایل شروع ' + entrypoint + ' برای این محیط الزامی است.');
+    legacyHtmlInput.value = map[entrypoint];
     sourceFilesInput.value = JSON.stringify(map);
     return map;
   };
+
   const addFileField = (name, value = '') => {
     const label = document.createElement('label');
     label.dataset.fileField = '';
@@ -186,11 +179,16 @@
     const editor = document.createElement('textarea');
     editor.dataset.fileName = name; editor.rows = 12; editor.dir = 'ltr'; editor.spellcheck = false; editor.value = value;
     editor.style.cssText = 'width:100%;font-family:monospace;text-align:left';
-    const remove = document.createElement('button');
-    remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
-    label.append(title, editor, remove); filesContainer.append(label);
+    label.append(title, editor);
+    if (name !== entrypoint) {
+      const remove = document.createElement('button');
+      remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
+      label.append(remove);
+    }
+    filesContainer.append(label);
   };
-  const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
+
+  const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion + ':' + runtime;
   try {
     if (workspace.dataset.submissionSucceeded === '1') {
       localStorage.removeItem(storageKey);
@@ -198,15 +196,17 @@
       const saved = localStorage.getItem(storageKey);
       if (saved !== null && saved.length <= 1250000) {
         const map = JSON.parse(saved);
-        if (map && typeof map === 'object' && !Array.isArray(map) && typeof map['index.html'] === 'string') {
+        if (map && typeof map === 'object' && !Array.isArray(map) && typeof map[entrypoint] === 'string') {
           filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => {
-            if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName)) field.value = map[field.dataset.fileName];
+            if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName) && typeof map[field.dataset.fileName] === 'string') {
+              field.value = map[field.dataset.fileName];
+            }
           });
           Object.keys(map).forEach(name => {
             const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
               .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
             if (duplicateName) return;
-            if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || typeof map[name] !== 'string') return;
+            if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name) || typeof map[name] !== 'string') return;
             if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) return;
             addFileField(name, map[name]);
           });
@@ -216,17 +216,22 @@
   } catch (error) {
     // Storage restrictions or malformed drafts must not block the exercise.
   }
+
   const saveDraft = () => {
-    try { localStorage.setItem(storageKey, JSON.stringify(collectFiles())); }
+    let map;
+    try { map = collectFiles(); }
+    catch (error) { deviceStatus.textContent = error.message || 'ساختار فایل‌ها معتبر نیست.'; return; }
+    try { localStorage.setItem(storageKey, JSON.stringify(map)); }
     catch (error) { deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.'; }
   };
+
   document.getElementById('courseLabAddFile')?.addEventListener('click', () => {
-    const name = window.prompt('نام فایل با پسوند مجاز (برای نمونه styles.css یا app.js):');
+    const name = window.prompt('نام فایل با پسوند مجاز (HTML, CSS, JS, JSON, TXT, SQL, PY یا CSV):');
     if (!name) return;
     const duplicateName = Array.from(filesContainer.querySelectorAll('textarea[data-file-name]'))
       .some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
-    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || duplicateName) {
-      window.alert('نام فایل معتبر نیست یا با نام فایل دیگری (بدون توجه به بزرگی حروف) تکرار شده است.'); return;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name) || duplicateName) {
+      window.alert('نام فایل معتبر نیست یا با نام فایل دیگری تکرار شده است.'); return;
     }
     if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) { window.alert('حداکثر ۲۰ فایل مجاز است.'); return; }
     addFileField(name); saveDraft();
@@ -236,9 +241,9 @@
     const button = event.target.closest('[data-remove-file]');
     if (button) { button.closest('[data-file-field]')?.remove(); saveDraft(); }
   });
+
   const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
-  const render = () => {
-    const map = collectFiles();
+  const renderWebPreview = map => {
     let html = map['index.html'];
     const linkedCss = new Set();
     html = html.replace(/<link\b[^>]*href=["']([^"']+\.css)["'][^>]*>/gi, (tag, href) => {
@@ -258,20 +263,133 @@
     const baseStyle = '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</sty' + 'le>';
     if (/<html\b/i.test(html)) {
       const headAssets = policy + baseStyle + inlineCss;
-      if (/<head\b[^>]*>/i.test(html)) {
-        html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
-      } else {
-        html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
-      }
+      if (/<head\b[^>]*>/i.test(html)) html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
+      else html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
       frame.srcdoc = html;
     } else {
       frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + baseStyle + inlineCss + '</head><body>' + html + '</body></html>';
     }
   };
-  run.addEventListener('click', render);
-  stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
-  // Reset is best-effort; a non-yielding infinite loop may freeze the browser renderer.
+
+  const formatSqlResults = results => {
+    if (!Array.isArray(results) || results.length === 0) return 'دستور SQL اجرا شد؛ خروجی جدولی ندارد.';
+    return results.map((result, index) => {
+      const lines = [(result.columns || []).join(' | ')];
+      (result.values || []).forEach(row => lines.push(row.map(value => value === null ? 'NULL' : String(value)).join(' | ')));
+      if (result.truncated) lines.push('… ادامه ردیف‌ها برای جلوگیری از خروجی بسیار بزرگ نمایش داده نشد.');
+      return 'نتیجه ' + (index + 1) + '\n' + lines.join('\n');
+    }).join('\n\n');
+  };
+
+  const clearRuntimeTimers = () => {
+    if (loadTimer) clearTimeout(loadTimer);
+    if (executionTimer) clearTimeout(executionTimer);
+    loadTimer = null;
+    executionTimer = null;
+  };
+  const terminateRuntimeWorker = () => {
+    clearRuntimeTimers();
+    if (runtimeWorker) runtimeWorker.terminate();
+    runtimeWorker = null;
+    isRunning = false;
+    updateDeviceGate();
+  };
+  const ensureRuntimeWorker = () => {
+    if (runtimeWorker) return runtimeWorker;
+    runtimeWorker = runtime === 'python'
+      ? new Worker('/js/course-lab-python-worker.js', { type: 'module' })
+      : new Worker('/js/course-lab-sql-worker.js');
+    runtimeWorker.onmessage = event => {
+      const data = event.data || {};
+      if (data.id !== activeRunId) return;
+      if (data.type === 'loading') {
+        output.textContent = runtime === 'python' ? 'در حال بارگذاری Python 3.14…' : 'در حال آماده‌سازی SQLite…';
+        return;
+      }
+      if (data.type === 'ready') {
+        if (loadTimer) clearTimeout(loadTimer);
+        loadTimer = null;
+        executionTimer = setTimeout(() => {
+          if (data.id !== activeRunId) return;
+          terminateRuntimeWorker();
+          output.textContent = 'زمان اجرای مجاز تمام شد؛ Worker متوقف شد. برای اجرای دوباره، کد را اصلاح کنید.';
+        }, 10000);
+        return;
+      }
+      if (data.type === 'result') {
+        clearRuntimeTimers();
+        isRunning = false;
+        run.disabled = !isCompatible();
+        output.textContent = runtime === 'sql' ? formatSqlResults(data.results) : (data.output || 'اجرا انجام شد؛ خروجی متنی تولید نشد.');
+        return;
+      }
+      if (data.type === 'error') {
+        clearRuntimeTimers();
+        isRunning = false;
+        run.disabled = !isCompatible();
+        output.textContent = (data.output ? data.output + '\n' : '') + (data.error || 'خطای اجرا');
+      }
+    };
+    runtimeWorker.onerror = event => {
+      const message = event.message || 'بارگذاری محیط اجرا ناموفق بود.';
+      terminateRuntimeWorker();
+      output.textContent = message;
+    };
+    return runtimeWorker;
+  };
+
+  const executeRuntime = code => {
+    activeRunId += 1;
+    const id = activeRunId;
+    isRunning = true;
+    run.disabled = true;
+    output.textContent = runtime === 'python' ? 'در حال آماده‌سازی Python 3.14…' : 'در حال آماده‌سازی SQLite…';
+    try {
+      const worker = ensureRuntimeWorker();
+      loadTimer = setTimeout(() => {
+        if (id !== activeRunId) return;
+        terminateRuntimeWorker();
+        output.textContent = 'بارگذاری محیط اجرا بیش از حد طول کشید؛ Worker متوقف شد.';
+      }, runtime === 'python' ? 60000 : 15000);
+      worker.postMessage({ type: 'run', id, code });
+    } catch (error) {
+      terminateRuntimeWorker();
+      output.textContent = error.message || 'ساخت محیط اجرا ناموفق بود.';
+    }
+  };
+
+  const render = () => {
+    const map = collectFiles();
+    if (runtime === 'web') renderWebPreview(map);
+    else executeRuntime(map[entrypoint]);
+  };
+  run.addEventListener('click', () => {
+    if (!isCompatible()) { updateDeviceGate(); return; }
+    try { render(); } catch (error) { deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.'; }
+  });
+  stop.addEventListener('click', () => {
+    if (runtime === 'web') {
+      frame.srcdoc = '<!doctype html><html><body></body></html>';
+    } else {
+      activeRunId += 1;
+      terminateRuntimeWorker();
+      output.textContent = 'محیط اجرا بازنشانی شد؛ اجرای بعدی از یک محیط تازه آغاز می‌شود.';
+    }
+  });
+  form.addEventListener('submit', event => {
+    if (!isCompatible()) {
+      event.preventDefault();
+      updateDeviceGate();
+      return;
+    }
+    try { collectFiles(); } catch (error) {
+      event.preventDefault();
+      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
+    }
+  });
+  window.addEventListener('pagehide', terminateRuntimeWorker, { once: true });
 })();
+
 </script>
 <script>
 (()=>{const button=document.getElementById('completeLesson');if(!button)return;button.addEventListener('click',async()=>{button.disabled=true;const label=button.innerHTML;button.innerHTML='در حال ثبت...';try{const response=await fetch(button.dataset.url,{method:'POST',headers:{'X-CSRF-TOKEN':document.querySelector('meta[name="csrf-token"]')?.content||'','Accept':'application/json','Content-Type':'application/json'},body:JSON.stringify({completed:true})});const data=await response.json();if(!response.ok||!data.ok)throw new Error(data.message||'ثبت پیشرفت انجام نشد.');button.innerHTML='<i class="fa-solid fa-check"></i> تکمیل شده';}catch(error){button.disabled=false;button.innerHTML=label;alert(error.message||'خطا در ثبت پیشرفت');}});})();
