@@ -90,6 +90,59 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame($user->id, $second->fresh()->user_id);
     }
 
+    public function test_live_session_schedule_is_frozen_after_attendance_but_replay_and_completion_remain_available(): void
+    {
+        [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-history-freeze');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه دارای سابقه حضور',
+            'starts_at' => now()->addHour(),
+            'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+        app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $learner->id);
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.live-sessions.update', [$product, $session]), [
+                'lesson_id' => $lesson->id,
+                'title' => 'جلسه دارای سابقه حضور',
+                'description' => null,
+                'starts_at' => now()->addDays(2)->setTimezone('Asia/Tehran')->format('Y-m-d\\TH:i'),
+                'ends_at' => now()->addDays(2)->addHour()->setTimezone('Asia/Tehran')->format('Y-m-d\\TH:i'),
+                'timezone' => 'Asia/Tehran',
+                'meeting_url' => null,
+                'recording_url' => null,
+                'capacity' => null,
+                'status' => StoreCourseLiveSession::STATUS_COMPLETED,
+            ])
+            ->assertStatus(409);
+
+        try {
+            $session->update(['starts_at' => now()->addDays(3)]);
+            $this->fail('A session schedule must not change after attendance has been recorded.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_live_session_details_locked_after_attendance', $exception->getMessage());
+        }
+
+        $session->update([
+            'recording_url' => 'https://meet.example.test/replay',
+            'status' => StoreCourseLiveSession::STATUS_COMPLETED,
+        ]);
+        $this->assertSame(StoreCourseLiveSession::STATUS_COMPLETED, $session->fresh()->status);
+        $this->assertSame('https://meet.example.test/replay', $session->fresh()->recording_url);
+
+        try {
+            $session->update(['status' => StoreCourseLiveSession::STATUS_CANCELLED]);
+            $this->fail('A completed attended session must not be retroactively cancelled.');
+        } catch (\\LogicException $exception) {
+            $this->assertSame('course_live_session_status_transition_invalid_after_attendance', $exception->getMessage());
+        }
+    }
+
     public function test_attendance_is_rejected_when_enrollment_expired_before_session(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
