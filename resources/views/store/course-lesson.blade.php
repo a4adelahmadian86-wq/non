@@ -19,9 +19,9 @@
           @php($latestLabSubmission = $labSubmissions->first())
           <p class="course-muted">سازگاری دستگاه: {{ $deviceLabels[$labVersion->device_requirement] ?? 'سازگاری دستگاه مشخص نشده است' }}</p>
           @if($labRuntime === 'sql')
-            <p class="course-muted">محیط SQLite در مرورگر شما و داخل Web Worker اجرا می‌شود. پایگاه داده موقت و حافظه‌ای است و با بازنشانی یا بستن صفحه از بین می‌رود.</p>
+            <p class="course-muted">محیط SQLite در مرورگر و داخل Web Worker اجرا می‌شود. CSVهای دارای سرستون به جدول‌هایی با نام فایل تبدیل می‌شوند؛ پایگاه داده موقت است و با بازنشانی یا بستن صفحه از بین می‌رود.</p>
           @elseif($labRuntime === 'python')
-            <p class="course-muted">محیط Python 3.14 با کتابخانه استاندارد در Web Worker اجرا می‌شود. نصب بسته‌های اضافی و دسترسی شبکه غیرفعال است؛ وضعیت متغیرها تا زمان بازنشانی محیط حفظ می‌شود.</p>
+            <p class="course-muted">محیط Python 3.14 با کتابخانه استاندارد در Web Worker اجرا می‌شود. فایل‌های جانبی در پوشه /course قابل خواندن و import هستند؛ نصب بسته‌های اضافی و دسترسی شبکه غیرفعال است و وضعیت متغیرها تا بازنشانی حفظ می‌شود.</p>
           @else
             <p class="course-muted">پیش‌نمایش HTML/CSS/JavaScript در iframe ایزوله مرورگر اجرا می‌شود؛ خروجی مرورگر به‌تنهایی نمره یا مدرک معتبر محسوب نمی‌شود.</p>
           @endif
