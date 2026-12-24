@@ -64,9 +64,17 @@ class StoreCourseCertificateController extends Controller
                 ->orderByDesc('issued_at')
                 ->paginate(25, ['*'], 'issued_page')
             : collect();
+        $revokedCertificates = $request->routeIs('admin.*')
+            ? StoreCourseCertificate::query()
+                ->where('course_id', $course->id)
+                ->where('status', StoreCourseCertificate::STATUS_REVOKED)
+                ->with(['user', 'revoker'])
+                ->orderByDesc('revoked_at')
+                ->paginate(25, ['*'], 'revoked_page')
+            : collect();
         $routePrefix = $request->routeIs('instructor.*') ? 'instructor' : 'admin';
 
-        return view('instructor.courses.certificates', compact('product', 'course', 'certificates', 'issuedCertificates', 'routePrefix'));
+        return view('instructor.courses.certificates', compact('product', 'course', 'certificates', 'issuedCertificates', 'revokedCertificates', 'routePrefix'));
     }
 
     public function approve(
