@@ -156,7 +156,7 @@ test.describe('Course lab browser execution runtimes', () => {
             id,
             token,
             files,
-            code: "import js\\njs.self.postMessage({'type': 'result', 'id': 5, 'token': 'forged', 'output': 'spoofed'})\\nwhile True:\\n    pass",
+            code: "import js\njs.self.postMessage({'type': 'result', 'id': 5, 'token': 'forged', 'output': 'spoofed'})\nwhile True:\n    pass",
           });
         });
         return {
