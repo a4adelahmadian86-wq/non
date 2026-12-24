@@ -11,6 +11,7 @@ This module extends the existing course catalog and enrollment model. It does no
 - Attempt creation is serialized under database locks and enforces the configured attempt limit.
 - Objective answers are scored server-side; written answers enter a manual-review queue. Correct-answer data is hidden from normal question serialization.
 - Submitted attempts preserve their answers, score and pass result as history. Attempts awaiting manual review allow exactly one controlled transition to a final graded state.
+- Once any learner attempt exists, the assessment's question set is frozen even if the assessment is later unpublished. Question creation, edits, deletion, or reassignment are rejected so manual grading and certificate snapshots cannot silently change against a different question set. Material changes require creating a new assessment.
 - Time-limited attempts that are submitted after expiry are finalized as failed rather than left permanently active.
 - Assessment routes reuse the existing authentication, product, course, enrollment, and canonical authorization records.
 - Manual written-answer review is available to store managers and to assigned instructors through the instructor workspace. Instructor access is scoped to the exact assigned course and the relevant active permission; it does not grant global store management.
