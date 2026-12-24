@@ -111,8 +111,8 @@ class StoreCourseLiveSessionTest extends TestCase
                 'lesson_id' => $lesson->id,
                 'title' => 'جلسه دارای سابقه حضور',
                 'description' => null,
-                'starts_at' => now()->addDays(2)->setTimezone('Asia/Tehran')->format('Y-m-d\\TH:i'),
-                'ends_at' => now()->addDays(2)->addHour()->setTimezone('Asia/Tehran')->format('Y-m-d\\TH:i'),
+                'starts_at' => now()->addDays(2)->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'ends_at' => now()->addDays(2)->addHour()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
                 'timezone' => 'Asia/Tehran',
                 'meeting_url' => null,
                 'recording_url' => null,
@@ -124,10 +124,11 @@ class StoreCourseLiveSessionTest extends TestCase
         try {
             $session->update(['starts_at' => now()->addDays(3)]);
             $this->fail('A session schedule must not change after attendance has been recorded.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_live_session_details_locked_after_attendance', $exception->getMessage());
         }
 
+        $session->refresh();
         $session->update([
             'recording_url' => 'https://meet.example.test/replay',
             'status' => StoreCourseLiveSession::STATUS_COMPLETED,
@@ -138,7 +139,7 @@ class StoreCourseLiveSessionTest extends TestCase
         try {
             $session->update(['status' => StoreCourseLiveSession::STATUS_CANCELLED]);
             $this->fail('A completed attended session must not be retroactively cancelled.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_live_session_status_transition_invalid_after_attendance', $exception->getMessage());
         }
     }
