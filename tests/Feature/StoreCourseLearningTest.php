@@ -712,12 +712,12 @@ class StoreCourseLearningTest extends TestCase
         $libraryItem = $this->grantCourse($learner, $product);
         $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
 
-        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+        $assessment = \App\\Models\\StoreCourseAssessment::create([
             'course_id' => $course->id,
             'title' => 'آزمون دارای سابقه',
             'is_published' => true,
         ]);
-        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+        $question = \App\\Models\\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id,
             'prompt' => 'سؤال اولیه',
             'question_type' => 'single_choice',
@@ -726,7 +726,7 @@ class StoreCourseLearningTest extends TestCase
             'points' => 1,
         ]);
 
-        app(\\App\\Services\\StoreCourseAssessmentService::class)->start($assessment, $enrollment);
+        app(\App\\Services\\StoreCourseAssessmentService::class)->start($assessment, $enrollment);
         $assessment->update(['is_published' => false]);
 
         $this->actingAs($admin)
@@ -740,7 +740,7 @@ class StoreCourseLearningTest extends TestCase
             ->assertStatus(409);
 
         try {
-            \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            \App\\Models\\StoreCourseAssessmentQuestion::create([
                 'assessment_id' => $assessment->id,
                 'prompt' => 'تغییر مستقیم خارج از کنترلر',
                 'question_type' => 'single_choice',
@@ -749,7 +749,7 @@ class StoreCourseLearningTest extends TestCase
                 'points' => 1,
             ]);
             $this->fail('Assessment questions must remain frozen after any learner attempt.');
-        } catch (\\LogicException $exception) {
+        } catch (\LogicException $exception) {
             $this->assertSame('course_assessment_questions_locked_after_attempts', $exception->getMessage());
         }
 
