@@ -77,7 +77,8 @@ test.describe('Course lab browser execution runtimes', () => {
         } catch (error) {
           networkError = error.message || String(error);
         }
-        return { first: first.output, second: second.output, networkError };
+        const largeOutput = await run(4, "print('x' * 40000)", files);
+        return { first: first.output, second: second.output, networkError, largeOutput: largeOutput.output, truncated: largeOutput.truncated };
       } finally {
         worker.terminate();
       }
@@ -87,5 +88,7 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.first).toContain('2');
     expect(result.second).toContain('42');
     expect(result.networkError).toContain('Network access is disabled');
+    expect(result.truncated).toBe(true);
+    expect(result.largeOutput.length).toBeLessThanOrEqual(32000);
   });
 });
