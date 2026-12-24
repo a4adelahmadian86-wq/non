@@ -81,13 +81,23 @@ class CrmController extends Controller
             $query->where('is_blocked', false);
         }
 
+        $perPage = min(max($request->integer('per_page', 25), 1), 100);
+        $filters = [
+            'q' => $request->query('q'),
+            'role' => $request->query('role'),
+            'customer_status' => $request->query('customer_status'),
+        ];
+
+        if (! $request->expectsJson()) {
+            return view('admin.crm.customers', [
+                'customers' => $query->paginate($perPage)->withQueryString(),
+                'filters' => $filters,
+            ]);
+        }
+
         return response()->json([
-            'data' => $query->paginate(min(max($request->integer('per_page', 25), 1), 100)),
-            'filters' => [
-                'q' => $request->query('q'),
-                'role' => $request->query('role'),
-                'customer_status' => $request->query('customer_status'),
-            ],
+            'data' => $query->paginate($perPage),
+            'filters' => $filters,
         ]);
     }
 
@@ -391,7 +401,7 @@ class CrmController extends Controller
                 'crm_follow_up_tasks.completed_at', 'assignees.name as assignee_name',
             ]);
 
-        return response()->json([
+        $payload = [
             'customer' => $user->only(['id', 'name', 'email', 'mobile', 'role', 'is_verified', 'is_blocked', 'created_at', 'organization_id']),
             'metrics' => [
                 'orders_count' => $user->orders_count,
@@ -422,7 +432,13 @@ class CrmController extends Controller
             'timeline' => $timeline,
             'notes' => $notes,
             'follow_ups' => $followUps,
-        ]);
+        ];
+
+        if (! $request->expectsJson()) {
+            return view('admin.crm.customer-show', ['payload' => $payload]);
+        }
+
+        return response()->json($payload);
     }
 
     public function storeNote(Request $request, int $customer, AdminConsoleService $console)
@@ -446,6 +462,10 @@ class CrmController extends Controller
             'customer_id' => $user->id,
             'note_id' => $id,
         ]);
+
+        if (! $request->expectsJson()) {
+            return back()->with('status', 'یادداشت داخلی برای پرونده مشتری ثبت شد.');
+        }
 
         return response()->json(['ok' => true, 'id' => $id], 201);
     }
@@ -482,6 +502,10 @@ class CrmController extends Controller
             'customer_id' => $user->id,
             'task_id' => $id,
         ]);
+
+        if (! $request->expectsJson()) {
+            return back()->with('status', 'پیگیری جدید برای مشتری ثبت شد.');
+        }
 
         return response()->json(['ok' => true, 'id' => $id], 201);
     }
@@ -532,15 +556,27 @@ class CrmController extends Controller
         $query->orderByRaw("CASE WHEN crm_follow_up_tasks.status = 'open' THEN 0 ELSE 1 END")
             ->orderBy('crm_follow_up_tasks.due_at');
 
-        return response()->json([
-            'data' => $query->paginate(min(max($request->integer('per_page', 25), 1), 100), [
-                'crm_follow_up_tasks.id', 'crm_follow_up_tasks.customer_id', 'customers.name as customer_name',
-                'crm_follow_up_tasks.assigned_to', 'assignees.name as assignee_name',
-                'crm_follow_up_tasks.title', 'crm_follow_up_tasks.description', 'crm_follow_up_tasks.status',
-                'crm_follow_up_tasks.priority', 'crm_follow_up_tasks.due_at', 'crm_follow_up_tasks.completed_at',
-                'crm_follow_up_tasks.created_at',
-            ])->withQueryString(),
-        ]);
+        $page = $query->paginate(min(max($request->integer('per_page', 25), 1), 100), [
+            'crm_follow_up_tasks.id', 'crm_follow_up_tasks.customer_id', 'customers.name as customer_name',
+            'crm_follow_up_tasks.assigned_to', 'assignees.name as assignee_name',
+            'crm_follow_up_tasks.title', 'crm_follow_up_tasks.description', 'crm_follow_up_tasks.status',
+            'crm_follow_up_tasks.priority', 'crm_follow_up_tasks.due_at', 'crm_follow_up_tasks.completed_at',
+            'crm_follow_up_tasks.created_at',
+        ])->withQueryString();
+
+        if (! $request->expectsJson()) {
+            return view('admin.crm.followups', [
+                'tasks' => $page,
+                'filters' => [
+                    'status' => $request->query('status'),
+                    'priority' => $request->query('priority'),
+                    'overdue' => $request->boolean('overdue'),
+                    'customer_id' => $request->query('customer_id'),
+                ],
+            ]);
+        }
+
+        return response()->json(['data' => $page]);
     }
 
     public function updateFollowUp(Request $request, int $customer, int $task, AdminConsoleService $console)
@@ -564,6 +600,10 @@ class CrmController extends Controller
             'task_id' => $task,
             'status' => $data['status'],
         ]);
+
+        if (! $request->expectsJson()) {
+            return back()->with('status', 'وضعیت پیگیری به‌روزرسانی شد.');
+        }
 
         return response()->json(['ok' => true]);
     }

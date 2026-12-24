@@ -1,24 +1,8 @@
-@extends('layouts.app')
-@section('content')
-<div class="farast-admin" dir="rtl">
-    @include('admin.partials.sidebar')
-
-    <main class="farast-admin-main">
-        <header class="farast-admin-topbar">
-            <div class="farast-admin-heading">
-                <div class="farast-admin-kicker"><span></span> MASTER CONTROL</div>
-                <h1>مرکز عملیات فراست</h1>
-                <p>وضعیت واقعی محصول، کاربران، AI و کنترل‌های اجرایی را از یک فضای واحد مدیریت کنید.</p>
-            </div>
-            <div class="farast-admin-top-actions">
-                <a href="/" target="_blank" class="admin-ghost"><i class="fa-solid fa-arrow-up-right-from-square"></i> مشاهده سایت</a>
-                <div class="farast-admin-user"><span>م</span><div><b>{{ auth()->user()->name ?: 'کاربر کنسول' }}</b><small>{{ auth()->user()->mobile }}</small></div><form method="post" action="{{ route('logout') }}">@csrf<button aria-label="خروج"><i class="fa-solid fa-right-from-bracket"></i></button></form></div>
-            </div>
-        </header>
-
-        @if(session('status'))
-            <div class="farast-admin-toast"><i class="fa-solid fa-circle-check"></i><span>{{ session('status') }}</span></div>
-        @endif
+@extends('layouts.admin')
+@section('admin-kicker', 'MASTER CONTROL')
+@section('admin-title', 'مرکز عملیات فراست')
+@section('admin-subtitle', 'وضعیت واقعی محصول، کاربران، AI و کنترل‌های اجرایی را از یک فضای واحد مدیریت کنید.')
+@section('admin-content')
 
         <section id="overview" class="admin-command-hero">
             <div class="hero-copy">
@@ -156,8 +140,6 @@
             <p class="health-footnote">محیط: {{ $systemHealth['env'] }} · PHP {{ $systemHealth['php'] }} · Laravel {{ $systemHealth['laravel'] }} · Debug: {{ $systemHealth['debug'] ? 'روشن' : 'خاموش' }}</p>
         </section>
         @endif
-        </main>
-</div>
 @if($console->sectionAllowed(auth()->user(), 'access') || $console->sectionAllowed(auth()->user(), 'organizations') || $console->sectionAllowed(auth()->user(), 'integrations') || $console->sectionAllowed(auth()->user(), 'analytics') || $console->sectionAllowed(auth()->user(), 'audit') || $console->sectionAllowed(auth()->user(), 'finance') || $console->sectionAllowed(auth()->user(), 'emails') || $console->sectionAllowed(auth()->user(), 'social'))
 <section class="admin-section admin-panel-wide" id="platform-control">
 <div class="admin-panel-head"><div><span class="panel-eyebrow">FARAST CONTROL CENTER</span><h2>مدیریت کامل پلتفرم</h2><p>ماژول‌های عملیاتی واقعی از همین کنسول قابل دسترسی‌اند؛ وضعیت‌های «planned» بدون مسیر عملیاتی به‌عنوان قابلیت کامل معرفی نمی‌شوند.</p></div></div>
@@ -173,14 +155,3 @@
 </div></section>
 @endif
 @endsection
-
-
-@push('styles')
-<style>
-.farast-admin-nav-create-product{margin:5px 10px 12px;padding:11px 13px!important;border:1px solid rgba(69,145,255,.28);border-radius:12px;background:linear-gradient(115deg,rgba(45,112,219,.16),rgba(67,151,231,.07));color:#d9e9ff!important;font-weight:800;display:flex!important;align-items:center;gap:10px}
-.farast-admin-nav-create-product i{color:#70b4ff;font-size:1rem}
-.farast-admin-nav-create-product b{margin-inline-start:auto;width:22px;height:22px;display:grid;place-items:center;border-radius:7px;background:#2e73d2;color:white;font-size:1rem}
-.farast-admin-nav a[aria-current="page"]{outline:1px solid rgba(111,174,255,.22)}
-@media(max-width:760px){.farast-admin-nav-create-product{margin-inline:8px}}
-</style>
-@endpush
