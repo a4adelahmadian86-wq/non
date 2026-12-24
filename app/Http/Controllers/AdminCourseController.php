@@ -328,7 +328,8 @@ class AdminCourseController extends Controller
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
 
-        DB::transaction(function () use ($product, $lesson, $file) {
+        DB::transaction(function () use ($product, $lesson, $file, $course) {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
             $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
             abort_unless(
                 (int) $lockedFile->product_id === (int) $product->id
@@ -342,7 +343,7 @@ class AdminCourseController extends Controller
 
             $lockedFile->update([
                 'purpose' => 'lesson_resource',
-                'delivery_policy' => 'legacy',
+                'delivery_policy' => (str_starts_with((string) $lockedFile->mime, 'video/') || str_starts_with((string) $lockedFile->mime, 'audio/')) ? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only') : 'legacy',
                 'course_lesson_id' => $lesson->id,
             ]);
         }, 3);
