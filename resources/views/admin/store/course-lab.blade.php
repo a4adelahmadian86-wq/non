@@ -85,11 +85,11 @@
   const entrypoints = { web: 'index.html', sql: 'main.sql', python: 'main.py' };
   const defaults = {
     web: '<!doctype html><html lang="fa"><meta charset="utf-8"><h1>سلام!</h1><p>تمرین خود را از اینجا شروع کنید.</p></html>',
-    sql: "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\\nSELECT * FROM learners;",
-    python: "def greet(name):\\n    return f'سلام، {name}!'\\n\\nprint(greet('فراگیر'))"
+    sql: "CREATE TABLE learners (id INTEGER PRIMARY KEY, name TEXT NOT NULL);\nINSERT INTO learners (name) VALUES ('Ada'), ('Grace');\nSELECT * FROM learners;",
+    python: "def greet(name):\n    return f'سلام، {name}!'\n\nprint(greet('فراگیر'))"
   };
   const currentEntrypoint = () => entrypoints[runtimeSelect.value] || entrypoints.web;
-  const validName = name => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\\.(html|css|js|json|txt|sql|py|csv)$/i.test(name);
+  const validName = name => /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt|sql|py|csv)$/i.test(name);
   const fields = () => Array.from(files.querySelectorAll('textarea[data-file-name]'));
   const hasName = name => fields().some(field => field.dataset.fileName.toLowerCase() === name.toLowerCase());
 
