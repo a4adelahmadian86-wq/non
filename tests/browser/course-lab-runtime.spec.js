@@ -24,8 +24,8 @@ test.describe('Course lab browser execution runtimes', () => {
 
       try {
         const files = {
-          'main.sql': 'SELECT name, score FROM learners ORDER BY score DESC;',
-          'learners.csv': 'name,score\n"Ada, Lovelace",100\n"Grace ""Amazing"" Hopper",99\n',
+          'main.sql': 'SELECT name, score, zip_code FROM learners ORDER BY score DESC;',
+          'learners.csv': 'name,score,zip_code\n"Ada, Lovelace",100,00123\n"Grace ""Amazing"" Hopper",99,00456\n',
           'bigdata.csv': 'id\n' + Array.from({ length: 250 }, (_, index) => String(index + 1)).join('\n'),
         };
         const first = await run(1, files['main.sql'], files);
@@ -59,7 +59,7 @@ test.describe('Course lab browser execution runtimes', () => {
 
     expect(result.first).toHaveLength(1);
     expect(result.first[0].columns).toEqual(['name', 'score']);
-    expect(result.first[0].values).toEqual([['Ada, Lovelace', 100], ['Grace "Amazing" Hopper', 99]]);
+    expect(result.first[0].values).toEqual([['Ada, Lovelace', 100, '00123'], ['Grace "Amazing" Hopper', 99, '00456']]);
     expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
     expect(result.large[0].values).toHaveLength(200);
     expect(result.large[0].truncated).toBe(true);
@@ -101,7 +101,7 @@ test.describe('Course lab browser execution runtimes', () => {
         const second = await run(2, 'import helper\nprint(answer + helper.answer())', files);
         let networkError = '';
         try {
-          await run(3, 'import js\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof WebTransport") == "undefined"\nawait js.fetch("https://example.com")', files);
+          await run(3, 'import js\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof XMLHttpRequest") == "undefined"\nassert js.eval("typeof WebSocket") == "undefined"\nassert js.eval("typeof WebSocketStream") == "undefined"\nassert js.eval("typeof EventSource") == "undefined"\nassert js.eval("typeof WebTransport") == "undefined"\nassert js.eval("typeof RTCPeerConnection") == "undefined"\nassert js.eval("typeof Worker") == "undefined"\nassert js.eval("typeof SharedWorker") == "undefined"\nassert js.eval("typeof BroadcastChannel") == "undefined"\nassert js.eval("typeof importScripts") == "undefined"\nassert js.eval("typeof indexedDB") == "undefined"\nassert js.eval("typeof caches") == "undefined"\nawait js.fetch("https://example.com")', files);
         } catch (error) {
           networkError = error.message || String(error);
         }
