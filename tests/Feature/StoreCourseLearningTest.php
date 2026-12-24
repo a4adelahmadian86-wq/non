@@ -1548,7 +1548,7 @@ class StoreCourseLearningTest extends TestCase
     {
         $user = $this->makeUser();
         [$product, , , $lesson] = $this->makeCourse('downloadable-course-video');
-        $this->grantCourse($user, $product);
+        $libraryItem = $this->grantCourse($user, $product);
 
         $contents = "FARAST-COURSE-VIDEO-DOWNLOAD\0\x01";
         $path = 'course-resources/downloadable-video.mp4';
@@ -1586,6 +1586,60 @@ class StoreCourseLearningTest extends TestCase
         $this->assertStringContainsString("filename*=utf-8''", $disposition);
         $this->assertMatchesRegularExpression('/filename="?[A-Za-z0-9._-]+/', $disposition);
         $this->assertSame($contents, $download->streamedContent());
+        $this->assertDatabaseHas('store_course_content_access_events', [
+            'enrollment_id' => DB::table('store_course_enrollments')->where('library_item_id', $libraryItem->id)->value('id'),
+            'product_id' => $product->id,
+            'lesson_id' => $lesson->id,
+            'resource_id' => $file->id,
+            'access_type' => 'download',
+            'delivery_policy' => 'downloadable',
+            'content_bytes' => strlen($contents),
+        ]);
+    }
+
+    public function test_course_content_access_report_surfaces_non_punitive_multi_device_signals(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('course-content-access-audit');
+        $libraryItem = $this->grantCourse($learner, $product);
+        $enrollmentId = (int) DB::table('store_course_enrollments')
+            ->where('library_item_id', $libraryItem->id)
+            ->value('id');
+
+        foreach ([
+            ['device' => 'a', 'minutes' => 6, 'label' => 'Windows · Firefox'],
+            ['device' => 'b', 'minutes' => 3, 'label' => 'Android · Chrome'],
+        ] as $access) {
+            DB::table('store_course_content_access_events')->insert([
+                'enrollment_id' => $enrollmentId,
+                'product_id' => $product->id,
+                'lesson_id' => $lesson->id,
+                'resource_id' => null,
+                'session_key' => hash('sha256', 'session-'.$access['device']),
+                'device_key_hash' => hash('sha256', 'device-'.$access['device']),
+                'device_label' => $access['label'],
+                'access_type' => 'stream',
+                'delivery_policy' => 'stream_only',
+                'content_bytes' => 1024,
+                'accessed_at' => now()->subMinutes($access['minutes']),
+                'created_at' => now()->subMinutes($access['minutes']),
+                'updated_at' => now()->subMinutes($access['minutes']),
+            ]);
+        }
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.content-access', $product))
+            ->assertOk()
+            ->assertSee('تاریخچه دسترسی به منابع دوره')
+            ->assertSee('نشانه‌های دسترسی از چند دستگاه')
+            ->assertSee('ثبت‌نام #'.$enrollmentId)
+            ->assertSee('Windows · Firefox')
+            ->assertSee('Android · Chrome')
+            ->assertSee('هیچ محدودیت، اخطار یا مسدودسازی خودکاری');
+
+        $this->assertNull(DB::table('store_library_items')->where('id', $libraryItem->id)->value('revoked_at'));
+        $this->assertSame(2, DB::table('store_course_content_access_events')->where('enrollment_id', $enrollmentId)->count());
     }
 
     public function test_protected_course_video_resource_streams_inline_after_integrity_verification(): void
