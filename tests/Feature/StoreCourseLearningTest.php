@@ -1414,6 +1414,26 @@ class StoreCourseLearningTest extends TestCase
         $this->assertSame($contents, $response->streamedContent());
     }
 
+    public function test_learner_cannot_update_lesson_annotations_after_library_entitlement_is_revoked(): void
+    {
+        $user = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('lesson-revoked-annotation', 10000);
+        $libraryItem = $this->grantCourse($user, $product);
+        $libraryItem->update(['revoked_at' => now()]);
+
+        $this->actingAs($user)
+            ->post(route('store.course.annotation.update', [$product, $lesson]), [
+                'note' => 'یادداشت پس از لغو دسترسی',
+                'is_bookmarked' => '1',
+            ])
+            ->assertNotFound();
+
+        $this->assertDatabaseMissing('store_course_lesson_annotations', [
+            'lesson_id' => $lesson->id,
+            'note' => 'یادداشت پس از لغو دسترسی',
+        ]);
+    }
+
     public function test_lesson_hides_structurally_scanned_resources_until_antivirus_clean(): void
     {
         $user = $this->makeUser();
