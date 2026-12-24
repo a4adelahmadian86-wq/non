@@ -1632,7 +1632,7 @@ class StoreCourseLearningTest extends TestCase
             ->get(route('admin.store.course.content-access', $product))
             ->assertOk()
             ->assertSee('تاریخچه دسترسی به منابع دوره')
-            ->assertSee('نشانه‌های دسترسی از چند دستگاه')
+            ->assertSee('نشانه‌های دسترسی از چند مرورگر/محیط')
             ->assertSee('ثبت‌نام #'.$enrollmentId)
             ->assertSee('Windows · Firefox')
             ->assertSee('Android · Chrome')
