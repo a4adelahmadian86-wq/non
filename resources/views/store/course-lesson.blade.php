@@ -41,7 +41,7 @@
             @if(!isset($initialFiles[$labEntryPoint])) @php($initialFiles = [$labEntryPoint => ($starterFiles[$labEntryPoint] ?? $labVersion->starter_html)] + $initialFiles) @endif
             <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles[$labEntryPoint] ?? '' }}">
             <input type="hidden" name="source_files_json" id="courseLabSourceFilesJson">
-            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-runtime="{{ $labRuntime }}" data-entrypoint="{{ $labEntryPoint }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
+            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-runtime="{{ $labRuntime }}" data-entrypoint="{{ $labEntryPoint }}" data-sql-worker-url="{{ asset('js/course-lab-sql-worker.js') }}" data-python-worker-url="{{ asset('js/course-lab-python-worker.js') }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong>فایل‌های پروژه</strong><button type="button" class="store-outline-btn" id="courseLabAddFile">افزودن فایل</button></div>
               <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل شروع این محیط <code dir="ltr">{{ $labEntryPoint }}</code> است.</p>
               <div id="courseLabFiles" style="display:grid;gap:12px">
@@ -304,8 +304,8 @@
   const ensureRuntimeWorker = () => {
     if (runtimeWorker) return runtimeWorker;
     runtimeWorker = runtime === 'python'
-      ? new Worker('/js/course-lab-python-worker.js', { type: 'module' })
-      : new Worker('/js/course-lab-sql-worker.js');
+      ? new Worker(workspace.dataset.pythonWorkerUrl, { type: 'module' })
+      : new Worker(workspace.dataset.sqlWorkerUrl);
     runtimeWorker.onmessage = event => {
       const data = event.data || {};
       if (data.id !== activeRunId) return;
