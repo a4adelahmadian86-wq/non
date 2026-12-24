@@ -9,6 +9,9 @@
 - The video player hides download/fullscreen/remote-playback controls where the browser supports `controlsList`; a custom fullscreen action keeps the overlay inside the fullscreen wrapper where the browser supports the Fullscreen API.
 - Audio playback shows the same learner-specific attribution label beside the player.
 - The watermark respects `prefers-reduced-motion` and is a deterrence/attribution measure, not DRM.
+- Course owners can set a default media-delivery policy for new lesson uploads and override it per uploaded audio/video resource: `legacy`, `stream_only`, or `downloadable`.
+- The learner resource endpoint enforces `downloadable` with an attachment response. `stream_only` is delivered inline through the authenticated, checksum-verified, no-store route; it is not represented as DRM.
+- Existing resources and pre-existing course settings default to `legacy`, preserving their previous behavior. Course-level default is merged into the existing `settings` JSON instead of replacing unrelated settings. Intake-attached resources explicitly retain `legacy` unless changed by the course owner.
 
 ## Explicit limitations
 
@@ -17,12 +20,12 @@
 - The watermark on audio is a visible attribution label, not an audio signal embedded in the recording.
 - Generic lesson attachments (such as PDF, Office documents, and archives) do not yet have personalized rendering/watermarking.
 - FARAST already has a shared account-security layer that tracks authenticated devices/sessions and lets the account owner revoke or block a device. This course-content slice does not yet correlate individual resource playback with those existing session records, flag concurrent content use, or provide a course-specific violation-review workflow. No automatic account blocking or device limit is inferred.
-- Per-course and per-resource download policy controls are not implemented by this slice.
+- The current policy controls cover uploaded audio/video resources only. Generic document/office/archive resources continue their existing attachment behavior; document streaming and personalized rendering are not implemented.
 - This slice does not add a paid DRM, transcoding, CDN, or video-hosting dependency.
 
 ## Required next work
 
-1. Add explicit course-level and resource-level download policies, defaulting new protected lesson content to stream-only while preserving existing legacy behavior until each resource is migrated or reviewed.
+1. Extend policy-aware delivery to supported document formats only after a secure browser rendering path is implemented; do not serve arbitrary active content inline.
 2. Add auditable content-access signals and a review surface for suspicious concurrent use. Do not automatically block learners until an owner-approved threshold and appeal process exist.
 3. Evaluate browser-native and self-hosted options for document rendering/watermarking under the absolute-zero-cost constraint.
 4. Keep external-provider limitations visible to course owners so they do not mistake an external link for a FARAST-protected stream.
