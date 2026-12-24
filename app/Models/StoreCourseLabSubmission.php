@@ -19,12 +19,13 @@ class StoreCourseLabSubmission extends Model
 
     protected $fillable = [
         'activity_id', 'enrollment_id', 'user_id', 'activity_version',
-        'revision', 'source_html', 'status', 'submitted_at',
+        'revision', 'source_html', 'source_files', 'status', 'submitted_at',
     ];
 
     protected $casts = [
         'activity_version' => 'integer',
         'revision' => 'integer',
+        'source_files' => 'array',
         'submitted_at' => 'datetime',
     ];
 

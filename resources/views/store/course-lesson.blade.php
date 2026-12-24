@@ -23,8 +23,20 @@
           <form method="post" action="{{ route('store.course.lab.submit',[$product,$lesson]) }}" id="courseLabSubmissionForm">
             @csrf
             <input type="hidden" name="activity_version" value="{{ $labVersion->version }}">
-            <label for="courseLabSource">کد تمرین</label>
-            <textarea id="courseLabSource" name="source_html" rows="16" maxlength="50000" required dir="ltr" spellcheck="false" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-has-old-input="{{ old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" style="width:100%;font-family:monospace;text-align:left">{{ old('source_html', $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? $latestLabSubmission->source_html : $labVersion->starter_html) }}</textarea>
+            @php($starterFiles = $labVersion->starter_files ?: ['index.html' => $labVersion->starter_html])
+            @php($latestFiles = $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? ($latestLabSubmission->source_files ?: ['index.html' => $latestLabSubmission->source_html]) : $starterFiles)
+            @php($initialFiles = old('source_files_json') ? (json_decode(old('source_files_json'), true) ?: $latestFiles) : $latestFiles)
+            <input type="hidden" name="source_html" id="courseLabLegacyHtml" value="{{ $initialFiles['index.html'] ?? '' }}">
+            <input type="hidden" name="source_files_json" id="courseLabSourceFilesJson">
+            <div id="courseLabFileWorkspace" data-user-id="{{ auth()->id() }}" data-activity-id="{{ $labActivity->id }}" data-activity-version="{{ $labVersion->version }}" data-draft-source="{{ $latestLabSubmission && (int) $latestLabSubmission->activity_version === (int) $labVersion->version ? 'submission' : 'starter' }}" data-has-old-input="{{ old('source_files_json') !== null || old('source_html') !== null ? '1' : '0' }}" data-submission-succeeded="{{ session('course_lab_submission_succeeded') ? '1' : '0' }}" style="display:grid;gap:10px">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap"><strong>فایل‌های پروژه</strong><button type="button" class="store-outline-btn" id="courseLabAddFile">افزودن فایل</button></div>
+              <p class="course-muted">حداکثر ۲۰ فایل متنی؛ هر فایل تا ۵۰ کیلوبایت و مجموع تا ۲۰۰ کیلوبایت. فایل index.html نقطه شروع اجراست.</p>
+              <div id="courseLabFiles" style="display:grid;gap:12px">
+                @foreach($initialFiles as $fileName => $fileContent)
+                  <label data-file-field style="display:grid;gap:6px"><span dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</span><textarea data-file-name="{{ $fileName }}" rows="12" dir="ltr" spellcheck="false" style="width:100%;font-family:monospace;text-align:left">{{ $fileContent }}</textarea>@if($fileName !== 'index.html')<button type="button" class="store-outline-btn" data-remove-file>حذف فایل</button>@endif</label>
+                @endforeach
+              </div>
+            </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin:10px 0">
               <button type="button" class="store-outline-btn" id="courseLabRun">اجرای پیش‌نمایش</button>
               <button type="button" class="store-outline-btn" id="courseLabStop">بازنشانی پیش‌نمایش</button>
@@ -44,7 +56,9 @@
                   @else
                     <p class="course-muted">وضعیت بررسی: در انتظار بررسی مدرس</p>
                   @endif
-                  <pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $submission->source_html }}</pre>
+                  @foreach(($submission->source_files ?: ['index.html' => $submission->source_html]) as $fileName => $fileContent)
+                    <details style="margin-top:8px"><summary dir="ltr" style="font-family:monospace;text-align:left">{{ $fileName }}</summary><pre dir="ltr" style="white-space:pre-wrap;overflow:auto;max-height:280px;background:#f7f9fc;border:1px solid #e4eaf2;border-radius:8px;padding:12px;text-align:left">{{ $fileContent }}</pre></details>
+                  @endforeach
                 </details>
               @endforeach
             </div>
@@ -74,14 +88,17 @@
 @push('scripts')
 <script>
 (()=> {
-  const source = document.getElementById('courseLabSource');
+  const workspace = document.getElementById('courseLabFileWorkspace');
+  const filesContainer = document.getElementById('courseLabFiles');
+  const sourceFilesInput = document.getElementById('courseLabSourceFilesJson');
+  const legacyHtmlInput = document.getElementById('courseLabLegacyHtml');
   const frame = document.getElementById('courseLabPreview');
   const run = document.getElementById('courseLabRun');
   const stop = document.getElementById('courseLabStop');
   const form = document.getElementById('courseLabSubmissionForm');
   const submit = form?.querySelector('button[type="submit"]');
   const deviceStatus = document.getElementById('courseLabDeviceStatus');
-  if (!source || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
+  if (!workspace || !filesContainer || !sourceFilesInput || !legacyHtmlInput || !frame || !run || !stop || !form || !submit || !deviceStatus) return;
 
   const requirement = @json($labVersion?->device_requirement ?? 'any');
   const minWidth = requirement === 'desktop_required' ? 1024 : (requirement === 'tablet_or_larger' ? 768 : 0);
@@ -106,31 +123,113 @@
     if (!isCompatible()) {
       event.preventDefault();
       updateDeviceGate();
+      return;
+    }
+    try { collectFiles(); } catch (error) {
+      event.preventDefault();
+      deviceStatus.textContent = error.message || 'ساختار فایل‌های تمرین معتبر نیست.';
     }
   });
 
-  const storageKey = 'farast:course-lab:draft:' + source.dataset.userId + ':' + source.dataset.activityId + ':' + source.dataset.activityVersion;
+  const collectFiles = () => {
+    const map = {};
+    filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => { map[field.dataset.fileName] = field.value; });
+    if (typeof map['index.html'] !== 'string') throw new Error('فایل index.html الزامی است.');
+    const names = Object.keys(map);
+    const total = names.reduce((sum, name) => sum + new Blob([map[name]]).size, 0);
+    if (names.length > 20 || total > 200000 || names.some(name => new Blob([map[name]]).size > 50000)) {
+      throw new Error('تعداد یا حجم فایل‌ها از محدودیت تمرین بیشتر است.');
+    }
+    legacyHtmlInput.value = map['index.html'];
+    sourceFilesInput.value = JSON.stringify(map);
+    return map;
+  };
+  const addFileField = (name, value = '') => {
+    const label = document.createElement('label');
+    label.dataset.fileField = '';
+    label.style.cssText = 'display:grid;gap:6px';
+    const title = document.createElement('span');
+    title.dir = 'ltr'; title.style.cssText = 'font-family:monospace;text-align:left'; title.textContent = name;
+    const editor = document.createElement('textarea');
+    editor.dataset.fileName = name; editor.rows = 12; editor.dir = 'ltr'; editor.spellcheck = false; editor.value = value;
+    editor.style.cssText = 'width:100%;font-family:monospace;text-align:left';
+    const remove = document.createElement('button');
+    remove.type = 'button'; remove.className = 'store-outline-btn'; remove.dataset.removeFile = ''; remove.textContent = 'حذف فایل';
+    label.append(title, editor, remove); filesContainer.append(label);
+  };
+  const storageKey = 'farast:course-lab:draft:' + workspace.dataset.userId + ':' + workspace.dataset.activityId + ':' + workspace.dataset.activityVersion;
   try {
-    if (source.dataset.submissionSucceeded === '1') {
+    if (workspace.dataset.submissionSucceeded === '1') {
       localStorage.removeItem(storageKey);
-    } else if (source.dataset.hasOldInput !== '1') {
+    } else if (workspace.dataset.hasOldInput !== '1') {
       const saved = localStorage.getItem(storageKey);
-      if (saved !== null && saved.length <= 50000) source.value = saved;
+      if (saved !== null && saved.length <= 250000) {
+        const map = JSON.parse(saved);
+        if (map && typeof map === 'object' && !Array.isArray(map) && typeof map['index.html'] === 'string') {
+          filesContainer.querySelectorAll('textarea[data-file-name]').forEach(field => {
+            if (Object.prototype.hasOwnProperty.call(map, field.dataset.fileName)) field.value = map[field.dataset.fileName];
+          });
+          Object.keys(map).forEach(name => {
+            if (filesContainer.querySelector('textarea[data-file-name="' + CSS.escape(name) + '"]')) return;
+            if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name) || typeof map[name] !== 'string') return;
+            addFileField(name, map[name]);
+          });
+        }
+      }
     }
   } catch (error) {
-    // Storage restrictions must not block the exercise.
+    // Storage restrictions or malformed drafts must not block the exercise.
   }
-  source.addEventListener('input', () => {
-    try {
-      localStorage.setItem(storageKey, source.value.slice(0, 50000));
-    } catch (error) {
-      deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.';
+  const saveDraft = () => {
+    try { localStorage.setItem(storageKey, JSON.stringify(collectFiles())); }
+    catch (error) { deviceStatus.textContent = 'ذخیره خودکار پیش‌نویس در این مرورگر در دسترس نیست؛ پیش از بستن زبانه، کد را ثبت کنید.'; }
+  };
+  document.getElementById('courseLabAddFile')?.addEventListener('click', () => {
+    const name = window.prompt('نام فایل با پسوند مجاز (برای نمونه styles.css یا app.js):');
+    if (!name) return;
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}\.(html|css|js|json|txt)$/i.test(name)
+      || filesContainer.querySelector('textarea[data-file-name="' + CSS.escape(name) + '"]')) {
+      window.alert('نام فایل معتبر نیست یا تکراری است.'); return;
     }
+    if (filesContainer.querySelectorAll('textarea[data-file-name]').length >= 20) { window.alert('حداکثر ۲۰ فایل مجاز است.'); return; }
+    addFileField(name); saveDraft();
   });
-
+  filesContainer.addEventListener('input', saveDraft);
+  filesContainer.addEventListener('click', event => {
+    const button = event.target.closest('[data-remove-file]');
+    if (button) { button.closest('[data-file-field]')?.remove(); saveDraft(); }
+  });
   const policy = "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; navigate-to 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'\">";
   const render = () => {
-    frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</style></head><body>' + source.value + '</body></html>';
+    const map = collectFiles();
+    let html = map['index.html'];
+    const linkedCss = new Set();
+    html = html.replace(/<link\b[^>]*href=["']([^"']+\.css)["'][^>]*>/gi, (tag, href) => {
+      const name = href.split('/').pop();
+      const css = map[name];
+      if (typeof css !== 'string') return '';
+      linkedCss.add(name.toLowerCase());
+      return '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</sty' + 'le>';
+    });
+    html = html.replace(/<script\b([^>]*?)src=["']([^"']+\.js)["']([^>]*)><\/script>/gi, (tag, before, href, after) => {
+      const js = map[href.split('/').pop()];
+      return typeof js === 'string' ? '<script>' + js.replace(/<\/script/gi, '<\\/script') + '</scr' + 'ipt>' : '';
+    });
+    const inlineCss = Object.entries(map)
+      .filter(([name]) => name.toLowerCase().endsWith('.css') && !linkedCss.has(name.toLowerCase()))
+      .map(([, css]) => '<style>' + css.replace(/<\/style/gi, '<\\/style') + '</sty' + 'le>').join('');
+    const baseStyle = '<style>body{font-family:system-ui,sans-serif;padding:16px;direction:rtl}</sty' + 'le>';
+    if (/<html\b/i.test(html)) {
+      const headAssets = policy + baseStyle + inlineCss;
+      if (/<head\b[^>]*>/i.test(html)) {
+        html = html.replace(/<head\b[^>]*>/i, match => match + headAssets);
+      } else {
+        html = html.replace(/<html\b[^>]*>/i, match => match + '<head>' + headAssets + '</head>');
+      }
+      frame.srcdoc = html;
+    } else {
+      frame.srcdoc = '<!doctype html><html lang="fa"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' + policy + baseStyle + inlineCss + '</head><body>' + html + '</body></html>';
+    }
   };
   run.addEventListener('click', render);
   stop.addEventListener('click', () => { frame.srcdoc = '<!doctype html><html><body></body></html>'; });
