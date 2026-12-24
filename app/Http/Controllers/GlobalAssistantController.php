@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\SiteSetting;
 use App\Models\StoreProduct;
+use App\Services\AI\OpenAiService;
 use App\Services\ProductKnowledgeService;
 use App\Services\EditorAiAssistService;
 use Illuminate\Http\Request;
@@ -429,6 +430,9 @@ class GlobalAssistantController extends Controller
         );
 
         $localVoiceOnly = (bool) config('services.voice.local_only', false);
+        $openAi = app(OpenAiService::class);
+        $openAiResolved = $localVoiceOnly ? ['key' => '', 'model' => OpenAiService::DEFAULT_MODEL] : $openAi->resolve();
+        $openAiConfigured = $openAiResolved['key'] !== '';
         $gatewayUrl = rtrim(trim((string) config('services.ai_gateway.url', '')), '/');
         $gatewayToken = trim((string) config('services.ai_gateway.token', ''));
         $fallbackGatewayUrl = rtrim(trim((string) config('services.ai_gateway.fallback_url', '')), '/');
@@ -468,7 +472,7 @@ class GlobalAssistantController extends Controller
                 'message' => 'برای پاسخ‌گویی در حالت خودمیزبان، این تنظیمات لازم است: '.implode('، ', $missing).'. هیچ سرویس ابری فراخوانی نمی‌شود.',
             ], 503, ['Cache-Control' => 'no-store']);
         }
-        if (! $localVoiceOnly && $groqKey === '' && ($gatewayUrl === '' || $gatewayToken === '')) {
+        if (! $localVoiceOnly && $groqKey === '' && ($gatewayUrl === '' || $gatewayToken === '') && ! $openAiConfigured) {
             return $this->chat($request, $ai);
         }
 
@@ -499,6 +503,19 @@ class GlobalAssistantController extends Controller
         }
 
         $targets = [];
+        if ($openAiConfigured) {
+            // GPT-6.3 Astra runs through the Responses API; when configured it is the
+            // first upstream for the assistant and the existing paths stay as fallback.
+            $targets[] = [
+                'kind' => 'openai_responses',
+                'url' => $openAi->baseUrl().'/responses',
+                'token' => $openAiResolved['key'],
+                'model' => $openAiResolved['model'],
+                'name' => 'openai',
+                'connect_timeout' => 8,
+                'timeout' => 120,
+            ];
+        }
         if ($gatewayUrl !== '' && $gatewayToken !== '') {
             $targets[] = [
                 'url' => $gatewayUrl.'/v1/chat/completions',
@@ -538,13 +555,23 @@ class GlobalAssistantController extends Controller
         }
         $upstream = null;
         foreach ($targets as $target) {
-            $payload = [
-                'model' => $target['model'],
-                'messages' => $messages,
-                'temperature' => 0.2,
-                'stream' => true,
-            ];
-            $payload[$target['limit_key']] = 500;
+            if (($target['kind'] ?? 'chat_completions') === 'openai_responses') {
+                $payload = $openAi->buildPayload(
+                    $target['model'],
+                    (string) ($messages[0]['content'] ?? ''),
+                    array_slice($messages, 1),
+                    500,
+                );
+                $payload['stream'] = true;
+            } else {
+                $payload = [
+                    'model' => $target['model'],
+                    'messages' => $messages,
+                    'temperature' => 0.2,
+                    'stream' => true,
+                ];
+                $payload[$target['limit_key']] = 500;
+            }
             try {
                 $candidate = Http::withToken($target['token'])->accept('text/event-stream')
                     ->withHeaders($this->aiGatewayHeadersForTarget($target))
@@ -604,7 +631,10 @@ class GlobalAssistantController extends Controller
                             $raw = trim(substr($line, 5));
                             if ($raw === '[DONE]') continue;
                             $payload = json_decode($raw, true);
-                            $delta = data_get($payload, 'choices.0.delta.content');
+                            if (! is_array($payload)) {
+                                continue;
+                            }
+                            $delta = OpenAiService::extractStreamDelta($payload);
                             if (is_string($delta) && $delta !== '') {
                                 $reply .= $delta;
                                 $emit(['delta' => $delta]);
@@ -666,6 +696,9 @@ class GlobalAssistantController extends Controller
                 && str_starts_with($fallbackGatewayUrl, 'https://')
                 && $fallbackGatewayUrl !== $gatewayUrl;
             $gatewayConfigured = ($gatewayUrl !== '' && $gatewayToken !== '') || $fallbackGatewayConfigured;
+            $openAi = app(OpenAiService::class);
+            $openAiResolved = $openAi->resolve();
+            $openAiConfigured = $openAiResolved['key'] !== '';
             $groqKey = '';
             if (! $gatewayConfigured) {
                 try {
@@ -678,7 +711,7 @@ class GlobalAssistantController extends Controller
                     $groqKey = trim((string) env('GROQ_API_KEY', ''));
                 }
             }
-            if ($groqKey !== '' || $gatewayConfigured) {
+            if ($openAiConfigured || $groqKey !== '' || $gatewayConfigured) {
                 // Reuse the admin-managed Groq secret only for the direct-provider compatibility path.
                 $model = 'openai/gpt-oss-120b';
                 if (! $gatewayConfigured && $groqKey !== '') {
@@ -707,6 +740,29 @@ class GlobalAssistantController extends Controller
                     ];
                 }
                 $messages[] = ['role' => 'user', 'content' => $data['message']];
+
+                // GPT-6.3 Astra through the Responses API. When configured it is tried first;
+                // a failure keeps the existing gateway/Groq chain untouched as fallback.
+                if ($openAiConfigured) {
+                    try {
+                        $openAiResult = $openAi->chat(
+                            array_slice($messages, 1),
+                            (string) ($messages[0]['content'] ?? ''),
+                            ['max_tokens' => 500],
+                        );
+                        $openAiReply = trim((string) ($openAiResult['text'] ?? ''));
+                        if ($openAiReply !== '') {
+                            $this->persistExchange((int) $user->id, $data['message'], $openAiReply);
+                            return response()->json(['ok' => true, 'reply' => $openAiReply, 'provider' => 'openai'], 200, ['Cache-Control' => 'no-store']);
+                        }
+                        Log::warning('farast.global_assistant_openai_empty', ['user_id' => $user->id]);
+                    } catch (\Throwable $openAiException) {
+                        Log::warning('farast.global_assistant_openai_failed', [
+                            'user_id' => $user->id,
+                            'error_class' => class_basename($openAiException),
+                        ]);
+                    }
+                }
 
                 // Prefer the configured central gateway. When it is configured, do not silently bypass it
                 // with a direct provider request if the gateway is unavailable.
@@ -771,6 +827,7 @@ class GlobalAssistantController extends Controller
                     throw new RuntimeException('ai_gateway_failure');
                 }
 
+                if ($groqKey !== '') {
                 $response = Http::withToken($groqKey)->acceptJson()->timeout(30)->retry(1, 300, throw: false)
                     ->post('https://api.groq.com/openai/v1/chat/completions', [
                         'model' => $model,
@@ -810,6 +867,7 @@ class GlobalAssistantController extends Controller
                 if (! is_string($reply) || trim($reply) === '') throw new RuntimeException('ai_provider_invalid_shape');
                 $this->persistExchange((int) $user->id, $data['message'], trim($reply));
                 return response()->json(['ok' => true, 'reply' => trim($reply), 'provider' => 'groq'], 200, ['Cache-Control' => 'no-store']);
+                }
             }
 
             // Keep the existing Farast AI orchestration as the compatibility path when Groq is not configured.
