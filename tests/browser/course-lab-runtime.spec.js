@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test.describe('Course lab browser execution runtimes', () => {
-  test('SQLite worker imports CSV tables, preserves its database, and caps returned rows', async ({ page }) => {
+  test('SQLite worker imports CSV tables, preserves its database, protects table collisions, and caps returned rows', async ({ page }) => {
     await page.goto('/');
 
     const result = await page.evaluate(async () => {
@@ -31,7 +31,25 @@ test.describe('Course lab browser execution runtimes', () => {
         const first = await run(1, files['main.sql'], files);
         const second = await run(2, "UPDATE learners SET score = 101 WHERE name = 'Ada, Lovelace'; SELECT name, score FROM learners ORDER BY score DESC;", files);
         const large = await run(3, 'SELECT id FROM bigdata ORDER BY id;', files);
-        return { first: first.results, second: second.results, large: large.results };
+        await run(4, 'CREATE TABLE protected_table (value TEXT); INSERT INTO protected_table VALUES ("kept");', files);
+
+        let collisionError = '';
+        try {
+          await run(5, 'SELECT * FROM protected_table;', {
+            ...files,
+            'protected_table.csv': 'value\nshould not overwrite\n',
+          });
+        } catch (error) {
+          collisionError = error.message || String(error);
+        }
+        const preserved = await run(6, 'SELECT * FROM protected_table;', files);
+        return {
+          first: first.results,
+          second: second.results,
+          large: large.results,
+          collisionError,
+          preserved: preserved.results,
+        };
       } finally {
         worker.terminate();
       }
@@ -43,6 +61,8 @@ test.describe('Course lab browser execution runtimes', () => {
     expect(result.second[0].values).toEqual([['Ada, Lovelace', 101], ['Grace "Amazing" Hopper', '99']]);
     expect(result.large[0].values).toHaveLength(200);
     expect(result.large[0].truncated).toBe(true);
+    expect(result.collisionError).toContain('conflicts with an existing SQL table');
+    expect(result.preserved[0].values).toEqual([['kept']]);
   });
 
   test('Python worker runs standard-library code, reads workspace files, preserves state, blocks network, and caps output', async ({ page }) => {
