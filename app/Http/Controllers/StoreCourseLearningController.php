@@ -13,6 +13,7 @@ use App\Models\StoreProduct;
 use App\Models\StoreProductFile;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
+use App\Services\CourseContentProtectionService;
 use App\Services\Storage\StorageManager;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
