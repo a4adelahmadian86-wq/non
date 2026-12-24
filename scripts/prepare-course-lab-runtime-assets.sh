@@ -105,7 +105,8 @@ for required in \
   fi
 done
 
-BACKUP_DIR="$(mktemp -d "$TARGET_PARENT/.course-lab-runtime-backup.XXXXXX")"\nrmdir "$BACKUP_DIR"
+BACKUP_DIR="$(mktemp -d "$TARGET_PARENT/.course-lab-runtime-backup.XXXXXX")"
+rmdir "$BACKUP_DIR"
 rm -rf "$BACKUP_DIR"
 if [ -d "$TARGET_DIR" ]; then mv "$TARGET_DIR" "$BACKUP_DIR"; fi
 if ! mv "$STAGING_DIR" "$TARGET_DIR"; then
