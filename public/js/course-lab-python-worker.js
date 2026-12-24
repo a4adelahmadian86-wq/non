@@ -1,5 +1,3 @@
-import { loadPyodide } from '../vendor/course-lab-runtime/pyodide/pyodide.mjs';
-
 const runtimeBase = new URL('../vendor/course-lab-runtime/pyodide/', self.location.href).href;
 const nativeFetch = self.fetch.bind(self);
 const MAX_OUTPUT_CHARACTERS = 32000;
@@ -27,7 +25,10 @@ const appendOutput = chunk => {
 
 const loadRuntime = () => {
   if (!pyodidePromise) {
-    pyodidePromise = loadPyodide({ indexURL: runtimeBase });
+    // Install the restricted fetch wrapper before importing Pyodide so its
+    // internal loader captures the same-origin-only fetch implementation.
+    pyodidePromise = import('../vendor/course-lab-runtime/pyodide/pyodide.mjs')
+      .then(({ loadPyodide }) => loadPyodide({ indexURL: runtimeBase }));
   }
   return pyodidePromise;
 };
