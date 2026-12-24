@@ -11,6 +11,9 @@
 - The watermark respects `prefers-reduced-motion` and is a deterrence/attribution measure, not DRM.
 - Course owners can set a default media-delivery policy for new lesson uploads and override it per uploaded audio/video resource: `legacy`, `stream_only`, or `downloadable`. When a course has no explicit setting, newly uploaded or newly attached lesson audio/video defaults to `stream_only`; `downloadable` is an explicit exception.
 - The learner resource endpoint enforces `downloadable` with an attachment response. `stream_only` is delivered inline through the authenticated, checksum-verified, no-store route; it is not represented as DRM.
+- Successful requests for internally stored lesson resources create a separate course-access event with enrollment/course/lesson/resource references, access type, delivery-policy snapshot, byte size, timestamp, and hashed session/device identifiers. Learner identity is resolved through the enrollment when aggregate counts are needed; it is not duplicated on each event. Raw session IDs, IP addresses, and user-agent strings are not copied into this event table.
+- The instructor report shows the last 30 days of successful resource requests and a non-punitive signal when more than one known device identifier appears for an enrollment in a rolling 15-minute window. This is a review hint, not proof of account sharing; no automatic warning, access restriction, or account blocking is performed.
+- The access-event retention period is intentionally not hard-coded or automatically pruned until the product owner defines the retention policy. The report's 30-day display window does not delete older records.
 - Existing resource rows receive `legacy` from the migration, preserving their previous behavior until reviewed. A missing course-level setting resolves to `stream_only` for future media uploads/attachments; it is stored only when the owner saves course settings. Course-level default is merged into the existing `settings` JSON instead of replacing unrelated settings.
 
 ## Explicit limitations
@@ -21,12 +24,13 @@
 - Generic lesson attachments (such as PDF, Office documents, and archives) do not yet have personalized rendering/watermarking.
 - FARAST already has a shared account-security layer that tracks authenticated devices/sessions and lets the account owner revoke or block a device. This course-content slice does not yet correlate individual resource playback with those existing session records, flag concurrent content use, or provide a course-specific violation-review workflow. No automatic account blocking or device limit is inferred.
 - The current policy controls cover uploaded audio/video resources only. Generic document/office/archive resources continue their existing attachment behavior; document streaming and personalized rendering are not implemented.
+- Content-access records currently have no automatic expiry. A retention duration and any formal review/appeal workflow still require an explicit product-owner decision.
 - This slice does not add a paid DRM, transcoding, CDN, or video-hosting dependency.
 
 ## Required next work
 
 1. Extend policy-aware delivery to supported document formats only after a secure browser rendering path is implemented; do not serve arbitrary active content inline.
-2. Add auditable content-access signals and a review surface for suspicious concurrent use. Do not automatically block learners until an owner-approved threshold and appeal process exist.
+2. Define the approved retention duration and review/appeal workflow for content-access signals. Keep multi-device indicators informational and do not automatically block learners without an owner-approved threshold and appeal process.
 3. Evaluate browser-native and self-hosted options for document rendering/watermarking under the absolute-zero-cost constraint.
 4. Keep external-provider limitations visible to course owners so they do not mistake an external link for a FARAST-protected stream.
 
