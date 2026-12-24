@@ -11,9 +11,14 @@ class ReadinessEndpointTest extends TestCase
 
     public function test_readiness_probe_reports_ready_on_a_migrated_database(): void
     {
-        $this->getJson(route('readiness'))
+        $response = $this->getJson(route('readiness'))
             ->assertOk()
-            ->assertExactJson(['status' => 'ready'])
-            ->assertHeader('Cache-Control', 'no-store, max-age=0');
+            ->assertExactJson(['status' => 'ready']);
+
+        // Laravel/Symfony normalizes the header (max-age=0, no-store, private);
+        // the contract is that the response is never cacheable.
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('max-age=0', $cacheControl);
     }
 }

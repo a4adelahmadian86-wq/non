@@ -130,9 +130,28 @@ class AuthOtpAtomicityTest extends TestCase
             ->assertStatus(422);
 
         $this->assertGuest();
+    }
 
-        $this->withSession([])
-            ->post('/login/email/mobile/verify', ['code' => '654321'])
+    public function test_email_mobile_otp_verification_requires_the_bound_session(): void
+    {
+        User::create([
+            'name' => 'Email Mobile QA 3',
+            'mobile' => '09123456789',
+            'email' => 'email-mobile-qa3@example.test',
+            'password' => 'secret',
+        ]);
+
+        OtpChallenge::create([
+            'mobile' => '09123456789',
+            'code_hash' => Hash::make('654321'),
+            'expires_at' => now()->addMinutes(3),
+        ]);
+
+        // No email_login.user_id / email_login.mobile bound in session.
+        $this->post('/login/email/mobile/verify', ['code' => '654321'])
             ->assertStatus(404);
+
+        $this->assertGuest();
+        $this->assertNull(OtpChallenge::query()->firstOrFail()->fresh()->consumed_at);
     }
 }
