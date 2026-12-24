@@ -1155,7 +1155,7 @@ class StoreCourseLearningTest extends TestCase
             'created_by' => $admin->id,
         ]);
 
-        $request = \\Illuminate\\Http\\Request::create('/', 'PUT', [
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین Python به‌روزشده',
             'device_requirement' => 'any',
             'instructions' => 'فایل اصلی را اصلاح کنید.',
@@ -1164,7 +1164,7 @@ class StoreCourseLearningTest extends TestCase
         ]);
         $request->setUserResolver(fn () => $admin);
 
-        $response = app(\\App\\Http\\Controllers\\AdminCourseLabController::class)
+        $response = app(\App\Http\Controllers\AdminCourseLabController::class)
             ->update($request, $product, $lesson);
 
         $this->assertSame(302, $response->getStatusCode());
