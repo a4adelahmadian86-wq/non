@@ -1,5 +1,7 @@
 'use strict';
 
+const postWorkerMessage = self.postMessage.bind(self);
+
 importScripts(new URL('../vendor/course-lab-runtime/sqljs/sql-wasm.js', self.location.href).href);
 
 const MAX_DISPLAY_ROWS = 200;
@@ -182,7 +184,7 @@ self.onmessage = async event => {
   const id = data.id;
   const token = typeof data.token === 'string' && /^[a-f0-9]{32}$/.test(data.token) ? data.token : null;
   if (!token) return;
-  const respond = message => self.postMessage({ ...message, id, token });
+  const respond = message => postWorkerMessage({ ...message, id, token });
   respond({ type: 'loading' });
 
   try {
