@@ -18,7 +18,7 @@ class InstructorCoursePublicationService
         DB::transaction(function () use ($productId, $instructorId, $readiness): void {
             $lockedProduct = StoreProduct::query()->whereKey($productId)->lockForUpdate()->firstOrFail();
             abort_unless($lockedProduct->type === 'course', 404);
-            abort_unless($lockedProduct->status !== 'published' && $lockedProduct->published_at === null, 409,
+            abort_unless($lockedProduct->status === 'draft' && $lockedProduct->published_at === null, 409,
                 'برای تغییر دوره منتشرشده، ابتدا باید مسیر بازبینی نسخهٔ جدید تعریف و تأیید شود؛ ارسال مجدد از این مسیر مجاز نیست.');
 
             $course = $lockedProduct->course()->lockForUpdate()->firstOrFail();
