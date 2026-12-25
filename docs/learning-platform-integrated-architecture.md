@@ -52,6 +52,7 @@ Each module should expose application services and explicit domain contracts. Co
 
 ### A. Course creation to publication
 1. An authorized site manager or approved instructor creates a draft course linked to the existing store product.
+2. The assigned instructor submits a ready draft through the instructor workspace; the submission is recorded in the existing publication workflow and queued for the existing supervisor review job. Submission never grants publication authority.
 2. The course owner assigns responsible instructors using canonical responsibility/permission data.
 3. The author builds a versioned curriculum containing lessons, assets, assessments, practical activities, and live sessions.
 4. Validation checks required metadata, asset safety, prerequisite graph integrity, access policy, assessment policy, and commercial configuration.
