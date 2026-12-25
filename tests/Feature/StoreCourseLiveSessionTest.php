@@ -105,6 +105,33 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame(900, $attendanceEvents[1]->payload_meta['current']['duration_seconds']);
     }
 
+    public function test_attendance_mutation_rolls_back_when_append_only_audit_fails(): void
+    {
+        [$user, , $course, $lesson, $enrollment] = $this->courseFixture('live-audit-failure');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'title' => 'جلسه با خطای ثبت سابقه',
+            'starts_at' => now()->addHour(),
+            'ends_at' => now()->addHours(2),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $audit = \\Mockery::mock(\\App\\Services\\AuditEventService::class);
+        $audit->shouldReceive('record')->once()->andThrow(new \\RuntimeException('audit ledger unavailable'));
+        $this->app->instance(\\App\\Services\\AuditEventService::class, $audit);
+
+        try {
+            app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
+            $this->fail('Attendance must roll back when its audit evidence cannot be persisted.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('audit ledger unavailable', $exception->getMessage());
+        }
+
+        $this->assertSame(0, StoreCourseLiveAttendance::query()->where('live_session_id', $session->id)->count());
+    }
+
     public function test_live_session_schedule_is_frozen_after_attendance_but_replay_and_completion_remain_available(): void
     {
         [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-history-freeze');
