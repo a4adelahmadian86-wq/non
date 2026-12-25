@@ -103,7 +103,7 @@ class InstructorCourseController extends Controller
         \App\Services\InstructorCoursePublicationService $publication,
         \App\Services\ProductPublicationReadiness $readiness
     ) {
-        $updated = $publication->submit($product, (int) $request->user()->id, $readiness);
+        $updated = $publication->submit($product, $request->user(), $readiness, app(AuthorizationService::class));
         $workflowStatus = (string) data_get($updated->metadata, 'publication_workflow.status', 'queued');
 
         $message = match ($workflowStatus) {
