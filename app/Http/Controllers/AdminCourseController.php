@@ -29,6 +29,52 @@ class AdminCourseController extends Controller
         return StoreCourse::firstOrCreate(['product_id' => $product->id]);
     }
 
+    /**
+     * Lock the canonical course row before checking enrollments. Enrollment
+     * issuance takes the same course lock, so a learner cannot be enrolled
+     * between this check and a curriculum mutation.
+     */
+    private function lockCourseWithoutEnrollments(StoreCourse $course): StoreCourse
+    {
+        $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+        abort_if(
+            DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists(),
+            409,
+            'این دوره ثبت‌نام فعال یا سابقه ثبت‌نام دارد. تا زمان پشتیبانی از نسخه‌بندی دوره، ساختار آموزشیِ تحویل‌شده قابل تغییر نیست.'
+        );
+
+        return $lockedCourse;
+    }
+
+    private function markCoursePublicationStaleIfPublished(StoreProduct $product, string $reason): void
+    {
+        if ($product->status !== 'published') {
+            return;
+        }
+
+        $metadata = (array) ($product->metadata ?? []);
+        $workflow = (array) data_get($metadata, 'publication_workflow', []);
+        $workflow = array_replace($workflow, [
+            'status' => 'stale',
+            'publication_authorized' => false,
+            'automated_publication' => false,
+            'invalidated_at' => now()->toISOString(),
+            'invalidation_reason' => $reason,
+        ]);
+        $metadata['publication_workflow'] = $workflow;
+
+        $product->forceFill([
+            'status' => 'draft',
+            'published_at' => null,
+            'metadata' => $metadata,
+        ])->save();
+
+        $this->audit('store.course.publication_invalidated_by_content_change', $product, [
+            'reason' => $reason,
+            'workflow_status' => 'stale',
+        ]);
+    }
+
     public function edit(StoreProduct $product)
     {
         $course = $this->assertCourse($product);
@@ -111,8 +157,14 @@ class AdminCourseController extends Controller
             'description' => 'nullable|string|max:2000',
             'sort_order' => 'nullable|integer|min:0|max:999999',
         ]);
-        $section = $course->sections()->create($data + ['sort_order' => $data['sort_order'] ?? 0]);
-        $this->audit('store.course.section_created', $product, ['section_id' => $section->id]);
+
+        DB::transaction(function () use ($course, $product, $data): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $lockedCourse = $this->lockCourseWithoutEnrollments($course);
+            $section = $lockedCourse->sections()->create($data + ['sort_order' => $data['sort_order'] ?? 0]);
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_created');
+            $this->audit('store.course.section_created', $lockedProduct, ['section_id' => $section->id]);
+        }, 3);
 
         return back()->with('status', 'فصل جدید اضافه شد.');
     }
@@ -121,12 +173,21 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         abort_unless($section->course_id === $course->id, 404);
-        $section->update($request->validate([
+        $data = $request->validate([
             'title' => 'required|string|max:180',
             'description' => 'nullable|string|max:2000',
             'sort_order' => 'required|integer|min:0|max:999999',
-        ]));
-        $this->audit('store.course.section_updated', $product, ['section_id' => $section->id]);
+        ]);
+
+        DB::transaction(function () use ($course, $product, $section, $data): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedSection = StoreCourseSection::query()->whereKey($section->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedSection->course_id === (int) $course->id, 404);
+            $lockedSection->update($data);
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_updated');
+            $this->audit('store.course.section_updated', $lockedProduct, ['section_id' => $lockedSection->id]);
+        }, 3);
 
         return back()->with('status', 'فصل به‌روزرسانی شد.');
     }
@@ -163,8 +224,16 @@ class AdminCourseController extends Controller
         $data['slug'] = $this->uniqueLessonSlug($data['title']);
         $data['is_preview'] = $request->boolean('is_preview');
         $data['is_published'] = $request->boolean('is_published');
-        $lesson = $section->lessons()->create($data);
-        $this->audit('store.course.lesson_created', $product, ['section_id' => $section->id, 'lesson_id' => $lesson->id]);
+
+        DB::transaction(function () use ($course, $product, $section, $data): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedSection = StoreCourseSection::query()->whereKey($section->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedSection->course_id === (int) $course->id, 404);
+            $lesson = $lockedSection->lessons()->create($data);
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_created');
+            $this->audit('store.course.lesson_created', $lockedProduct, ['section_id' => $lockedSection->id, 'lesson_id' => $lesson->id]);
+        }, 3);
 
         return back()->with('status', 'جلسه جدید ایجاد شد.');
     }
@@ -176,10 +245,21 @@ class AdminCourseController extends Controller
         $data = $request->validate($this->lessonRules());
         $data['is_preview'] = $request->boolean('is_preview');
         $data['is_published'] = $request->boolean('is_published');
-        $lesson->update($data);
-        $this->audit('store.course.lesson_updated', $product, ['lesson_id' => $lesson->id, 'is_published' => $lesson->is_published]);
 
-        return back()->with('status', 'جلسه به‌روزرسانی شد.');
+        DB::transaction(function () use ($course, $product, $lesson, $data): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedLesson = StoreCourseLesson::query()->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedLesson->section()->where('course_id', $course->id)->exists(), 404);
+            $lockedLesson->update($data);
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_updated');
+            $this->audit('store.course.lesson_updated', $lockedProduct, [
+                'lesson_id' => $lockedLesson->id,
+                'is_published' => $lockedLesson->is_published,
+            ]);
+        }, 3);
+
+        return back()->with('status', 'جلسه به‌روزرسانی شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
     }
 
     public function deleteLesson(StoreProduct $product, StoreCourseLesson $lesson)
