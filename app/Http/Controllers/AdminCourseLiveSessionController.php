@@ -131,12 +131,46 @@ class AdminCourseLiveSessionController extends Controller
                 'capacity' => $locked->capacity,
                 'status' => $locked->status,
             ];
-            $locked->fill($data);
-            $dirty = array_keys($locked->getDirty());
             $hasAttendance = $locked->attendance()->exists();
             $hasEnrollmentHistory = DB::table('store_course_enrollments')
                 ->where('course_id', $lockedCourse->id)
                 ->exists();
+
+            if ($hasEnrollmentHistory) {
+                $requestedLessonId = array_key_exists('lesson_id', $data)
+                    ? ($data['lesson_id'] !== null ? (int) $data['lesson_id'] : null)
+                    : ($locked->lesson_id !== null ? (int) $locked->lesson_id : null);
+                $requestedDescription = array_key_exists('description', $data) ? $data['description'] : $locked->description;
+                $requestedCapacity = array_key_exists('capacity', $data)
+                    ? ($data['capacity'] !== null ? (int) $data['capacity'] : null)
+                    : ($locked->capacity !== null ? (int) $locked->capacity : null);
+                $scheduleChanged = $requestedLessonId !== ($locked->lesson_id !== null ? (int) $locked->lesson_id : null)
+                    || (string) $data['title'] !== (string) $locked->title
+                    || $requestedDescription !== $locked->description
+                    || ! ($locked->starts_at?->equalTo($data['starts_at']) ?? $data['starts_at'] === null)
+                    || ! ($locked->ends_at?->equalTo($data['ends_at']) ?? $data['ends_at'] === null)
+                    || (string) $data['timezone'] !== (string) $locked->timezone
+                    || $requestedCapacity !== ($locked->capacity !== null ? (int) $locked->capacity : null);
+
+                abort_if(
+                    $scheduleChanged,
+                    409,
+                    'پس از نخستین ثبت‌نام، زمان‌بندی و مشخصات آموزشی جلسه برای حفظ تعهد فراگیران قفل است.'
+                );
+
+                unset(
+                    $data['lesson_id'],
+                    $data['title'],
+                    $data['description'],
+                    $data['starts_at'],
+                    $data['ends_at'],
+                    $data['timezone'],
+                    $data['capacity']
+                );
+            }
+
+            $locked->fill($data);
+            $dirty = array_keys($locked->getDirty());
 
             if ($hasEnrollmentHistory) {
                 $allowed = $hasAttendance
