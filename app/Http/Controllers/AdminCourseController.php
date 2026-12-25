@@ -141,14 +141,16 @@ class AdminCourseController extends Controller
         DB::transaction(function () use ($course, $product, $data): void {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
-            $defaultMediaPolicy = $data['default_media_delivery_policy']
-                ?? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only');
+            $defaultMediaPolicyBefore = data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only');
+            $defaultMediaPolicy = $data['default_media_delivery_policy'] ?? $defaultMediaPolicyBefore;
             $courseData = $data;
             unset($courseData['default_media_delivery_policy']);
 
-            $lockedCourse->settings = array_merge((array) $lockedCourse->settings, [
-                'default_media_delivery_policy' => $defaultMediaPolicy,
-            ]);
+            if ($defaultMediaPolicy !== $defaultMediaPolicyBefore) {
+                $settings = (array) $lockedCourse->settings;
+                $settings['default_media_delivery_policy'] = $defaultMediaPolicy;
+                $lockedCourse->settings = $settings;
+            }
             $lockedCourse->fill($courseData);
 
             $policyFields = [
