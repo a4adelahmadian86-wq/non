@@ -132,21 +132,51 @@ class AdminCourseController extends Controller
             'default_media_delivery_policy' => ['sometimes', 'required', Rule::in(['legacy', 'stream_only', 'downloadable'])],
         ]);
 
-        $defaultMediaPolicy = $data['default_media_delivery_policy'] ?? data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
-        unset($data['default_media_delivery_policy']);
-        $course->settings = array_merge((array) $course->settings, [
-            'default_media_delivery_policy' => $defaultMediaPolicy,
-        ]);
         $data['certificate_enabled'] = $request->boolean('certificate_enabled');
         if ($request->has('certificate_requires_instructor_approval')) {
             $data['certificate_requires_instructor_approval'] = $request->boolean('certificate_requires_instructor_approval');
         }
         $data['drip_enabled'] = $request->boolean('drip_enabled');
-        $course->fill($data);
-        $course->save();
-        $this->audit('store.course.settings_updated', $product, ['course_id' => $course->id, 'default_media_delivery_policy' => $defaultMediaPolicy]);
 
-        return back()->with('status', 'تنظیمات دوره ذخیره شد.');
+        DB::transaction(function () use ($course, $product, $data): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $defaultMediaPolicy = $data['default_media_delivery_policy']
+                ?? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only');
+            $courseData = $data;
+            unset($courseData['default_media_delivery_policy']);
+
+            $lockedCourse->settings = array_merge((array) $lockedCourse->settings, [
+                'default_media_delivery_policy' => $defaultMediaPolicy,
+            ]);
+            $lockedCourse->fill($courseData);
+
+            $policyFields = [
+                'certificate_enabled',
+                'certificate_min_completion_percent',
+                'certificate_min_attendance_percent',
+                'certificate_requires_instructor_approval',
+                'drip_enabled',
+            ];
+            $policyChanged = array_intersect($policyFields, array_keys($lockedCourse->getDirty())) !== []
+                || $defaultMediaPolicy !== data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
+
+            if (
+                $policyChanged
+                && DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists()
+            ) {
+                abort(409, 'سیاست‌های دسترسی، سهمیه زمانی و گواهی پس از ثبت‌نام فراگیران قابل تغییر نیستند؛ برای تغییر آن‌ها به نسخه جدید دوره نیاز است.');
+            }
+
+            $lockedCourse->save();
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_settings_updated');
+            $this->audit('store.course.settings_updated', $lockedProduct, [
+                'course_id' => $lockedCourse->id,
+                'default_media_delivery_policy' => $defaultMediaPolicy,
+            ]);
+        }, 3);
+
+        return back()->with('status', 'تنظیمات دوره ذخیره شد. اگر دوره منتشرشده بود، برای انتشار دوباره باید بررسی شود.');
     }
 
     public function storeSection(Request $request, StoreProduct $product)
