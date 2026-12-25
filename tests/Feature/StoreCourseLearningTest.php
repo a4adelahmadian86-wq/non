@@ -1153,7 +1153,7 @@ class StoreCourseLearningTest extends TestCase
 
 
 
-    public function test_lesson_with_learner_notes_is_archived_instead_of_hard_deleted(): void
+    public function test_lesson_with_learner_notes_cannot_be_withdrawn_from_an_enrolled_course(): void
     {
         $user = $this->makeUser();
         [$product, , , $lesson] = $this->makeCourse('lesson-preservation', 10000);
@@ -1167,11 +1167,16 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user);
-        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+        try {
+            app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+            $this->fail('A lesson with an enrolled learner must remain available until course-version snapshots exist.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
 
         $this->assertDatabaseHas('store_course_lessons', [
             'id' => $lesson->id,
-            'is_published' => false,
+            'is_published' => true,
         ]);
         $this->assertDatabaseHas('store_course_lesson_annotations', [
             'enrollment_id' => $enrollment->id,
