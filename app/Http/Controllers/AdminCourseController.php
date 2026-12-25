@@ -246,7 +246,7 @@ class AdminCourseController extends Controller
 
         $this->deleteLessonFiles($product, $lessonIds);
         $section->delete();
-        DB::transaction(function () use ($product): void {
+        DB::transaction(function () use ($product, $section, $lessonIds): void {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
             $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_deleted');
             $this->audit('store.course.section_deleted', $lockedProduct, [
