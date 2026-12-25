@@ -821,6 +821,54 @@ class StoreCourseLearningTest extends TestCase
             ->count());
     }
 
+    public function test_assessment_creation_publication_and_certificate_policy_are_frozen_after_enrollment(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, $course] = $this->makeCourse('assessment-freeze-after-enrollment', 10000);
+
+        $assessment = \App\Models\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'title' => 'آزمون نسخه تحویل‌شده',
+            'pass_percentage' => 70,
+            'max_attempts' => 2,
+            'is_required_for_certificate' => false,
+            'is_published' => false,
+        ]);
+        \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'prompt' => 'سؤال نسخه تحویل‌شده',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
+            'correct_answers' => ['1'],
+            'points' => 1,
+        ]);
+
+        $this->grantCourse($learner, $product);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.store', $product), [
+                'title' => 'آزمون جدید پس از ثبت‌نام',
+                'pass_percentage' => 70,
+                'is_required_for_certificate' => true,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->patch(route('admin.store.course.assessments.certificate-policy', [$product, $assessment]), [
+                'is_required_for_certificate' => true,
+            ])
+            ->assertStatus(409);
+
+        $this->assertSame(1, $course->assessments()->count());
+        $this->assertFalse((bool) $assessment->fresh()->is_published);
+        $this->assertFalse((bool) $assessment->fresh()->is_required_for_certificate);
+    }
+
     public function test_published_course_assessment_is_auto_graded_and_attempt_limit_is_enforced(): void
     {
         $user = $this->makeUser();
