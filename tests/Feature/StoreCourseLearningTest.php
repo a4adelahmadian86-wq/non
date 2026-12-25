@@ -189,6 +189,14 @@ class StoreCourseLearningTest extends TestCase
             ])
             ->assertStatus(409);
 
+        $this->actingAs($admin)
+            ->delete(route('admin.store.course.sections.delete', [$product, $section]))
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.course.lessons.delete', [$product, $lesson]))
+            ->assertStatus(409);
+
         $this->assertSame('جلسه اول', $lesson->fresh()->title);
         $this->assertSame('محتوای آموزشی آزمایشی', $lesson->fresh()->content);
         $this->assertSame('فصل اول', $section->fresh()->title);
