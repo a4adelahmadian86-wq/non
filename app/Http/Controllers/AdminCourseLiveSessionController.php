@@ -76,7 +76,7 @@ class AdminCourseLiveSessionController extends Controller
                 'پس از نخستین ثبت‌نام، برنامه جلسات زنده این دوره قفل است؛ برای افزودن جلسات به نسخه جدید دوره نیاز است.'
             );
             $session = $lockedCourse->liveSessions()->create($data);
-            app(\\App\\Services\\AuditEventService::class)->record(
+            app(\App\Services\AuditEventService::class)->record(
                 'store.course.live_session_created',
                 $actorId,
                 null,
@@ -184,7 +184,7 @@ class AdminCourseLiveSessionController extends Controller
             }
 
             $locked->save();
-            app(\\App\\Services\\AuditEventService::class)->record(
+            app(\App\Services\AuditEventService::class)->record(
                 'store.course.live_session_updated',
                 $actorId,
                 null,
