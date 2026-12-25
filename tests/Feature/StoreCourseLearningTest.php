@@ -138,7 +138,7 @@ class StoreCourseLearningTest extends TestCase
         return $item;
     }
 
-    public function test_enrolled_course_curriculum_edits_are_locked_and_archival_preserves_history(): void
+    public function test_enrolled_course_curriculum_is_immutable_until_course_versioning_exists(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $learner = $this->makeUser();
@@ -191,16 +191,16 @@ class StoreCourseLearningTest extends TestCase
 
         $this->actingAs($admin)
             ->delete(route('admin.store.course.sections.delete', [$product, $section]))
-            ->assertRedirect();
+            ->assertStatus(409);
 
         $this->actingAs($admin)
             ->delete(route('admin.store.course.lessons.delete', [$product, $lesson]))
-            ->assertRedirect();
+            ->assertStatus(409);
 
         $this->assertSame('جلسه اول', $lesson->fresh()->title);
         $this->assertSame('محتوای آموزشی آزمایشی', $lesson->fresh()->content);
         $this->assertSame('فصل اول', $section->fresh()->title);
-        $this->assertFalse((bool) $lesson->fresh()->is_published);
+        $this->assertTrue((bool) $lesson->fresh()->is_published);
         $this->assertSame(1, StoreCourseSection::query()->where('course_id', $course->id)->count());
         $this->assertSame(1, StoreCourseLesson::query()->where('section_id', $section->id)->count());
         $this->assertSame('published', $product->fresh()->status);
@@ -275,6 +275,23 @@ class StoreCourseLearningTest extends TestCase
         $this->assertFalse((bool) $course->fresh()->certificate_enabled);
         $this->assertSame(100, (int) $course->fresh()->certificate_min_completion_percent);
         $this->assertFalse((bool) $course->fresh()->drip_enabled);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.update', $product), [
+                'subtitle' => 'تغییر صرفاً نمایشی',
+                'instructor_name' => null,
+                'level' => 'beginner',
+                'language' => 'fa',
+                'duration_minutes' => 60,
+                'access_duration_days' => null,
+                'certificate_enabled' => false,
+                'certificate_min_completion_percent' => 100,
+                'drip_enabled' => false,
+                'default_media_delivery_policy' => 'stream_only',
+            ])
+            ->assertStatus(409);
+
+        $this->assertNull($course->fresh()->subtitle);
     }
 
     public function test_editing_published_course_before_first_enrollment_invalidates_publication_for_review(): void
@@ -1136,7 +1153,7 @@ class StoreCourseLearningTest extends TestCase
 
 
 
-    public function test_lesson_with_learner_notes_is_archived_instead_of_hard_deleted(): void
+    public function test_lesson_with_learner_notes_cannot_be_withdrawn_from_an_enrolled_course(): void
     {
         $user = $this->makeUser();
         [$product, , , $lesson] = $this->makeCourse('lesson-preservation', 10000);
@@ -1150,11 +1167,16 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $this->actingAs($user);
-        app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+        try {
+            app(\App\Http\Controllers\AdminCourseController::class)->deleteLesson($product, $lesson);
+            $this->fail('A lesson with an enrolled learner must remain available until course-version snapshots exist.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
 
         $this->assertDatabaseHas('store_course_lessons', [
             'id' => $lesson->id,
-            'is_published' => false,
+            'is_published' => true,
         ]);
         $this->assertDatabaseHas('store_course_lesson_annotations', [
             'enrollment_id' => $enrollment->id,

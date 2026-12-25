@@ -61,7 +61,7 @@ Each module should expose application services and explicit domain contracts. Co
 8. Only the approved version is published; publication is auditable and the learner catalog exposes that version.
 9. Material edits after approval create a reviewable revision; they must not silently mutate the historical learning definition used by existing attempts.
 
-**Current implementation boundary:** enrollment-bound, immutable course-version snapshots are not yet implemented. Until that capability exists, the application now applies a conservative safeguard: curriculum/lesson/resource and learner-affecting access/certificate policy mutations are blocked after the first enrollment; edits made before enrollment invalidate publication and require a fresh review. This is a protection against silent historical mutation, not a claim that existing enrollments already read from independent course-version snapshots.
+**Current implementation boundary:** enrollment-bound, immutable course-version snapshots are not yet implemented. Until that capability exists, the application now applies a conservative safeguard: course settings, curriculum/lesson/resource mutations, and learner-affecting access/certificate policies are blocked after the first enrollment; edits made before enrollment invalidate publication and require a fresh review. This is a protection against silent historical mutation, not a claim that existing enrollments already read from independent course-version snapshots.
 
 ### B. Discovery, purchase, enrollment and access
 1. A learner discovers a course in the existing store/catalog.

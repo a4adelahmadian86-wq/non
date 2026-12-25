@@ -151,24 +151,15 @@ class AdminCourseController extends Controller
             ]);
             $lockedCourse->fill($courseData);
 
-            $policyFields = [
-                'certificate_enabled',
-                'certificate_min_completion_percent',
-                'certificate_min_attendance_percent',
-                'certificate_requires_instructor_approval',
-                'drip_enabled',
-            ];
-            $policyChanged = array_intersect($policyFields, array_keys($lockedCourse->getDirty())) !== []
-                || $defaultMediaPolicy !== data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
             $dirtyCourseFields = array_keys($lockedCourse->getDirty());
             $courseSettingsChanged = array_diff($dirtyCourseFields, ['settings']) !== []
                 || $defaultMediaPolicy !== $defaultMediaPolicyBefore;
 
             if (
-                $policyChanged
+                $courseSettingsChanged
                 && DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists()
             ) {
-                abort(409, 'سیاست‌های دسترسی، سهمیه زمانی و گواهی پس از ثبت‌نام فراگیران قابل تغییر نیستند؛ برای تغییر آن‌ها به نسخه جدید دوره نیاز است.');
+                abort(409, 'پس از نخستین ثبت‌نام، تنظیمات و سیاست‌های دوره برای حفظ سوابق فراگیران قفل می‌شوند؛ تغییر آن‌ها به نسخه‌بندی دوره نیاز دارد.');
             }
 
             $lockedCourse->save();
@@ -231,31 +222,40 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         abort_unless($section->course_id === $course->id, 404);
-        $lessonIds = $section->lessons()->pluck('id');
 
-        if ($this->lessonSetHasPreservedHistory($product, $course, $lessonIds)) {
-            StoreCourseLesson::query()->whereIn('id', $lessonIds)->update(['is_published' => false]);
-            $this->audit('store.course.section_archived', $product, [
-                'section_id' => $section->id,
-                'lesson_ids' => $lessonIds->all(),
-                'reason' => 'preserve_enrollment_learning_history_or_dependencies',
-            ]);
-
-            return back()->with('status', 'این فصل سابقه آموزشی، محتوا یا وابستگی دارد؛ برای جلوگیری از حذف داده‌ها از مسیر انتشار خارج شد و سوابق آن حفظ شدند.');
-        }
-
-        $this->deleteLessonFiles($product, $lessonIds);
-        $section->delete();
-        DB::transaction(function () use ($product, $section, $lessonIds): void {
+        $result = DB::transaction(function () use ($product, $course, $section): string {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
-            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_deleted');
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedSection = StoreCourseSection::query()->whereKey($section->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedSection->course_id === (int) $course->id, 404);
+            $lessonIds = $lockedSection->lessons()->pluck('id');
+
+            if ($this->lessonSetHasPreservedHistory($lockedProduct, $course, $lessonIds)) {
+                StoreCourseLesson::query()->whereIn('id', $lessonIds)->update(['is_published' => false]);
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_archived');
+                $this->audit('store.course.section_archived', $lockedProduct, [
+                    'section_id' => $lockedSection->id,
+                    'lesson_ids' => $lessonIds->all(),
+                    'reason' => 'preserve_existing_dependencies',
+                ]);
+
+                return 'archived';
+            }
+
             $this->audit('store.course.section_deleted', $lockedProduct, [
-                'section_id' => $section->id,
+                'section_id' => $lockedSection->id,
                 'lesson_ids' => $lessonIds->all(),
             ]);
+            $this->deleteLessonFiles($lockedProduct, $lessonIds);
+            $lockedSection->delete();
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_deleted');
+
+            return 'deleted';
         }, 3);
 
-        return back()->with('status', 'فصل خالی و بدون سابقه حذف شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
+        return back()->with('status', $result === 'archived'
+            ? 'این فصل وابستگی تاریخی دارد؛ از مسیر انتشار خارج شد و سوابق آن حفظ شدند.'
+            : 'فصل خالی و بدون سابقه حذف شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
     }
 
     public function storeLesson(Request $request, StoreProduct $product, StoreCourseSection $section)
@@ -308,27 +308,36 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
-        $lessonIds = collect([$lesson->id]);
 
-        if ($this->lessonSetHasPreservedHistory($product, $course, $lessonIds)) {
-            $lesson->update(['is_published' => false]);
-            $this->audit('store.course.lesson_archived', $product, [
-                'lesson_id' => $lesson->id,
-                'reason' => 'preserve_enrollment_learning_history_or_dependencies',
-            ]);
-
-            return back()->with('status', 'این جلسه سابقه آموزشی، منبع، ارزیابی یا وابستگی دارد؛ از مسیر انتشار خارج شد و برای حفظ سوابق حذف نشد.');
-        }
-
-        $this->deleteLessonFiles($product, $lessonIds);
-        $lesson->delete();
-        DB::transaction(function () use ($product, $lesson): void {
+        $result = DB::transaction(function () use ($product, $course, $lesson): string {
             $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedLesson = StoreCourseLesson::query()->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            abort_unless($lockedLesson->section()->where('course_id', $course->id)->exists(), 404);
+            $lessonIds = collect([$lockedLesson->id]);
+
+            if ($this->lessonSetHasPreservedHistory($lockedProduct, $course, $lessonIds)) {
+                $lockedLesson->update(['is_published' => false]);
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_archived');
+                $this->audit('store.course.lesson_archived', $lockedProduct, [
+                    'lesson_id' => $lockedLesson->id,
+                    'reason' => 'preserve_existing_dependencies',
+                ]);
+
+                return 'archived';
+            }
+
+            $this->audit('store.course.lesson_deleted', $lockedProduct, ['lesson_id' => $lockedLesson->id]);
+            $this->deleteLessonFiles($lockedProduct, $lessonIds);
+            $lockedLesson->delete();
             $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_deleted');
-            $this->audit('store.course.lesson_deleted', $lockedProduct, ['lesson_id' => $lesson->id]);
+
+            return 'deleted';
         }, 3);
 
-        return back()->with('status', 'جلسه خالی و بدون سابقه حذف شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
+        return back()->with('status', $result === 'archived'
+            ? 'این جلسه وابستگی تاریخی دارد؛ از مسیر انتشار خارج شد و برای حفظ سوابق حذف نشد.'
+            : 'جلسه خالی و بدون سابقه حذف شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
     }
 
     public function uploadResource(Request $request, StoreProduct $product, StoreCourseLesson $lesson, UploadSecurityService $security, StorageManager $storage)
