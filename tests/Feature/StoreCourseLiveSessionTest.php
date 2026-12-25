@@ -121,14 +121,14 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $audit = \\Mockery::mock(\\App\\Services\\AuditEventService::class);
-        $audit->shouldReceive('record')->once()->andThrow(new \\RuntimeException('audit ledger unavailable'));
-        $this->app->instance(\\App\\Services\\AuditEventService::class, $audit);
+        $audit = \Mockery::mock(\App\Services\AuditEventService::class);
+        $audit->shouldReceive('record')->once()->andThrow(new \RuntimeException('audit ledger unavailable'));
+        $this->app->instance(\App\Services\AuditEventService::class, $audit);
 
         try {
             app(StoreCourseLiveSessionService::class)->markAttendance($session, $enrollment, 'present', $user->id);
             $this->fail('Attendance must roll back when its audit evidence cannot be persisted.');
-        } catch (\\RuntimeException $exception) {
+        } catch (\RuntimeException $exception) {
             $this->assertSame('audit ledger unavailable', $exception->getMessage());
         }
 
