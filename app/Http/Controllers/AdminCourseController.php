@@ -236,6 +236,7 @@ class AdminCourseController extends Controller
 
             if ($this->lessonSetHasPreservedHistory($lockedProduct, $course, $lessonIds)) {
                 StoreCourseLesson::query()->whereIn('id', $lessonIds)->update(['is_published' => false]);
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_archived');
                 $this->audit('store.course.section_archived', $lockedProduct, [
                     'section_id' => $lockedSection->id,
                     'lesson_ids' => $lessonIds->all(),
@@ -321,6 +322,7 @@ class AdminCourseController extends Controller
 
             if ($this->lessonSetHasPreservedHistory($lockedProduct, $course, $lessonIds)) {
                 $lockedLesson->update(['is_published' => false]);
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_archived');
                 $this->audit('store.course.lesson_archived', $lockedProduct, [
                     'lesson_id' => $lockedLesson->id,
                     'reason' => 'preserve_enrollment_learning_history_or_dependencies',
