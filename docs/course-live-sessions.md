@@ -10,6 +10,7 @@ This phase adds live-session scheduling and a durable manual attendance ledger t
 - Show eligible upcoming sessions and join/replay links in the enrolled learner's existing course dashboard; linked lessons remain subject to publication and drip-access rules.
 - Record one attendance state per enrollment and session: present, late, absent, or excused.
 - Preserve attendance and session history with restrictive foreign keys; deleting a course lesson/session with history is not silently cascaded.
+- Once any attendance record exists, freeze the session's identity, lesson, title, meeting link, capacity, timezone, and scheduled start/end times. Only attaching/updating the replay URL and the one-way `scheduled` → `completed` transition remain available; a completed/cancelled session cannot be retroactively reclassified. The controller serializes edits against attendance writes, and the model enforces the same rule for direct Eloquent updates.
 - Audit session creation and updates through the existing audit event service.
 - Allow assigned instructors to manage sessions and mark attendance through the instructor workspace when they have the effective `courses.live.manage` permission for the exact course.
 

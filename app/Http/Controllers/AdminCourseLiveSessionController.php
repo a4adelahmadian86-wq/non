@@ -9,6 +9,7 @@ use App\Services\StoreCourseLiveSessionService;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Carbon\Carbon;
+use Illuminate\Support\Facades\DB;
 
 class AdminCourseLiveSessionController extends Controller
 {
@@ -93,11 +94,37 @@ class AdminCourseLiveSessionController extends Controller
         ]);
         $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();
         $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();
-        $session->update($data);
+        $updatedSession = DB::transaction(function () use ($session, $course, $data): StoreCourseLiveSession {
+            $locked = StoreCourseLiveSession::query()->whereKey($session->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $locked->course_id === (int) $course->id, 404);
+
+            $locked->fill($data);
+            if ($locked->attendance()->exists()) {
+                $dirty = array_keys($locked->getDirty());
+                abort_if(
+                    array_diff($dirty, ['recording_url', 'status', 'updated_at']),
+                    409,
+                    'پس از ثبت حضور، مشخصات و زمان‌بندی جلسه برای حفظ سوابق قفل می‌شود.'
+                );
+
+                if ($locked->isDirty('status')) {
+                    abort_unless(
+                        $locked->getOriginal('status') === StoreCourseLiveSession::STATUS_SCHEDULED
+                            && $locked->status === StoreCourseLiveSession::STATUS_COMPLETED,
+                        409,
+                        'پس از ثبت حضور، تنها تبدیل جلسه زمان‌بندی‌شده به تکمیل‌شده مجاز است.'
+                    );
+                }
+            }
+
+            $locked->save();
+
+            return $locked->fresh();
+        }, 3);
 
         app(\App\Services\AuditEventService::class)->record(
             'store.course.live_session_updated', $request->user()->id, null, 'store_course_live_session',
-            $session->id, ['course_id' => $course->id, 'status' => $session->status], 'admin_console'
+            $updatedSession->id, ['course_id' => $course->id, 'status' => $updatedSession->status], 'admin_console'
         );
 
         return redirect()->route((request()->routeIs('instructor.*') ? 'instructor' : 'admin').'.store.course.live-sessions.index', $product)->with('status', 'اطلاعات جلسه زنده به‌روزرسانی شد.');

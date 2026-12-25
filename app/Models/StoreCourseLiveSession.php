@@ -5,9 +5,31 @@ namespace App\Models;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
 
 class StoreCourseLiveSession extends Model
 {
+    protected static function booted(): void
+    {
+        static::updating(function (self $session): void {
+            if (! $session->attendance()->exists()) {
+                return;
+            }
+
+            $dirty = array_keys($session->getDirty());
+            $allowed = ['recording_url', 'status', 'updated_at'];
+            if (array_diff($dirty, $allowed)) {
+                throw new LogicException('course_live_session_details_locked_after_attendance');
+            }
+
+            if ($session->isDirty('status')
+                && ($session->getOriginal('status') !== self::STATUS_SCHEDULED
+                    || $session->status !== self::STATUS_COMPLETED)) {
+                throw new LogicException('course_live_session_status_transition_invalid_after_attendance');
+            }
+        });
+    }
+
     public const STATUS_SCHEDULED = 'scheduled';
     public const STATUS_CANCELLED = 'cancelled';
     public const STATUS_COMPLETED = 'completed';
