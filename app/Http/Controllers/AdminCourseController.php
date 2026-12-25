@@ -160,6 +160,7 @@ class AdminCourseController extends Controller
             ];
             $policyChanged = array_intersect($policyFields, array_keys($lockedCourse->getDirty())) !== []
                 || $defaultMediaPolicy !== data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
+            $courseSettingsChanged = $lockedCourse->isDirty();
 
             if (
                 $policyChanged
@@ -169,11 +170,13 @@ class AdminCourseController extends Controller
             }
 
             $lockedCourse->save();
-            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_settings_updated');
-            $this->audit('store.course.settings_updated', $lockedProduct, [
-                'course_id' => $lockedCourse->id,
-                'default_media_delivery_policy' => $defaultMediaPolicy,
-            ]);
+            if ($courseSettingsChanged) {
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_settings_updated');
+                $this->audit('store.course.settings_updated', $lockedProduct, [
+                    'course_id' => $lockedCourse->id,
+                    'default_media_delivery_policy' => $defaultMediaPolicy,
+                ]);
+            }
         }, 3);
 
         return back()->with('status', 'تنظیمات دوره ذخیره شد. اگر دوره منتشرشده بود، برای انتشار دوباره باید بررسی شود.');
