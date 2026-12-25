@@ -225,7 +225,7 @@ class CourseInstructorAccessTest extends TestCase
             'section_id' => $section->id,
             'title' => 'درس نخست',
             'slug' => 'instructor-publication-ready-lesson',
-            'lesson_type' => 'text',
+            'lesson_type' => 'article',
             'content' => 'محتوای کامل و معتبر برای بررسی انتشار دوره.',
             'is_published' => true,
             'sort_order' => 0,
