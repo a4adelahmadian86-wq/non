@@ -20,8 +20,6 @@ use App\Services\AuditEventService;
 use App\Services\StoreCourseLiveSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
-use Mockery;
-use RuntimeException;
 use Tests\TestCase;
 
 class StoreCourseLiveSessionTest extends TestCase
