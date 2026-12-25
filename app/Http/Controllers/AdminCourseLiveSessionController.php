@@ -149,16 +149,6 @@ class AdminCourseLiveSessionController extends Controller
             $session, $enrollment, $data['status'], $request->user()->id,
             $data['note'] ?? null, $data['duration_seconds'] ?? null
         );
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.live_attendance_marked', $request->user()->id, null, 'store_course_live_attendance',
-            $record->id, [
-                'course_id' => $course->id,
-                'session_id' => $session->id,
-                'enrollment_id' => $enrollment->id,
-                'status' => $record->status,
-                'duration_seconds' => $record->duration_seconds,
-            ], 'admin_console'
-        );
 
         return redirect()->route((request()->routeIs('instructor.*') ? 'instructor' : 'admin').'.store.course.live-sessions.index', $product)->with('status', 'وضعیت حضور فراگیر ثبت شد.');
     }
