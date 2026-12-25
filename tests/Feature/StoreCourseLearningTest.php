@@ -275,6 +275,23 @@ class StoreCourseLearningTest extends TestCase
         $this->assertFalse((bool) $course->fresh()->certificate_enabled);
         $this->assertSame(100, (int) $course->fresh()->certificate_min_completion_percent);
         $this->assertFalse((bool) $course->fresh()->drip_enabled);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.update', $product), [
+                'subtitle' => 'تغییر صرفاً نمایشی',
+                'instructor_name' => null,
+                'level' => 'beginner',
+                'language' => 'fa',
+                'duration_minutes' => 60,
+                'access_duration_days' => null,
+                'certificate_enabled' => false,
+                'certificate_min_completion_percent' => 100,
+                'drip_enabled' => false,
+                'default_media_delivery_policy' => 'stream_only',
+            ])
+            ->assertStatus(409);
+
+        $this->assertNull($course->fresh()->subtitle);
     }
 
     public function test_editing_published_course_before_first_enrollment_invalidates_publication_for_review(): void
