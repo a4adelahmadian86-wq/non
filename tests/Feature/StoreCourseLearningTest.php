@@ -138,7 +138,7 @@ class StoreCourseLearningTest extends TestCase
         return $item;
     }
 
-    public function test_enrolled_course_curriculum_is_immutable_until_course_versioning_exists(): void
+    public function test_enrolled_course_curriculum_edits_are_locked_and_archival_preserves_history(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $learner = $this->makeUser();
@@ -191,15 +191,16 @@ class StoreCourseLearningTest extends TestCase
 
         $this->actingAs($admin)
             ->delete(route('admin.store.course.sections.delete', [$product, $section]))
-            ->assertStatus(409);
+            ->assertRedirect();
 
         $this->actingAs($admin)
             ->delete(route('admin.store.course.lessons.delete', [$product, $lesson]))
-            ->assertStatus(409);
+            ->assertRedirect();
 
         $this->assertSame('جلسه اول', $lesson->fresh()->title);
         $this->assertSame('محتوای آموزشی آزمایشی', $lesson->fresh()->content);
         $this->assertSame('فصل اول', $section->fresh()->title);
+        $this->assertFalse((bool) $lesson->fresh()->is_published);
         $this->assertSame(1, StoreCourseSection::query()->where('course_id', $course->id)->count());
         $this->assertSame(1, StoreCourseLesson::query()->where('section_id', $section->id)->count());
         $this->assertSame('published', $product->fresh()->status);
