@@ -209,7 +209,12 @@ class AdminCourseController extends Controller
             return back()->with('status', 'این فصل سابقه آموزشی، محتوا یا وابستگی دارد؛ برای جلوگیری از حذف داده‌ها از مسیر انتشار خارج شد و سوابق آن حفظ شدند.');
         }
 
-        $this->audit('store.course.section_deleted', $product, ['section_id' => $section->id, 'lesson_ids' => $lessonIds->all()]);
+        DB::transaction(function () use ($product, $course, $section, $lessonIds): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_section_deleted');
+            $this->audit('store.course.section_deleted', $lockedProduct, ['section_id' => $section->id, 'lesson_ids' => $lessonIds->all()]);
+        }, 3);
         $this->deleteLessonFiles($product, $lessonIds);
         $section->delete();
 
@@ -278,7 +283,12 @@ class AdminCourseController extends Controller
             return back()->with('status', 'این جلسه سابقه آموزشی، منبع، ارزیابی یا وابستگی دارد؛ از مسیر انتشار خارج شد و برای حفظ سوابق حذف نشد.');
         }
 
-        $this->audit('store.course.lesson_deleted', $product, ['lesson_id' => $lesson->id]);
+        DB::transaction(function () use ($product, $course, $lesson): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_deleted');
+            $this->audit('store.course.lesson_deleted', $lockedProduct, ['lesson_id' => $lesson->id]);
+        }, 3);
         $this->deleteLessonFiles($product, $lessonIds);
         $lesson->delete();
 
@@ -374,7 +384,10 @@ class AdminCourseController extends Controller
         } catch (Throwable $exception) {
             if (isset($managed)) $storage->delete($managed['disk'], $managed['path']);
             Storage::disk('private')->delete($path);
-            if ($exception instanceof \Illuminate\Validation\ValidationException) {
+            if (
+                $exception instanceof \Illuminate\Validation\ValidationException
+                || $exception instanceof \Symfony\Component\HttpKernel\Exception\HttpExceptionInterface
+            ) {
                 throw $exception;
             }
             abort(503, 'بارگذاری به دلیل ناموفق بودن بررسی امنیتی متوقف شد.');
