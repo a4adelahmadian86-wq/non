@@ -271,6 +271,8 @@ class CourseInstructorAccessTest extends TestCase
             ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
             ->assertRedirect();
 
+        $metadataBeforeSubmission = $product->fresh()->metadata;
+
         Queue::fake();
         $this->actingAs($instructor)
             ->from(route('instructor.store.course.edit', $product))
@@ -279,7 +281,7 @@ class CourseInstructorAccessTest extends TestCase
             ->assertSessionHasErrors('publication');
 
         Queue::assertNothingPushed();
-        $this->assertSame('draft', data_get($product->fresh()->metadata, 'publication_workflow.status'));
+        $this->assertSame($metadataBeforeSubmission, $product->fresh()->metadata);
     }
 
     public function test_instructor_cannot_submit_an_already_published_course_through_draft_review_flow(): void
