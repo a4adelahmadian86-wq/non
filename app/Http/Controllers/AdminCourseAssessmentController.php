@@ -44,29 +44,41 @@ class AdminCourseAssessmentController extends Controller
             'sort_order' => 'nullable|integer|min:0|max:999999',
             'is_required_for_certificate' => 'nullable|boolean',
         ]);
-        if (! empty($data['lesson_id'])) {
-            abort_unless(
-                StoreCourseLesson::query()->whereKey($data['lesson_id'])
-                    ->whereHas('section', fn ($query) => $query->where('course_id', $course->id))
-                    ->exists(),
-                404
-            );
-        }
         $data['is_published'] = false;
         if ($request->has('is_required_for_certificate')) {
             $data['is_required_for_certificate'] = $request->boolean('is_required_for_certificate');
         }
-        $assessment = $course->assessments()->create($data + ['sort_order' => 0]);
 
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.assessment_created',
-            auth()->id(),
-            null,
-            'store_product',
-            $product->id,
-            ['assessment_id' => $assessment->id],
-            'admin_console'
-        );
+        $assessment = DB::transaction(function () use ($course, $product, $data): StoreCourseAssessment {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            abort_if(
+                DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists(),
+                409,
+                'پس از نخستین ثبت‌نام، ساختار ارزیابی دوره قفل است؛ برای افزودن آزمون به نسخه جدید دوره نیاز است.'
+            );
+
+            if (! empty($data['lesson_id'])) {
+                abort_unless(
+                    StoreCourseLesson::query()->whereKey($data['lesson_id'])
+                        ->whereHas('section', fn ($query) => $query->where('course_id', $lockedCourse->id))
+                        ->exists(),
+                    404
+                );
+            }
+
+            $assessment = $lockedCourse->assessments()->create($data + ['sort_order' => 0]);
+            app(\App\Services\AuditEventService::class)->record(
+                'store.course.assessment_created',
+                auth()->id(),
+                null,
+                'store_product',
+                $product->id,
+                ['assessment_id' => $assessment->id],
+                'admin_console'
+            );
+
+            return $assessment;
+        }, 3);
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         return redirect()->route($routePrefix.'.store.course.assessments.index', $product)
@@ -186,23 +198,34 @@ class AdminCourseAssessmentController extends Controller
         $course = $this->course($product);
         abort_unless((int) $assessment->course_id === (int) $course->id, 404);
         $data = $request->validate(['is_required_for_certificate' => 'required|boolean']);
+        $actorId = (int) auth()->id();
 
-        DB::transaction(function () use ($assessment, $course, $data): void {
+        DB::transaction(function () use ($assessment, $course, $data, $product, $actorId): void {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
             $locked = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
-            abort_unless((int) $locked->course_id === (int) $course->id, 404);
-            abort_if($locked->attempts()->exists(), 409, 'پس از شروع آزمون توسط فراگیران، سیاست گواهی آن قابل تغییر نیست.');
-            $locked->update(['is_required_for_certificate' => (bool) $data['is_required_for_certificate']]);
-        }, 3);
+            abort_unless((int) $locked->course_id === (int) $lockedCourse->id, 404);
 
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.assessment_certificate_policy_updated',
-            auth()->id(),
-            null,
-            'store_product',
-            $product->id,
-            ['assessment_id' => $assessment->id, 'is_required_for_certificate' => (bool) $data['is_required_for_certificate']],
-            'admin_console'
-        );
+            $nextValue = (bool) $data['is_required_for_certificate'];
+            $changed = (bool) $locked->is_required_for_certificate !== $nextValue;
+            if ($changed) {
+                abort_if(
+                    DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists(),
+                    409,
+                    'سیاست گواهی آزمون پس از ثبت‌نام فراگیران قابل تغییر نیست.'
+                );
+                abort_if($locked->attempts()->exists(), 409, 'پس از شروع آزمون توسط فراگیران، سیاست گواهی آن قابل تغییر نیست.');
+                $locked->update(['is_required_for_certificate' => $nextValue]);
+                app(\App\Services\AuditEventService::class)->record(
+                    'store.course.assessment_certificate_policy_updated',
+                    $actorId,
+                    null,
+                    'store_product',
+                    $product->id,
+                    ['assessment_id' => $assessment->id, 'is_required_for_certificate' => $nextValue],
+                    'admin_console'
+                );
+            }
+        }, 3);
 
         return back()->with('status', 'الزام آزمون برای گواهی به‌روزرسانی شد.');
     }
@@ -210,22 +233,32 @@ class AdminCourseAssessmentController extends Controller
     public function publish(StoreProduct $product, StoreCourseAssessment $assessment)
     {
         $course = $this->course($product);
-        DB::transaction(function () use ($assessment, $course): void {
-            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
-            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
-            abort_if($lockedAssessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
-            $lockedAssessment->update(['is_published' => true]);
-        }, 3);
+        $actorId = (int) auth()->id();
 
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.assessment_published',
-            auth()->id(),
-            null,
-            'store_product',
-            $product->id,
-            ['assessment_id' => $assessment->id],
-            'admin_console'
-        );
+        DB::transaction(function () use ($assessment, $course, $product, $actorId): void {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
+            abort_unless((int) $lockedAssessment->course_id === (int) $lockedCourse->id, 404);
+
+            if (! $lockedAssessment->is_published) {
+                abort_if(
+                    DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists(),
+                    409,
+                    'پس از نخستین ثبت‌نام، انتشار آزمون تازه برای این دوره مجاز نیست؛ برای تغییر ارزیابی به نسخه جدید دوره نیاز است.'
+                );
+                abort_if($lockedAssessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
+                $lockedAssessment->update(['is_published' => true]);
+                app(\App\Services\AuditEventService::class)->record(
+                    'store.course.assessment_published',
+                    $actorId,
+                    null,
+                    'store_product',
+                    $product->id,
+                    ['assessment_id' => $assessment->id],
+                    'admin_console'
+                );
+            }
+        }, 3);
 
         return back()->with('status', 'آزمون منتشر شد.');
     }
