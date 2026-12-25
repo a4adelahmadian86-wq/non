@@ -198,6 +198,76 @@ class StoreCourseLearningTest extends TestCase
         $this->assertNotNull($product->fresh()->published_at);
     }
 
+    public function test_enrolled_course_resource_cannot_be_deleted_or_have_its_delivery_policy_changed(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, , , $lesson] = $this->makeCourse('enrolled-course-resource-freeze');
+        $this->grantCourse($learner, $product);
+
+        $file = StoreProductFile::create([
+            'product_id' => $product->id,
+            'course_lesson_id' => $lesson->id,
+            'purpose' => 'lesson_resource',
+            'delivery_policy' => 'stream_only',
+            'version' => 1,
+            'disk' => 'private',
+            'path' => 'course-resources/enrolled-resource.mp4',
+            'original_name' => 'lesson.mp4',
+            'mime' => 'video/mp4',
+            'size_bytes' => 128,
+            'sha256' => str_repeat('a', 64),
+            'is_primary' => false,
+            'is_active' => true,
+            'scan_status' => 'clean',
+            'scan_engine' => 'test',
+            'scanned_at' => now(),
+        ]);
+
+        $this->actingAs($admin)
+            ->delete(route('admin.store.course.resources.delete', [$product, $lesson, $file]))
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.resources.delivery-policy', [$product, $lesson, $file]), [
+                'delivery_policy' => 'downloadable',
+            ])
+            ->assertStatus(409);
+
+        $this->assertDatabaseHas('store_product_files', [
+            'id' => $file->id,
+            'is_active' => true,
+            'delivery_policy' => 'stream_only',
+        ]);
+    }
+
+    public function test_enrolled_course_certificate_and_access_policies_cannot_be_changed_retroactively(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, $course] = $this->makeCourse('enrolled-course-policy-freeze');
+        $this->grantCourse($learner, $product);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.update', $product), [
+                'subtitle' => 'توضیح',
+                'instructor_name' => 'مدرس',
+                'level' => 'beginner',
+                'language' => 'fa',
+                'duration_minutes' => 60,
+                'access_duration_days' => null,
+                'certificate_enabled' => true,
+                'certificate_min_completion_percent' => 80,
+                'drip_enabled' => true,
+                'default_media_delivery_policy' => 'stream_only',
+            ])
+            ->assertStatus(409);
+
+        $this->assertFalse((bool) $course->fresh()->certificate_enabled);
+        $this->assertSame(100, (int) $course->fresh()->certificate_min_completion_percent);
+        $this->assertFalse((bool) $course->fresh()->drip_enabled);
+    }
+
     public function test_editing_published_course_before_first_enrollment_invalidates_publication_for_review(): void
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
