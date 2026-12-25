@@ -52,14 +52,14 @@ Each module should expose application services and explicit domain contracts. Co
 
 ### A. Course creation to publication
 1. An authorized site manager or approved instructor creates a draft course linked to the existing store product.
-2. The assigned instructor submits a ready draft through the instructor workspace; the submission is recorded in the existing publication workflow and queued for the existing supervisor review job. Submission never grants publication authority.
 2. The course owner assigns responsible instructors using canonical responsibility/permission data.
 3. The author builds a versioned curriculum containing lessons, assets, assessments, practical activities, and live sessions.
 4. Validation checks required metadata, asset safety, prerequisite graph integrity, access policy, assessment policy, and commercial configuration.
-5. The author submits a specific course version for review.
-6. An authorized reviewer approves, rejects with actionable feedback, or requests changes.
-7. Only the approved version is published; publication is auditable and the learner catalog exposes that version.
-8. Material edits after approval create a reviewable revision; they must not silently mutate the historical learning definition used by existing attempts.
+5. The assigned instructor submits a ready draft through the instructor workspace; the submission is recorded in the existing publication workflow and queued for the existing supervisor review job. Submission never grants publication authority.
+6. The existing supervisor reviews the submitted product/course snapshot; changed inputs make the result stale and require a fresh review.
+7. An authorized manager approves, rejects with actionable feedback, or requests changes. Automated review alone never grants publication authority to an instructor.
+8. Only the approved version is published; publication is auditable and the learner catalog exposes that version.
+9. Material edits after approval create a reviewable revision; they must not silently mutate the historical learning definition used by existing attempts.
 
 ### B. Discovery, purchase, enrollment and access
 1. A learner discovers a course in the existing store/catalog.
