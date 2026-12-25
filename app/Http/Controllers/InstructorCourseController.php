@@ -97,6 +97,26 @@ class InstructorCourseController extends Controller
             ->with('status', 'پیش‌نویس دوره ایجاد شد؛ انتشار آن نیازمند بررسی و تأیید مدیریت مجاز FARAST است.');
     }
 
+    public function submitForReview(
+        Request $request,
+        StoreProduct $product,
+        \\App\\Services\\InstructorCoursePublicationService $publication,
+        \\App\\Services\\ProductPublicationReadiness $readiness
+    ) {
+        $updated = $publication->submit($product, (int) $request->user()->id, $readiness);
+        $workflowStatus = (string) data_get($updated->metadata, 'publication_workflow.status', 'queued');
+
+        $message = match ($workflowStatus) {
+            'awaiting_admin_approval' => 'بررسی انجام شد و دوره برای تأیید نهایی مدیریت ارسال شد.',
+            'awaiting_manual_approval' => 'بررسی انجام شد؛ تصمیم یا بازبینی دستی مدیریت لازم است.',
+            'awaiting_supervisor' => 'درخواست ثبت شد، اما اجرای بررسی خودکار در دسترس نبود؛ می‌توانید پس از رفع اختلال دوباره تلاش کنید.',
+            'blocked' => 'درخواست ثبت شد، اما بررسی موانع انتشار را شناسایی کرد.',
+            default => 'دوره با موفقیت به صف بررسی انتشار ارسال شد.',
+        };
+
+        return redirect()->route('instructor.store.course.edit', $updated)->with('status', $message);
+    }
+
     public function index(Request $request, AuthorizationService $authorization)
     {
         abort_unless($authorization->allows($request->user(), 'courses.manage_assigned'), 403);
