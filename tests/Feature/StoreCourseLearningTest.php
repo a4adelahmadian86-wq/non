@@ -138,6 +138,95 @@ class StoreCourseLearningTest extends TestCase
         return $item;
     }
 
+    public function test_enrolled_course_curriculum_is_immutable_until_course_versioning_exists(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, $course, $section, $lesson] = $this->makeCourse('enrolled-course-curriculum-freeze');
+        $this->grantCourse($learner, $product);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.lessons.update', [$product, $lesson]), [
+                'title' => 'عنوان دستکاری‌شده',
+                'lesson_type' => 'article',
+                'summary' => 'خلاصه جدید',
+                'content' => 'محتوای جایگزین نباید ثبت شود.',
+                'video_url' => null,
+                'duration_seconds' => 600,
+                'drip_after_days' => null,
+                'sort_order' => 2,
+                'is_preview' => false,
+                'is_published' => true,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.sections.store', $product), [
+                'title' => 'فصل جدید',
+                'description' => 'نباید به نسخه تحویل‌شده اضافه شود.',
+                'sort_order' => 2,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.sections.update', [$product, $section]), [
+                'title' => 'فصل تغییر یافته',
+                'description' => 'تغییر ساختار قدیمی',
+                'sort_order' => 2,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.lessons.store', [$product, $section]), [
+                'title' => 'درس جدید',
+                'lesson_type' => 'article',
+                'summary' => 'درس تازه',
+                'content' => 'محتوای جدید',
+                'duration_seconds' => 300,
+                'sort_order' => 2,
+                'is_preview' => false,
+                'is_published' => true,
+            ])
+            ->assertStatus(409);
+
+        $this->assertSame('جلسه اول', $lesson->fresh()->title);
+        $this->assertSame('محتوای آموزشی آزمایشی', $lesson->fresh()->content);
+        $this->assertSame('فصل اول', $section->fresh()->title);
+        $this->assertSame(1, StoreCourseSection::query()->where('course_id', $course->id)->count());
+        $this->assertSame(1, StoreCourseLesson::query()->where('section_id', $section->id)->count());
+        $this->assertSame('published', $product->fresh()->status);
+        $this->assertNotNull($product->fresh()->published_at);
+    }
+
+    public function test_editing_published_course_before_first_enrollment_invalidates_publication_for_review(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        [$product, , , $lesson] = $this->makeCourse('published-course-edit-invalidates-review');
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.lessons.update', [$product, $lesson]), [
+                'title' => 'عنوان ویرایش‌شده',
+                'lesson_type' => 'article',
+                'summary' => 'خلاصه به‌روز',
+                'content' => 'محتوای به‌روز شده که باید دوباره بررسی شود.',
+                'video_url' => null,
+                'duration_seconds' => 420,
+                'drip_after_days' => null,
+                'sort_order' => 2,
+                'is_preview' => false,
+                'is_published' => true,
+            ])
+            ->assertRedirect();
+
+        $fresh = $product->fresh();
+        $this->assertSame('draft', $fresh->status);
+        $this->assertNull($fresh->published_at);
+        $this->assertSame('stale', data_get($fresh->metadata, 'publication_workflow.status'));
+        $this->assertFalse((bool) data_get($fresh->metadata, 'publication_workflow.publication_authorized'));
+        $this->assertSame('عنوان ویرایش‌شده', $lesson->fresh()->title);
+        $this->assertSame('محتوای به‌روز شده که باید دوباره بررسی شود.', $lesson->fresh()->content);
+    }
+
     public function test_free_course_checkout_creates_library_entitlement_and_enrollment(): void
     {
         $user = $this->makeUser();
