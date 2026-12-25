@@ -5,14 +5,23 @@ namespace App\Services;
 use App\Jobs\ReviewProductForPublication;
 use App\Models\StoreCourseInstructor;
 use App\Models\StoreProduct;
+use App\Models\User;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class InstructorCoursePublicationService
 {
-    public function submit(StoreProduct $product, int $instructorId, ProductPublicationReadiness $readiness): StoreProduct
+    public function submit(StoreProduct $product, User $instructor, ProductPublicationReadiness $readiness, AuthorizationService $authorization): StoreProduct
     {
+        abort_unless(
+            $authorization->hasActiveRole($instructor, 'course_instructor')
+                && $authorization->allows($instructor, 'courses.manage_assigned'),
+            403,
+            'حساب مدرس یا مجوز مدیریت دوره فعال نیست.'
+        );
+
+        $instructorId = (int) $instructor->id;
         $productId = (int) $product->id;
 
         DB::transaction(function () use ($productId, $instructorId, $readiness): void {
