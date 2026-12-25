@@ -57,6 +57,7 @@ Route::middleware(['auth'])->prefix('instructor')->name('instructor.')->group(fu
 
     Route::middleware('course.instructor:courses.manage_assigned')->group(function (): void {
         Route::get('/courses/{product}/course', [AdminCourseController::class, 'edit'])->name('store.course.edit');
+        Route::post('/courses/{product}/course/submit-for-review', [InstructorCourseController::class, 'submitForReview'])->middleware('throttle:10,10')->name('store.course.submit-review');
         Route::put('/courses/{product}/course', [AdminCourseController::class, 'update'])->name('store.course.update');
         Route::post('/courses/{product}/course/sections', [AdminCourseController::class, 'storeSection'])->name('store.course.sections.store');
         Route::put('/courses/{product}/course/sections/{section}', [AdminCourseController::class, 'updateSection'])->name('store.course.sections.update');

@@ -11,6 +11,39 @@
     @if(session('status'))<div class="store-alert success" role="status">{{ session('status') }}</div>@endif
     @if($errors->any())<div class="store-alert error" role="alert">{{ $errors->first() }}</div>@endif
 
+    @if($routePrefix === 'instructor')
+      @php($publicationWorkflowStatus = (string) data_get($product->metadata, 'publication_workflow.status', 'draft'))
+      @php($publicationBlockers = app(\App\Services\ProductPublicationReadiness::class)->publicationBlockers($product))
+      <section class="store-panel" aria-labelledby="course-publication-status-title">
+        <div class="course-panel-title"><div><span>چرخه انتشار</span><h2 id="course-publication-status-title">وضعیت بررسی و انتشار دوره</h2></div></div>
+        <p>
+          @switch($publicationWorkflowStatus)
+            @case('queued') درخواست بررسی در صف قرار دارد. @break
+            @case('reviewing') بررسی دوره در حال انجام است. @break
+            @case('awaiting_admin_approval') بررسی اولیه انجام شده و تصمیم نهایی مدیریت لازم است. @break
+            @case('awaiting_manual_approval') بررسی به تصمیم یا بازبینی دستی مدیریت نیاز دارد. @break
+            @case('awaiting_supervisor') بررسی خودکار در دسترس نبوده یا نیازمند تلاش مجدد است. @break
+            @case('blocked') در بررسی قبلی موانع انتشار شناسایی شده‌اند. @break
+            @case('stale') محتوای دوره پس از بررسی تغییر کرده و بررسی تازه لازم است. @break
+            @case('published') دوره منتشر شده است. @break
+            @default پیش‌نویس؛ هنوز برای بررسی ارسال نشده است.
+          @endswitch
+        </p>
+        @if($publicationBlockers !== [])
+          <p><strong>موارد لازم پیش از ارسال:</strong></p>
+          <ul>@foreach($publicationBlockers as $blocker)<li>{{ $blocker }}</li>@endforeach</ul>
+        @endif
+        @if($product->status !== 'published' && in_array($publicationWorkflowStatus, ['draft', 'blocked', 'stale', 'awaiting_supervisor'], true) && $publicationBlockers === [])
+          <form method="post" action="{{ route('instructor.store.course.submit-review', $product) }}">
+            @csrf
+            <button type="submit" class="store-primary-btn">ارسال دوره برای بررسی انتشار</button>
+          </form>
+        @elseif($publicationWorkflowStatus === 'awaiting_admin_approval')
+          <p>تا تصمیم مدیریت، درخواست دیگری ثبت نکنید؛ نتیجه از همین بخش قابل پیگیری است.</p>
+        @endif
+      </section>
+    @endif
+
     @php($courseAuthorization = app(\App\Services\AuthorizationService::class))
     <div style="display:flex;gap:8px;flex-wrap:wrap">
       @if($courseAuthorization->allows(auth()->user(), 'courses.live.manage'))

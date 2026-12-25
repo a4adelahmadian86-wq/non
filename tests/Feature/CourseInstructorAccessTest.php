@@ -9,10 +9,12 @@ use App\Models\StoreCourseSection;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreProductFile;
 use App\Models\StoreProduct;
+use App\Jobs\ReviewProductForPublication;
 use App\Models\User;
 use App\Services\AuthorizationService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Queue;
 use Tests\TestCase;
 
 class CourseInstructorAccessTest extends TestCase
@@ -199,6 +201,110 @@ class CourseInstructorAccessTest extends TestCase
         $this->assertNull($product->fresh()->seller_id);
         $this->assertSame((int) $admin->id, (int) $product->course->fresh()->owner_user_id);
         $this->assertSame('نام نمایشی قدیمی', $product->course->fresh()->instructor_name);
+    }
+
+    public function test_assigned_instructor_can_submit_a_ready_draft_for_review_without_publishing_it(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create(['name' => 'مدرس ارسال‌کننده']);
+        $product = $this->makeCourse($admin, 'instructor-publication-submit');
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $section = StoreCourseSection::query()->create([
+            'course_id' => $product->course->id,
+            'title' => 'محتوای آماده انتشار',
+            'sort_order' => 0,
+        ]);
+        StoreCourseLesson::query()->create([
+            'section_id' => $section->id,
+            'title' => 'درس نخست',
+            'slug' => 'instructor-publication-ready-lesson',
+            'lesson_type' => 'article',
+            'content' => 'محتوای کامل و معتبر برای بررسی انتشار دوره.',
+            'is_published' => true,
+            'sort_order' => 0,
+        ]);
+
+        $blockers = app(\App\Services\ProductPublicationReadiness::class)->publicationBlockers($product->fresh());
+        $this->assertSame([], $blockers);
+
+        Queue::fake();
+        $this->actingAs($instructor)
+            ->post(route('instructor.store.course.submit-review', $product))
+            ->assertRedirect(route('instructor.store.course.edit', $product))
+            ->assertSessionHas('status');
+
+        Queue::assertPushed(ReviewProductForPublication::class, fn (ReviewProductForPublication $job): bool => $job->productId === (int) $product->id);
+
+        $fresh = $product->fresh();
+        $this->assertSame('draft', $fresh->status);
+        $this->assertNull($fresh->published_at);
+        $this->assertSame('queued', data_get($fresh->metadata, 'publication_workflow.status'));
+        $this->assertSame((int) $instructor->id, (int) data_get($fresh->metadata, 'publication_workflow.submitted_by'));
+        $this->assertSame('instructor_workspace', data_get($fresh->metadata, 'publication_workflow.submission_source'));
+        $this->assertFalse((bool) data_get($fresh->metadata, 'publication_workflow.publication_authorized'));
+        $this->assertFalse((bool) data_get($fresh->metadata, 'publication_workflow.automated_publication'));
+
+        $this->actingAs($instructor)
+            ->post(route('instructor.store.course.submit-review', $product))
+            ->assertStatus(409);
+        Queue::assertPushedTimes(ReviewProductForPublication::class, 1);
+    }
+
+    public function test_instructor_publication_submission_is_blocked_until_course_owner_is_set(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'instructor-publication-owner-required');
+        $product->course->update(['owner_user_id' => null]);
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+
+        $metadataBeforeSubmission = $product->fresh()->metadata;
+
+        Queue::fake();
+        $this->actingAs($instructor)
+            ->from(route('instructor.store.course.edit', $product))
+            ->post(route('instructor.store.course.submit-review', $product))
+            ->assertRedirect(route('instructor.store.course.edit', $product))
+            ->assertSessionHasErrors('publication');
+
+        Queue::assertNothingPushed();
+        $this->assertSame($metadataBeforeSubmission, $product->fresh()->metadata);
+    }
+
+    public function test_instructor_cannot_submit_an_already_published_course_through_draft_review_flow(): void
+    {
+        app(AuthorizationService::class)->syncDefaults();
+
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $instructor = User::factory()->create();
+        $product = $this->makeCourse($admin, 'instructor-publication-already-live');
+        $this->assignInstructorRole($admin, $instructor);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.instructors.store', $product), ['instructor_id' => $instructor->id])
+            ->assertRedirect();
+        $product->update(['status' => 'published', 'published_at' => now()]);
+
+        Queue::fake();
+        $this->actingAs($instructor)
+            ->post(route('instructor.store.course.submit-review', $product))
+            ->assertStatus(409);
+
+        Queue::assertNothingPushed();
+        $this->assertSame('published', $product->fresh()->status);
     }
 
     public function test_course_assignment_revocation_preserves_history_and_immediately_removes_instructor_access(): void
