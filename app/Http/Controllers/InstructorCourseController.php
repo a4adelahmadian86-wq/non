@@ -100,8 +100,8 @@ class InstructorCourseController extends Controller
     public function submitForReview(
         Request $request,
         StoreProduct $product,
-        \\App\\Services\\InstructorCoursePublicationService $publication,
-        \\App\\Services\\ProductPublicationReadiness $readiness
+        \App\Services\InstructorCoursePublicationService $publication,
+        \App\Services\ProductPublicationReadiness $readiness
     ) {
         $updated = $publication->submit($product, (int) $request->user()->id, $readiness);
         $workflowStatus = (string) data_get($updated->metadata, 'publication_workflow.status', 'queued');
