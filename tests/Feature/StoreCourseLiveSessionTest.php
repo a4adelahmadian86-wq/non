@@ -7,6 +7,7 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseEnrollment;
 use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLiveAttendance;
+use App\Models\FarastAuditEvent;
 use App\Models\StoreCourseLiveSession;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
@@ -88,6 +89,20 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertSame('late', $second->fresh()->status);
         $this->assertSame(900, $second->fresh()->duration_seconds);
         $this->assertSame($user->id, $second->fresh()->user_id);
+
+        $attendanceEvents = FarastAuditEvent::query()
+            ->where('event_type', 'store.course.live_attendance_marked')
+            ->where('aggregate_type', 'store_course_live_attendance')
+            ->where('aggregate_id', $second->id)
+            ->orderBy('id')
+            ->get();
+
+        $this->assertCount(2, $attendanceEvents);
+        $this->assertNull($attendanceEvents[0]->payload_meta['previous']);
+        $this->assertSame('present', $attendanceEvents[1]->payload_meta['previous']['status']);
+        $this->assertSame(1800, $attendanceEvents[1]->payload_meta['previous']['duration_seconds']);
+        $this->assertSame('late', $attendanceEvents[1]->payload_meta['current']['status']);
+        $this->assertSame(900, $attendanceEvents[1]->payload_meta['current']['duration_seconds']);
     }
 
     public function test_live_session_schedule_is_frozen_after_attendance_but_replay_and_completion_remain_available(): void
