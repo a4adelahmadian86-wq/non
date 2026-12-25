@@ -53,9 +53,16 @@ class StoreCourseLiveSessionService
             $existing = StoreCourseLiveAttendance::query()
                 ->where('live_session_id', $lockedSession->id)
                 ->where('enrollment_id', $lockedEnrollment->id)
+                ->lockForUpdate()
                 ->first();
+            $previous = $existing ? [
+                'status' => $existing->status,
+                'duration_seconds' => (int) $existing->duration_seconds,
+                'marked_by' => $existing->marked_by ? (int) $existing->marked_by : null,
+                'source' => $existing->source,
+            ] : null;
 
-            return StoreCourseLiveAttendance::query()->updateOrCreate(
+            $record = StoreCourseLiveAttendance::query()->updateOrCreate(
                 ['live_session_id' => $lockedSession->id, 'enrollment_id' => $lockedEnrollment->id],
                 [
                     'user_id' => $lockedEnrollment->user_id,
@@ -68,6 +75,33 @@ class StoreCourseLiveSessionService
                     'note' => $note,
                 ]
             );
+
+            // Keep the append-only audit evidence atomic with the attendance mutation.
+            // A failed audit append rolls back the status change rather than leaving
+            // an untraceable correction that could affect certificate eligibility.
+            app(AuditEventService::class)->record(
+                'store.course.live_attendance_marked',
+                $actorId,
+                null,
+                'store_course_live_attendance',
+                $record->id,
+                [
+                    'course_id' => (int) $lockedSession->course_id,
+                    'session_id' => (int) $lockedSession->id,
+                    'enrollment_id' => (int) $lockedEnrollment->id,
+                    'learner_id' => (int) $lockedEnrollment->user_id,
+                    'previous' => $previous,
+                    'current' => [
+                        'status' => $record->status,
+                        'duration_seconds' => (int) $record->duration_seconds,
+                        'marked_by' => $record->marked_by ? (int) $record->marked_by : null,
+                        'source' => $record->source,
+                    ],
+                ],
+                'admin_console'
+            );
+
+            return $record;
         }, 3);
     }
 }
