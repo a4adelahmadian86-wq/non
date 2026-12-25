@@ -107,7 +107,7 @@ class AdminCourseLiveSessionController extends Controller
             'recording_url' => 'nullable|url:https|max:2048',
             'capacity' => 'nullable|integer|min:1|max:1000000',
             'status' => ['required', Rule::in(['scheduled', 'cancelled', 'completed'])],
-            'cancellation_reason' => 'required_if:status,cancelled|string|min:10|max:500',
+            'cancellation_reason' => 'nullable|required_if:status,cancelled|string|min:10|max:500',
         ]);
         $data['starts_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['starts_at'], $data['timezone'])->utc();
         $data['ends_at'] = Carbon::createFromFormat('Y-m-d\\TH:i', $data['ends_at'], $data['timezone'])->utc();
