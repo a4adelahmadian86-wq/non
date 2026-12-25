@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Services;
+namespace App\Services;
 
-use App\\Jobs\\ReviewProductForPublication;
-use App\\Models\\StoreCourseInstructor;
-use App\\Models\\StoreProduct;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Validation\\ValidationException;
+use App\Jobs\ReviewProductForPublication;
+use App\Models\StoreCourseInstructor;
+use App\Models\StoreProduct;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Throwable;
 
 class InstructorCoursePublicationService
