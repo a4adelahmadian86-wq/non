@@ -320,7 +320,7 @@ class AdminCourseController extends Controller
                 : (((int) $inspection['size'] <= 25 * 1024 * 1024) ? 'queued' : 'awaiting_provider');
             DB::transaction(function () use ($product, $lesson, $upload, $inspection, $path, $managed, &$documentId, &$resourceRecord, $processingStatus, $scanStatus, $securityFailureCode, $course) {
                 $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
-                $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+                $lockedCourse = $this->lockCourseWithoutEnrollments($course);
                 $isMediaResource = str_starts_with((string) $inspection['mime'], 'video/') || str_starts_with((string) $inspection['mime'], 'audio/');
                 $resource = StoreProductFile::create([
                     'product_id' => $lockedProduct->id,
@@ -358,7 +358,8 @@ class AdminCourseController extends Controller
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
-                $this->audit('store.course.resource_uploaded', $product, [
+                $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_resource_uploaded');
+                $this->audit('store.course.resource_uploaded', $lockedProduct, [
                     'lesson_id' => $lesson->id,
                     'file_id' => $resource->id,
                     'document_id' => $documentId,
@@ -409,7 +410,8 @@ class AdminCourseController extends Controller
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
 
         DB::transaction(function () use ($product, $lesson, $file, $course) {
-            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $lockedCourse = $this->lockCourseWithoutEnrollments($course);
             $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
             abort_unless(
                 (int) $lockedFile->product_id === (int) $product->id
@@ -425,6 +427,11 @@ class AdminCourseController extends Controller
                 'purpose' => 'lesson_resource',
                 'delivery_policy' => (str_starts_with((string) $lockedFile->mime, 'video/') || str_starts_with((string) $lockedFile->mime, 'audio/')) ? data_get($lockedCourse->settings, 'default_media_delivery_policy', 'stream_only') : 'legacy',
                 'course_lesson_id' => $lesson->id,
+            ]);
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_resource_attached');
+            $this->audit('store.course.resource_attached', $lockedProduct, [
+                'lesson_id' => $lesson->id,
+                'file_id' => $lockedFile->id,
             ]);
         }, 3);
 
@@ -452,7 +459,9 @@ class AdminCourseController extends Controller
             'delivery_policy' => ['required', Rule::in(['legacy', 'stream_only', 'downloadable'])],
         ]);
 
-        DB::transaction(function () use ($file, $data, $product, $lesson): void {
+        DB::transaction(function () use ($file, $data, $product, $lesson, $course): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
             $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
             abort_unless(
                 (int) $lockedFile->product_id === (int) $product->id
@@ -467,13 +476,13 @@ class AdminCourseController extends Controller
                 'سیاست پخش/دریافت فقط برای منابع صوتی و ویدئویی قابل تنظیم است.'
             );
             $lockedFile->update($data);
-        }, 3);
-
-        $this->audit('store.course.resource_delivery_policy_updated', $product, [
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_resource_delivery_policy_updated');
+            $this->audit('store.course.resource_delivery_policy_updated', $lockedProduct, [
             'lesson_id' => $lesson->id,
             'file_id' => $file->id,
             'delivery_policy' => $data['delivery_policy'],
-        ]);
+            ]);
+        }, 3);
 
         return back()->with('status', 'سیاست پخش و دریافت منبع ذخیره شد.');
     }
@@ -482,13 +491,31 @@ class AdminCourseController extends Controller
     {
         $course = $this->assertCourse($product);
         abort_unless($lesson->section()->where('course_id', $course->id)->exists(), 404);
-        abort_unless($file->product_id === $product->id && $file->course_lesson_id === $lesson->id && $file->purpose === 'lesson_resource', 404);
-        $this->audit('store.course.resource_deleted', $product, ['lesson_id' => $lesson->id, 'file_id' => $file->id]);
-        $this->deleteDocumentForFile($file);
-        $storage->delete($file->disk ?: 'private', $file->path);
-        $file->delete();
 
-        return back()->with('status', 'منبع آموزشی حذف شد.');
+        DB::transaction(function () use ($product, $course, $lesson, $file, $storage): void {
+            $lockedProduct = StoreProduct::query()->whereKey($product->id)->lockForUpdate()->firstOrFail();
+            $this->lockCourseWithoutEnrollments($course);
+            $lockedLesson = StoreCourseLesson::query()->whereKey($lesson->id)->lockForUpdate()->firstOrFail();
+            $lockedFile = StoreProductFile::query()->whereKey($file->id)->lockForUpdate()->firstOrFail();
+            abort_unless(
+                (int) $lockedLesson->section()->value('course_id') === (int) $course->id
+                    && (int) $lockedFile->product_id === (int) $product->id
+                    && (int) $lockedFile->course_lesson_id === (int) $lockedLesson->id
+                    && $lockedFile->purpose === 'lesson_resource',
+                404
+            );
+
+            $this->audit('store.course.resource_deleted', $lockedProduct, [
+                'lesson_id' => $lockedLesson->id,
+                'file_id' => $lockedFile->id,
+            ]);
+            $this->deleteDocumentForFile($lockedFile);
+            $storage->delete($lockedFile->disk ?: 'private', $lockedFile->path);
+            $lockedFile->delete();
+            $this->markCoursePublicationStaleIfPublished($lockedProduct, 'course_lesson_resource_deleted');
+        }, 3);
+
+        return back()->with('status', 'منبع آموزشی حذف شد. انتشار دوره پس از تغییر محتوا نیازمند بررسی مجدد است.');
     }
 
     private function audit(string $eventType, StoreProduct $product, array $meta = []): void
