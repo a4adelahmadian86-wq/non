@@ -254,7 +254,7 @@ class CourseInstructorAccessTest extends TestCase
         $this->actingAs($instructor)
             ->post(route('instructor.store.course.submit-review', $product))
             ->assertStatus(409);
-        Queue::assertPushed(ReviewProductForPublication::class, 1);
+        Queue::assertPushedTimes(ReviewProductForPublication::class, 1);
     }
 
     public function test_instructor_publication_submission_is_blocked_until_course_owner_is_set(): void
