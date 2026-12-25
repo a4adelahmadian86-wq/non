@@ -151,24 +151,15 @@ class AdminCourseController extends Controller
             ]);
             $lockedCourse->fill($courseData);
 
-            $policyFields = [
-                'certificate_enabled',
-                'certificate_min_completion_percent',
-                'certificate_min_attendance_percent',
-                'certificate_requires_instructor_approval',
-                'drip_enabled',
-            ];
-            $policyChanged = array_intersect($policyFields, array_keys($lockedCourse->getDirty())) !== []
-                || $defaultMediaPolicy !== data_get($course->settings, 'default_media_delivery_policy', 'stream_only');
             $dirtyCourseFields = array_keys($lockedCourse->getDirty());
             $courseSettingsChanged = array_diff($dirtyCourseFields, ['settings']) !== []
                 || $defaultMediaPolicy !== $defaultMediaPolicyBefore;
 
             if (
-                $policyChanged
+                $courseSettingsChanged
                 && DB::table('store_course_enrollments')->where('course_id', $lockedCourse->id)->exists()
             ) {
-                abort(409, 'سیاست‌های دسترسی، سهمیه زمانی و گواهی پس از ثبت‌نام فراگیران قابل تغییر نیستند؛ برای تغییر آن‌ها به نسخه جدید دوره نیاز است.');
+                abort(409, 'پس از نخستین ثبت‌نام، تنظیمات و سیاست‌های دوره برای حفظ سوابق فراگیران قفل می‌شوند؛ تغییر آن‌ها به نسخه‌بندی دوره نیاز دارد.');
             }
 
             $lockedCourse->save();
