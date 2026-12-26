@@ -84,6 +84,8 @@ class StoreCourseAssessmentController extends Controller
                 ->whereIn('activity_id', $labActivityIds)
                 ->where('enrollment_id', $enrollment->id)
                 ->where('user_id', $request->user()->id)
+                ->where('status', 'submitted')
+                ->whereNotNull('submitted_at')
                 ->orderByDesc('revision')
                 ->get()
                 ->groupBy('activity_id')
