@@ -2719,6 +2719,24 @@ class StoreCourseLearningTest extends TestCase
         ]);
 
         $service = app(\App\Services\StoreCourseAssessmentService::class);
+        try {
+            $service->start($assessment, $learnerEnrollment);
+            $this->fail('A learner must submit the linked lab before starting a practical assessment.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('assessment_practical_submission_required', $exception->getMessage());
+        }
+
+        $ownSubmission = StoreCourseLabSubmission::create([
+            'activity_id' => $activity->id,
+            'enrollment_id' => $learnerEnrollment->id,
+            'user_id' => $learner->id,
+            'activity_version' => 1,
+            'revision' => 1,
+            'source_html' => '<h1>ارسال خود فراگیر</h1>',
+            'source_files' => ['index.html' => '<h1>ارسال خود فراگیر</h1>'],
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
         $attempt = $service->start($assessment, $learnerEnrollment);
         try {
             $service->submit($attempt, $learnerEnrollment, [$question->id => $foreignSubmission->id]);
