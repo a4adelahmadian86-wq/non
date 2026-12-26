@@ -446,6 +446,10 @@ class StoreCourseLiveSessionTest extends TestCase
         ]);
 
         $authorization = \\Mockery::mock(AuthorizationService::class);
+        $authorization->shouldReceive('hasActiveRole')
+            ->once()
+            ->with($instructor, 'course_instructor')
+            ->andReturn(true);
         $authorization->shouldReceive('allows')
             ->once()
             ->with($instructor, 'courses.live.manage')
