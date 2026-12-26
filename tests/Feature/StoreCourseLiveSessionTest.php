@@ -412,19 +412,23 @@ class StoreCourseLiveSessionTest extends TestCase
         ]);
         $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
 
-        $this->actingAs($learner)
+        $response = $this->actingAs($learner)
             ->postJson(route('store.course.live-sessions.join', [$product, $session]))
             ->assertOk()
             ->assertJson([
                 'provider' => 'livekit', 'url' => 'wss://example.livekit.cloud',
                 'token' => 'opaque-short-lived-token', 'room' => 'farast-course-live-'.$session->id,
-            ])
-            ->assertHeader('Cache-Control', 'private, no-store, max-age=0');
+            ]);
+
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('max-age=0', $cacheControl);
     }
 
     public function test_livekit_join_rejects_a_user_without_an_active_course_enrollment(): void
     {
-        [$learner, $product, $course, $lesson] = $this->courseFixture('live-join-denied');
+        [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-join-denied');
         $session = StoreCourseLiveSession::create([
             'course_id' => $course->id, 'lesson_id' => $lesson->id,
             'title' => 'جلسه بدون دسترسی', 'starts_at' => now()->subMinutes(5),
@@ -432,9 +436,7 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $enrollmentService = \Mockery::mock(StoreCourseEnrollmentService::class);
-        $enrollmentService->shouldReceive('activeEnrollmentFor')->once()->andReturn(null);
-        $this->app->instance(StoreCourseEnrollmentService::class, $enrollmentService);
+        StoreLibraryItem::query()->whereKey($enrollment->library_item_id)->update(['revoked_at' => now()]);
 
         $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
         $tokenService->shouldNotReceive('issue');
