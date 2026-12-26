@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseAssessmentService;
 use App\Services\StoreCourseEnrollmentService;
