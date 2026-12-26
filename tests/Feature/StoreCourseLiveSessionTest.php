@@ -478,6 +478,47 @@ class StoreCourseLiveSessionTest extends TestCase
             ]);
     }
 
+    public function test_course_assignment_without_approved_instructor_role_does_not_grant_moderator_access(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-unapproved-instructor');
+        $instructor = User::create([
+            'name' => 'Unapproved Instructor',
+            'mobile' => '09123456784',
+            'password' => 'secret',
+        ]);
+        StoreCourseInstructor::query()->create([
+            'course_id' => $course->id,
+            'user_id' => $instructor->id,
+            'assigned_by' => $learner->id,
+        ]);
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه مدرس تأییدنشده',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $authorization = \\Mockery::mock(AuthorizationService::class);
+        $authorization->shouldReceive('hasActiveRole')
+            ->once()
+            ->with($instructor, 'course_instructor')
+            ->andReturn(false);
+        $authorization->shouldNotReceive('allows');
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $tokenService = \\Mockery::mock(\\App\\Services\\Live\\LiveKitTokenService::class);
+        $tokenService->shouldNotReceive('issue');
+        $this->app->instance(\\App\\Services\\Live\\LiveKitTokenService::class, $tokenService);
+
+        $this->actingAs($instructor)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertForbidden();
+    }
+
     public function test_livekit_join_rejects_a_user_without_an_active_course_enrollment(): void
     {
         [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-join-denied');
