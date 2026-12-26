@@ -2726,6 +2726,12 @@ class StoreCourseLearningTest extends TestCase
             $this->assertSame('assessment_practical_submission_required', $exception->getMessage());
         }
 
+        $this->actingAs($learner)
+            ->get(route('store.course.assessment.show', [$product, $assessment]))
+            ->assertOk()
+            ->assertSee('پیش از شروع آزمون')
+            ->assertSee('disabled', false);
+
         $ownSubmission = StoreCourseLabSubmission::create([
             'activity_id' => $activity->id,
             'enrollment_id' => $learnerEnrollment->id,
