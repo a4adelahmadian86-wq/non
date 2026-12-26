@@ -13,13 +13,13 @@ No free multi-provider design can promise unlimited participants, hours, recordi
 
 | Provider / mode | Published free allowance or limitation | Proposed role |
 | --- | --- | --- |
-| Cloudflare Realtime SFU + TURN | First 1,000 GB monthly egress free, shared by SFU and TURN; further egress is billed at $0.05/GB. | Preferred managed SFU, behind a local hard budget below the published free ceiling. |
-| LiveKit Cloud Build | 5,000 WebRTC participant minutes and 100 concurrent connections; free-plan metered resources are hard-capped and new requests fail after allowance is exceeded. | Secondary managed SFU, only while verified remaining free minutes and concurrency are available. |
+| LiveKit Cloud Build | 5,000 WebRTC participant minutes and 100 concurrent connections; free-plan metered resources are hard-capped and new requests fail after allowance is exceeded. | First managed provider to implement because the published free plan has hard caps. |
+| Cloudflare Realtime SFU + TURN | First 1,000 GB monthly egress free, shared by SFU and TURN; further egress is billed at $0.05/GB. | Conditional second provider, disabled until billing protection and conservative usage reconciliation are verified. |
 | Cloudflare RealtimeKit | 10,000 audio/video participant minutes monthly; 100 export minutes monthly. Overage is billable. | Optional future adapter for prebuilt meeting UI; not an unlimited recording solution. |
 | Jitsi public service | meet.jit.si currently documents a 95-minute meeting limit; its terms limit no-cost usage to 25 monthly active endpoints in aggregate. | Emergency/manual fallback only; not a dependable automatic production pool. |
 | Peer-to-peer WebRTC | No SFU egress charge, but each participant uploads media to other participants. Mesh cost and quality deteriorate rapidly as room size grows. | Small-room fallback only, with strict participant cap and network-quality admission checks. |
 
-Provider limits and pricing can change. Revalidate official terms and API capabilities before enabling a provider in production. Never multiply quotas by creating accounts to evade provider terms.
+Important billing caveat: Cloudflare's published Realtime SFU/TURN allowance is not described as a hard cap. Its TURN GraphQL analytics expose TURN traffic, but the published docs do not establish that this is a complete, authoritative billing meter for combined SFU+TURN egress; Cloudflare also says adapter bytesProcessed is not authoritative billed usage. Therefore Cloudflare Realtime must not be enabled for a strict zero-spend deployment until a reliable account-level hard stop or billing-safe control is verified. Cloudflare Realtime SFU is also currently in beta and its limits documentation warns that service updates can interrupt active calls. LiveKit Build is the safer first managed candidate because its free-plan metered resources are documented as hard-capped. RealtimeKit and Jitsi remain optional/manual only, not automatic zero-cost fallbacks.\n\nProvider limits and pricing can change. Revalidate official terms and API capabilities before enabling a provider in production. Never multiply quotas by creating accounts to evade provider terms.
 
 ## Current repository baseline
 
@@ -122,7 +122,7 @@ Cloud recording is not assumed to be free or unlimited. RealtimeKit currently in
 
 ## Sources
 
-- Cloudflare Realtime SFU pricing: https://developers.cloudflare.com/realtime/sfu/platform/pricing/
+- Cloudflare Realtime SFU pricing: https://developers.cloudflare.com/realtime/sfu/platform/pricing/\n- Cloudflare Realtime SFU API and backend trust boundary: https://developers.cloudflare.com/realtime/sfu/api/\n- Cloudflare Realtime TURN analytics (not a complete SFU billing meter): https://developers.cloudflare.com/realtime/turn/analytics/\n- Cloudflare Realtime SFU beta limits and service interruptions: https://developers.cloudflare.com/realtime/sfu/platform/limits/
 - Cloudflare Realtime architecture and product selection: https://developers.cloudflare.com/realtime/
 - Cloudflare RealtimeKit pricing: https://developers.cloudflare.com/realtime/realtimekit/platform/pricing/
 - LiveKit pricing: https://livekit.com/pricing
