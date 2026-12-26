@@ -18,11 +18,27 @@
         </header>
         <form method="post" action="{{ route($routePrefix.'.store.course.assessments.grade',[$product,$attempt]) }}" style="display:grid;gap:14px">
           @csrf
-          @foreach($attempt->assessment->questions->where('question_type','short_answer') as $question)
+          @foreach($attempt->assessment->questions->whereIn('question_type',['short_answer','practical_submission']) as $question)
             @php($answer = $attempt->answers[(string)$question->id] ?? [])
             <fieldset class="course-review-question">
               <legend>{{ $question->prompt }} <small>حداکثر {{ $question->points }} امتیاز</small></legend>
-              <div class="course-review-answer">{{ $answer['response'] ?? 'پاسخی ثبت نشده است.' }}</div>
+              @if($question->question_type === 'practical_submission')
+                @php($labSubmission = $labSubmissions->get((int) ($answer['submission_id'] ?? 0)))
+                @if($labSubmission)
+                  <p>فعالیت: {{ $question->labActivity?->lesson?->title ?? 'درس عملی' }} · نسخه فعالیت {{ $answer['activity_version'] ?? $labSubmission->activity_version }} · ارسال {{ $labSubmission->revision }}</p>
+                  @php($sourceFiles = $labSubmission->source_files ?: ['source.txt' => $labSubmission->source_html])
+                  @foreach($sourceFiles as $fileName => $fileContent)
+                    <details class="course-review-source">
+                      <summary dir="ltr">{{ $fileName }}</summary>
+                      <pre dir="ltr">{{ $fileContent }}</pre>
+                    </details>
+                  @endforeach
+                @else
+                  <div class="store-alert error">نسخه ارسال‌شده برای این پاسخ در دسترس نیست؛ نمره‌دهی را متوقف و سوابق را بررسی کنید.</div>
+                @endif
+              @else
+                <div class="course-review-answer">{{ $answer['response'] ?? 'پاسخی ثبت نشده است.' }}</div>
+              @endif
               <label>نمره این پاسخ
                 <input type="number" name="grades[{{ $question->id }}]" min="0" max="{{ $question->points }}" required>
               </label>
@@ -41,6 +57,6 @@
 @push('styles')
 <link rel="stylesheet" href="/css/store.css?v=20261212assessment-review1">
 <style>
-.course-review-badge{align-self:flex-start;border-radius:99px;background:#fff3d8;color:#8a5a00;padding:6px 12px;font-size:.72rem;font-weight:800}.course-review-question{border:1px solid var(--st-line);border-radius:12px;padding:14px;display:grid;gap:10px}.course-review-question legend{font-weight:800;font-size:.86rem;padding:0 6px}.course-review-question legend small{font-weight:400;color:var(--st-muted)}.course-review-answer{white-space:pre-wrap;line-height:2;background:#f7f9fc;border-radius:9px;padding:12px;font-size:.82rem}.course-review-question label,.store-container>form>label{display:grid;gap:6px;font-size:.8rem}.course-review-question input,.store-container textarea{width:100%;padding:10px;border:1px solid var(--st-line);border-radius:9px;font:inherit;box-sizing:border-box}
+.course-review-badge{align-self:flex-start;border-radius:99px;background:#fff3d8;color:#8a5a00;padding:6px 12px;font-size:.72rem;font-weight:800}.course-review-question{border:1px solid var(--st-line);border-radius:12px;padding:14px;display:grid;gap:10px}.course-review-question legend{font-weight:800;font-size:.86rem;padding:0 6px}.course-review-question legend small{font-weight:400;color:var(--st-muted)}.course-review-answer{white-space:pre-wrap;line-height:2;background:#f7f9fc;border-radius:9px;padding:12px;font-size:.82rem}.course-review-question label,.store-container>form>label{display:grid;gap:6px;font-size:.8rem}.course-review-question input,.store-container textarea{width:100%;padding:10px;border:1px solid var(--st-line);border-radius:9px;font:inherit;box-sizing:border-box}.course-review-source{border:1px solid var(--st-line);border-radius:8px;margin:8px 0;overflow:hidden}.course-review-source summary{padding:9px;cursor:pointer;background:#f7f9fc;font: .8rem monospace;text-align:left}.course-review-source pre{max-height:420px;overflow:auto;margin:0;padding:12px;background:#0b1220;color:#e5edf8;white-space:pre-wrap;overflow-wrap:anywhere;font:.78rem/1.6 monospace;text-align:left}
 </style>
 @endpush
