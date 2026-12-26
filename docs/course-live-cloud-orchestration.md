@@ -56,7 +56,7 @@ For each scheduled session:
 6. If room creation fails, release the reservation only after verifying no room was created; otherwise reconcile it asynchronously.
 7. If no provider can safely host the session for free, do not create a billable room. Tell the instructor before the session and offer a lower-bandwidth mode or rescheduling.
 
-Never use provider account rotation to multiply free quotas. Never assume a free plan has a quota API; use official usage APIs/webhooks where available and conservative local metering otherwise. When provider usage cannot be verified, disable new admissions at a conservative threshold.
+Never use provider account rotation to multiply free quotas. Never assume a free plan has a quota API. Use official usage APIs/webhooks where available, and maintain conservative local reservations for capacity planning. Local metering is not a substitute for provider-enforced billing caps: if the provider cannot guarantee that usage beyond the free allowance is rejected without charge, it is ineligible for a strict zero-spend deployment. When usage cannot be verified, disable new admissions.
 
 ### 3. Adaptive quality controller
 
@@ -100,8 +100,8 @@ Cloud recording is not assumed to be free or unlimited. RealtimeKit currently in
 ## Rollout plan
 
 1. Foundation: provider contract, configuration, migrations for provider room/usage reservations, budget ledger, webhook inbox, health probes, and tests. No provider enabled by default.
-2. First provider: implement Cloudflare Realtime SFU with hard local egress budget and verified API behavior. Keep existing session and enrollment authorization.
-3. Second provider: implement LiveKit Cloud Build with the 5,000 participant-minute and 100-connection free caps enforced locally.
+2. First provider: implement LiveKit Cloud Build. Enforce the published 5,000 participant-minute and 100-connection limits locally as conservative admission guards, while relying on the provider's documented hard caps as the final protection. Never assume a local estimate can prevent provider billing.
+3. Conditional second provider: implement Cloudflare Realtime SFU only after an account-level hard stop or equivalent billing-safe control is verified. Until then, keep the adapter disabled and exclude it from automatic selection. A local egress estimate alone is not sufficient proof of zero spend.
 4. Small-room fallback: add bounded P2P mode with no more than three total participants and measured quality thresholds.
 5. Adaptive client: speaker layout, audio-first behavior, simulcast/layer selection, diagnostics, reconnection, and accessible Persian RTL controls.
 6. Operational verification: test provider outage, exhausted quota, stale usage snapshot, webhook replay, invalid enrollment, concurrent room provisioning, participant over-capacity, and mid-session reconnect.
