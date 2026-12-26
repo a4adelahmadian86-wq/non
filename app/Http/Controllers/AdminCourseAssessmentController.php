@@ -6,6 +6,8 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
