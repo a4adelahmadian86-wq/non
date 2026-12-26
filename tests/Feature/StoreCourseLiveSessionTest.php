@@ -385,7 +385,7 @@ class StoreCourseLiveSessionTest extends TestCase
 
     public function test_livekit_join_issues_a_token_only_for_an_active_enrolled_learner_inside_the_session_window(): void
     {
-        [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-join-authorized');
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-join-authorized');
         $session = StoreCourseLiveSession::create([
             'course_id' => $course->id, 'lesson_id' => $lesson->id, 'created_by' => $learner->id,
             'title' => 'جلسه اتصال امن', 'starts_at' => now()->subMinutes(5),
