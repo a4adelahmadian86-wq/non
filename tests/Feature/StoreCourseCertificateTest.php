@@ -96,10 +96,20 @@ class StoreCourseCertificateTest extends TestCase
         $again = $service->request($enrollment);
 
         $this->assertSame($certificate->id, $again->id);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_request_repeated',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
         $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $certificate->status);
         $this->assertStringStartsWith('FARAST-', $certificate->certificate_number);
         $this->assertSame(64, strlen($certificate->verification_code));
         $this->assertSame($user->name, $certificate->issued_to_name);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_issued',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
 
         $this->get(route('store.course.certificate.verify', $certificate->verification_code))
             ->assertOk()
@@ -253,6 +263,11 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame($admin->id, $revoked->revoked_by);
         $this->assertNotNull($revoked->revoked_at);
         $this->assertSame('احراز تخلف مستند در فرایند صدور گواهی', $revoked->revocation_reason);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_revoked',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.store.course.certificates.pending', $product))
@@ -283,11 +298,85 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame(StoreCourseCertificate::STATUS_PENDING_APPROVAL, $pending->status);
         $this->assertNull($pending->verification_code);
         $this->assertNull($pending->issued_at);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_requested',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $pending->id,
+        ]);
 
         $issued = $service->approveAfterInstructorReview($pending, $user->id);
         $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $issued->status);
         $this->assertNotNull($issued->verification_code);
         $this->assertNotNull($issued->approved_at);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_approved_by_instructor',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $issued->id,
+        ]);
+    }
+
+    public function test_certificate_creation_rolls_back_when_audit_recording_fails(): void
+    {
+        [, , , $lesson, $enrollment] = $this->fixture('certificate-audit-rollback');
+        $this->completeLesson($enrollment, $lesson);
+
+        $this->mock(\App\Services\AuditEventService::class, function ($mock): void {
+            $mock->shouldReceive('record')->once()->andThrow(new \RuntimeException('audit_unavailable'));
+        });
+
+        try {
+            app(StoreCourseCertificateService::class)->request($enrollment);
+            $this->fail('Certificate issuance must roll back when its audit record cannot be committed.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('audit_unavailable', $exception->getMessage());
+        }
+
+        $this->assertDatabaseCount('store_course_certificates', 0);
+    }
+
+    public function test_certificate_approval_rolls_back_when_audit_recording_fails(): void
+    {
+        [, , $course, $lesson, $enrollment] = $this->fixture('certificate-approval-audit-rollback');
+        $this->completeLesson($enrollment, $lesson);
+        $course->update(['certificate_requires_instructor_approval' => true]);
+        $service = app(StoreCourseCertificateService::class);
+        $pending = $service->request($enrollment);
+
+        $this->mock(\App\Services\AuditEventService::class, function ($mock): void {
+            $mock->shouldReceive('record')->once()->andThrow(new \RuntimeException('audit_unavailable'));
+        });
+
+        try {
+            $service->approveAfterInstructorReview($pending, $enrollment->user_id);
+            $this->fail('Certificate approval must roll back when its audit record cannot be committed.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('audit_unavailable', $exception->getMessage());
+        }
+
+        $this->assertSame(StoreCourseCertificate::STATUS_PENDING_APPROVAL, $pending->fresh()->status);
+        $this->assertNull($pending->fresh()->verification_code);
+    }
+
+    public function test_certificate_revocation_rolls_back_when_audit_recording_fails(): void
+    {
+        [, , , $lesson, $enrollment] = $this->fixture('certificate-revocation-audit-rollback');
+        $this->completeLesson($enrollment, $lesson);
+        $service = app(StoreCourseCertificateService::class);
+        $certificate = $service->request($enrollment);
+
+        $this->mock(\App\Services\AuditEventService::class, function ($mock): void {
+            $mock->shouldReceive('record')->once()->andThrow(new \RuntimeException('audit_unavailable'));
+        });
+
+        try {
+            $service->revoke($certificate, $enrollment->user_id, 'دلیل آزمایشی معتبر');
+            $this->fail('Certificate revocation must roll back when its audit record cannot be committed.');
+        } catch (\RuntimeException $exception) {
+            $this->assertSame('audit_unavailable', $exception->getMessage());
+        }
+
+        $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $certificate->fresh()->status);
+        $this->assertNull($certificate->fresh()->revoked_at);
     }
 
     public function test_assessment_access_rejects_a_revoked_library_entitlement(): void

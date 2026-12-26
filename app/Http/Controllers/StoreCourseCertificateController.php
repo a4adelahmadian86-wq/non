@@ -21,21 +21,6 @@ class StoreCourseCertificateController extends Controller
         abort_if(! $enrollment, 403, 'ثبت‌نام معتبر و فعال برای این دوره پیدا نشد.');
 
         $certificate = $certificates->request($enrollment);
-        $event = match ($certificate->status) {
-            StoreCourseCertificate::STATUS_ISSUED => 'store.course.certificate_issued',
-            StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'store.course.certificate_requested',
-            default => 'store.course.certificate_request_blocked_by_revocation',
-        };
-        app(\App\Services\AuditEventService::class)->record(
-            $event,
-            $request->user()->id,
-            null,
-            'store_course_certificate',
-            $certificate->id,
-            ['course_id' => $certificate->course_id, 'status' => $certificate->status],
-            'learner_portal'
-        );
-
         return redirect()->route('store.course.learn', $product)->with(
             'status',
             match ($certificate->status) {
@@ -88,16 +73,6 @@ class StoreCourseCertificateController extends Controller
         abort_unless((int) $certificate->course_id === (int) $product->course->id, 404);
 
         $issued = $certificates->approveAfterInstructorReview($certificate, (int) $request->user()->id);
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.certificate_approved_by_instructor',
-            $request->user()->id,
-            null,
-            'store_course_certificate',
-            $issued->id,
-            ['course_id' => $issued->course_id, 'learner_id' => $issued->user_id],
-            'instructor_workspace'
-        );
-
         return back()->with('status', 'گواهی پس از بررسی مدرس تأیید و صادر شد.');
     }
 
@@ -120,21 +95,6 @@ class StoreCourseCertificateController extends Controller
         ]);
 
         $revoked = $certificates->revoke($certificate, (int) $request->user()->id, $data['reason']);
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.certificate_revoked',
-            $request->user()->id,
-            null,
-            'store_course_certificate',
-            $revoked->id,
-            [
-                'course_id' => $revoked->course_id,
-                'learner_id' => $revoked->user_id,
-                'certificate_number' => $revoked->certificate_number,
-                'reason' => $revoked->revocation_reason,
-            ],
-            'admin_console'
-        );
-
         return back()->with('status', 'گواهی با ثبت دلیل و سابقه مدیریتی باطل شد.');
     }
 
