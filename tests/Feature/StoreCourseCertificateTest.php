@@ -96,6 +96,11 @@ class StoreCourseCertificateTest extends TestCase
         $again = $service->request($enrollment);
 
         $this->assertSame($certificate->id, $again->id);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_request_repeated',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
         $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $certificate->status);
         $this->assertStringStartsWith('FARAST-', $certificate->certificate_number);
         $this->assertSame(64, strlen($certificate->verification_code));
