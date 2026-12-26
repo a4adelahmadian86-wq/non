@@ -1,9 +1,9 @@
 <?php
 
-use Illuminate\\Database\\Migrations\\Migration;
-use Illuminate\\Database\\Schema\\Blueprint;
-use Illuminate\\Support\\Facades\\DB;
-use Illuminate\\Support\\Facades\\Schema;
+use Illuminate\Database\Migrations\Migration;
+use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
@@ -11,7 +11,7 @@ return new class extends Migration
     {
         if (! Schema::hasTable('store_course_assessment_questions')
             || ! Schema::hasTable('store_course_lab_activities')) {
-            throw new \\RuntimeException('Course assessment questions and lab activities must exist before linking practical assessments.');
+            throw new \RuntimeException('Course assessment questions and lab activities must exist before linking practical assessments.');
         }
 
         if (Schema::hasColumn('store_course_assessment_questions', 'lab_activity_id')) {
@@ -34,7 +34,7 @@ return new class extends Migration
         }
 
         if (DB::table('store_course_assessment_questions')->whereNotNull('lab_activity_id')->exists()) {
-            throw new \\RuntimeException('Cannot remove practical assessment links while assessment questions reference browser-lab activities.');
+            throw new \RuntimeException('Cannot remove practical assessment links while assessment questions reference browser-lab activities.');
         }
 
         Schema::table('store_course_assessment_questions', function (Blueprint $table): void {
