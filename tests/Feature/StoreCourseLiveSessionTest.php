@@ -187,6 +187,126 @@ class StoreCourseLiveSessionTest extends TestCase
         }
     }
 
+    public function test_live_session_creation_is_blocked_after_first_course_enrollment(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-create-after-enrollment');
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.live-sessions.store', $product), [
+                'lesson_id' => $lesson->id,
+                'title' => 'جلسه جدید پس از ثبت‌نام',
+                'description' => null,
+                'starts_at' => now()->addDays(2)->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'ends_at' => now()->addDays(2)->addHour()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'timezone' => 'Asia/Tehran',
+                'meeting_url' => 'https://meet.example.test/new-room',
+                'recording_url' => null,
+                'capacity' => null,
+            ])
+            ->assertStatus(409);
+
+        $this->assertSame(0, StoreCourseLiveSession::query()->where('course_id', $course->id)->count());
+    }
+
+    public function test_enrolled_live_session_schedule_is_frozen_but_meeting_link_can_be_updated(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-schedule-after-enrollment');
+        $startsAt = now()->addDays(2)->startOfMinute();
+        $endsAt = $startsAt->copy()->addHour();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه تثبیت‌شده',
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.live-sessions.update', [$product, $session]), [
+                'lesson_id' => $lesson->id,
+                'title' => 'جلسه تثبیت‌شده',
+                'description' => null,
+                'starts_at' => $startsAt->copy()->addDay()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'ends_at' => $endsAt->copy()->addDay()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'timezone' => 'Asia/Tehran',
+                'meeting_url' => null,
+                'recording_url' => null,
+                'capacity' => null,
+                'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+            ])
+            ->assertStatus(409);
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.live-sessions.update', [$product, $session]), [
+                'lesson_id' => $lesson->id,
+                'title' => 'جلسه تثبیت‌شده',
+                'description' => null,
+                'starts_at' => $startsAt->copy()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'ends_at' => $endsAt->copy()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+                'timezone' => 'Asia/Tehran',
+                'meeting_url' => 'https://meet.example.test/updated-room',
+                'recording_url' => null,
+                'capacity' => null,
+                'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+            ])
+            ->assertRedirect();
+
+        $this->assertSame('https://meet.example.test/updated-room', $session->fresh()->meeting_url);
+        $this->assertTrue($session->fresh()->starts_at->equalTo($startsAt));
+    }
+
+    public function test_cancelling_enrolled_live_session_requires_a_reason_and_no_attendance(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-cancel-after-enrollment');
+        $startsAt = now()->addDays(2)->startOfMinute();
+        $endsAt = $startsAt->copy()->addHour();
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه قابل لغو',
+            'starts_at' => $startsAt,
+            'ends_at' => $endsAt,
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $payload = [
+            'lesson_id' => $lesson->id,
+            'title' => 'جلسه قابل لغو',
+            'description' => null,
+            'starts_at' => $startsAt->copy()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+            'ends_at' => $endsAt->copy()->setTimezone('Asia/Tehran')->format('Y-m-d\TH:i'),
+            'timezone' => 'Asia/Tehran',
+            'meeting_url' => null,
+            'recording_url' => null,
+            'capacity' => null,
+            'status' => StoreCourseLiveSession::STATUS_CANCELLED,
+        ];
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.live-sessions.update', [$product, $session]), $payload)
+            ->assertSessionHasErrors('cancellation_reason');
+
+        $this->actingAs($admin)
+            ->put(route('admin.store.course.live-sessions.update', [$product, $session]), $payload + [
+                'cancellation_reason' => 'لغو به دلیل شرایط اضطراری و عدم امکان برگزاری جلسه',
+            ])
+            ->assertRedirect();
+
+        $this->assertSame(StoreCourseLiveSession::STATUS_CANCELLED, $session->fresh()->status);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.live_session_updated',
+            'aggregate_type' => 'store_course_live_session',
+            'aggregate_id' => $session->id,
+        ]);
+    }
+
     public function test_attendance_is_rejected_when_enrollment_expired_before_session(): void
     {
         [$user, , $course, $lesson, $enrollment] = $this->courseFixture();
