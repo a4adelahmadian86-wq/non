@@ -2560,7 +2560,7 @@ class StoreCourseLearningTest extends TestCase
             'created_by' => $admin->id,
         ]);
 
-        $assessment = \App\Models\\StoreCourseAssessment::create([
+        $assessment = \App\Models\StoreCourseAssessment::create([
             'course_id' => $course->id,
             'lesson_id' => $lesson->id,
             'title' => 'ارزیابی پروژه عملی',
@@ -2569,7 +2569,7 @@ class StoreCourseLearningTest extends TestCase
             'is_published' => true,
             'is_required_for_certificate' => true,
         ]);
-        $question = \App\Models\\StoreCourseAssessmentQuestion::create([
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id,
             'lab_activity_id' => $activity->id,
             'prompt' => 'پروژه خود را تحویل دهید.',
@@ -2614,7 +2614,7 @@ class StoreCourseLearningTest extends TestCase
             ])
             ->assertRedirect(route('store.course.assessment.show', [$product, $assessment]));
 
-        $attempt = \App\Models\\StoreCourseAssessmentAttempt::query()
+        $attempt = \App\Models\StoreCourseAssessmentAttempt::query()
             ->where('assessment_id', $assessment->id)
             ->where('enrollment_id', $enrollment->id)
             ->firstOrFail();
@@ -2670,14 +2670,14 @@ class StoreCourseLearningTest extends TestCase
             'starter_files' => ['index.html' => '<h1>شروع</h1>'],
             'created_by' => $admin->id,
         ]);
-        $assessment = \App\Models\\StoreCourseAssessment::create([
+        $assessment = \App\Models\StoreCourseAssessment::create([
             'course_id' => $course->id,
             'lesson_id' => $lesson->id,
             'title' => 'آزمون مالکیت پروژه',
             'pass_percentage' => 70,
             'is_published' => true,
         ]);
-        $question = \App\Models\\StoreCourseAssessmentQuestion::create([
+        $question = \App\Models\StoreCourseAssessmentQuestion::create([
             'assessment_id' => $assessment->id,
             'lab_activity_id' => $activity->id,
             'prompt' => 'ارسال خود را تحویل دهید.',
@@ -2705,7 +2705,7 @@ class StoreCourseLearningTest extends TestCase
             'submitted_at' => now(),
         ]);
 
-        $service = app(\App\Services\\StoreCourseAssessmentService::class);
+        $service = app(\App\Services\StoreCourseAssessmentService::class);
         $attempt = $service->start($assessment, $learnerEnrollment);
         try {
             $service->submit($attempt, $learnerEnrollment, [$question->id => $foreignSubmission->id]);
@@ -2721,7 +2721,7 @@ class StoreCourseLearningTest extends TestCase
     {
         $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         [$product, $course, $section, $lesson] = $this->makeCourse('practical-assessment-authoring');
-        $assessment = \App\Models\\StoreCourseAssessment::create([
+        $assessment = \App\Models\StoreCourseAssessment::create([
             'course_id' => $course->id,
             'lesson_id' => $lesson->id,
             'title' => 'پروژه عملی درس اول',
