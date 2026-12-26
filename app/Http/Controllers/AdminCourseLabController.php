@@ -37,8 +37,6 @@ class AdminCourseLabController extends Controller
     {
         $fileSet ??= app(CourseLabFileSet::class);
         $course = $this->assertLesson($product, $lesson);
-        $existingActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->first();
-        $existingVersion = $existingActivity?->currentVersionRecord();
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
@@ -48,13 +46,9 @@ class AdminCourseLabController extends Controller
             'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'is_active' => 'nullable|boolean',
         ]);
-        $runtime = $data['runtime'] ?? $existingVersion?->runtime ?? 'web';
-        $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
-        $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html'], 'starter_files_json', $runtime);
-        $starterHtml = $starterFiles[$entrypoint];
         $active = $request->boolean('is_active');
 
-        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $runtime, $active, $course, $lesson, $product, $request): StoreCourseLabActivity {
+        $activity = DB::transaction(function () use ($data, $fileSet, $active, $course, $lesson, $product, $request): StoreCourseLabActivity {
             // Use the canonical course lock first, matching enrollment issuance.
             // This serializes first enrollment against changes to learner-facing
             // lab content, including first-time activity creation.
@@ -73,6 +67,22 @@ class AdminCourseLabController extends Controller
                 ->where('course_id', $lockedCourse->id)
                 ->exists();
 
+            $activity = StoreCourseLabActivity::query()
+                ->where('lesson_id', $lockedLesson->id)
+                ->lockForUpdate()
+                ->first();
+
+            $current = $activity?->currentVersionRecord();
+            $runtime = $data['runtime'] ?? $current?->runtime ?? 'web';
+            $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
+            $starterFiles = $fileSet->normalize(
+                $data['starter_files_json'] ?? null,
+                $data['starter_html'],
+                'starter_files_json',
+                $runtime
+            );
+            $starterHtml = $starterFiles[$entrypoint];
+
             $recordAudit = function (StoreCourseLabActivity $activity) use ($request, $product, $course, $lesson, $runtime, $starterFiles): void {
                 app(\App\Services\AuditEventService::class)->record(
                     'store.course.lab_activity_saved',
@@ -84,11 +94,6 @@ class AdminCourseLabController extends Controller
                     'admin_console'
                 );
             };
-
-            $activity = StoreCourseLabActivity::query()
-                ->where('lesson_id', $lockedLesson->id)
-                ->lockForUpdate()
-                ->first();
 
             if (! $activity) {
                 abort_if(
@@ -106,7 +111,6 @@ class AdminCourseLabController extends Controller
             } else {
                 abort_unless((int) $activity->course_id === (int) $course->id, 409);
 
-                $current = $activity->currentVersionRecord();
                 $currentRuntime = $current?->runtime ?? 'web';
                 $currentEntrypoint = CourseLabFileSet::entrypointForRuntime($currentRuntime);
                 $currentFiles = $current?->starter_files ?: [$currentEntrypoint => ($current?->starter_html ?? '')];
