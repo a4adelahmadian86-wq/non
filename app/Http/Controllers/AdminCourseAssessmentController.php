@@ -166,7 +166,7 @@ class AdminCourseAssessmentController extends Controller
                 'sort_order' => $data['sort_order'] ?? 0,
             ]);
 
-            app(\\App\\Services\\AuditEventService::class)->record(
+            app(\App\Services\AuditEventService::class)->record(
                 'store.course.assessment_question_created',
                 auth()->id(),
                 null,
