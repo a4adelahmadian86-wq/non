@@ -2840,7 +2840,19 @@ class StoreCourseLearningTest extends TestCase
             ->assertStatus(409);
         $this->assertFalse($assessment->fresh()->is_published);
 
-        $activity->update(['is_active' => true]);
+        $activity->update(['is_active' => true, 'current_version' => 99]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['current_version' => 1, 'lesson_id' => $otherLesson->id]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['lesson_id' => $lesson->id]);
         $this->actingAs($admin)
             ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
             ->assertRedirect();
