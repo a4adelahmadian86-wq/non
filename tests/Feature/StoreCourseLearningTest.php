@@ -2717,5 +2717,85 @@ class StoreCourseLearningTest extends TestCase
         $this->assertNull($attempt->fresh()->submitted_at);
         $this->assertSame([], $attempt->fresh()->answers);
     }
+    public function test_instructor_can_author_a_practical_assessment_question_only_for_a_lab_in_its_course_lesson(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        [$product, $course, $section, $lesson] = $this->makeCourse('practical-assessment-authoring');
+        $assessment = \App\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'title' => 'پروژه عملی درس اول',
+            'pass_percentage' => 70,
+            'is_published' => false,
+        ]);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین درس اول',
+            'runtime' => 'web',
+            'starter_html' => '<h1>شروع</h1>',
+            'starter_files' => ['index.html' => '<h1>شروع</h1>'],
+            'created_by' => $admin->id,
+        ]);
+
+        $otherLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه دوم',
+            'slug' => 'practical-assessment-authoring-second',
+            'lesson_type' => 'article',
+            'content' => 'متن جلسه دوم',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $otherActivity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $otherLesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $otherActivity->id,
+            'version' => 1,
+            'title' => 'تمرین درس دوم',
+            'runtime' => 'web',
+            'starter_html' => '<h1>شروع</h1>',
+            'starter_files' => ['index.html' => '<h1>شروع</h1>'],
+            'created_by' => $admin->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.questions.store', [$product, $assessment]), [
+                'prompt' => 'پروژه را در محیط تمرین تکمیل و تحویل دهید.',
+                'question_type' => 'practical_submission',
+                'lab_activity_id' => $activity->id,
+                'points' => 10,
+            ])
+            ->assertRedirect();
+
+        $this->assertDatabaseHas('store_course_assessment_questions', [
+            'assessment_id' => $assessment->id,
+            'lab_activity_id' => $activity->id,
+            'question_type' => 'practical_submission',
+            'points' => 10,
+        ]);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.questions.store', [$product, $assessment]), [
+                'prompt' => 'تمرین درس دیگری را انتخاب نکنید.',
+                'question_type' => 'practical_submission',
+                'lab_activity_id' => $otherActivity->id,
+                'points' => 10,
+            ])
+            ->assertStatus(422);
+
+        $this->assertSame(1, $assessment->questions()->count());
+    }
 
 }
