@@ -97,6 +97,17 @@ return [
         'health_url' => env('VOICE_STREAM_HEALTH_URL', $voiceLocalOnly ? 'http://127.0.0.1:6002/health' : ''),
     ],
 
+    // LiveKit Cloud is opt-in. Credentials are read only from the host secret store.
+    'livekit' => [
+        'enabled' => filter_var(env('FARAST_LIVEKIT_ENABLED', false), FILTER_VALIDATE_BOOLEAN),
+        'url' => env('FARAST_LIVEKIT_URL', ''),
+        'api_key' => env('FARAST_LIVEKIT_API_KEY', ''),
+        'api_secret' => env('FARAST_LIVEKIT_API_SECRET', ''),
+        'token_ttl_seconds' => max(60, min(900, (int) env('FARAST_LIVEKIT_TOKEN_TTL_SECONDS', 300))),
+        'join_early_minutes' => max(0, min(60, (int) env('FARAST_LIVEKIT_JOIN_EARLY_MINUTES', 15))),
+        'join_late_minutes' => max(0, min(120, (int) env('FARAST_LIVEKIT_JOIN_LATE_MINUTES', 30))),
+    ],
+
     'google_speech' => [
         'credentials_file' => env('GOOGLE_SPEECH_CREDENTIALS_FILE', env('GOOGLE_APPLICATION_CREDENTIALS')),
         'project_id' => env('GOOGLE_CLOUD_PROJECT'),

@@ -9,6 +9,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLiveAttendance;
 use App\Models\FarastAuditEvent;
 use App\Models\StoreCourseLiveSession;
+use App\Models\StoreCourseInstructor;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Models\Order;
@@ -17,6 +18,7 @@ use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\AuditEventService;
+use App\Services\AuthorizationService;
 use App\Services\StoreCourseLiveSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -381,5 +383,185 @@ class StoreCourseLiveSessionTest extends TestCase
         }
 
         $this->assertSame(0, StoreCourseLiveAttendance::query()->count());
+    }
+
+    public function test_livekit_join_issues_a_token_only_for_an_active_enrolled_learner_inside_the_session_window(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-join-authorized');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id, 'created_by' => $learner->id,
+            'title' => 'جلسه اتصال امن', 'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45), 'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
+        $tokenService->shouldReceive('issue')->once()->withArgs(
+            fn ($boundSession, $user, $canPublish): bool => (int) $boundSession->id === (int) $session->id
+                && (int) $user->id === (int) $learner->id
+                && $canPublish === false
+        )->andReturn([
+            'url' => 'wss://example.livekit.cloud', 'token' => 'opaque-short-lived-token',
+            'room' => 'farast-course-live-'.$session->id,
+            'expires_at' => now()->addMinutes(5)->toIso8601String(),
+        ]);
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
+
+        $response = $this->actingAs($learner)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertOk()
+            ->assertJson([
+                'provider' => 'livekit', 'url' => 'wss://example.livekit.cloud',
+                'token' => 'opaque-short-lived-token', 'room' => 'farast-course-live-'.$session->id,
+            ]);
+
+        $cacheControl = (string) $response->headers->get('Cache-Control');
+        $this->assertStringContainsString('private', $cacheControl);
+        $this->assertStringContainsString('no-store', $cacheControl);
+        $this->assertStringContainsString('max-age=0', $cacheControl);
+    }
+
+    public function test_assigned_instructor_can_join_without_learner_enrollment_and_receives_moderator_grants(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-instructor-join');
+        $instructor = User::create([
+            'name' => 'Assigned Instructor',
+            'mobile' => '09123456783',
+            'password' => 'secret',
+        ]);
+        StoreCourseInstructor::query()->create([
+            'course_id' => $course->id,
+            'user_id' => $instructor->id,
+            'assigned_by' => $learner->id,
+        ]);
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه مدرس',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $authorization = \Mockery::mock(AuthorizationService::class)->makePartial();
+        $authorization->shouldReceive('hasActiveRole')
+            ->once()
+            ->with($instructor, 'course_instructor')
+            ->andReturn(true);
+        $authorization->shouldReceive('allows')
+            ->once()
+            ->with($instructor, 'courses.live.manage')
+            ->andReturn(true);
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
+        $tokenService->shouldReceive('issue')
+            ->once()
+            ->withArgs(fn ($issuedSession, $issuedUser, $isInstructor): bool =>
+                (int) $issuedSession->id === (int) $session->id
+                && (int) $issuedUser->id === (int) $instructor->id
+                && $isInstructor === true
+            )
+            ->andReturn([
+                'url' => 'wss://example.livekit.cloud',
+                'token' => 'opaque-instructor-token',
+                'room' => 'farast-course-live-'.$session->id,
+                'expires_at' => now()->addMinutes(5)->toIso8601String(),
+            ]);
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
+
+        $this->actingAs($instructor)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertOk()
+            ->assertJson([
+                'provider' => 'livekit',
+                'token' => 'opaque-instructor-token',
+                'room' => 'farast-course-live-'.$session->id,
+            ]);
+    }
+
+    public function test_course_assignment_without_approved_instructor_role_does_not_grant_moderator_access(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-unapproved-instructor');
+        $instructor = User::create([
+            'name' => 'Unapproved Instructor',
+            'mobile' => '09123456784',
+            'password' => 'secret',
+        ]);
+        StoreCourseInstructor::query()->create([
+            'course_id' => $course->id,
+            'user_id' => $instructor->id,
+            'assigned_by' => $learner->id,
+        ]);
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه مدرس تأییدنشده',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $authorization = \Mockery::mock(AuthorizationService::class)->makePartial();
+        $authorization->shouldReceive('hasActiveRole')
+            ->once()
+            ->with($instructor, 'course_instructor')
+            ->andReturn(false);
+        $authorization->shouldNotReceive('allows');
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
+        $tokenService->shouldNotReceive('issue');
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
+
+        $this->actingAs($instructor)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertForbidden();
+    }
+
+    public function test_livekit_join_fails_closed_with_service_unavailable_when_provider_is_disabled(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-provider-disabled');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه با ارائه‌دهنده غیرفعال',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+        config(['services.livekit.enabled' => false]);
+
+        $this->actingAs($learner)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertStatus(503)
+            ->assertJson(['message' => 'سرویس کلاس زنده در حال حاضر فعال نیست.']);
+    }
+
+    public function test_livekit_join_rejects_a_user_without_an_active_course_enrollment(): void
+    {
+        [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-join-denied');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id, 'lesson_id' => $lesson->id,
+            'title' => 'جلسه بدون دسترسی', 'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45), 'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        StoreLibraryItem::query()->whereKey($enrollment->library_item_id)->update(['revoked_at' => now()]);
+
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
+        $tokenService->shouldNotReceive('issue');
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
+
+        $this->actingAs($learner)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertForbidden();
     }
 }
