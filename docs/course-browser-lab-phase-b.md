@@ -4,7 +4,7 @@
 
 This phase extends the original HTML/CSS/JavaScript browser lab with two local execution runtimes. It remains part of the existing NON/FARAST course and lesson system: it does not create another LMS, identity, enrollment, payment, progress, assessment, or certificate system.
 
-The activity runtime is versioned with the immutable activity definition. Existing records default to `web`; changing a runtime creates a new activity version and does not rewrite previous versions or learner submissions.
+The activity runtime is versioned with the immutable activity definition. Existing records default to `web`; changing a runtime creates a new activity version and does not rewrite previous versions or learner submissions. After the first course enrollment, creating or changing learner-facing activity definitions is blocked until per-enrollment course-version assignment exists; unchanged saves remain compatible.
 
 Supported runtime identifiers and entrypoints:
 
