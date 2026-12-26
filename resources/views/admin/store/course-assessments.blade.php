@@ -91,9 +91,12 @@
 document.querySelectorAll('[data-course-question-form]').forEach(form => {
   const type = form.querySelector('[data-question-type]');
   const labField = form.querySelector('[data-lab-activity-field]');
+  const labSelect = labField?.querySelector('select');
   const choiceFields = form.querySelector('[data-choice-fields]');
   const sync = () => {
-    if (labField) labField.hidden = type.value !== 'practical_submission';
+    const practical = type.value === 'practical_submission';
+    if (labField) labField.hidden = !practical;
+    if (labSelect) labSelect.required = practical;
     if (choiceFields) choiceFields.hidden = ['short_answer', 'practical_submission'].includes(type.value);
   };
   type?.addEventListener('change', sync);
