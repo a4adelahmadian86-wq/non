@@ -393,14 +393,14 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $enrollmentService = \\Mockery::mock(StoreCourseEnrollmentService::class);
+        $enrollmentService = \Mockery::mock(StoreCourseEnrollmentService::class);
         $enrollmentService->shouldReceive('activeEnrollmentFor')->once()->withArgs(
             fn ($user, $boundProduct): bool => (int) $user->id === (int) $learner->id
                 && (int) $boundProduct->id === (int) $product->id
         )->andReturn($enrollment);
         $this->app->instance(StoreCourseEnrollmentService::class, $enrollmentService);
 
-        $tokenService = \\Mockery::mock(\\App\\Services\\Live\\LiveKitTokenService::class);
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
         $tokenService->shouldReceive('issue')->once()->withArgs(
             fn ($boundSession, $user, $canPublish): bool => (int) $boundSession->id === (int) $session->id
                 && (int) $user->id === (int) $learner->id
@@ -410,7 +410,7 @@ class StoreCourseLiveSessionTest extends TestCase
             'room' => 'farast-course-live-'.$session->id,
             'expires_at' => now()->addMinutes(5)->toIso8601String(),
         ]);
-        $this->app->instance(\\App\\Services\\Live\\LiveKitTokenService::class, $tokenService);
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
 
         $this->actingAs($learner)
             ->postJson(route('store.course.live-sessions.join', [$product, $session]))
@@ -432,13 +432,13 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $enrollmentService = \\Mockery::mock(StoreCourseEnrollmentService::class);
+        $enrollmentService = \Mockery::mock(StoreCourseEnrollmentService::class);
         $enrollmentService->shouldReceive('activeEnrollmentFor')->once()->andReturn(null);
         $this->app->instance(StoreCourseEnrollmentService::class, $enrollmentService);
 
-        $tokenService = \\Mockery::mock(\\App\\Services\\Live\\LiveKitTokenService::class);
+        $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
         $tokenService->shouldNotReceive('issue');
-        $this->app->instance(\\App\\Services\\Live\\LiveKitTokenService::class, $tokenService);
+        $this->app->instance(\App\Services\Live\LiveKitTokenService::class, $tokenService);
 
         $this->actingAs($learner)
             ->postJson(route('store.course.live-sessions.join', [$product, $session]))
