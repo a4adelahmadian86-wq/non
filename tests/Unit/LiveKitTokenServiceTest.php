@@ -37,7 +37,14 @@ class LiveKitTokenServiceTest extends TestCase
         $this->assertTrue($claims['video']['canPublish']);
         $this->assertLessThanOrEqual(240, $claims['exp'] - $claims['iat']);
         $this->assertSame('wss://example.livekit.cloud', $result['url']);
+        $signedContent = $parts[0] . '.' . $parts[1];
+        $expectedSignature = rtrim(strtr(base64_encode(hash_hmac('sha256', $signedContent, 'test-secret-that-is-never-returned', true)), '+/', '-_'), '=');
+        $this->assertSame($expectedSignature, $parts[2]);
         $this->assertStringNotContainsString('test-secret-that-is-never-returned', json_encode($result));
+
+        $readOnly = app(LiveKitTokenService::class)->issue($session, $user, false);
+        $readOnlyClaims = json_decode(base64_decode(strtr(explode('.', $readOnly['token'])[1], '-_', '+/')), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertFalse($readOnlyClaims['video']['canPublish']);
     }
 
     public function test_it_fails_closed_when_provider_is_not_configured(): void
