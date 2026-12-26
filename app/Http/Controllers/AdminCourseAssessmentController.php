@@ -31,7 +31,7 @@ class AdminCourseAssessmentController extends Controller
         $labActivities = StoreCourseLabActivity::query()
             ->where('course_id', $course->id)
             ->where('is_active', true)
-            ->with('lesson')
+            ->with(['lesson', 'versions'])
             ->orderBy('lesson_id')
             ->get();
 
