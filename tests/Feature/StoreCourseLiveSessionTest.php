@@ -519,6 +519,27 @@ class StoreCourseLiveSessionTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_livekit_join_fails_closed_with_service_unavailable_when_provider_is_disabled(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-provider-disabled');
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه با ارائه‌دهنده غیرفعال',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+        config(['services.livekit.enabled' => false]);
+
+        $this->actingAs($learner)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertStatus(503)
+            ->assertJson(['message' => 'سرویس کلاس زنده در حال حاضر فعال نیست.']);
+    }
+
     public function test_livekit_join_rejects_a_user_without_an_active_course_enrollment(): void
     {
         [$learner, $product, $course, $lesson, $enrollment] = $this->courseFixture('live-join-denied');
