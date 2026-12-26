@@ -28,6 +28,7 @@ class StoreCourseLiveSessionJoinController extends Controller
         $isAssignedInstructor = $course->instructors()
             ->whereKey($user->id)
             ->exists()
+            && $authorization->hasActiveRole($user, 'course_instructor')
             && $authorization->allows($user, 'courses.live.manage');
 
         if (! $isAssignedInstructor) {
