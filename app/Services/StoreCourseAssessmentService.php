@@ -28,6 +28,8 @@ class StoreCourseAssessmentService
                     ->where('enrollment_id', $lockedEnrollment->id)
                     ->where('user_id', $lockedEnrollment->user_id)
                     ->where('activity_version', $activity->current_version)
+                    ->where('status', 'submitted')
+                    ->whereNotNull('submitted_at')
                     ->exists();
                 if (! $hasSubmission) {
                     throw new RuntimeException('assessment_practical_submission_required');
@@ -143,6 +145,8 @@ class StoreCourseAssessmentService
                         ->where('enrollment_id', $lockedEnrollment->id)
                         ->where('user_id', $lockedEnrollment->user_id)
                         ->where('activity_version', $activity?->current_version)
+                        ->where('status', 'submitted')
+                        ->whereNotNull('submitted_at')
                         ->first();
 
                     if (! $activity || ! $submission) {
@@ -239,6 +243,8 @@ class StoreCourseAssessmentService
                             ->where('enrollment_id', $lockedAttempt->enrollment_id)
                             ->where('user_id', $lockedAttempt->user_id)
                             ->where('activity_version', $answer['activity_version'] ?? null)
+                            ->where('status', 'submitted')
+                            ->whereNotNull('submitted_at')
                             ->first();
                         if (! $submission || (int) ($answer['activity_id'] ?? 0) !== (int) $question->lab_activity_id) {
                             throw new RuntimeException('assessment_practical_submission_mismatch');
