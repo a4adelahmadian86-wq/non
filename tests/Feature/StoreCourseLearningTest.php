@@ -2833,6 +2833,18 @@ class StoreCourseLearningTest extends TestCase
             ->assertStatus(422);
 
         $this->assertSame(1, $assessment->questions()->count());
+
+        $activity->update(['is_active' => false]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['is_active' => true]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertRedirect();
+        $this->assertTrue($assessment->fresh()->is_published);
     }
 
 }
