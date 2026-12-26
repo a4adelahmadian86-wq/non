@@ -223,24 +223,26 @@ class AdminCourseAssessmentController extends Controller
         ]);
 
         try {
-            $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+            DB::transaction(function () use ($service, $attempt, $data, $product): void {
+                $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+                app(\App\Services\AuditEventService::class)->record(
+                    'store.course.assessment_attempt_graded',
+                    auth()->id(),
+                    null,
+                    'store_product',
+                    $product->id,
+                    ['attempt_id' => $attempt->id],
+                    'admin_console'
+                );
+            }, 3);
         } catch (RuntimeException $exception) {
             return back()->withErrors(['review' => match ($exception->getMessage()) {
                 'assessment_manual_grade_incomplete' => 'برای تمام پاسخ‌های تشریحی باید نمره ثبت شود.',
                 'assessment_manual_grade_out_of_range' => 'نمره واردشده از سقف امتیاز سؤال بیشتر است.',
+                'assessment_practical_submission_mismatch' => 'ارسال عملی با سوابق آزمون مطابقت ندارد؛ نمره‌دهی متوقف شد.',
                 default => 'این پاسخ قبلاً بررسی شده یا دیگر در صف بررسی قرار ندارد.',
             }]);
         }
-
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.assessment_attempt_graded',
-            auth()->id(),
-            null,
-            'store_product',
-            $product->id,
-            ['attempt_id' => $attempt->id],
-            'admin_console'
-        );
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         return redirect()->route($routePrefix.'.store.course.assessments.review', $product)
