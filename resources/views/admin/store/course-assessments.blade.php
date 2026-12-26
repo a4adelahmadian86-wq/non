@@ -56,8 +56,7 @@
             <select name="lab_activity_id">
               <option value="">انتخاب فعالیت (فقط برای سؤال پروژه عملی)</option>
               @foreach($labActivities as $activity)
-                @php($activityVersion = $activity->versions->first())
-                <option value="{{ $activity->id }}">{{ $activity->lesson?->title ?? 'درس بدون عنوان' }} — {{ $activityVersion?->title ?? 'فعالیت عملی' }}</option>
+                <option value="{{ $activity->id }}">{{ $activity->lesson?->title ?? 'درس بدون عنوان' }} — محیط تمرین (نسخه {{ $activity->current_version }})</option>
               @endforeach
             </select>
           </label>
