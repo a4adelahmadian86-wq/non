@@ -31,10 +31,14 @@ class LiveKitTokenServiceTest extends TestCase
         $claims = json_decode(base64_decode(strtr($parts[1], '-_', '+/')), true, 512, JSON_THROW_ON_ERROR);
 
         $this->assertSame('test-key', $claims['iss']);
-        $this->assertSame('7', $claims['sub']);
+        $this->assertMatchesRegularExpression('/^p_[a-f0-9]{32}$/', $claims['sub']);
         $this->assertSame('farast-course-live-42', $claims['video']['room']);
         $this->assertTrue($claims['video']['roomJoin']);
         $this->assertTrue($claims['video']['canPublish']);
+        $this->assertTrue($claims['video']['roomAdmin']);
+        $this->assertSame(['camera', 'microphone', 'screen_share', 'screen_share_audio'], $claims['video']['canPublishSources']);
+        $this->assertSame('instructor', json_decode($claims['metadata'], true, 512, JSON_THROW_ON_ERROR)['role']);
+        $this->assertSame('مدرس', $claims['name']);
         $this->assertLessThanOrEqual(240, $claims['exp'] - $claims['iat']);
         $this->assertSame('wss://example.livekit.cloud', $result['url']);
         $signedContent = $parts[0] . '.' . $parts[1];
@@ -44,7 +48,11 @@ class LiveKitTokenServiceTest extends TestCase
 
         $readOnly = app(LiveKitTokenService::class)->issue($session, $user, false);
         $readOnlyClaims = json_decode(base64_decode(strtr(explode('.', $readOnly['token'])[1], '-_', '+/')), true, 512, JSON_THROW_ON_ERROR);
-        $this->assertFalse($readOnlyClaims['video']['canPublish']);
+        $this->assertFalse($readOnlyClaims['video']['roomAdmin']);
+        $this->assertSame(['camera', 'microphone'], $readOnlyClaims['video']['canPublishSources']);
+        $this->assertSame('learner', json_decode($readOnlyClaims['metadata'], true, 512, JSON_THROW_ON_ERROR)['role']);
+        $this->assertSame('فراگیر', $readOnlyClaims['name']);
+        $this->assertFalse($readOnlyClaims['video']['canUpdateOwnMetadata']);
     }
 
     public function test_it_fails_closed_when_provider_is_not_configured(): void
