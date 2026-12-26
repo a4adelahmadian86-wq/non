@@ -187,12 +187,26 @@ class AdminCourseAssessmentController extends Controller
         $attempts = StoreCourseAssessmentAttempt::query()
             ->where('review_status', 'pending_review')
             ->whereHas('assessment', fn ($query) => $query->where('course_id', $course->id))
-            ->with(['assessment.questions', 'user'])
+            ->with(['assessment.questions.labActivity.lesson', 'user'])
             ->orderBy('submitted_at')
             ->get();
 
+        $submissionIds = $attempts
+            ->flatMap(fn ($attempt) => collect((array) $attempt->answers)->pluck('submission_id'))
+            ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+        $labSubmissions = $submissionIds->isEmpty()
+            ? collect()
+            : StoreCourseLabSubmission::query()
+                ->whereIn('id', $submissionIds)
+                ->with('activity.lesson')
+                ->get()
+                ->keyBy('id');
+
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
-        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts', 'routePrefix'));
+        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts', 'labSubmissions', 'routePrefix'));
     }
 
     public function grade(Request $request, StoreProduct $product, StoreCourseAssessmentAttempt $attempt, StoreCourseAssessmentService $service)
