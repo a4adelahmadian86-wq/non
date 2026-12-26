@@ -21,6 +21,19 @@ class StoreCourseAssessmentService
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
             $this->assertEligible($lockedAssessment, $lockedEnrollment);
 
+            foreach ($lockedAssessment->questions->where('question_type', 'practical_submission') as $question) {
+                $activity = $question->labActivity;
+                $hasSubmission = $activity && StoreCourseLabSubmission::query()
+                    ->where('activity_id', $activity->id)
+                    ->where('enrollment_id', $lockedEnrollment->id)
+                    ->where('user_id', $lockedEnrollment->user_id)
+                    ->where('activity_version', $activity->current_version)
+                    ->exists();
+                if (! $hasSubmission) {
+                    throw new RuntimeException('assessment_practical_submission_required');
+                }
+            }
+
             $attempts = StoreCourseAssessmentAttempt::query()
                 ->where('assessment_id', $lockedAssessment->id)
                 ->where('enrollment_id', $lockedEnrollment->id)
