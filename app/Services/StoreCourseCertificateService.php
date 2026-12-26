@@ -33,7 +33,7 @@ class StoreCourseCertificateService
             $existing = StoreCourseCertificate::query()
                 ->where('enrollment_id', $lockedEnrollment->id)->first();
             if ($existing) {
-                $this->recordCertificateRequestAudit($existing, (int) $lockedEnrollment->user_id);
+                $this->recordCertificateRequestAudit($existing, (int) $lockedEnrollment->user_id, true);
 
                 return $existing;
             }
@@ -141,15 +141,17 @@ class StoreCourseCertificateService
                 'issued_at' => $approvalRequired ? null : now(),
             ]);
 
-            $this->recordCertificateRequestAudit($certificate, (int) $lockedEnrollment->user_id);
+            $this->recordCertificateRequestAudit($certificate, (int) $lockedEnrollment->user_id, false);
 
             return $certificate;
         }, 3);
     }
 
-    private function recordCertificateRequestAudit(StoreCourseCertificate $certificate, int $actorId): void
+    private function recordCertificateRequestAudit(StoreCourseCertificate $certificate, int $actorId, bool $isRepeat): void
     {
-        $event = match ($certificate->status) {
+        $event = $isRepeat && $certificate->status !== StoreCourseCertificate::STATUS_REVOKED
+            ? 'store.course.certificate_request_repeated'
+            : match ($certificate->status) {
             StoreCourseCertificate::STATUS_ISSUED => 'store.course.certificate_issued',
             StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'store.course.certificate_requested',
             default => 'store.course.certificate_request_blocked_by_revocation',
