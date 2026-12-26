@@ -311,6 +311,7 @@ class StoreCourseAssessmentService
             if (
                 ! $activity || ! $activity->is_active
                 || (int) $activity->course_id !== (int) $enrollment->course_id
+                || ! $activity->currentVersionRecord()
                 || ! $lesson || ! $lesson->is_published
                 || ($assessment->lesson_id && (int) $assessment->lesson_id !== (int) $lesson->id)
                 || ! app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson)
