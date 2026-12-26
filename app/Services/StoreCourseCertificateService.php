@@ -33,6 +33,8 @@ class StoreCourseCertificateService
             $existing = StoreCourseCertificate::query()
                 ->where('enrollment_id', $lockedEnrollment->id)->first();
             if ($existing) {
+                $this->recordCertificateRequestAudit($existing, (int) $lockedEnrollment->user_id);
+
                 return $existing;
             }
 
@@ -122,7 +124,7 @@ class StoreCourseCertificateService
                 ? StoreCourseCertificate::STATUS_PENDING_APPROVAL
                 : StoreCourseCertificate::STATUS_ISSUED;
 
-            return StoreCourseCertificate::create([
+            $certificate = StoreCourseCertificate::create([
                 'course_id' => $course->id,
                 'enrollment_id' => $lockedEnrollment->id,
                 'user_id' => $lockedEnrollment->user_id,
@@ -138,7 +140,30 @@ class StoreCourseCertificateService
                 'approval_required' => $approvalRequired,
                 'issued_at' => $approvalRequired ? null : now(),
             ]);
+
+            $this->recordCertificateRequestAudit($certificate, (int) $lockedEnrollment->user_id);
+
+            return $certificate;
         }, 3);
+    }
+
+    private function recordCertificateRequestAudit(StoreCourseCertificate $certificate, int $actorId): void
+    {
+        $event = match ($certificate->status) {
+            StoreCourseCertificate::STATUS_ISSUED => 'store.course.certificate_issued',
+            StoreCourseCertificate::STATUS_PENDING_APPROVAL => 'store.course.certificate_requested',
+            default => 'store.course.certificate_request_blocked_by_revocation',
+        };
+
+        app(AuditEventService::class)->record(
+            $event,
+            $actorId,
+            null,
+            'store_course_certificate',
+            $certificate->id,
+            ['course_id' => $certificate->course_id, 'status' => $certificate->status],
+            'learner_portal'
+        );
     }
 
     public function revoke(StoreCourseCertificate $certificate, int $actorId, string $reason): StoreCourseCertificate
@@ -161,7 +186,23 @@ class StoreCourseCertificateService
                 'revocation_reason' => $reason,
             ])->save();
 
-            return $locked->fresh();
+            $locked = $locked->fresh();
+            app(AuditEventService::class)->record(
+                'store.course.certificate_revoked',
+                $actorId,
+                null,
+                'store_course_certificate',
+                $locked->id,
+                [
+                    'course_id' => $locked->course_id,
+                    'learner_id' => $locked->user_id,
+                    'certificate_number' => $locked->certificate_number,
+                    'reason' => $locked->revocation_reason,
+                ],
+                'admin_console'
+            );
+
+            return $locked;
         }, 3);
     }
 
@@ -182,7 +223,18 @@ class StoreCourseCertificateService
                 'issued_at' => now(),
             ])->save();
 
-            return $locked->fresh();
+            $locked = $locked->fresh();
+            app(AuditEventService::class)->record(
+                'store.course.certificate_approved_by_instructor',
+                $instructorId,
+                null,
+                'store_course_certificate',
+                $locked->id,
+                ['course_id' => $locked->course_id, 'learner_id' => $locked->user_id],
+                'instructor_workspace'
+            );
+
+            return $locked;
         }, 3);
     }
 }
