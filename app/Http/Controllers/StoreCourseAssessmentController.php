@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreProduct;
 use App\Services\StoreCourseAssessmentService;
 use App\Services\StoreCourseEnrollmentService;
@@ -38,6 +39,27 @@ class StoreCourseAssessmentController extends Controller
                 'این ارزیابی هنوز طبق برنامه آموزشی آزاد نشده است.'
             );
         }
+
+        $assessment->loadMissing('questions.labActivity.lesson');
+        foreach ($assessment->questions->where('question_type', 'practical_submission') as $question) {
+            $activity = $question->labActivity;
+            $lesson = $activity?->lesson;
+            abort_unless(
+                $activity && $activity->is_active
+                    && (int) $activity->course_id === (int) $enrollment->course_id
+                    && $activity->currentVersionRecord()
+                    && $lesson && $lesson->is_published
+                    && (! $assessment->lesson_id || (int) $assessment->lesson_id === (int) $lesson->id)
+                    && $lesson->section()->where('course_id', $enrollment->course_id)->exists(),
+                404
+            );
+            abort_unless(
+                app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson),
+                403,
+                'درس محیط تمرین این ارزیابی هنوز طبق برنامه آموزشی آزاد نشده است.'
+            );
+        }
+
         return $assessment;
     }
 
@@ -45,12 +67,44 @@ class StoreCourseAssessmentController extends Controller
     {
         $enrollment = $this->enrollment($request, $product);
         $assessment = $this->assessment($product, $assessment, $enrollment);
-        $assessment->load('questions');
+        $assessment->load('questions.labActivity.lesson');
         $attempts = $assessment->attempts()->where('enrollment_id', $enrollment->id)->orderByDesc('attempt_number')->get();
         $activeAttempt = $attempts->first(fn ($attempt) => $attempt->submitted_at === null);
         $latestAttempt = $attempts->first();
 
-        return view('store.course-assessment', compact('product', 'assessment', 'enrollment', 'attempts', 'activeAttempt', 'latestAttempt'));
+        $labActivityIds = $assessment->questions
+            ->where('question_type', 'practical_submission')
+            ->pluck('lab_activity_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $latestLabSubmissions = $labActivityIds->isEmpty()
+            ? collect()
+            : StoreCourseLabSubmission::query()
+                ->whereIn('activity_id', $labActivityIds)
+                ->where('enrollment_id', $enrollment->id)
+                ->where('user_id', $request->user()->id)
+                ->where('status', 'submitted')
+                ->whereNotNull('submitted_at')
+                ->orderByDesc('revision')
+                ->get()
+                ->groupBy('activity_id')
+                ->map(function ($submissions) use ($assessment): ?StoreCourseLabSubmission {
+                    $activityId = (int) $submissions->first()->activity_id;
+                    $activity = $assessment->questions
+                        ->first(fn ($question) => (int) $question->lab_activity_id === $activityId)
+                        ?->labActivity;
+                    return $submissions->first(fn ($submission) => $activity
+                        && (int) $submission->activity_version === (int) $activity->current_version);
+                })
+                ->filter();
+
+        $missingPracticalSubmission = $assessment->questions->contains(function ($question) use ($latestLabSubmissions): bool {
+            return $question->question_type === 'practical_submission'
+                && ! $latestLabSubmissions->has((int) $question->lab_activity_id);
+        });
+
+        return view('store.course-assessment', compact('product', 'assessment', 'enrollment', 'attempts', 'activeAttempt', 'latestAttempt', 'latestLabSubmissions', 'missingPracticalSubmission'));
     }
 
     public function start(Request $request, StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseAssessmentService $service)
@@ -104,6 +158,9 @@ class StoreCourseAssessmentController extends Controller
             'assessment_time_limit_exceeded' => 'زمان مجاز آزمون به پایان رسیده است.',
             'assessment_attempt_already_submitted' => 'این تلاش قبلاً ثبت نهایی شده است.',
             'assessment_enrollment_not_active' => 'دسترسی فعال به این دوره برای شرکت در آزمون لازم است.',
+            'assessment_practical_submission_required' => 'برای سؤال عملی ابتدا باید تمرین مرتبط را ثبت نهایی کنید.',
+            'assessment_practical_submission_mismatch' => 'ارسال تمرین با این ثبت‌نام یا نسخه فعالیت مطابقت ندارد؛ دوباره از محیط تمرین ارسال کنید.',
+            'assessment_practical_activity_unavailable' => 'فعالیت عملی مرتبط با این آزمون اکنون در دسترس نیست؛ وضعیت درس و ثبت‌نام را بررسی کنید.',
             default => 'ثبت آزمون انجام نشد؛ وضعیت دسترسی و تلاش خود را بررسی کنید.',
         };
     }

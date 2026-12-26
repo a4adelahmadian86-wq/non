@@ -6,6 +6,8 @@ use App\Models\StoreCourse;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseLesson;
+use App\Models\StoreCourseLabActivity;
+use App\Models\StoreCourseLabSubmission;
 use App\Models\StoreProduct;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -26,9 +28,15 @@ class AdminCourseAssessmentController extends Controller
         $course = $this->course($product);
         $course->load('sections.lessons');
         $assessments = $course->assessments()->withCount(['questions', 'attempts'])->orderBy('sort_order')->orderBy('id')->get();
+        $labActivities = StoreCourseLabActivity::query()
+            ->where('course_id', $course->id)
+            ->where('is_active', true)
+            ->with('lesson')
+            ->orderBy('lesson_id')
+            ->get();
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
-        return view('admin.store.course-assessments', compact('product', 'course', 'assessments', 'routePrefix'));
+        return view('admin.store.course-assessments', compact('product', 'course', 'assessments', 'labActivities', 'routePrefix'));
     }
 
     public function store(Request $request, StoreProduct $product)
@@ -92,7 +100,8 @@ class AdminCourseAssessmentController extends Controller
 
         $data = $request->validate([
             'prompt' => 'required|string|max:5000',
-            'question_type' => ['required', Rule::in(['single_choice', 'multiple_choice', 'short_answer'])],
+            'question_type' => ['required', Rule::in(['single_choice', 'multiple_choice', 'short_answer', 'practical_submission'])],
+            'lab_activity_id' => 'nullable|integer',
             'options' => 'nullable|array|max:8',
             'options.*' => 'nullable|string|max:500',
             'correct_options' => 'nullable|array',
@@ -103,7 +112,10 @@ class AdminCourseAssessmentController extends Controller
 
         $options = collect();
         $correctIds = [];
-        if ($data['question_type'] !== 'short_answer') {
+        if ($data['question_type'] === 'practical_submission') {
+            $options = collect();
+            $correctIds = [];
+        } elseif ($data['question_type'] !== 'short_answer') {
             $options = collect($data['options'] ?? [])
                 ->values()
                 ->map(fn (?string $text, int $index): array => ['id' => (string) ($index + 1), 'text' => trim((string) $text)])
@@ -123,13 +135,31 @@ class AdminCourseAssessmentController extends Controller
             abort_if(array_diff($correctIds, $options->pluck('id')->all()), 422, 'گزینه صحیح انتخاب‌شده معتبر نیست.');
         }
 
-        DB::transaction(function () use ($assessment, $course, $data, $options, $correctIds): void {
+        DB::transaction(function () use ($assessment, $course, $data, $options, $correctIds, $product): void {
+            $lockedCourse = StoreCourse::query()->whereKey($course->id)->lockForUpdate()->firstOrFail();
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
-            abort_unless((int) $lockedAssessment->course_id === (int) $course->id, 404);
+            abort_unless((int) $lockedAssessment->course_id === (int) $lockedCourse->id, 404);
             abort_if($lockedAssessment->is_published, 409, 'برای حفظ سوابق، سؤال آزمون منتشرشده قابل تغییر نیست.');
             abort_if($lockedAssessment->attempts()->exists(), 409, 'پس از شروع تلاش فراگیران، ساختار سؤال‌های آزمون برای حفظ سوابق قفل می‌شود. برای تغییر آزمون، یک آزمون جدید بسازید.');
 
-            $lockedAssessment->questions()->create([
+            $labActivityId = null;
+            if ($data['question_type'] === 'practical_submission') {
+                abort_unless(! empty($data['lab_activity_id']), 422, 'برای سؤال عملی، انتخاب فعالیت محیط تمرین الزامی است.');
+                $labActivity = StoreCourseLabActivity::query()
+                    ->whereKey((int) $data['lab_activity_id'])
+                    ->where('course_id', $lockedCourse->id)
+                    ->where('is_active', true)
+                    ->lockForUpdate()
+                    ->firstOrFail();
+                abort_if(! $labActivity->currentVersionRecord(), 409, 'فعالیت عملی هنوز نسخه قابل استفاده ندارد.');
+                if ($lockedAssessment->lesson_id) {
+                    abort_unless((int) $labActivity->lesson_id === (int) $lockedAssessment->lesson_id, 422, 'فعالیت عملی باید به همان درس آزمون متصل باشد.');
+                }
+                $labActivityId = $labActivity->id;
+            }
+
+            $question = $lockedAssessment->questions()->create([
+                'lab_activity_id' => $labActivityId,
                 'prompt' => $data['prompt'],
                 'question_type' => $data['question_type'],
                 'options' => $options->all(),
@@ -137,6 +167,16 @@ class AdminCourseAssessmentController extends Controller
                 'points' => $data['points'],
                 'sort_order' => $data['sort_order'] ?? 0,
             ]);
+
+            app(\App\Services\AuditEventService::class)->record(
+                'store.course.assessment_question_created',
+                auth()->id(),
+                null,
+                'store_product',
+                $product->id,
+                ['assessment_id' => $lockedAssessment->id, 'question_id' => $question->id, 'question_type' => $question->question_type, 'lab_activity_id' => $labActivityId],
+                'admin_console'
+            );
         }, 3);
 
         return back()->with('status', 'سؤال به آزمون اضافه شد.');
@@ -149,12 +189,26 @@ class AdminCourseAssessmentController extends Controller
         $attempts = StoreCourseAssessmentAttempt::query()
             ->where('review_status', 'pending_review')
             ->whereHas('assessment', fn ($query) => $query->where('course_id', $course->id))
-            ->with(['assessment.questions', 'user'])
+            ->with(['assessment.questions.labActivity.lesson', 'user'])
             ->orderBy('submitted_at')
             ->get();
 
+        $submissionIds = $attempts
+            ->flatMap(fn ($attempt) => collect((array) $attempt->answers)->pluck('submission_id'))
+            ->filter(fn ($id) => is_numeric($id) && (int) $id > 0)
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+        $labSubmissions = $submissionIds->isEmpty()
+            ? collect()
+            : StoreCourseLabSubmission::query()
+                ->whereIn('id', $submissionIds)
+                ->with('activity.lesson')
+                ->get()
+                ->keyBy('id');
+
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
-        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts', 'routePrefix'));
+        return view('admin.store.course-assessment-review', compact('product', 'course', 'attempts', 'labSubmissions', 'routePrefix'));
     }
 
     public function grade(Request $request, StoreProduct $product, StoreCourseAssessmentAttempt $attempt, StoreCourseAssessmentService $service)
@@ -169,24 +223,26 @@ class AdminCourseAssessmentController extends Controller
         ]);
 
         try {
-            $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+            DB::transaction(function () use ($service, $attempt, $data, $product): void {
+                $service->grade($attempt, $data['grades'], (int) auth()->id(), $data['feedback'] ?? null);
+                app(\App\Services\AuditEventService::class)->record(
+                    'store.course.assessment_attempt_graded',
+                    auth()->id(),
+                    null,
+                    'store_product',
+                    $product->id,
+                    ['attempt_id' => $attempt->id],
+                    'admin_console'
+                );
+            }, 3);
         } catch (RuntimeException $exception) {
             return back()->withErrors(['review' => match ($exception->getMessage()) {
                 'assessment_manual_grade_incomplete' => 'برای تمام پاسخ‌های تشریحی باید نمره ثبت شود.',
                 'assessment_manual_grade_out_of_range' => 'نمره واردشده از سقف امتیاز سؤال بیشتر است.',
+                'assessment_practical_submission_mismatch' => 'ارسال عملی با سوابق آزمون مطابقت ندارد؛ نمره‌دهی متوقف شد.',
                 default => 'این پاسخ قبلاً بررسی شده یا دیگر در صف بررسی قرار ندارد.',
             }]);
         }
-
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.assessment_attempt_graded',
-            auth()->id(),
-            null,
-            'store_product',
-            $product->id,
-            ['attempt_id' => $attempt->id],
-            'admin_console'
-        );
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         return redirect()->route($routePrefix.'.store.course.assessments.review', $product)

@@ -47,19 +47,29 @@
           <button class="store-outline-btn" type="submit" @disabled($assessment->attempts_count>0)>ذخیره سیاست گواهی</button>
           @if($assessment->attempts_count>0)<small>پس از شروع آزمون توسط فراگیران، این سیاست قفل می‌شود تا شرایط گواهی تغییر نکند.</small>@endif
         </form>
-        <form method="post" action="{{ route($routePrefix.'.store.course.assessments.questions.store',[$product,$assessment]) }}" class="store-panel" style="display:grid;gap:10px;background:#f8fafc">
+        <form method="post" action="{{ route($routePrefix.'.store.course.assessments.questions.store',[$product,$assessment]) }}" class="store-panel" data-course-question-form style="display:grid;gap:10px;background:#f8fafc">
           @csrf
           <strong>افزودن سؤال</strong>
           <label>متن سؤال<textarea name="prompt" required rows="2" maxlength="5000"></textarea></label>
-          <label>نوع سؤال<select name="question_type"><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option><option value="short_answer">پاسخ تشریحی (بررسی دستی)</option></select><small>برای سؤال تشریحی گزینه‌ها را خالی بگذارید؛ مدرس/مدیر پاسخ را دستی ارزیابی می‌کند.</small></label>
-          <div class="course-assessment-grid">
-            @for($i=0;$i<4;$i++)
-              <label>گزینه {{ $i+1 }}<input name="options[]" maxlength="500"></label>
-            @endfor
+          <label>نوع سؤال<select name="question_type" data-question-type><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option><option value="short_answer">پاسخ تشریحی (بررسی دستی)</option><option value="practical_submission">تحویل پروژه عملی از محیط تمرین (نمره‌دهی مدرس)</option></select><small>برای سؤال تشریحی گزینه‌ها را خالی بگذارید. سؤال پروژه عملی به یک فعالیت محیط تمرین متصل می‌شود و مدرس همان ارسال ثبت‌شده را ارزیابی می‌کند.</small></label>
+          <label data-lab-activity-field>فعالیت محیط تمرین مرتبط
+            <select name="lab_activity_id">
+              <option value="">انتخاب فعالیت (فقط برای سؤال پروژه عملی)</option>
+              @foreach($labActivities as $activity)
+                <option value="{{ $activity->id }}">{{ $activity->lesson?->title ?? 'درس بدون عنوان' }} — محیط تمرین (نسخه {{ $activity->current_version }})</option>
+              @endforeach
+            </select>
+          </label>
+          <div data-choice-fields>
+            <div class="course-assessment-grid">
+              @for($i=0;$i<4;$i++)
+                <label>گزینه {{ $i+1 }}<input name="options[]" maxlength="500"></label>
+              @endfor
+            </div>
+            <fieldset><legend>گزینه یا گزینه‌های صحیح را انتخاب کنید</legend>
+              @for($i=0;$i<4;$i++)<label style="display:inline-flex;gap:6px;margin:6px"><input type="checkbox" name="correct_options[]" value="{{ $i }}"> گزینه {{ $i+1 }}</label>@endfor
+            </fieldset>
           </div>
-          <fieldset><legend>گزینه یا گزینه‌های صحیح را انتخاب کنید</legend>
-            @for($i=0;$i<4;$i++)<label style="display:inline-flex;gap:6px;margin:6px"><input type="checkbox" name="correct_options[]" value="{{ $i }}"> گزینه {{ $i+1 }}</label>@endfor
-          </fieldset>
           <div class="course-assessment-grid"><label>امتیاز<input type="number" name="points" min="1" max="1000" value="1" required></label><label>ترتیب<input type="number" name="sort_order" min="0" value="{{ $assessment->questions_count }}"></label></div>
           <button class="store-outline-btn" type="submit" @disabled($assessment->is_published)>افزودن سؤال به آزمون</button>
         </form>
@@ -73,4 +83,23 @@
 <style>
 .course-assessment-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.course-assessment-grid label,.store-container>form label{display:grid;gap:6px;font-size:.8rem}.course-assessment-grid input,.store-container>form input,.store-container>form textarea,.store-container>form select{width:100%;padding:10px;border:1px solid var(--st-line);border-radius:9px;font:inherit;box-sizing:border-box}.store-container h2{font-size:1rem;margin:0}.store-container p{font-size:.75rem;color:var(--st-muted)}@media(max-width:650px){.course-assessment-grid{grid-template-columns:1fr}}
 </style>
+@endpush
+
+@push('scripts')
+<script>
+document.querySelectorAll('[data-course-question-form]').forEach(form => {
+  const type = form.querySelector('[data-question-type]');
+  const labField = form.querySelector('[data-lab-activity-field]');
+  const labSelect = labField?.querySelector('select');
+  const choiceFields = form.querySelector('[data-choice-fields]');
+  const sync = () => {
+    const practical = type.value === 'practical_submission';
+    if (labField) labField.hidden = !practical;
+    if (labSelect) labSelect.required = practical;
+    if (choiceFields) choiceFields.hidden = ['short_answer', 'practical_submission'].includes(type.value);
+  };
+  type?.addEventListener('change', sync);
+  sync();
+});
+</script>
 @endpush

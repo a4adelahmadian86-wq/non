@@ -66,7 +66,7 @@ No paid runtime service, cloud IDE, hosted database, or external execution API i
 - Worker termination provides a practical time-based stop control, but browsers do not provide a portable hard memory quota for this workload. A memory-exhausting program may still affect browser stability before the watchdog fires.
 - The web runtime remains a sandboxed iframe preview. A synchronous infinite loop in learner JavaScript is not covered by the SQL/Python Worker kill switch.
 - Browser output and client execution are untrusted learner feedback. They are not authoritative proof of skill, identity, assessment success, lesson completion, or certificate eligibility.
-- The instructor review workflow remains separate and append-only. An instructor decision does not automatically award a grade, complete a lesson, or issue a certificate.
+- The lab's feedback-only review remains append-only and does not itself award a grade. When a practical assessment question is explicitly linked to a lab activity, the learner submits the existing lab snapshot as an assessment answer and the canonical assessment workflow handles instructor grading, score/pass calculation, attempt history and certificate eligibility. The assessment stores a reference to the immutable lab submission rather than duplicating source files.
 
 ## Verification coverage
 

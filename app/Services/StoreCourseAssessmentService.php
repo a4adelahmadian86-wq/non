@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLabSubmission;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -19,6 +20,21 @@ class StoreCourseAssessmentService
             }
             $lockedAssessment = StoreCourseAssessment::query()->whereKey($assessment->id)->lockForUpdate()->firstOrFail();
             $this->assertEligible($lockedAssessment, $lockedEnrollment);
+
+            foreach ($lockedAssessment->questions->where('question_type', 'practical_submission') as $question) {
+                $activity = $question->labActivity;
+                $hasSubmission = $activity && StoreCourseLabSubmission::query()
+                    ->where('activity_id', $activity->id)
+                    ->where('enrollment_id', $lockedEnrollment->id)
+                    ->where('user_id', $lockedEnrollment->user_id)
+                    ->where('activity_version', $activity->current_version)
+                    ->where('status', 'submitted')
+                    ->whereNotNull('submitted_at')
+                    ->exists();
+                if (! $hasSubmission) {
+                    throw new RuntimeException('assessment_practical_submission_required');
+                }
+            }
 
             $attempts = StoreCourseAssessmentAttempt::query()
                 ->where('assessment_id', $lockedAssessment->id)
@@ -116,6 +132,38 @@ class StoreCourseAssessmentService
                     continue;
                 }
 
+                if ($question->question_type === 'practical_submission') {
+                    $submissionId = $answers[$question->id] ?? null;
+                    if (! is_scalar($submissionId) || ! ctype_digit((string) $submissionId)) {
+                        throw new RuntimeException('assessment_practical_submission_required');
+                    }
+
+                    $activity = $question->labActivity;
+                    $submission = StoreCourseLabSubmission::query()
+                        ->whereKey((int) $submissionId)
+                        ->where('activity_id', $activity?->id)
+                        ->where('enrollment_id', $lockedEnrollment->id)
+                        ->where('user_id', $lockedEnrollment->user_id)
+                        ->where('activity_version', $activity?->current_version)
+                        ->where('status', 'submitted')
+                        ->whereNotNull('submitted_at')
+                        ->first();
+
+                    if (! $activity || ! $submission) {
+                        throw new RuntimeException('assessment_practical_submission_mismatch');
+                    }
+
+                    $normalized[(string) $question->id] = [
+                        'submission_id' => (int) $submission->id,
+                        'activity_id' => (int) $activity->id,
+                        'activity_version' => (int) $submission->activity_version,
+                        'manual_review' => true,
+                        'awarded_points' => null,
+                    ];
+                    $requiresManualReview = true;
+                    continue;
+                }
+
                 $provided = $answers[$question->id] ?? [];
                 $provided = is_array($provided) ? array_map('strval', $provided) : [(string) $provided];
                 $provided = array_values(array_unique(array_filter($provided, fn ($value) => $value !== '')));
@@ -169,7 +217,7 @@ class StoreCourseAssessmentService
 
             $assessment = StoreCourseAssessment::query()->with('questions')->whereKey($lockedAttempt->assessment_id)->firstOrFail();
             $answers = (array) $lockedAttempt->answers;
-            $manualQuestions = $assessment->questions->where('question_type', 'short_answer');
+            $manualQuestions = $assessment->questions->whereIn('question_type', ['short_answer', 'practical_submission']);
             $manualIds = $manualQuestions->pluck('id')->map(fn ($id) => (string) $id)->all();
 
             if (array_diff(array_map('strval', array_keys($grades)), $manualIds)) {
@@ -183,10 +231,26 @@ class StoreCourseAssessmentService
                 $key = (string) $question->id;
                 $answer = $answers[$key] ?? [];
 
-                if ($question->question_type === 'short_answer') {
+                if (in_array($question->question_type, ['short_answer', 'practical_submission'], true)) {
                     if (! array_key_exists($question->id, $grades) && ! array_key_exists($key, $grades)) {
                         throw new RuntimeException('assessment_manual_grade_incomplete');
                     }
+
+                    if ($question->question_type === 'practical_submission') {
+                        $submission = StoreCourseLabSubmission::query()
+                            ->whereKey((int) ($answer['submission_id'] ?? 0))
+                            ->where('activity_id', $question->lab_activity_id)
+                            ->where('enrollment_id', $lockedAttempt->enrollment_id)
+                            ->where('user_id', $lockedAttempt->user_id)
+                            ->where('activity_version', $answer['activity_version'] ?? null)
+                            ->where('status', 'submitted')
+                            ->whereNotNull('submitted_at')
+                            ->first();
+                        if (! $submission || (int) ($answer['activity_id'] ?? 0) !== (int) $question->lab_activity_id) {
+                            throw new RuntimeException('assessment_practical_submission_mismatch');
+                        }
+                    }
+
                     $points = (int) ($grades[$question->id] ?? $grades[$key]);
                     if ($points < 0 || $points > (int) $question->points) {
                         throw new RuntimeException('assessment_manual_grade_out_of_range');
@@ -256,6 +320,22 @@ class StoreCourseAssessmentService
             $lesson = $assessment->lesson;
             if (! $lesson || ! $lesson->is_published || ! app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson)) {
                 throw new RuntimeException('assessment_lesson_not_available');
+            }
+        }
+
+        $assessment->loadMissing('questions.labActivity.lesson');
+        foreach ($assessment->questions->where('question_type', 'practical_submission') as $question) {
+            $activity = $question->labActivity;
+            $lesson = $activity?->lesson;
+            if (
+                ! $activity || ! $activity->is_active
+                || (int) $activity->course_id !== (int) $enrollment->course_id
+                || ! $activity->currentVersionRecord()
+                || ! $lesson || ! $lesson->is_published
+                || ($assessment->lesson_id && (int) $assessment->lesson_id !== (int) $lesson->id)
+                || ! app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson)
+            ) {
+                throw new RuntimeException('assessment_practical_activity_unavailable');
             }
         }
     }
