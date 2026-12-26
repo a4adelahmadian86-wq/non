@@ -1497,7 +1497,7 @@ class StoreCourseLearningTest extends TestCase
 
     public function test_browser_lab_content_cannot_be_revised_after_first_course_enrollment(): void
     {
-        $admin = $this->makeUser();
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
         $learner = $this->makeUser();
         [$product, $course, $section, $lesson] = $this->makeCourse('browser-lab-freeze-after-enrollment');
         $this->grantCourse($learner, $product);
@@ -2367,15 +2367,24 @@ class StoreCourseLearningTest extends TestCase
 
 
 
-    public function test_sql_runtime_is_versioned_and_learner_submissions_use_main_sql(): void
+    public function test_sql_and_python_runtimes_are_versioned_and_learner_submissions_use_their_entrypoints(): void
     {
-        $admin = $this->makeUser();
-        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-sql-runtime');
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        [$product, $course, $section, $lesson] = $this->makeCourse('browser-lab-sql-runtime');
+        $pythonLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'تمرین Python',
+            'slug' => 'browser-lab-python-runtime',
+            'lesson_type' => 'article',
+            'content' => 'محتوای تمرین Python',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+
         $starterFiles = [
             'main.sql' => "CREATE TABLE learners (name TEXT NOT NULL);\nINSERT INTO learners VALUES ('Ada');",
             'seed.csv' => "name\nAda\n",
         ];
-
         $request = \Illuminate\Http\Request::create('/', 'PUT', [
             'title' => 'تمرین SQL',
             'runtime' => 'sql',
@@ -2397,17 +2406,41 @@ class StoreCourseLearningTest extends TestCase
         $this->assertSame($starterFiles, $sqlVersion->starter_files);
         $this->assertSame($starterFiles['main.sql'], $sqlVersion->starter_html);
 
+        $pythonFiles = [
+            'main.py' => "print('hello from Python')",
+            'notes.txt' => 'Python 3.14',
+        ];
+        $pythonRequest = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین Python',
+            'runtime' => 'python',
+            'device_requirement' => 'any',
+            'instructions' => 'تابع را تکمیل کنید.',
+            'starter_html' => $pythonFiles['main.py'],
+            'starter_files_json' => json_encode($pythonFiles, JSON_THROW_ON_ERROR),
+            'is_active' => '1',
+        ]);
+        $pythonRequest->setUserResolver(fn () => $admin);
+        app(\App\Http\Controllers\AdminCourseLabController::class)->update($pythonRequest, $product, $pythonLesson);
+
+        $pythonActivity = StoreCourseLabActivity::query()->where('lesson_id', $pythonLesson->id)->firstOrFail();
+        $pythonVersion = StoreCourseLabActivityVersion::query()
+            ->where('activity_id', $pythonActivity->id)
+            ->where('version', 1)
+            ->firstOrFail();
+        $this->assertSame('python', $pythonVersion->runtime);
+        $this->assertSame($pythonFiles, $pythonVersion->starter_files);
+
         $learner = User::create([
             'name' => 'SQL Learner',
             'mobile' => '09123456781',
             'password' => 'secret',
         ]);
         $this->grantCourse($learner, $product);
+
         $submittedFiles = [
             'main.sql' => "CREATE TABLE scores (score INTEGER);\nINSERT INTO scores VALUES (100);\nSELECT * FROM scores;",
             'notes.txt' => 'SQLite',
         ];
-
         $this->actingAs($learner)
             ->post(route('store.course.lab.submit', [$product, $lesson]), [
                 'source_html' => $submittedFiles['main.sql'],
@@ -2422,53 +2455,27 @@ class StoreCourseLearningTest extends TestCase
         $this->assertSame($submittedFiles, $submission->source_files);
         $this->assertSame($submittedFiles['main.sql'], $submission->source_html);
 
-        $pythonFiles = [
-            'main.py' => "print('hello from Python')",
-            'notes.txt' => 'Python 3.14',
-        ];
-        $nextRequest = \Illuminate\Http\Request::create('/', 'PUT', [
-            'title' => 'تمرین Python',
-            'runtime' => 'python',
-            'device_requirement' => 'any',
-            'instructions' => 'تابع را تکمیل کنید.',
-            'starter_html' => $pythonFiles['main.py'],
-            'starter_files_json' => json_encode($pythonFiles, JSON_THROW_ON_ERROR),
-            'is_active' => '1',
-        ]);
-        $nextRequest->setUserResolver(fn () => $admin);
-        app(\App\Http\Controllers\AdminCourseLabController::class)->update($nextRequest, $product, $lesson);
-
-        $pythonVersion = StoreCourseLabActivityVersion::query()
-            ->where('activity_id', $activity->id)
-            ->where('version', 2)
-            ->firstOrFail();
-        $this->assertSame('python', $pythonVersion->runtime);
-        $this->assertSame($pythonFiles, $pythonVersion->starter_files);
-        $this->assertSame('sql', $sqlVersion->fresh()->runtime);
-        $this->assertSame(2, (int) $activity->fresh()->current_version);
-        $this->assertSame($submittedFiles, $submission->fresh()->source_files);
-
         $pythonSubmissionFiles = [
             'main.py' => "print('hello from Python')",
             'notes.txt' => 'standard library only',
         ];
         $this->actingAs($learner)
-            ->post(route('store.course.lab.submit', [$product, $lesson]), [
+            ->post(route('store.course.lab.submit', [$product, $pythonLesson]), [
                 'source_html' => $pythonSubmissionFiles['main.py'],
                 'source_files_json' => json_encode($pythonSubmissionFiles, JSON_THROW_ON_ERROR),
-                'activity_version' => 2,
+                'activity_version' => 1,
             ])
             ->assertRedirect();
 
         $pythonSubmission = StoreCourseLabSubmission::query()
-            ->where('activity_id', $activity->id)
-            ->where('activity_version', 2)
+            ->where('activity_id', $pythonActivity->id)
+            ->where('activity_version', 1)
             ->firstOrFail();
         $this->assertSame($pythonSubmissionFiles, $pythonSubmission->source_files);
         $this->assertSame($pythonSubmissionFiles['main.py'], $pythonSubmission->source_html);
 
         $this->actingAs($learner)
-            ->get(route('store.course.lesson', [$product, $lesson]))
+            ->get(route('store.course.lesson', [$product, $pythonLesson]))
             ->assertOk()
             ->assertSee('data-runtime="python"', false)
             ->assertSee('data-entrypoint="main.py"', false)
