@@ -459,7 +459,11 @@ class StoreCourseLiveSessionTest extends TestCase
         $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
         $tokenService->shouldReceive('issue')
             ->once()
-            ->with($session, $instructor, true)
+            ->withArgs(fn ($issuedSession, $issuedUser, $isInstructor): bool =>
+                (int) $issuedSession->id === (int) $session->id
+                && (int) $issuedUser->id === (int) $instructor->id
+                && $isInstructor === true
+            )
             ->andReturn([
                 'url' => 'wss://example.livekit.cloud',
                 'token' => 'opaque-instructor-token',
