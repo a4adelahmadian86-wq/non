@@ -1,10 +1,10 @@
 <?php
 
-namespace App\\Services\\Live;
+namespace App\Services\Live;
 
-use App\\Models\\StoreCourseLiveSession;
-use App\\Models\\User;
-use Illuminate\\Support\\Carbon;
+use App\Models\StoreCourseLiveSession;
+use App\Models\User;
+use Illuminate\Support\Carbon;
 use RuntimeException;
 
 class LiveKitTokenService
