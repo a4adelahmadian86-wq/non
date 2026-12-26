@@ -154,6 +154,8 @@ class StoreCourseAssessmentController extends Controller
             'assessment_time_limit_exceeded' => 'زمان مجاز آزمون به پایان رسیده است.',
             'assessment_attempt_already_submitted' => 'این تلاش قبلاً ثبت نهایی شده است.',
             'assessment_enrollment_not_active' => 'دسترسی فعال به این دوره برای شرکت در آزمون لازم است.',
+            'assessment_practical_submission_required' => 'برای سؤال عملی ابتدا باید تمرین مرتبط را ثبت نهایی کنید.',
+            'assessment_practical_submission_mismatch' => 'ارسال تمرین با این ثبت‌نام یا نسخه فعالیت مطابقت ندارد؛ دوباره از محیط تمرین ارسال کنید.',
             default => 'ثبت آزمون انجام نشد؛ وضعیت دسترسی و تلاش خود را بررسی کنید.',
         };
     }
