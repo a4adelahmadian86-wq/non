@@ -1,11 +1,11 @@
 <?php
 
-namespace Tests\\Unit;
+namespace Tests\Unit;
 
-use App\\Models\\StoreCourseLiveSession;
-use App\\Models\\User;
-use App\\Services\\Live\\LiveKitTokenService;
-use Tests\\TestCase;
+use App\Models\StoreCourseLiveSession;
+use App\Models\User;
+use App\Services\Live\LiveKitTokenService;
+use Tests\TestCase;
 
 class LiveKitTokenServiceTest extends TestCase
 {
@@ -56,7 +56,7 @@ class LiveKitTokenServiceTest extends TestCase
         $user = new User();
         $user->id = 7;
 
-        $this->expectException(\\RuntimeException::class);
+        $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessage('live_video_provider_unavailable');
 
         app(LiveKitTokenService::class)->issue($session, $user, true);
