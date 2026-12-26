@@ -60,7 +60,22 @@
       <div class="store-panel" style="display:grid;gap:12px">
         <p>{{ $assessment->questions->count() }} سؤال · حدنصاب {{ $assessment->pass_percentage }}٪ · {{ $assessment->max_attempts ? 'حداکثر '.$assessment->max_attempts.' تلاش' : 'تعداد تلاش نامحدود' }}</p>
         @if($assessment->time_limit_minutes)<p>محدودیت زمان: {{ $assessment->time_limit_minutes }} دقیقه</p>@endif
-        <form method="post" action="{{ route('store.course.assessment.start',[$product,$assessment]) }}">@csrf<button class="store-primary-btn" type="submit">شروع آزمون</button></form>
+        @foreach($assessment->questions->where('question_type','practical_submission') as $question)
+          @php($labSubmission = $latestLabSubmissions->get((int) $question->lab_activity_id))
+          <div class="store-panel" style="display:grid;gap:8px">
+            <strong>{{ $question->prompt }}</strong>
+            <a class="store-outline-btn" href="{{ route('store.course.lesson', [$product, $question->labActivity->lesson]) }}">رفتن به محیط تمرین: {{ $question->labActivity->lesson->title }}</a>
+            @if($labSubmission)
+              <small>ارسال معتبر نسخه {{ $labSubmission->revision }} آماده ارزیابی است.</small>
+            @else
+              <small>پیش از شروع آزمون، تمرین مرتبط را تکمیل و ثبت نهایی کنید.</small>
+            @endif
+          </div>
+        @endforeach
+        @if($missingPracticalSubmission)
+          <p class="store-alert error" role="alert">برای شروع آزمون باید همه پروژه‌های عملی مرتبط را از محیط تمرین ارسال کنید. تا آن زمان زمان آزمون آغاز نمی‌شود.</p>
+        @endif
+        <form method="post" action="{{ route('store.course.assessment.start',[$product,$assessment]) }}">@csrf<button class="store-primary-btn" type="submit" @disabled($missingPracticalSubmission)>شروع آزمون</button></form>
       </div>
     @endif
   </div>
