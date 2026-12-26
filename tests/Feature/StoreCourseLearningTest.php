@@ -2791,6 +2791,15 @@ class StoreCourseLearningTest extends TestCase
             'is_published' => true,
             'sort_order' => 2,
         ]);
+        $driftLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه سوم',
+            'slug' => 'practical-assessment-authoring-third',
+            'lesson_type' => 'article',
+            'content' => 'متن جلسه سوم',
+            'is_published' => true,
+            'sort_order' => 3,
+        ]);
         $otherActivity = StoreCourseLabActivity::create([
             'course_id' => $course->id,
             'lesson_id' => $otherLesson->id,
@@ -2833,6 +2842,30 @@ class StoreCourseLearningTest extends TestCase
             ->assertStatus(422);
 
         $this->assertSame(1, $assessment->questions()->count());
+
+        $activity->update(['is_active' => false]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['is_active' => true, 'current_version' => 99]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['current_version' => 1, 'lesson_id' => $driftLesson->id]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertStatus(409);
+        $this->assertFalse($assessment->fresh()->is_published);
+
+        $activity->update(['lesson_id' => $lesson->id]);
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.publish', [$product, $assessment]))
+            ->assertRedirect();
+        $this->assertTrue($assessment->fresh()->is_published);
     }
 
 }
