@@ -393,13 +393,6 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $enrollmentService = \Mockery::mock(StoreCourseEnrollmentService::class);
-        $enrollmentService->shouldReceive('activeEnrollmentFor')->once()->withArgs(
-            fn ($user, $boundProduct): bool => (int) $user->id === (int) $learner->id
-                && (int) $boundProduct->id === (int) $product->id
-        )->andReturn($enrollment);
-        $this->app->instance(StoreCourseEnrollmentService::class, $enrollmentService);
-
         $tokenService = \Mockery::mock(\App\Services\Live\LiveKitTokenService::class);
         $tokenService->shouldReceive('issue')->once()->withArgs(
             fn ($boundSession, $user, $canPublish): bool => (int) $boundSession->id === (int) $session->id
