@@ -47,7 +47,7 @@
           <button class="store-outline-btn" type="submit" @disabled($assessment->attempts_count>0)>ذخیره سیاست گواهی</button>
           @if($assessment->attempts_count>0)<small>پس از شروع آزمون توسط فراگیران، این سیاست قفل می‌شود تا شرایط گواهی تغییر نکند.</small>@endif
         </form>
-        <form method="post" action="{{ route($routePrefix.'.store.course.assessments.questions.store',[$product,$assessment]) }}" class="store-panel" style="display:grid;gap:10px;background:#f8fafc">
+        <form method="post" action="{{ route($routePrefix.'.store.course.assessments.questions.store',[$product,$assessment]) }}" class="store-panel" data-course-question-form style="display:grid;gap:10px;background:#f8fafc">
           @csrf
           <strong>افزودن سؤال</strong>
           <label>متن سؤال<textarea name="prompt" required rows="2" maxlength="5000"></textarea></label>
