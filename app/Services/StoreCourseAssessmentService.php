@@ -214,10 +214,24 @@ class StoreCourseAssessmentService
                 $key = (string) $question->id;
                 $answer = $answers[$key] ?? [];
 
-                if ($question->question_type === 'short_answer') {
+                if (in_array($question->question_type, ['short_answer', 'practical_submission'], true)) {
                     if (! array_key_exists($question->id, $grades) && ! array_key_exists($key, $grades)) {
                         throw new RuntimeException('assessment_manual_grade_incomplete');
                     }
+
+                    if ($question->question_type === 'practical_submission') {
+                        $submission = StoreCourseLabSubmission::query()
+                            ->whereKey((int) ($answer['submission_id'] ?? 0))
+                            ->where('activity_id', $question->lab_activity_id)
+                            ->where('enrollment_id', $lockedAttempt->enrollment_id)
+                            ->where('user_id', $lockedAttempt->user_id)
+                            ->where('activity_version', $answer['activity_version'] ?? null)
+                            ->first();
+                        if (! $submission || (int) ($answer['activity_id'] ?? 0) !== (int) $question->lab_activity_id) {
+                            throw new RuntimeException('assessment_practical_submission_mismatch');
+                        }
+                    }
+
                     $points = (int) ($grades[$question->id] ?? $grades[$key]);
                     if ($points < 0 || $points > (int) $question->points) {
                         throw new RuntimeException('assessment_manual_grade_out_of_range');
