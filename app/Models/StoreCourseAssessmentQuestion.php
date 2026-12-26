@@ -27,7 +27,7 @@ class StoreCourseAssessmentQuestion extends Model
     }
 
     protected $fillable = [
-        'assessment_id', 'prompt', 'question_type', 'options',
+        'assessment_id', 'lab_activity_id', 'prompt', 'question_type', 'options',
         'correct_answers', 'points', 'sort_order',
     ];
 
@@ -43,5 +43,10 @@ class StoreCourseAssessmentQuestion extends Model
     public function assessment(): BelongsTo
     {
         return $this->belongsTo(StoreCourseAssessment::class, 'assessment_id');
+    }
+
+    public function labActivity(): BelongsTo
+    {
+        return $this->belongsTo(StoreCourseLabActivity::class, 'lab_activity_id');
     }
 }
