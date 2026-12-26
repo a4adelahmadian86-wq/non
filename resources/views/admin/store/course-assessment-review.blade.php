@@ -16,6 +16,7 @@
           <div><h2>{{ $attempt->assessment->title }}</h2><p>فراگیر: {{ $attempt->user->name }} · تلاش {{ $attempt->attempt_number }} · ثبت {{ $attempt->submitted_at?->format('Y/m/d H:i') }}</p></div>
           <span class="course-review-badge">در انتظار بررسی</span>
         </header>
+        @php($missingPracticalSnapshot = $attempt->assessment->questions->contains(fn ($question) => $question->question_type === 'practical_submission' && !$labSubmissions->has((int) (($attempt->answers[(string)$question->id]['submission_id'] ?? 0)))))
         <form method="post" action="{{ route($routePrefix.'.store.course.assessments.grade',[$product,$attempt]) }}" style="display:grid;gap:14px">
           @csrf
           @foreach($attempt->assessment->questions->whereIn('question_type',['short_answer','practical_submission']) as $question)
@@ -45,7 +46,8 @@
             </fieldset>
           @endforeach
           <label>بازخورد کلی برای فراگیر<textarea name="feedback" rows="3" maxlength="5000" placeholder="نکات اصلاحی یا توضیح نتیجه ارزیابی (اختیاری)"></textarea></label>
-          <button type="submit" class="store-primary-btn" onclick="return confirm('پس از ثبت ارزیابی، نتیجه این تلاش غیرقابل‌ویرایش خواهد بود. ادامه می‌دهید؟')">ثبت نهایی ارزیابی</button>
+          @if($missingPracticalSnapshot)<p class="store-alert error" role="alert">نسخه یکی از پروژه‌های عملی در دسترس نیست؛ تا بررسی سوابق، ثبت نمره غیرفعال است.</p>@endif
+          <button type="submit" class="store-primary-btn" @disabled($missingPracticalSnapshot) onclick="return confirm('پس از ثبت ارزیابی، نتیجه این تلاش غیرقابل‌ویرایش خواهد بود. ادامه می‌دهید؟')">ثبت نهایی ارزیابی</button>
         </form>
       </article>
     @empty
