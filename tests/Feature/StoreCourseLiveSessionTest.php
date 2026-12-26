@@ -445,7 +445,7 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $authorization = \Mockery::mock(AuthorizationService::class);
+        $authorization = \Mockery::mock(AuthorizationService::class)->makePartial();
         $authorization->shouldReceive('hasActiveRole')
             ->once()
             ->with($instructor, 'course_instructor')
@@ -502,7 +502,7 @@ class StoreCourseLiveSessionTest extends TestCase
             'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
         ]);
 
-        $authorization = \Mockery::mock(AuthorizationService::class);
+        $authorization = \Mockery::mock(AuthorizationService::class)->makePartial();
         $authorization->shouldReceive('hasActiveRole')
             ->once()
             ->with($instructor, 'course_instructor')
