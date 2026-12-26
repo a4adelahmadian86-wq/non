@@ -1,12 +1,12 @@
 <?php
 
-namespace App\\Http\\Controllers;
+namespace App\Http\Controllers;
 
-use App\\Models\\StoreCourseLiveSession;
-use App\\Models\\StoreProduct;
-use App\\Services\\Live\\LiveKitTokenService;
-use App\\Services\\StoreCourseEnrollmentService;
-use Illuminate\\Http\\Request;
+use App\Models\StoreCourseLiveSession;
+use App\Models\StoreProduct;
+use App\Services\Live\LiveKitTokenService;
+use App\Services\StoreCourseEnrollmentService;
+use Illuminate\Http\Request;
 use RuntimeException;
 
 class StoreCourseLiveSessionJoinController extends Controller
