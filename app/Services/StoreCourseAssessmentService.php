@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\StoreCourseAssessment;
 use App\Models\StoreCourseAssessmentAttempt;
 use App\Models\StoreCourseEnrollment;
+use App\Models\StoreCourseLabSubmission;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
