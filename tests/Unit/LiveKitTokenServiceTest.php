@@ -48,6 +48,8 @@ class LiveKitTokenServiceTest extends TestCase
 
         $readOnly = app(LiveKitTokenService::class)->issue($session, $user, false);
         $readOnlyClaims = json_decode(base64_decode(strtr(explode('.', $readOnly['token'])[1], '-_', '+/')), true, 512, JSON_THROW_ON_ERROR);
+        $this->assertTrue($readOnlyClaims['video']['canPublish']);
+        $this->assertTrue($readOnlyClaims['video']['canPublishData']);
         $this->assertFalse($readOnlyClaims['video']['roomAdmin']);
         $this->assertSame(['camera', 'microphone'], $readOnlyClaims['video']['canPublishSources']);
         $this->assertSame('learner', json_decode($readOnlyClaims['metadata'], true, 512, JSON_THROW_ON_ERROR)['role']);
