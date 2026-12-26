@@ -37,8 +37,6 @@ class AdminCourseLabController extends Controller
     {
         $fileSet ??= app(CourseLabFileSet::class);
         $course = $this->assertLesson($product, $lesson);
-        $existingActivity = StoreCourseLabActivity::query()->where('lesson_id', $lesson->id)->first();
-        $existingVersion = $existingActivity?->currentVersionRecord();
         $data = $request->validate([
             'title' => 'required|string|max:180',
             'device_requirement' => ['required', Rule::in(['any', 'tablet_or_larger', 'desktop_recommended', 'desktop_required'])],
@@ -48,28 +46,61 @@ class AdminCourseLabController extends Controller
             'starter_files_json' => 'nullable|string|max:'.CourseLabFileSet::MAX_JSON_BYTES,
             'is_active' => 'nullable|boolean',
         ]);
-        $runtime = $data['runtime'] ?? $existingVersion?->runtime ?? 'web';
-        $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
-        $starterFiles = $fileSet->normalize($data['starter_files_json'] ?? null, $data['starter_html'], 'starter_files_json', $runtime);
-        $starterHtml = $starterFiles[$entrypoint];
         $active = $request->boolean('is_active');
 
-        $activity = DB::transaction(function () use ($data, $starterFiles, $starterHtml, $runtime, $active, $course, $lesson, $request): StoreCourseLabActivity {
-            // Lock the lesson row before looking up its activity. Locking a
-            // missing activity row is not portable across database engines;
-            // the lesson lock serializes first-time creation for this lesson.
+        $activity = DB::transaction(function () use ($data, $fileSet, $active, $course, $lesson, $product, $request): StoreCourseLabActivity {
+            // Use the canonical course lock first, matching enrollment issuance.
+            // This serializes first enrollment against changes to learner-facing
+            // lab content, including first-time activity creation.
+            $lockedCourse = StoreCourse::query()
+                ->whereKey($course->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
             $lockedLesson = StoreCourseLesson::query()
                 ->whereKey($lesson->id)
                 ->lockForUpdate()
                 ->firstOrFail();
-            abort_unless($lockedLesson->section()->where('course_id', $course->id)->exists(), 404);
+            abort_unless($lockedLesson->section()->where('course_id', $lockedCourse->id)->exists(), 404);
+
+            $hasEnrollmentHistory = DB::table('store_course_enrollments')
+                ->where('course_id', $lockedCourse->id)
+                ->exists();
 
             $activity = StoreCourseLabActivity::query()
                 ->where('lesson_id', $lockedLesson->id)
                 ->lockForUpdate()
                 ->first();
 
+            $current = $activity?->currentVersionRecord();
+            $runtime = $data['runtime'] ?? $current?->runtime ?? 'web';
+            $entrypoint = CourseLabFileSet::entrypointForRuntime($runtime);
+            $starterFiles = $fileSet->normalize(
+                $data['starter_files_json'] ?? null,
+                $data['starter_html'],
+                'starter_files_json',
+                $runtime
+            );
+            $starterHtml = $starterFiles[$entrypoint];
+
+            $recordAudit = function (StoreCourseLabActivity $activity) use ($request, $product, $course, $lesson, $runtime, $starterFiles): void {
+                app(\App\Services\AuditEventService::class)->record(
+                    'store.course.lab_activity_saved',
+                    $request->user()->id,
+                    null,
+                    'store_product',
+                    $product->id,
+                    ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'runtime' => $runtime, 'is_active' => $activity->is_active, 'file_count' => count($starterFiles)],
+                    'admin_console'
+                );
+            };
+
             if (! $activity) {
+                abort_if(
+                    $hasEnrollmentHistory,
+                    409,
+                    'پس از نخستین ثبت‌نام، افزودن یا تغییر تمرین مرورگر برای حفظ نسخه آموزشی فراگیران قفل است.'
+                );
                 $activity = StoreCourseLabActivity::create([
                     'course_id' => $course->id,
                     'lesson_id' => $lockedLesson->id,
@@ -80,7 +111,6 @@ class AdminCourseLabController extends Controller
             } else {
                 abort_unless((int) $activity->course_id === (int) $course->id, 409);
 
-                $current = $activity->currentVersionRecord();
                 $currentRuntime = $current?->runtime ?? 'web';
                 $currentEntrypoint = CourseLabFileSet::entrypointForRuntime($currentRuntime);
                 $currentFiles = $current?->starter_files ?: [$currentEntrypoint => ($current?->starter_html ?? '')];
@@ -93,8 +123,16 @@ class AdminCourseLabController extends Controller
                     || $activity->is_active !== $active;
 
                 if (! $changed) {
+                    $recordAudit($activity);
+
                     return $activity;
                 }
+
+                abort_if(
+                    $hasEnrollmentHistory,
+                    409,
+                    'پس از نخستین ثبت‌نام، افزودن یا تغییر تمرین مرورگر برای حفظ نسخه آموزشی فراگیران قفل است.'
+                );
 
                 $version = (int) $activity->current_version + 1;
                 $activity->update(['current_version' => $version, 'is_active' => $active]);
@@ -112,18 +150,11 @@ class AdminCourseLabController extends Controller
                 'created_by' => $request->user()->id,
             ]);
 
-            return $activity->fresh();
-        }, 3);
+            $activity = $activity->fresh();
+            $recordAudit($activity);
 
-        app(\App\Services\AuditEventService::class)->record(
-            'store.course.lab_activity_saved',
-            $request->user()->id,
-            null,
-            'store_product',
-            $product->id,
-            ['course_id' => $course->id, 'lesson_id' => $lesson->id, 'activity_id' => $activity->id, 'version' => $activity->current_version, 'runtime' => $runtime, 'is_active' => $activity->is_active, 'file_count' => count($starterFiles)],
-            'admin_console'
-        );
+            return $activity;
+        }, 3);
 
         $routePrefix = request()->routeIs('instructor.*') ? 'instructor' : 'admin';
         return redirect()->route($routePrefix.'.store.course.labs.edit', [$product, $lesson])->with('status', 'نسخه تمرین و فایل‌های آن ذخیره شد.');

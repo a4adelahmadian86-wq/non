@@ -8,7 +8,7 @@ This slice adds a browser-native practice activity to an existing published cour
 ## Authoring and versioning
 - A user with the existing store-management authority or an assigned instructor with the required course-scoped permission configures one activity per lesson from the existing course workspace.
 - Instructor access is enforced by the canonical active role/permission and assignment to the exact course; no parallel instructor role is introduced.
-- Every content, device-compatibility, or activation change creates an immutable activity version.
+- Before the first course enrollment, every content, device-compatibility, or activation change creates an immutable activity version. After the first enrollment, changed activity definitions and first-time activity creation are blocked until per-enrollment course-version assignment exists; unchanged saves remain compatible.
 - The author declares the minimum device profile (any compatible browser, tablet-or-larger, desktop recommended, or desktop required); the learner sees it before starting.
 - Existing versions and learner submissions are retained; lessons with activities are archived rather than physically deleted.
 
