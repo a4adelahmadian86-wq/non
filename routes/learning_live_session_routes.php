@@ -16,3 +16,8 @@ Route::middleware(['auth', 'admin', 'admin.section:store', 'throttle:120,1'])
         Route::post('/store/{product}/course/live-sessions/{session}/attendance', [AdminCourseLiveSessionController::class, 'attendance'])
             ->middleware('throttle:60,10')->name('store.course.live-sessions.attendance');
     });
+
+// Learner join is bound to the existing paid/active course enrollment.
+Route::middleware(['auth', 'throttle:10,1'])
+    ->post('/store/{product}/course/live-sessions/{session}/join', \\App\\Http\\Controllers\\StoreCourseLiveSessionJoinController::class)
+    ->name('store.course.live-sessions.join');
