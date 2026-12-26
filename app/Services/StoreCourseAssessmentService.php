@@ -303,5 +303,20 @@ class StoreCourseAssessmentService
                 throw new RuntimeException('assessment_lesson_not_available');
             }
         }
+
+        $assessment->loadMissing('questions.labActivity.lesson');
+        foreach ($assessment->questions->where('question_type', 'practical_submission') as $question) {
+            $activity = $question->labActivity;
+            $lesson = $activity?->lesson;
+            if (
+                ! $activity || ! $activity->is_active
+                || (int) $activity->course_id !== (int) $enrollment->course_id
+                || ! $lesson || ! $lesson->is_published
+                || ($assessment->lesson_id && (int) $assessment->lesson_id !== (int) $lesson->id)
+                || ! app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson)
+            ) {
+                throw new RuntimeException('assessment_practical_activity_unavailable');
+            }
+        }
     }
 }
