@@ -116,6 +116,36 @@ class StoreCourseAssessmentService
                     continue;
                 }
 
+                if ($question->question_type === 'practical_submission') {
+                    $submissionId = $answers[$question->id] ?? null;
+                    if (! is_scalar($submissionId) || ! ctype_digit((string) $submissionId)) {
+                        throw new RuntimeException('assessment_practical_submission_required');
+                    }
+
+                    $activity = $question->labActivity;
+                    $submission = StoreCourseLabSubmission::query()
+                        ->whereKey((int) $submissionId)
+                        ->where('activity_id', $activity?->id)
+                        ->where('enrollment_id', $lockedEnrollment->id)
+                        ->where('user_id', $lockedEnrollment->user_id)
+                        ->where('activity_version', $activity?->current_version)
+                        ->first();
+
+                    if (! $activity || ! $submission) {
+                        throw new RuntimeException('assessment_practical_submission_mismatch');
+                    }
+
+                    $normalized[(string) $question->id] = [
+                        'submission_id' => (int) $submission->id,
+                        'activity_id' => (int) $activity->id,
+                        'activity_version' => (int) $submission->activity_version,
+                        'manual_review' => true,
+                        'awarded_points' => null,
+                    ];
+                    $requiresManualReview = true;
+                    continue;
+                }
+
                 $provided = $answers[$question->id] ?? [];
                 $provided = is_array($provided) ? array_map('strval', $provided) : [(string) $provided];
                 $provided = array_values(array_unique(array_filter($provided, fn ($value) => $value !== '')));
@@ -169,7 +199,7 @@ class StoreCourseAssessmentService
 
             $assessment = StoreCourseAssessment::query()->with('questions')->whereKey($lockedAttempt->assessment_id)->firstOrFail();
             $answers = (array) $lockedAttempt->answers;
-            $manualQuestions = $assessment->questions->where('question_type', 'short_answer');
+            $manualQuestions = $assessment->questions->whereIn('question_type', ['short_answer', 'practical_submission']);
             $manualIds = $manualQuestions->pluck('id')->map(fn ($id) => (string) $id)->all();
 
             if (array_diff(array_map('strval', array_keys($grades)), $manualIds)) {
