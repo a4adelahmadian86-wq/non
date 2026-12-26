@@ -1495,6 +1495,56 @@ class StoreCourseLearningTest extends TestCase
     }
 
 
+    public function test_browser_lab_content_cannot_be_revised_after_first_course_enrollment(): void
+    {
+        $admin = $this->makeUser();
+        $learner = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-freeze-after-enrollment');
+        $this->grantCourse($learner, $product);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین اولیه',
+            'runtime' => 'web',
+            'starter_html' => '<h1>نسخه اولیه</h1>',
+            'starter_files' => ['index.html' => '<h1>نسخه اولیه</h1>'],
+            'created_by' => $admin->id,
+        ]);
+
+        $request = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین اصلاح‌شده',
+            'device_requirement' => 'any',
+            'runtime' => 'web',
+            'instructions' => 'نسخه جدید',
+            'starter_html' => '<h1>نسخه جدید</h1>',
+            'is_active' => '1',
+        ]);
+        $request->setUserResolver(fn () => $admin);
+
+        try {
+            app(\App\Http\Controllers\AdminCourseLabController::class)->update($request, $product, $lesson);
+            $this->fail('Learner-facing lab content must remain stable after the first enrollment.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertSame(1, (int) $activity->fresh()->current_version);
+        $this->assertDatabaseCount('store_course_lab_activity_versions', 1);
+        $this->assertDatabaseHas('store_course_lab_activity_versions', [
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'تمرین اولیه',
+            'starter_html' => '<h1>نسخه اولیه</h1>',
+        ]);
+    }
+
     public function test_legacy_course_lab_authoring_request_preserves_existing_runtime(): void
     {
         $admin = $this->makeUser();
