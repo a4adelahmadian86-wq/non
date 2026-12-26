@@ -2578,6 +2578,14 @@ class StoreCourseLearningTest extends TestCase
             'correct_answers' => [],
             'points' => 10,
         ]);
+        $objectiveQuestion = \App\Models\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'prompt' => 'کدام پاسخ درست است؟',
+            'question_type' => 'single_choice',
+            'options' => [['id' => '1', 'text' => 'درست'], ['id' => '2', 'text' => 'نادرست']],
+            'correct_answers' => ['1'],
+            'points' => 5,
+        ]);
 
         $libraryItem = $this->grantCourse($learner, $product);
         $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
@@ -2610,7 +2618,10 @@ class StoreCourseLearningTest extends TestCase
 
         $this->actingAs($learner)
             ->post(route('store.course.assessment.submit', [$product, $assessment]), [
-                'answers' => [$question->id => (string) $submission->id],
+                'answers' => [
+                    $question->id => (string) $submission->id,
+                    $objectiveQuestion->id => '1',
+                ],
             ])
             ->assertRedirect(route('store.course.assessment.show', [$product, $assessment]));
 
@@ -2638,7 +2649,9 @@ class StoreCourseLearningTest extends TestCase
 
         $graded = $attempt->fresh();
         $this->assertSame('graded', $graded->review_status);
-        $this->assertSame(80, $graded->score_percentage);
+        $this->assertSame(86, $graded->score_percentage);
+        $this->assertSame(13, $graded->earned_points);
+        $this->assertSame(15, $graded->total_points);
         $this->assertTrue($graded->passed);
         $this->assertSame(8, $graded->answers[(string) $question->id]['awarded_points']);
         $this->assertSame($admin->id, $graded->reviewed_by);
