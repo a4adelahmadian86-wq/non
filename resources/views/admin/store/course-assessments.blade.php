@@ -51,7 +51,15 @@
           @csrf
           <strong>افزودن سؤال</strong>
           <label>متن سؤال<textarea name="prompt" required rows="2" maxlength="5000"></textarea></label>
-          <label>نوع سؤال<select name="question_type"><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option><option value="short_answer">پاسخ تشریحی (بررسی دستی)</option></select><small>برای سؤال تشریحی گزینه‌ها را خالی بگذارید؛ مدرس/مدیر پاسخ را دستی ارزیابی می‌کند.</small></label>
+          <label>نوع سؤال<select name="question_type"><option value="single_choice">چهارگزینه‌ای / تک‌پاسخ</option><option value="multiple_choice">چندپاسخی</option><option value="short_answer">پاسخ تشریحی (بررسی دستی)</option><option value="practical_submission">تحویل پروژه عملی از محیط تمرین (نمره‌دهی مدرس)</option></select><small>برای سؤال تشریحی گزینه‌ها را خالی بگذارید. سؤال پروژه عملی به یک فعالیت محیط تمرین متصل می‌شود و مدرس همان ارسال ثبت‌شده را ارزیابی می‌کند.</small></label>
+          <label>فعالیت محیط تمرین مرتبط
+            <select name="lab_activity_id">
+              <option value="">انتخاب فعالیت (فقط برای سؤال پروژه عملی)</option>
+              @foreach($labActivities as $activity)
+                <option value="{{ $activity->id }}">{{ $activity->lesson?->title ?? 'درس بدون عنوان' }} — {{ $activity->currentVersionRecord()?->title ?? 'فعالیت عملی' }}</option>
+              @endforeach
+            </select>
+          </label>
           <div class="course-assessment-grid">
             @for($i=0;$i<4;$i++)
               <label>گزینه {{ $i+1 }}<input name="options[]" maxlength="500"></label>
