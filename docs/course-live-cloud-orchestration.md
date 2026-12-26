@@ -124,7 +124,10 @@ Cloud recording is not assumed to be free or unlimited. RealtimeKit currently in
 
 ## Sources
 
-- Cloudflare Realtime SFU pricing: https://developers.cloudflare.com/realtime/sfu/platform/pricing/\n- Cloudflare Realtime SFU API and backend trust boundary: https://developers.cloudflare.com/realtime/sfu/api/\n- Cloudflare Realtime TURN analytics (not a complete SFU billing meter): https://developers.cloudflare.com/realtime/turn/analytics/\n- Cloudflare Realtime SFU beta limits and service interruptions: https://developers.cloudflare.com/realtime/sfu/platform/limits/
+- Cloudflare Realtime SFU pricing: https://developers.cloudflare.com/realtime/sfu/platform/pricing/
+- Cloudflare Realtime SFU API and backend trust boundary: https://developers.cloudflare.com/realtime/sfu/api/
+- Cloudflare Realtime TURN analytics (not a complete SFU billing meter): https://developers.cloudflare.com/realtime/turn/analytics/
+- Cloudflare Realtime SFU beta limits and service interruptions: https://developers.cloudflare.com/realtime/sfu/platform/limits/
 - Cloudflare Realtime architecture and product selection: https://developers.cloudflare.com/realtime/
 - Cloudflare RealtimeKit pricing: https://developers.cloudflare.com/realtime/realtimekit/platform/pricing/
 - LiveKit pricing: https://livekit.com/pricing
