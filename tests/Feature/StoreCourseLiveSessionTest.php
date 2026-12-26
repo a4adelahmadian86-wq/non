@@ -9,6 +9,7 @@ use App\Models\StoreCourseLesson;
 use App\Models\StoreCourseLiveAttendance;
 use App\Models\FarastAuditEvent;
 use App\Models\StoreCourseLiveSession;
+use App\Models\StoreCourseInstructor;
 use App\Models\StoreCourseSection;
 use App\Models\StoreLibraryItem;
 use App\Models\Order;
@@ -17,6 +18,7 @@ use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Models\User;
 use App\Services\AuditEventService;
+use App\Services\AuthorizationService;
 use App\Services\StoreCourseLiveSessionService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Validation\ValidationException;
@@ -397,7 +399,7 @@ class StoreCourseLiveSessionTest extends TestCase
         $tokenService->shouldReceive('issue')->once()->withArgs(
             fn ($boundSession, $user, $canPublish): bool => (int) $boundSession->id === (int) $session->id
                 && (int) $user->id === (int) $learner->id
-                && $canPublish === true
+                && $canPublish === false
         )->andReturn([
             'url' => 'wss://example.livekit.cloud', 'token' => 'opaque-short-lived-token',
             'room' => 'farast-course-live-'.$session->id,
@@ -417,6 +419,59 @@ class StoreCourseLiveSessionTest extends TestCase
         $this->assertStringContainsString('private', $cacheControl);
         $this->assertStringContainsString('no-store', $cacheControl);
         $this->assertStringContainsString('max-age=0', $cacheControl);
+    }
+
+    public function test_assigned_instructor_can_join_without_learner_enrollment_and_receives_moderator_grants(): void
+    {
+        [$learner, $product, $course, $lesson] = $this->courseFixture('live-instructor-join');
+        $instructor = User::create([
+            'name' => 'Assigned Instructor',
+            'mobile' => '09123456783',
+            'password' => 'secret',
+        ]);
+        StoreCourseInstructor::query()->create([
+            'course_id' => $course->id,
+            'user_id' => $instructor->id,
+            'assigned_by' => $learner->id,
+        ]);
+        $session = StoreCourseLiveSession::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'created_by' => $learner->id,
+            'title' => 'جلسه مدرس',
+            'starts_at' => now()->subMinutes(5),
+            'ends_at' => now()->addMinutes(45),
+            'timezone' => 'Asia/Tehran',
+            'status' => StoreCourseLiveSession::STATUS_SCHEDULED,
+        ]);
+
+        $authorization = \\Mockery::mock(AuthorizationService::class);
+        $authorization->shouldReceive('allows')
+            ->once()
+            ->with($instructor, 'courses.live.manage')
+            ->andReturn(true);
+        $this->app->instance(AuthorizationService::class, $authorization);
+
+        $tokenService = \\Mockery::mock(\\App\\Services\\Live\\LiveKitTokenService::class);
+        $tokenService->shouldReceive('issue')
+            ->once()
+            ->with($session, $instructor, true)
+            ->andReturn([
+                'url' => 'wss://example.livekit.cloud',
+                'token' => 'opaque-instructor-token',
+                'room' => 'farast-course-live-'.$session->id,
+                'expires_at' => now()->addMinutes(5)->toIso8601String(),
+            ]);
+        $this->app->instance(\\App\\Services\\Live\\LiveKitTokenService::class, $tokenService);
+
+        $this->actingAs($instructor)
+            ->postJson(route('store.course.live-sessions.join', [$product, $session]))
+            ->assertOk()
+            ->assertJson([
+                'provider' => 'livekit',
+                'token' => 'opaque-instructor-token',
+                'room' => 'farast-course-live-'.$session->id,
+            ]);
     }
 
     public function test_livekit_join_rejects_a_user_without_an_active_course_enrollment(): void
