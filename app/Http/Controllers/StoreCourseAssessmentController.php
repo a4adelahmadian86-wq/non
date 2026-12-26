@@ -38,6 +38,25 @@ class StoreCourseAssessmentController extends Controller
                 'این ارزیابی هنوز طبق برنامه آموزشی آزاد نشده است.'
             );
         }
+
+        $assessment->loadMissing('questions.labActivity.lesson');
+        foreach ($assessment->questions->where('question_type', 'practical_submission') as $question) {
+            $activity = $question->labActivity;
+            $lesson = $activity?->lesson;
+            abort_unless(
+                $activity && $activity->is_active
+                    && (int) $activity->course_id === (int) $enrollment->course_id
+                    && $lesson && $lesson->is_published
+                    && $lesson->section()->where('course_id', $enrollment->course_id)->exists(),
+                404
+            );
+            abort_unless(
+                app(StoreCourseProgressService::class)->lessonAvailable($enrollment, $lesson),
+                403,
+                'درس محیط تمرین این ارزیابی هنوز طبق برنامه آموزشی آزاد نشده است.'
+            );
+        }
+
         return $assessment;
     }
 
@@ -45,12 +64,42 @@ class StoreCourseAssessmentController extends Controller
     {
         $enrollment = $this->enrollment($request, $product);
         $assessment = $this->assessment($product, $assessment, $enrollment);
-        $assessment->load('questions');
+        $assessment->load('questions.labActivity.lesson');
         $attempts = $assessment->attempts()->where('enrollment_id', $enrollment->id)->orderByDesc('attempt_number')->get();
         $activeAttempt = $attempts->first(fn ($attempt) => $attempt->submitted_at === null);
         $latestAttempt = $attempts->first();
 
-        return view('store.course-assessment', compact('product', 'assessment', 'enrollment', 'attempts', 'activeAttempt', 'latestAttempt'));
+        $labActivityIds = $assessment->questions
+            ->where('question_type', 'practical_submission')
+            ->pluck('lab_activity_id')
+            ->filter()
+            ->unique()
+            ->values();
+        $latestLabSubmissions = $labActivityIds->isEmpty()
+            ? collect()
+            : StoreCourseLabSubmission::query()
+                ->whereIn('activity_id', $labActivityIds)
+                ->where('enrollment_id', $enrollment->id)
+                ->where('user_id', $request->user()->id)
+                ->orderByDesc('revision')
+                ->get()
+                ->groupBy('activity_id')
+                ->map(function ($submissions) use ($assessment): ?StoreCourseLabSubmission {
+                    $activityId = (int) $submissions->first()->activity_id;
+                    $activity = $assessment->questions
+                        ->first(fn ($question) => (int) $question->lab_activity_id === $activityId)
+                        ?->labActivity;
+                    return $submissions->first(fn ($submission) => $activity
+                        && (int) $submission->activity_version === (int) $activity->current_version);
+                })
+                ->filter();
+
+        $missingPracticalSubmission = $assessment->questions->contains(function ($question) use ($latestLabSubmissions): bool {
+            return $question->question_type === 'practical_submission'
+                && ! $latestLabSubmissions->has((int) $question->lab_activity_id);
+        });
+
+        return view('store.course-assessment', compact('product', 'assessment', 'enrollment', 'attempts', 'activeAttempt', 'latestAttempt', 'latestLabSubmissions', 'missingPracticalSubmission'));
     }
 
     public function start(Request $request, StoreProduct $product, StoreCourseAssessment $assessment, StoreCourseAssessmentService $service)
