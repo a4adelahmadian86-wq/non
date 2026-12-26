@@ -100,6 +100,11 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertStringStartsWith('FARAST-', $certificate->certificate_number);
         $this->assertSame(64, strlen($certificate->verification_code));
         $this->assertSame($user->name, $certificate->issued_to_name);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_issued',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
 
         $this->get(route('store.course.certificate.verify', $certificate->verification_code))
             ->assertOk()
@@ -253,6 +258,11 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame($admin->id, $revoked->revoked_by);
         $this->assertNotNull($revoked->revoked_at);
         $this->assertSame('احراز تخلف مستند در فرایند صدور گواهی', $revoked->revocation_reason);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_revoked',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $certificate->id,
+        ]);
 
         $this->actingAs($admin)
             ->get(route('admin.store.course.certificates.pending', $product))
@@ -283,11 +293,21 @@ class StoreCourseCertificateTest extends TestCase
         $this->assertSame(StoreCourseCertificate::STATUS_PENDING_APPROVAL, $pending->status);
         $this->assertNull($pending->verification_code);
         $this->assertNull($pending->issued_at);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_requested',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $pending->id,
+        ]);
 
         $issued = $service->approveAfterInstructorReview($pending, $user->id);
         $this->assertSame(StoreCourseCertificate::STATUS_ISSUED, $issued->status);
         $this->assertNotNull($issued->verification_code);
         $this->assertNotNull($issued->approved_at);
+        $this->assertDatabaseHas('farast_audit_events', [
+            'event_type' => 'store.course.certificate_approved_by_instructor',
+            'aggregate_type' => 'store_course_certificate',
+            'aggregate_id' => $issued->id,
+        ]);
     }
 
     public function test_assessment_access_rejects_a_revoked_library_entitlement(): void
