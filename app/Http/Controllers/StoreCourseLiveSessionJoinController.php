@@ -27,7 +27,7 @@ class StoreCourseLiveSessionJoinController extends Controller
 
         $joinOpens = $session->starts_at->copy()->subMinutes(max(0, (int) config('services.livekit.join_early_minutes', 15)));
         $joinCloses = $session->ends_at->copy()->addMinutes(max(0, (int) config('services.livekit.join_late_minutes', 30)));
-        abort_unless(now()->betweenIncluded($joinOpens, $joinCloses), 403, 'زمان ورود به این کلاس فعال نیست.');
+        abort_unless(now()->gte($joinOpens) && now()->lte($joinCloses), 403, 'زمان ورود به این کلاس فعال نیست.');
 
         try {
             $credentials = $tokens->issue($session, $request->user(), true);
