@@ -1499,7 +1499,7 @@ class StoreCourseLearningTest extends TestCase
     {
         $admin = $this->makeUser();
         $learner = $this->makeUser();
-        [$product, $course, , $lesson] = $this->makeCourse('browser-lab-freeze-after-enrollment');
+        [$product, $course, $section, $lesson] = $this->makeCourse('browser-lab-freeze-after-enrollment');
         $this->grantCourse($learner, $product);
 
         $activity = StoreCourseLabActivity::create([
@@ -1543,6 +1543,36 @@ class StoreCourseLearningTest extends TestCase
             'title' => 'تمرین اولیه',
             'starter_html' => '<h1>نسخه اولیه</h1>',
         ]);
+
+        $newLesson = StoreCourseLesson::create([
+            'section_id' => $section->id,
+            'title' => 'جلسه با تمرین جدید',
+            'slug' => 'browser-lab-created-after-enrollment',
+            'lesson_type' => 'article',
+            'content' => 'محتوای آموزشی',
+            'is_published' => true,
+            'sort_order' => 2,
+        ]);
+        $newActivityRequest = \Illuminate\Http\Request::create('/', 'PUT', [
+            'title' => 'تمرین تازه',
+            'device_requirement' => 'any',
+            'runtime' => 'web',
+            'instructions' => 'تمرین جدید',
+            'starter_html' => '<h1>تمرین</h1>',
+            'is_active' => '1',
+        ]);
+        $newActivityRequest->setUserResolver(fn () => $admin);
+
+        try {
+            app(\App\Http\Controllers\AdminCourseLabController::class)->update($newActivityRequest, $product, $newLesson);
+            $this->fail('A new browser lab must not be added after the first course enrollment.');
+        } catch (\Symfony\Component\HttpKernel\Exception\HttpException $exception) {
+            $this->assertSame(409, $exception->getStatusCode());
+        }
+
+        $this->assertFalse(
+            StoreCourseLabActivity::query()->where('lesson_id', $newLesson->id)->exists()
+        );
     }
 
     public function test_legacy_course_lab_authoring_request_preserves_existing_runtime(): void
