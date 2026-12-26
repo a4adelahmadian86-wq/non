@@ -2538,5 +2538,184 @@ class StoreCourseLearningTest extends TestCase
         }
         $this->assertTrue(\Illuminate\Support\Facades\Schema::hasColumn('store_course_lab_activity_versions', 'runtime'));
     }
+    public function test_practical_lab_submission_is_graded_through_the_existing_course_assessment_workflow(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        [$product, $course, , $lesson] = $this->makeCourse('practical-assessment-bridge', 10000);
+
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'پروژه عملی',
+            'runtime' => 'web',
+            'starter_html' => '<h1>شروع پروژه</h1>',
+            'starter_files' => ['index.html' => '<h1>شروع پروژه</h1>'],
+            'created_by' => $admin->id,
+        ]);
+
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'title' => 'ارزیابی پروژه عملی',
+            'pass_percentage' => 70,
+            'max_attempts' => 2,
+            'is_published' => true,
+            'is_required_for_certificate' => true,
+        ]);
+        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'lab_activity_id' => $activity->id,
+            'prompt' => 'پروژه خود را تحویل دهید.',
+            'question_type' => 'practical_submission',
+            'options' => [],
+            'correct_answers' => [],
+            'points' => 10,
+        ]);
+
+        $libraryItem = $this->grantCourse($learner, $product);
+        $enrollment = StoreCourseEnrollment::query()->where('library_item_id', $libraryItem->id)->firstOrFail();
+        $files = [
+            'index.html' => '<main><h1>پروژه نهایی</h1></main>',
+            'styles.css' => 'main { direction: rtl; }',
+        ];
+        $submission = StoreCourseLabSubmission::create([
+            'activity_id' => $activity->id,
+            'enrollment_id' => $enrollment->id,
+            'user_id' => $learner->id,
+            'activity_version' => 1,
+            'revision' => 1,
+            'source_html' => $files['index.html'],
+            'source_files' => $files,
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        $this->actingAs($learner)
+            ->post(route('store.course.assessment.start', [$product, $assessment]))
+            ->assertRedirect(route('store.course.assessment.show', [$product, $assessment]));
+
+        $this->actingAs($learner)
+            ->get(route('store.course.assessment.show', [$product, $assessment]))
+            ->assertOk()
+            ->assertSee('answers['.$question->id.']', false)
+            ->assertSee('value="'.$submission->id.'"', false)
+            ->assertSee(route('store.course.lesson', [$product, $lesson]), false);
+
+        $this->actingAs($learner)
+            ->post(route('store.course.assessment.submit', [$product, $assessment]), [
+                'answers' => [$question->id => (string) $submission->id],
+            ])
+            ->assertRedirect(route('store.course.assessment.show', [$product, $assessment]));
+
+        $attempt = \\App\\Models\\StoreCourseAssessmentAttempt::query()
+            ->where('assessment_id', $assessment->id)
+            ->where('enrollment_id', $enrollment->id)
+            ->firstOrFail();
+        $this->assertSame('pending_review', $attempt->review_status);
+        $this->assertNull($attempt->score_percentage);
+        $this->assertSame($submission->id, $attempt->answers[(string) $question->id]['submission_id']);
+
+        $this->actingAs($admin)
+            ->get(route('admin.store.course.assessments.review', $product))
+            ->assertOk()
+            ->assertSee('پروژه نهایی')
+            ->assertSee('styles.css')
+            ->assertSee('name="grades['.$question->id.']"', false);
+
+        $this->actingAs($admin)
+            ->post(route('admin.store.course.assessments.grade', [$product, $attempt]), [
+                'grades' => [$question->id => 8],
+                'feedback' => 'ساختار و اجرای پروژه مناسب است.',
+            ])
+            ->assertRedirect(route('admin.store.course.assessments.review', $product));
+
+        $graded = $attempt->fresh();
+        $this->assertSame('graded', $graded->review_status);
+        $this->assertSame(80, $graded->score_percentage);
+        $this->assertTrue($graded->passed);
+        $this->assertSame(8, $graded->answers[(string) $question->id]['awarded_points']);
+        $this->assertSame($admin->id, $graded->reviewed_by);
+        $this->assertSame('ساختار و اجرای پروژه مناسب است.', $graded->review_feedback);
+    }
+
+    public function test_practical_assessment_rejects_a_lab_submission_from_another_enrollment(): void
+    {
+        $admin = User::factory()->create(['role' => User::ROLE_ADMIN]);
+        $learner = $this->makeUser();
+        $otherLearner = User::create([
+            'name' => 'Other Practical Learner',
+            'mobile' => '09123456783',
+            'password' => 'secret',
+        ]);
+        [$product, $course, , $lesson] = $this->makeCourse('practical-assessment-owner-check', 10000);
+        $activity = StoreCourseLabActivity::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'current_version' => 1,
+            'is_active' => true,
+        ]);
+        StoreCourseLabActivityVersion::create([
+            'activity_id' => $activity->id,
+            'version' => 1,
+            'title' => 'پروژه مالکیت',
+            'runtime' => 'web',
+            'starter_html' => '<h1>شروع</h1>',
+            'starter_files' => ['index.html' => '<h1>شروع</h1>'],
+            'created_by' => $admin->id,
+        ]);
+        $assessment = \\App\\Models\\StoreCourseAssessment::create([
+            'course_id' => $course->id,
+            'lesson_id' => $lesson->id,
+            'title' => 'آزمون مالکیت پروژه',
+            'pass_percentage' => 70,
+            'is_published' => true,
+        ]);
+        $question = \\App\\Models\\StoreCourseAssessmentQuestion::create([
+            'assessment_id' => $assessment->id,
+            'lab_activity_id' => $activity->id,
+            'prompt' => 'ارسال خود را تحویل دهید.',
+            'question_type' => 'practical_submission',
+            'options' => [],
+            'correct_answers' => [],
+            'points' => 10,
+        ]);
+
+        $learnerEnrollment = StoreCourseEnrollment::query()
+            ->where('library_item_id', $this->grantCourse($learner, $product)->id)
+            ->firstOrFail();
+        $otherEnrollment = StoreCourseEnrollment::query()
+            ->where('library_item_id', $this->grantCourse($otherLearner, $product)->id)
+            ->firstOrFail();
+        $foreignSubmission = StoreCourseLabSubmission::create([
+            'activity_id' => $activity->id,
+            'enrollment_id' => $otherEnrollment->id,
+            'user_id' => $otherLearner->id,
+            'activity_version' => 1,
+            'revision' => 1,
+            'source_html' => '<h1>داده فراگیر دیگر</h1>',
+            'source_files' => ['index.html' => '<h1>داده فراگیر دیگر</h1>'],
+            'status' => 'submitted',
+            'submitted_at' => now(),
+        ]);
+
+        $service = app(\\App\\Services\\StoreCourseAssessmentService::class);
+        $attempt = $service->start($assessment, $learnerEnrollment);
+        try {
+            $service->submit($attempt, $learnerEnrollment, [$question->id => $foreignSubmission->id]);
+            $this->fail('A practical assessment must reject another learner submission.');
+        } catch (\\RuntimeException $exception) {
+            $this->assertSame('assessment_practical_submission_mismatch', $exception->getMessage());
+        }
+
+        $this->assertNull($attempt->fresh()->submitted_at);
+        $this->assertSame([], $attempt->fresh()->answers);
+    }
 
 }
