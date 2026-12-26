@@ -47,7 +47,9 @@ class StoreCourseAssessmentController extends Controller
             abort_unless(
                 $activity && $activity->is_active
                     && (int) $activity->course_id === (int) $enrollment->course_id
+                    && $activity->currentVersionRecord()
                     && $lesson && $lesson->is_published
+                    && (! $assessment->lesson_id || (int) $assessment->lesson_id === (int) $lesson->id)
                     && $lesson->section()->where('course_id', $enrollment->course_id)->exists(),
                 404
             );
