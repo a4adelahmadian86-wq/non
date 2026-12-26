@@ -303,6 +303,30 @@ class AdminCourseAssessmentController extends Controller
                     'پس از نخستین ثبت‌نام، انتشار آزمون تازه برای این دوره مجاز نیست؛ برای تغییر ارزیابی به نسخه جدید دوره نیاز است.'
                 );
                 abort_if($lockedAssessment->questions()->count() < 1, 422, 'برای انتشار آزمون ابتدا حداقل یک سؤال اضافه کنید.');
+
+                $practicalQuestions = $lockedAssessment->questions()
+                    ->where('question_type', 'practical_submission')
+                    ->get();
+                foreach ($practicalQuestions as $question) {
+                    $activity = StoreCourseLabActivity::query()
+                        ->whereKey($question->lab_activity_id)
+                        ->where('course_id', $lockedCourse->id)
+                        ->lockForUpdate()
+                        ->first();
+                    abort_unless(
+                        $activity && $activity->is_active && $activity->currentVersionRecord(),
+                        409,
+                        'پیش از انتشار آزمون، همه فعالیت‌های عملیِ پیوندخورده باید فعال و دارای نسخه معتبر باشند.'
+                    );
+                    if ($lockedAssessment->lesson_id) {
+                        abort_unless(
+                            (int) $activity->lesson_id === (int) $lockedAssessment->lesson_id,
+                            409,
+                            'فعالیت عملی آزمون باید به همان درس آزمون متصل باشد.'
+                        );
+                    }
+                }
+
                 $lockedAssessment->update(['is_published' => true]);
                 app(\App\Services\AuditEventService::class)->record(
                     'store.course.assessment_published',
