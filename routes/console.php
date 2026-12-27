@@ -131,6 +131,10 @@ Artisan::command('store:carts:process-abandoned {--limit=200}', function (StoreC
     $this->info("Recorded {$count} consented abandoned-cart signal(s).");
 })->purpose('Process consented abandoned store carts for smart discount marketing');
 
+Schedule::command('store:recover-payments --limit=50')
+    ->everyFiveMinutes()
+    ->withoutOverlapping(15);
+
 Schedule::command('store:carts:process-abandoned --limit=200')
     ->everyThirtyMinutes()
     ->withoutOverlapping();

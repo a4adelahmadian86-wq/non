@@ -6,6 +6,7 @@ use App\Mail\AnnouncementMail;
 use App\Mail\OrderPaidMail;
 use App\Mail\OtpMail;
 use App\Mail\PasswordChangedMail;
+use App\Mail\StoreReceiptMail;
 use App\Mail\SupportTicketMail;
 use App\Mail\TestMail;
 use App\Mail\TicketReplyMail;
@@ -103,6 +104,34 @@ class EmailService
     public function sendOrderPaid(User $user, Order $order): void
     {
         if (! $user->email || ! $this->isEnabled('order_paid')) {
+            return;
+        }
+
+        if (($order->pricing_snapshot['kind'] ?? null) === 'store') {
+            if (! $order->isPaid() || (int) $order->user_id !== (int) $user->id) {
+                return;
+            }
+
+            $data = [
+                'name' => $user->name ?: 'کاربر',
+                'orderId' => (int) $order->id,
+                'amountRials' => $order->total_rials,
+                'paidAt' => $order->paid_at->timezone('Asia/Tehran')->format('Y-m-d H:i P'),
+                'libraryUrl' => route('library'),
+            ];
+            $receipt = new StoreReceiptMail(...$data);
+            $this->dispatch(
+                type: 'order_paid',
+                to: $user->email,
+                user: $user,
+                subject: $receipt->envelope()->subject,
+                mailable: $receipt,
+                htmlView: 'emails.store-receipt',
+                viewData: $data,
+                meta: ['order_id' => $order->id],
+                idempotencyKey: 'order-paid:'.$order->id.':user:'.$user->id,
+            );
+
             return;
         }
 

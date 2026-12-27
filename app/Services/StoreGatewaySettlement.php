@@ -38,6 +38,8 @@ final class StoreGatewaySettlement
             $attempt->update([
                 'status' => 'paid',
                 'paid_at' => now(),
+                'authority' => $authority,
+                'store_recovery_at' => now()->addMinute(),
                 'transaction_id' => filled($reference) ? 'ZP-'.$reference : $authority,
                 'gateway_response' => [
                     'verification_code' => $verification['code'],
@@ -66,7 +68,7 @@ final class StoreGatewaySettlement
     /** Returns true only for the request that completed delivery. */
     public function deliver(Order $order, Payment $payment, string $authority): bool
     {
-        return DB::transaction(function () use ($order, $payment, $authority) {
+        $delivered = DB::transaction(function () use ($order, $payment, $authority) {
             [$locked, $attempt] = $this->lockAndMatch($order, $payment, $authority);
             if (! $locked->isPaid() || $attempt->status !== 'paid' || ! $attempt->paid_at) {
                 throw new RuntimeException('این سفارش پرداخت تأییدشده ندارد.');
@@ -80,7 +82,7 @@ final class StoreGatewaySettlement
             $this->delivery->grant($locked, $this->delivery->validateItems($locked));
             $response['store_delivery']['status'] = 'delivered';
             $response['store_delivery']['delivered_at'] = now()->toIso8601String();
-            $attempt->update(['gateway_response' => $response]);
+            $attempt->update(['gateway_response' => $response, 'store_recovery_at' => null]);
 
             app(NotificationService::class)->push(
                 (int) $locked->user_id,
@@ -94,6 +96,19 @@ final class StoreGatewaySettlement
 
             return true;
         }, 3);
+
+        if ($delivered) {
+            try {
+                $receipt = $order->fresh('user');
+                if ($receipt?->user) {
+                    app(EmailService::class)->sendOrderPaid($receipt->user, $receipt);
+                }
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        }
+
+        return $delivered;
     }
 
     /** @return array{Order, Payment} */

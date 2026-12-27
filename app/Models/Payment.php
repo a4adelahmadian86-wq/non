@@ -35,7 +35,7 @@ class Payment extends Model
         });
     }
 
-    protected $fillable = ['order_id','gateway','authority','transaction_id','amount_rials','status','gateway_response','paid_at','idempotency_key'];
-    protected $casts = ['amount_rials'=>'integer','gateway_response'=>'array','paid_at'=>'datetime'];
+    protected $fillable = ['order_id','gateway','authority','transaction_id','amount_rials','status','gateway_response','paid_at','idempotency_key','store_recovery_at'];
+    protected $casts = ['amount_rials'=>'integer','gateway_response'=>'array','paid_at'=>'datetime','store_recovery_at'=>'datetime'];
     public function order(): BelongsTo { return $this->belongsTo(Order::class); }
 }

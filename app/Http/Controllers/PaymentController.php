@@ -229,7 +229,7 @@ class PaymentController extends Controller
                     app(\App\Services\WorkflowEngine::class)->enqueuePaidOrder($locked);
                     return;
                 }
-                if ($locked->status !== 'pending') {
+                if ($locked->status !== 'pending' || $locked->payments()->whereIn('status', ['initiating', 'pending', 'paid'])->exists()) {
                     throw new \RuntimeException('وضعیت این سفارش اجازه پرداخت مجدد نمی‌دهد.');
                 }
 

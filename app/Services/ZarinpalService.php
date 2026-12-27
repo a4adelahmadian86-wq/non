@@ -57,13 +57,9 @@ class ZarinpalService
 
         $response = Http::timeout(20)->acceptJson()->post($this->baseApi().'/request.json', $payload);
         $data = $response->json('data') ?? [];
-        $code = (int) ($data['code'] ?? $response->json('errors.code') ?? 0);
-
-        if (! $response->successful() || $code !== 100 || empty($data['authority'])) {
-            $message = $response->json('errors.message')
-                ?? $data['message']
-                ?? 'خطا در اتصال به زرین‌پال';
-            throw new \RuntimeException(is_string($message) ? $message : 'خطا در اتصال به زرین‌پال');
+        if (! $response->successful() || ! is_array($data) || ! in_array($data['code'] ?? null, [100, '100'], true)
+            || ! is_string($data['authority'] ?? null) || ! preg_match('/\A[A-Za-z0-9_-]{1,160}\z/', $data['authority'])) {
+            throw new \RuntimeException('پاسخ درخواست پرداخت زرین‌پال معتبر نیست.');
         }
 
         return [
@@ -88,9 +84,10 @@ class ZarinpalService
         if (! is_array($data) || ! in_array($data['code'] ?? null, [100, 101, '100', '101'], true)) {
             return ['code' => 0, 'ref_id' => null];
         }
-        if ((isset($data['authority']) && $data['authority'] !== $authority)
-            || (isset($data['amount']) && (string) $data['amount'] !== (string) $amountRials)
-            || (isset($data['ref_id']) && ! is_string($data['ref_id']) && ! is_int($data['ref_id']))) {
+        if ((array_key_exists('authority', $data) && $data['authority'] !== $authority)
+            || (array_key_exists('amount', $data) && ! in_array($data['amount'], [$amountRials, (string) $amountRials], true))
+            || (isset($data['ref_id']) && ((! is_string($data['ref_id']) && ! is_int($data['ref_id']))
+                || strlen((string) $data['ref_id']) > 157))) {
             throw new \RuntimeException('اطلاعات تأیید درگاه با تراکنش مطابقت ندارد.');
         }
 

@@ -2,7 +2,9 @@
 
 namespace Tests\Feature;
 
+use App\Mail\StoreReceiptMail;
 use App\Models\Order;
+use App\Models\SiteSetting;
 use App\Models\Payment;
 use App\Models\StoreCategory;
 use App\Models\StoreDownload;
@@ -13,6 +15,8 @@ use App\Models\StoreProductFile;
 use App\Models\User;
 use App\Models\Wallet;
 use App\Services\EmailService;
+use App\Services\StoreGatewaySettlement;
+use Illuminate\Support\Facades\Mail;
 use App\Services\ZarinpalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -115,12 +119,18 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         return [$libraryItem, $download, $token];
     }
 
-    private function startStorePayment(User $buyer, string $key): array
+    private function createStoreOrder(User $buyer, string $key): array
     {
         [$product, $file] = $this->makeProduct($key);
         $this->actingAs($buyer)->postJson('/cart/products/'.$product->id, ['quantity' => 1])->assertOk();
         $this->post('/cart/checkout', ['accept_terms' => '1'])->assertRedirect();
         $order = Order::query()->where('user_id', $buyer->id)->latest('id')->firstOrFail();
+        return [$order, $file];
+    }
+
+    private function startStorePayment(User $buyer, string $key): array
+    {
+        [$order, $file] = $this->createStoreOrder($buyer, $key);
         $order->update(['status' => 'gateway_pending']);
         $payment = $order->payments()->create([
             'gateway' => 'zarinpal',
@@ -131,6 +141,104 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         ]);
 
         return [$order, $payment, $file];
+    }
+
+    public function test_scheduled_delivery_backs_off_blocked_files_and_emails_the_correct_receipt_once(): void
+    {
+        Storage::fake('private');
+        Mail::fake();
+        SiteSetting::write('mail_provider', 'log');
+        $user = $this->makeUser();
+        $user->forceFill(['email' => 'buyer@example.test'])->save();
+        [$first, $blocked, $file] = $this->startStorePayment($user, 'offline');
+        [$second, $ready] = $this->startStorePayment($user, 'ready');
+        $file->update(['scan_status' => 'quarantined']);
+        $settlement = app(StoreGatewaySettlement::class);
+        $settlement->capture($first, $blocked, $blocked->authority, ['code' => 100, 'ref_id' => '601']);
+        $settlement->capture($second, $ready, $ready->authority, ['code' => 101, 'ref_id' => '602']);
+        $this->mock(ZarinpalService::class)->shouldNotReceive('verify');
+        $this->travel(2)->minutes();
+        $this->artisan('store:recover-payments --limit=1')->assertSuccessful();
+        $this->assertTrue($blocked->fresh()->store_recovery_at->isFuture());
+        $this->assertDatabaseCount('store_library_items', 0);
+        Mail::assertNothingSent();
+
+        $this->artisan('store:recover-payments --limit=1')->assertSuccessful();
+        $this->assertDatabaseHas('store_library_items', ['order_id' => $second->id]);
+        $this->assertNull($ready->fresh()->store_recovery_at);
+        app(EmailService::class)->sendOrderPaid($user, $second->fresh());
+        Mail::assertSent(StoreReceiptMail::class, 1);
+        Mail::assertSent(StoreReceiptMail::class, function ($mail) use ($second, $user) {
+            $this->assertSame($second->total_rials, $mail->amountRials);
+            $this->assertSame($second->id, $mail->orderId);
+            $html = $mail->render();
+            $this->assertStringContainsString(route('library'), $html);
+            $this->assertStringContainsString(number_format($second->total_rials / 10), $html);
+            $this->assertStringNotContainsString('AUTH-ready', $html);
+
+            return $mail->hasTo($user->email);
+        });
+        $this->assertDatabaseHas('email_logs', ['status' => 'logged', 'idempotency_key' => 'order-paid:'.$second->id.':user:'.$user->id]);
+        StoreLibraryItem::sole()->update(['revoked_at' => now()]);
+        $file->update(['scan_status' => 'clean']);
+        SiteSetting::write('email_order_paid_enabled', '0');
+        $this->travel(6)->minutes();
+        $this->artisan('store:recover-payments')->assertSuccessful();
+        $this->artisan('store:recover-payments')->assertSuccessful();
+        $this->assertDatabaseCount('store_library_items', 2);
+        $this->assertNotNull(StoreLibraryItem::where('order_id', $second->id)->firstOrFail()->revoked_at);
+        $this->assertSame('delivered', data_get($blocked->fresh()->gateway_response, 'store_delivery.status'));
+        Mail::assertSent(StoreReceiptMail::class, 1);
+    }
+
+    public function test_only_an_abandoned_attempt_without_an_issued_authority_can_be_released_by_the_scheduler(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$order, $stale] = $this->startStorePayment($buyer, 'abandoned');
+        $stale->update(['status' => 'initiating', 'authority' => null, 'transaction_id' => null, 'store_recovery_at' => now()->addMinutes(5)]);
+        [$other, $issued] = $this->startStorePayment($buyer, 'issued');
+        $issued->update(['store_recovery_at' => now()]);
+        $this->artisan('store:recover-payments')->assertSuccessful();
+        $this->assertSame('initiating', $stale->fresh()->status);
+        $this->travel(6)->minutes();
+        $this->artisan('store:recover-payments')->assertSuccessful();
+        $this->assertSame('failed', $stale->fresh()->status);
+        $this->assertSame('pending', $order->fresh()->status);
+        $this->assertSame('pending', $issued->fresh()->status);
+        $this->assertSame('gateway_pending', $other->fresh()->status);
+        $this->assertDatabaseCount('store_library_items', 0);
+    }
+
+    public function test_legacy_authority_is_preserved_and_an_active_attempt_blocks_a_second_payment(): void
+    {
+        Storage::fake('private');
+        [$order, $attempt] = $this->startStorePayment($this->makeUser(), 'legacy');
+        $attempt->update(['authority' => null]);
+        $order->update(['status' => 'pending']);
+        $gateway = $this->mock(ZarinpalService::class);
+        $gateway->shouldReceive('enabled')->andReturn(true);
+        $gateway->shouldNotReceive('request');
+        $gateway->shouldReceive('verify')->once()->andReturn(['code' => 101, 'ref_id' => '700']);
+        $this->post(route('checkout.zarinpal', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+        $this->post(route('checkout.wallet', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-legacy&Status=OK')->assertRedirect(route('library'));
+        $this->assertSame('AUTH-legacy', $attempt->fresh()->authority);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('store_library_items', 1);
+    }
+
+    public function test_unavailable_goods_cannot_start_a_new_gateway_charge(): void
+    {
+        Storage::fake('private');
+        [$order, $file] = $this->createStoreOrder($this->makeUser(), 'offline-before-payment');
+        $file->update(['scan_status' => 'quarantined']);
+        $gateway = $this->mock(ZarinpalService::class);
+        $gateway->shouldReceive('enabled')->andReturn(true);
+        $gateway->shouldNotReceive('request');
+        $this->post(route('checkout.zarinpal', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertSame('pending', $order->fresh()->status);
     }
 
     public function test_store_callback_resolves_the_buyers_exact_authority_even_after_another_tab_or_new_login(): void
@@ -632,16 +740,9 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
     public function test_zarinpal_initialization_reserves_order_against_wallet_double_payment(): void
     {
         $user = $this->makeUser('09123456786');
-        $order = Order::create([
-            'user_id' => $user->id,
-            'document_id' => null,
-            'subtotal_rials' => 50000,
-            'discount_rials' => 0,
-            'tax_rials' => 0,
-            'total_rials' => 50000,
-            'status' => 'pending',
-            'pricing_snapshot' => ['kind' => 'store'],
-        ]);
+        Storage::fake('private');
+        SiteSetting::write('tax_enabled', '0');
+        [$order] = $this->createStoreOrder($user, 'reserve');
 
         $gateway = Mockery::mock(ZarinpalService::class);
         $gateway->shouldReceive('enabled')->once()->andReturn(true);
@@ -675,16 +776,9 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
     public function test_failed_zarinpal_initialization_releases_order_reservation(): void
     {
         $user = $this->makeUser('09123456785');
-        $order = Order::create([
-            'user_id' => $user->id,
-            'document_id' => null,
-            'subtotal_rials' => 50000,
-            'discount_rials' => 0,
-            'tax_rials' => 0,
-            'total_rials' => 50000,
-            'status' => 'pending',
-            'pricing_snapshot' => ['kind' => 'store'],
-        ]);
+        Storage::fake('private');
+        SiteSetting::write('tax_enabled', '0');
+        [$order] = $this->createStoreOrder($user, 'release');
 
         $gateway = Mockery::mock(ZarinpalService::class);
         $gateway->shouldReceive('enabled')->once()->andReturn(true);

@@ -4,8 +4,8 @@ namespace App\Http\Controllers\Concerns;
 
 use App\Models\Order;
 use App\Models\Payment;
-use App\Services\EmailService;
 use App\Services\StoreGatewaySettlement;
+use App\Services\StoreOrderDelivery;
 use App\Services\ZarinpalService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -35,6 +35,8 @@ trait PaysWithZarinpal
                 $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
                 abort_unless($locked->status === 'pending', 409, 'این سفارش در حال پرداخت یا قبلاً تعیین تکلیف شده است.');
                 abort_unless((int) $locked->total_rials === $amount, 409, 'مبلغ سفارش تغییر کرده است.');
+                abort_if($locked->payments()->whereIn('status', ['initiating', 'pending', 'paid'])->exists(), 409);
+                app(StoreOrderDelivery::class)->validateItems($locked);
 
                 $locked->update(['status' => 'gateway_pending']);
                 $attempt = Payment::create([
@@ -43,6 +45,7 @@ trait PaysWithZarinpal
                     'idempotency_key' => 'zarinpal-attempt-'.Str::uuid(),
                     'amount_rials' => $amount,
                     'status' => 'initiating',
+                    'store_recovery_at' => now()->addMinutes(5),
                 ]);
 
                 return [$locked->fresh(), $attempt];
@@ -71,17 +74,19 @@ trait PaysWithZarinpal
                     'authority' => $result['authority'],
                     'transaction_id' => $result['authority'],
                     'status' => 'pending',
+                    'store_recovery_at' => null,
                 ]);
             });
         } catch (\Throwable $e) {
             DB::transaction(function () use ($lockedOrder, $payment) {
                 $locked = Order::query()->whereKey($lockedOrder->id)->lockForUpdate()->first();
                 $attempt = Payment::query()->whereKey($payment->id)->lockForUpdate()->first();
-                if ($attempt && $attempt->status === 'initiating') {
-                    $attempt->update(['status' => 'failed']);
-                }
-                if ($locked && $locked->status === 'gateway_pending') {
-                    $locked->update(['status' => 'pending']);
+                if ($attempt && $attempt->status === 'initiating' && $attempt->authority === null && $attempt->transaction_id === null) {
+                    $attempt->update(['status' => 'failed', 'store_recovery_at' => null]);
+                    if ($locked && $locked->status === 'gateway_pending'
+                        && ! $locked->payments()->whereIn('status', ['initiating', 'pending', 'paid'])->exists()) {
+                        $locked->update(['status' => 'pending']);
+                    }
                 }
             });
 
@@ -177,13 +182,6 @@ trait PaysWithZarinpal
 
             return redirect()->route('checkout', $order)
                 ->withErrors(['payment' => 'پرداخت ثبت شده است. تحویل کامل نشد و نیازی به پرداخت مجدد نیست.']);
-        }
-        if ($delivered) {
-            try {
-                app(EmailService::class)->sendOrderPaid($request->user(), $order->fresh());
-            } catch (\Throwable $exception) {
-                report($exception);
-            }
         }
 
         return redirect()->route('library')->with('status', $delivered
