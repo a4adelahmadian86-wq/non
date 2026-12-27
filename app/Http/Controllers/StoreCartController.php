@@ -5,11 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\SiteSetting;
-use App\Models\StoreLibraryItem;
 use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Services\StoreCartService;
-use App\Services\StoreCourseEnrollmentService;
+use App\Services\StoreOrderDelivery;
 use App\Services\MarketingSignalService;
 use App\Services\PricingEngine;
 use Illuminate\Http\Request;
@@ -240,6 +239,7 @@ class StoreCartController extends Controller
                     'product_snapshot' => [
                         'title' => $product->title,
                         'sku' => $product->sku,
+                        'type' => $product->type,
                         'version' => $product->version,
                         'cost_price_rials' => $product->cost_price_rials === null ? null : (int) $product->cost_price_rials,
                         'cost_snapshot_captured_at' => now()->toIso8601String(),
@@ -271,30 +271,8 @@ class StoreCartController extends Controller
                 $order->update(['status' => 'paid', 'paid_at' => now()]);
                 app(\App\Services\StoreCouponRedemptionService::class)->redeemForPaidOrder($order);
 
-                foreach ($orderItems as [$orderItem, $product, $file]) {
-                    $libraryItem = StoreLibraryItem::firstOrCreate(
-                        ['user_id' => $request->user()->id, 'product_id' => $product->id, 'order_id' => $order->id],
-                        [
-                            'order_item_id' => $orderItem->id,
-                            'product_file_id' => $file?->id,
-                            'granted_at' => now(),
-                            'revoked_at' => null,
-                        ]
-                    );
-                    app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-                }
-
-                app(\App\Services\WorkflowEngine::class)->enqueue(
-                    'order.paid',
-                    [
-                        'user_id' => (int) $order->user_id,
-                        'customer_id' => (int) $order->user_id,
-                        'order_id' => (int) $order->id,
-                        'amount_rials' => (int) $order->total_rials,
-                        'order_kind' => (string) ($order->pricing_snapshot['kind'] ?? 'unknown'),
-                    ],
-                    'order:'.$order->id.':order.paid',
-                );
+                app(StoreOrderDelivery::class)->grant($order, $orderItems);
+                app(\App\Services\WorkflowEngine::class)->enqueuePaidOrder($order);
             }
 
             return $order->fresh();

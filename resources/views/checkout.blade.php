@@ -3,17 +3,23 @@
 @php
   $isDeposit = $order->isDeposit();
   $isStore = ($order->pricing_snapshot['kind'] ?? null) === 'store';
+  $awaitingGateway = $isStore && ! $order->isPaid()
+      && ($order->status === 'gateway_pending' || ($order->status === 'pending' && $gatewayPayment?->status === 'pending'));
+  $awaitingDelivery = $isStore && $order->isPaid()
+      && data_get($gatewayPayment?->gateway_response, 'store_delivery.status') === 'pending';
   $zarinpalOn = \App\Models\SiteSetting::read('payment_gateway', 'none') === 'zarinpal'
       && filled(\App\Models\SiteSetting::read('gateway_merchant_id'));
   $walletShortfall = max(0, (int) $order->total_rials - (int) $wallet->balance_rials);
-  $displayAmount = fn ($amount) => number_format($isStore ? (int) floor((int) $amount / 10) : (int) $amount).' '.($isStore ? 'تومان' : 'ریال');
+  $displayAmount = fn ($amount) => $isStore
+      ? number_format($amount / 10, $amount % 10 ? 1 : 0).' تومان'
+      : number_format((int) $amount).' ریال';
 @endphp
 <div class="finance-page" dir="rtl">
   <div class="finance-head">
     <div>
       <span class="eyebrow">پرداخت امن فراست</span>
       <h1>{{ $isDeposit ? 'تأیید مبلغ شروع سفارش' : ($isStore ? 'پرداخت سفارش فروشگاه' : 'تأیید و پرداخت سفارش') }}</h1>
-      <p>{{ $isDeposit ? 'مبلغ لازم برای شروع این سفارش در ادامه نمایش داده شده است.' : ($isStore ? 'می‌توانید از کیف پول یا درگاه مستقیم زرین‌پال پرداخت کنید.' : 'قیمت پیش از پرداخت دوباره از متن نهایی محاسبه می‌شود؛ تغییرات بعد از پرداخت نیازمند محاسبه مجدد است.') }}</p>
+      <p>{{ $isDeposit ? 'مبلغ لازم برای شروع این سفارش در ادامه نمایش داده شده است.' : ($isStore ? 'جزئیات سفارش و وضعیت تحویل را اینجا ببینید.' : 'قیمت پیش از پرداخت دوباره از متن نهایی محاسبه می‌شود؛ تغییرات بعد از پرداخت نیازمند محاسبه مجدد است.') }}</p>
     </div>
     <div class="checkout-head-actions">
       <span class="checkout-order-ref"><i class="fa-solid fa-receipt" aria-hidden="true"></i> سفارش #{{ $order->id }}</span>
@@ -46,13 +52,32 @@
           @if($order->discount_rials > 0)<div><span>{{ $isStore ? 'تخفیف' : 'اعتبار هدیه' }}</span><b class="discount">{{ $displayAmount($order->discount_rials) }}-</b></div>@endif
           @if($order->tax_rials > 0)<div><span>مالیات و عوارض</span><b>{{ $displayAmount($order->tax_rials) }}</b></div>@endif
           @if((int) data_get($order->pricing_snapshot, 'deposit_credit_rials', 0) > 0)<div><span>مبلغ پرداخت‌شده پیشین</span><b class="discount">{{ $displayAmount((int) data_get($order->pricing_snapshot, 'deposit_credit_rials', 0)) }}-</b></div>@endif
-          <div class="total"><span>مبلغ قابل پرداخت</span><strong>{{ $displayAmount($order->total_rials) }}</strong></div>
+          <div class="total"><span>{{ $isStore && $order->isPaid() ? 'مبلغ پرداخت‌شده' : 'مبلغ قابل پرداخت' }}</span><strong>{{ $displayAmount($order->total_rials) }}</strong></div>
         @endif
       </div>
-      <div class="legal-box"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><p>{{ $isStore ? 'پس از پرداخت موفق، فایل‌ها بلافاصله به کتابخانه شما اضافه می‌شوند.' : ($isDeposit ? 'این پرداخت به همین سفارش ثبت می‌شود و در تسویه نهایی همان خدمت منظور خواهد شد.' : 'مبلغ نهایی بر مبنای نسخه نهایی سند محاسبه می‌شود و پرداخت‌های قبلی مرتبط با همین سفارش در تسویه لحاظ می‌شوند.') }}</p></div>
+      <div class="legal-box"><i class="fa-solid fa-shield-halved" aria-hidden="true"></i><p>{{ $isStore ? 'فایل‌ها و دوره‌های خریداری‌شده از کتابخانه شما در دسترس‌اند.' : ($isDeposit ? 'این پرداخت به همین سفارش ثبت می‌شود و در تسویه نهایی همان خدمت منظور خواهد شد.' : 'مبلغ نهایی بر مبنای نسخه نهایی سند محاسبه می‌شود و پرداخت‌های قبلی مرتبط با همین سفارش در تسویه لحاظ می‌شوند.') }}</p></div>
     </section>
 
     <section class="checkout-card pay-card" aria-labelledby="checkout-payment-title">
+      @if($isStore && ($awaitingGateway || $order->status !== 'pending'))
+        <div class="card-title">
+          <span><i class="fa-solid fa-receipt" aria-hidden="true"></i></span>
+          <h2 id="checkout-payment-title">{{ $order->isPaid() ? 'پرداخت ثبت شد' : ($awaitingGateway ? 'در انتظار تأیید درگاه' : 'پرداخت بسته شده است') }}</h2>
+        </div>
+        @if($awaitingDelivery || ($awaitingGateway && $gatewayPayment?->status === 'pending'))
+          <p role="status">{{ $awaitingDelivery ? 'تحویل سفارش هنوز کامل نشده است. برای دریافت محتوا دوباره پرداخت نکنید.' : 'اگر از حسابتان وجه کسر شده، ابتدا وضعیت پرداخت را بررسی کنید. این بررسی هزینه‌ای ندارد.' }}</p>
+          <form method="post" action="{{ route('checkout.zarinpal.recheck', $order) }}">
+            @csrf
+            <button class="pay-button" type="submit">{{ $awaitingDelivery ? 'پیگیری تحویل' : 'بررسی وضعیت پرداخت' }}</button>
+          </form>
+          @if($awaitingGateway && $zarinpalOn && $gatewayPayment->authority)
+            <a class="finance-back" href="{{ app(\App\Services\ZarinpalService::class)->startPayUrl($gatewayPayment->authority) }}" rel="noreferrer">ادامه همان پرداخت در زرین‌پال</a>
+          @endif
+        @elseif($awaitingGateway)
+          <p role="status">درخواست درگاه در حال پردازش است. کمی بعد این صفحه را دوباره بررسی کنید.</p>
+        @endif
+        <a class="finance-back" href="{{ route('library') }}">مشاهده کتابخانه و سفارش‌ها</a>
+      @else
       <div class="card-title"><span><i class="fa-solid fa-credit-card" aria-hidden="true"></i></span><div><h2 id="checkout-payment-title">روش پرداخت</h2><small>روش مناسب خود را انتخاب کنید</small></div></div>
       <div class="wallet-balance" aria-label="موجودی کیف پول">
         <span>موجودی فعلی کیف پول</span>
@@ -71,7 +96,7 @@
         </div>
       @endif
 
-      @if($isStore && $zarinpalOn && (int)$order->total_rials > 0)
+      @if($isStore && $zarinpalOn && (int)$order->total_rials >= 1000)
         <div class="checkout-method-divider"><span>یا پرداخت با درگاه</span></div>
         <form method="post" action="{{ route('checkout.zarinpal',$order) }}">
           @csrf
@@ -81,6 +106,7 @@
       @endif
 
       <div class="payment-security" aria-label="ویژگی‌های امنیت پرداخت"><span><i class="fa-solid fa-lock" aria-hidden="true"></i> اتصال امن</span><span><i class="fa-solid fa-file-invoice" aria-hidden="true"></i> ثبت قابل پیگیری</span><span><i class="fa-solid fa-shield-halved" aria-hidden="true"></i> محاسبه سمت سرور</span></div>
+      @endif
     </section>
   </div>
 </div>

@@ -24,6 +24,22 @@
         @endif
         <div id="libraryDownloadFeedback" class="library-feedback" role="status" aria-live="polite" aria-atomic="true" hidden></div>
 
+        @if($openOrders->count() || $openOrders->currentPage() > 1)
+            <section class="library-open-orders" aria-labelledby="open-orders-title">
+                <h2 id="open-orders-title">سفارش‌های در حال پیگیری</h2>
+                @foreach($openOrders as $openOrder)
+                    <div class="store-section-head">
+                        <span>سفارش <bdi>#{{ $openOrder->id }}</bdi> · {{ number_format($openOrder->total_rials / 10, $openOrder->total_rials % 10 ? 1 : 0) }} تومان</span>
+                        <a class="store-outline-btn" href="{{ route('checkout', $openOrder) }}">
+                            {{ match ($openOrder->status) { 'paid' => 'پیگیری تحویل', 'gateway_pending' => 'بررسی پرداخت', default => 'ادامه خرید' } }}
+                            <span class="sr-only">سفارش {{ $openOrder->id }}</span>
+                        </a>
+                    </div>
+                @endforeach
+                {{ $openOrders->links() }}
+            </section>
+        @endif
+
         @if($items->count())
             <div class="library-toolbar">
                 <label for="libraryQuickSearch"><i class="fa-solid fa-magnifying-glass" aria-hidden="true"></i> جست‌وجو در این صفحه</label>

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Order;
 use App\Models\StoreDownload;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProductFile;
@@ -75,7 +76,18 @@ class StoreLibraryController extends Controller
             $item->setAttribute('course_learning', $learningByProduct[$productId]);
         }
 
-        return view('store.library', compact('items'));
+        $openOrders = Order::query()->where('user_id', $request->user()->id)
+            ->where('pricing_snapshot->kind', 'store')
+            ->where(function ($query) {
+                $query->whereIn('status', ['pending', 'gateway_pending'])
+                    ->orWhere(fn ($paid) => $paid->where('status', 'paid')
+                        ->whereHas('payments', fn ($payments) => $payments->where('gateway', 'zarinpal')
+                            ->where('status', 'paid')->where('gateway_response->store_delivery->status', 'pending')));
+            })
+            ->latest('id')->simplePaginate(5, ['id', 'status', 'total_rials', 'created_at'], 'orders')
+            ->withQueryString();
+
+        return view('store.library', compact('items', 'openOrders'));
     }
 
     public function issue(Request $request, StoreLibraryItem $libraryItem, StorageManager $storage)

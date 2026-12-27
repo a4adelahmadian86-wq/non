@@ -30,11 +30,11 @@ class ZarinpalService
             : 'https://api.zarinpal.com/pg/v4/payment';
     }
 
-    private function startPayUrl(string $authority): string
+    public function startPayUrl(string $authority): string
     {
         $host = $this->sandbox() ? 'https://sandbox.zarinpal.com' : 'https://www.zarinpal.com';
 
-        return $host.'/pg/StartPay/'.$authority;
+        return $host.'/pg/StartPay/'.rawurlencode($authority);
     }
 
     /** @return array{authority:string,url:string} */
@@ -81,11 +81,21 @@ class ZarinpalService
             'authority' => $authority,
         ]);
 
-        $data = $response->json('data') ?? [];
-        $code = (int) ($data['code'] ?? 0);
+        if (! $response->successful()) {
+            throw new \RuntimeException('پاسخ معتبر برای تأیید پرداخت دریافت نشد.');
+        }
+        $data = $response->json('data');
+        if (! is_array($data) || ! in_array($data['code'] ?? null, [100, 101, '100', '101'], true)) {
+            return ['code' => 0, 'ref_id' => null];
+        }
+        if ((isset($data['authority']) && $data['authority'] !== $authority)
+            || (isset($data['amount']) && (string) $data['amount'] !== (string) $amountRials)
+            || (isset($data['ref_id']) && ! is_string($data['ref_id']) && ! is_int($data['ref_id']))) {
+            throw new \RuntimeException('اطلاعات تأیید درگاه با تراکنش مطابقت ندارد.');
+        }
 
         return [
-            'code' => $code,
+            'code' => (int) $data['code'],
             'ref_id' => isset($data['ref_id']) ? (string) $data['ref_id'] : null,
         ];
     }

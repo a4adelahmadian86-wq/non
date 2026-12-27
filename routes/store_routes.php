@@ -38,6 +38,8 @@ Route::middleware('auth')->group(function () {
 
 Route::middleware(['auth'])->group(function () {
     Route::post('/checkout/{order}/zarinpal',[PaymentController::class,'payWithZarinpal'])->middleware('throttle:10,10')->name('checkout.zarinpal');
+    Route::post('/checkout/{order}/zarinpal/recheck', [PaymentController::class, 'recheckZarinpal'])
+        ->middleware('throttle:10,10')->name('checkout.zarinpal.recheck');
     Route::get('/checkout/zarinpal/callback',[PaymentController::class,'zarinpalCallback'])->middleware('throttle:30,10')->name('checkout.zarinpal.callback');
 });
 

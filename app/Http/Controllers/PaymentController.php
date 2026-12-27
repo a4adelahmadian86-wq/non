@@ -7,7 +7,6 @@ use App\Models\Order;
 use App\Models\FarastProject;
 use App\Models\Payment;
 use App\Models\SiteSetting;
-use App\Models\StoreLibraryItem;
 use App\Models\TypingDocument;
 use App\Models\User;
 use App\Models\Wallet;
@@ -16,7 +15,7 @@ use App\Services\EmailService;
 use App\Services\FreeQuotaService;
 use App\Services\PricingService;
 use App\Services\ProjectBillingService;
-use App\Services\StoreCourseEnrollmentService;
+use App\Services\StoreOrderDelivery;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -85,7 +84,12 @@ class PaymentController extends Controller
         abort_unless($order->user_id === auth()->id(), 404);
         $wallet = auth()->user()->wallet()->firstOrCreate([], ['balance_rials' => 0]);
 
-        return view('checkout', compact('order', 'wallet'));
+        $gatewayPayment = ($order->pricing_snapshot['kind'] ?? null) === 'store'
+            ? $order->payments()->where('gateway', 'zarinpal')
+                ->whereIn('status', ['pending', 'paid', 'initiating'])->latest('id')->first()
+            : null;
+
+        return view('checkout', compact('order', 'wallet', 'gatewayPayment'));
     }
 
     public function payWithWallet(Request $request, Order $order, PricingService $pricing, FreeQuotaService $free, EmailService $emailService)
@@ -192,7 +196,7 @@ class PaymentController extends Controller
                     'order_paid',
                     'پرداخت سفارش خدمات تایپ تأیید شد',
                     'پرداخت سفارش شماره '.$locked->id.' با موفقیت ثبت شد. مبلغ: '.number_format((int) $total).' ریال.',
-                    ['order_id' => $locked->id, 'amount_rials' => (int) $total, 'url' => route('dashboard')],
+                    ['order_id' => $locked->id, 'amount_rials' => (int) $total, 'url' => route('library')],
                     true,
                 );
                 if ($document->project_id) {
@@ -229,52 +233,8 @@ class PaymentController extends Controller
                     throw new \RuntimeException('وضعیت این سفارش اجازه پرداخت مجدد نمی‌دهد.');
                 }
 
-                $items = $locked->storeItems()->with(['product.files'])->lockForUpdate()->get();
-                if ($items->isEmpty()) {
-                    throw new \RuntimeException('سفارش فروشگاه فاقد محصول است.');
-                }
-
-                // The order totals and per-item prices are immutable checkout snapshots.
-                // Repricing here would make wallet and gateway payments disagree.
-                $validatedItems = [];
-                foreach ($items as $item) {
-                    $product = $item->product;
-                    if (! $product || ! app(\App\Services\StoreCartService::class)->isPurchasable($product)) {
-                        throw new \RuntimeException('یکی از محصولات دیگر قابل خرید نیست.');
-                    }
-
-                    $file = null;
-                    if ($product->type === 'course') {
-                        if (! $product->course || ! $product->course->sections()->whereHas('lessons', fn ($query) => $query->where('is_published', true))->exists()) {
-                            throw new \RuntimeException('برنامه آموزشی این دوره هنوز برای تحویل آماده نیست.');
-                        }
-                    } else {
-                        $snapshot = $item->product_snapshot ?? [];
-                        $fileId = (int) ($snapshot['file_id'] ?? 0);
-                        $file = $fileId > 0
-                            ? \App\Models\StoreProductFile::query()
-                                ->whereKey($fileId)
-                                ->where('product_id', $product->id)
-                                ->where('purpose', 'product_download')
-                                ->first()
-                            : $product->files()->where('purpose', 'product_download')
-                                ->where('is_active', true)
-                                ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product, true))
-                                ->orderByDesc('is_primary')
-                                ->first();
-
-                        if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
-                            throw new \RuntimeException('فایل اصلی محصول پس از اسکن امنیتی برای تحویل آماده نیست.');
-                        }
-
-                        $expectedHash = trim((string) ($snapshot['file_sha256'] ?? ''));
-                        if ($expectedHash !== '' && ! hash_equals($expectedHash, (string) $file->sha256)) {
-                            throw new \RuntimeException('نسخه فایل محصول پس از ثبت سفارش تغییر کرده است.');
-                        }
-                    }
-
-                    $validatedItems[] = [$item, $product, $file];
-                }
+                $delivery = app(StoreOrderDelivery::class);
+                $validatedItems = $delivery->validateItems($locked);
 
                 // Charge exactly the amount confirmed on the checkout page.
                 $total = (int) $locked->total_rials;
@@ -320,26 +280,14 @@ class PaymentController extends Controller
                 $locked->update(['status' => 'paid', 'paid_at' => now()]);
                 app(\App\Services\StoreCouponRedemptionService::class)->redeemForPaidOrder($locked);
 
-                foreach ($validatedItems as [$item, $product, $file]) {
-                    $libraryItem = StoreLibraryItem::firstOrCreate(
-                        ['user_id' => auth()->id(), 'product_id' => $product->id, 'order_id' => $locked->id],
-                        [
-                            'order_item_id' => $item->id,
-                            'product_file_id' => $file?->id,
-                            'license_code' => null,
-                            'granted_at' => now(),
-                            'revoked_at' => null,
-                        ]
-                    );
-                    app(StoreCourseEnrollmentService::class)->grant($libraryItem, $product);
-                }
+                $delivery->grant($locked, $validatedItems);
 
                 app(\App\Services\NotificationService::class)->push(
                     (int) $locked->user_id,
                     'order_paid',
                     'خرید شما با موفقیت ثبت شد',
                     'سفارش فروشگاه شماره '.$locked->id.' پرداخت شد و محتوای خریداری‌شده در کتابخانه شما قرار گرفت.',
-                    ['order_id' => $locked->id, 'amount_rials' => (int) $total, 'url' => route('dashboard')],
+                    ['order_id' => $locked->id, 'amount_rials' => (int) $total, 'url' => route('library')],
                     true,
                 );
                 $paidOrder = $locked->fresh();

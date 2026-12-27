@@ -115,6 +115,119 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         return [$libraryItem, $download, $token];
     }
 
+    private function startStorePayment(User $buyer, string $key): array
+    {
+        [$product, $file] = $this->makeProduct($key);
+        $this->actingAs($buyer)->postJson('/cart/products/'.$product->id, ['quantity' => 1])->assertOk();
+        $this->post('/cart/checkout', ['accept_terms' => '1'])->assertRedirect();
+        $order = Order::query()->where('user_id', $buyer->id)->latest('id')->firstOrFail();
+        $order->update(['status' => 'gateway_pending']);
+        $payment = $order->payments()->create([
+            'gateway' => 'zarinpal',
+            'authority' => 'AUTH-'.$key,
+            'transaction_id' => 'AUTH-'.$key,
+            'amount_rials' => $order->total_rials,
+            'status' => 'pending',
+        ]);
+
+        return [$order, $payment, $file];
+    }
+
+    public function test_store_callback_resolves_the_buyers_exact_authority_even_after_another_tab_or_new_login(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$first, $payment] = $this->startStorePayment($buyer, 'first');
+        [$second, $other] = $this->startStorePayment($buyer, 'second');
+        $gateway = $this->mock(ZarinpalService::class);
+        $gateway->shouldReceive('verify')->once()->with($payment->authority, $first->total_rials)
+            ->andReturn(['code' => 100, 'ref_id' => '301']);
+        $gateway->shouldReceive('verify')->once()->with($other->authority, $second->total_rials)
+            ->andReturn(['code' => 101, 'ref_id' => '302']);
+        $this->mock(EmailService::class)->shouldReceive('sendOrderPaid')->twice();
+
+        $this->withSession(['zarinpal_order_id' => $second->id, 'zarinpal_authority' => $other->authority])
+            ->get('/checkout/zarinpal/callback?Authority=AUTH-first&Status=OK')
+            ->assertRedirect(route('library'));
+        $this->assertTrue($first->fresh()->isPaid());
+        $this->assertSame('gateway_pending', $second->fresh()->status);
+
+        $this->flushSession();
+        $this->actingAs($buyer)->get('/checkout/zarinpal/callback?Authority=AUTH-second&Status=OK')
+            ->assertRedirect(route('library'));
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-first&Status=OK')->assertRedirect(route('library'));
+        $this->assertTrue($second->fresh()->isPaid());
+        $this->assertDatabaseCount('store_library_items', 2);
+    }
+
+    public function test_store_callback_requires_an_explicit_authority_owned_by_the_current_buyer_and_store_order(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$order, $payment] = $this->startStorePayment($buyer, 'owner');
+        $this->mock(ZarinpalService::class)->shouldNotReceive('verify');
+        $this->withSession(['zarinpal_order_id' => $order->id, 'zarinpal_authority' => $payment->authority])
+            ->get('/checkout/zarinpal/callback?Status=OK')->assertSessionHasErrors('payment');
+        $this->actingAs($this->makeUser('09123456787'))
+            ->get('/checkout/zarinpal/callback?Authority=AUTH-owner&Status=OK')->assertSessionHasErrors('payment');
+        $this->post('/checkout/'.$order->id.'/zarinpal/recheck')->assertNotFound();
+
+        $order->update(['pricing_snapshot' => ['kind' => 'wallet_topup']]);
+        $this->actingAs($buyer)->get('/checkout/zarinpal/callback?Authority=AUTH-owner&Status=OK')
+            ->assertSessionHasErrors('payment');
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->assertDatabaseCount('store_library_items', 0);
+    }
+
+    public function test_unconfirmed_gateway_return_offers_recheck_without_second_charge_or_unverified_release(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$order, $payment] = $this->startStorePayment($buyer, 'retry');
+        $gateway = $this->mock(ZarinpalService::class);
+        $gateway->shouldReceive('verify')->twice()->with($payment->authority, $order->total_rials)
+            ->andReturn(['code' => 0, 'ref_id' => null], ['code' => 101, 'ref_id' => '310']);
+        $gateway->shouldNotReceive('request');
+        $this->mock(EmailService::class)->shouldReceive('sendOrderPaid')->once();
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-retry&Status=NOK')->assertSessionHasErrors('payment');
+        $recheck = '/checkout/'.$order->id.'/zarinpal/recheck';
+        $this->get(route('checkout', $order))->assertOk()->assertSee($recheck, false)
+            ->assertDontSee(route('checkout.wallet', $order), false);
+        $this->post($recheck)->assertSessionHasErrors('payment');
+        $this->assertSame('gateway_pending', $order->fresh()->status);
+        $this->assertSame('pending', $payment->fresh()->status);
+        $this->post($recheck)->assertRedirect(route('library'));
+        $this->get(route('checkout', $order))->assertOk()->assertDontSee(route('checkout.wallet', $order), false);
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('store_library_items', 1);
+    }
+
+    public function test_captured_payment_survives_unavailable_delivery_and_can_be_fulfilled_exactly_once_after_recovery(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$order, $payment, $file] = $this->startStorePayment($buyer, 'recovery');
+        $file->update(['scan_status' => 'quarantined']);
+        $this->mock(ZarinpalService::class)->shouldReceive('verify')->once()
+            ->with($payment->authority, $order->total_rials)->andReturn(['code' => 100, 'ref_id' => '308']);
+        $this->mock(EmailService::class)->shouldReceive('sendOrderPaid')->once();
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-recovery&Status=OK')->assertRedirect(route('checkout', $order));
+        $this->assertTrue($order->fresh()->isPaid());
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame('pending', data_get($payment->fresh()->gateway_response, 'store_delivery.status'));
+        $this->assertDatabaseCount('store_library_items', 0);
+        $this->get(route('checkout', $order))->assertOk()->assertSee('پیگیری تحویل')->assertDontSee('پرداخت با کیف پول');
+        $this->get(route('library'))->assertOk()->assertSee(route('checkout', $order), false);
+
+        $file->update(['scan_status' => 'clean']);
+        $this->post('/checkout/'.$order->id.'/zarinpal/recheck')->assertRedirect(route('library'));
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-recovery&Status=OK')->assertRedirect(route('library'));
+        $this->assertSame('delivered', data_get($payment->fresh()->gateway_response, 'store_delivery.status'));
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('store_library_items', 1);
+        $this->assertSame($file->id, StoreLibraryItem::sole()->product_file_id);
+    }
+
     public function test_zarinpal_callback_grants_the_exact_file_selected_at_checkout(): void
     {
         Storage::fake('private');
