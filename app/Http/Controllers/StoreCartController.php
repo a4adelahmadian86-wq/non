@@ -4,7 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Order;
 use App\Models\Payment;
-use App\Models\SiteSetting;
+use App\Models\StoreCart;
 use App\Models\StoreOrderItem;
 use App\Models\StoreProduct;
 use App\Services\StoreCartService;
@@ -13,7 +13,7 @@ use App\Services\MarketingSignalService;
 use App\Services\PricingEngine;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
+use Illuminate\Validation\ValidationException;
 use Illuminate\Support\Str;
 
 class StoreCartController extends Controller
@@ -98,206 +98,187 @@ class StoreCartController extends Controller
 
     public function checkout(Request $request, StoreCartService $cart)
     {
-        $request->validate(['accept_terms' => ['accepted']]);
         abort_unless($request->user(), 401);
+        $data = $request->validate([
+            'accept_terms' => ['accepted'],
+            'idempotency_key' => ['nullable', 'string', 'max:120'],
+            'checkout_fingerprint' => ['nullable', 'string', 'size:64'],
+        ]);
+        $key = trim((string) $request->header('Idempotency-Key', $data['idempotency_key'] ?? ''));
+        $key = $key !== '' ? $key : (string) Str::uuid();
+        abort_if(strlen($key) > 120, 422, 'کلید تکرارپذیری درخواست معتبر نیست.');
 
-        $idempotencyKey = trim((string) $request->header('Idempotency-Key', ''));
-        $idempotencyKey = $idempotencyKey !== '' ? $idempotencyKey : (string) Str::uuid();
-        abort_if(strlen($idempotencyKey) > 120, 422, 'کلید تکرارپذیری درخواست معتبر نیست.');
-
-        $current = $cart->current($request)->load('items.product.files');
-        $payload = $cart->payload($current, $request);
-        $requestFingerprint = hash('sha256', json_encode([
-            'items' => $payload['items'],
-            'coupon_code' => $payload['coupon_code'] ?? null,
-            'coupon_assignment_id' => $payload['coupon_assignment_id'] ?? null,
-        ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
-
-        $existingOrder = Order::query()
-            ->where('user_id', $request->user()->id)
-            ->where('idempotency_key', $idempotencyKey)
-            ->first();
-        if ($existingOrder) {
-            if (! empty($payload['items'])) {
+        [$order, $created] = DB::transaction(function () use ($cart, $request, $data, $key) {
+            $current = $cart->current($request, true);
+            $payload = $cart->payload($current, $request);
+            $existing = Order::query()->where('user_id', $request->user()->id)
+                ->where('idempotency_key', $key)->lockForUpdate()->first();
+            if ($existing) {
+                $fingerprint = (string) ($existing->pricing_snapshot['request_fingerprint'] ?? '');
                 abort_unless(
-                    hash_equals((string) ($existingOrder->pricing_snapshot['request_fingerprint'] ?? ''), $requestFingerprint),
+                    ($existing->pricing_snapshot['kind'] ?? null) === 'store'
+                    && (! isset($data['checkout_fingerprint']) || hash_equals($fingerprint, $data['checkout_fingerprint']))
+                    && ($current->items->isEmpty() || (empty($payload['unavailable']) && hash_equals($fingerprint, $payload['checkout_fingerprint']))),
                     409,
                     'کلید تکرارپذیری قبلاً برای محتوای سفارش دیگری استفاده شده است.'
                 );
+
+                return [$existing, false];
+            }
+            if ($payload['unavailable']) {
+                throw ValidationException::withMessages(['cart' => 'پیش از ادامه، موارد ناموجود را از سبد حذف کنید.']);
+            }
+            if (! $payload['items']) {
+                throw ValidationException::withMessages(['cart' => 'سبد خرید خالی است.']);
+            }
+            if (isset($data['checkout_fingerprint']) && ! hash_equals($payload['checkout_fingerprint'], $data['checkout_fingerprint'])) {
+                throw ValidationException::withMessages(['cart' => 'سبد خرید یا مبلغ قابل پرداخت تغییر کرده است. جمع جدید را بررسی و تأیید کنید.']);
             }
 
-            return redirect()->route('checkout', $existingOrder);
-        }
+            return [$this->placeOrder($request, $current, $payload, $key), true];
+        }, 3);
 
-        abort_if(empty($payload['items']), 422, 'سبد خرید خالی است.');
-
-        try {
-            $order = DB::transaction(function () use ($request, $current, $payload, $idempotencyKey, $requestFingerprint) {
-            $taxRate = max(0, (float) SiteSetting::read('tax_rate_percent', 10));
-            $taxEnabled = filter_var(SiteSetting::read('tax_enabled', true), FILTER_VALIDATE_BOOLEAN);
-            $subtotal = (int) $payload['subtotal_rials'];
-            $discount = (int) $payload['discount_rials'];
-            $totals = app(PricingEngine::class)->totals(
-                $subtotal,
-                $discount,
-                0,
-                $taxEnabled ? (int) round($taxRate * 100) : 0
-            );
-            $discount = $totals['discount'];
-            $taxable = $totals['taxable'];
-            $tax = $totals['tax'];
-            $total = $totals['total'];
-
-            $order = Order::create([
-                'user_id' => $request->user()->id,
-                'document_id' => null,
-                'idempotency_key' => $idempotencyKey,
-                'subtotal_rials' => $subtotal,
-                'discount_rials' => $discount,
-                'tax_rials' => $tax,
-                'total_rials' => $total,
-                'status' => 'pending',
-                'pricing_snapshot' => [
-                    'kind' => 'store',
-                    'request_fingerprint' => $requestFingerprint,
-                    'tax_rate' => $taxRate,
-                    'cart_items' => $payload['items'],
-                    'coupon_code' => $payload['coupon_code'],
-                    'coupon_assignment_id' => $payload['coupon_assignment_id'] ?? null,
-                    'coupon_product_id' => $payload['coupon_product_id'] ?? null,
-                    'coupon_redemption_pending' => (bool) $payload['coupon_code'],
-                ],
-                'free_pages_applied' => 0,
-                'terms_accepted_at' => now(),
-            ]);
-
-            $orderItems = [];
-            $cartItems = $current->items->values();
-            $remainingDiscount = $discount;
-            $remainingTax = $tax;
-            $remainingSubtotal = $subtotal;
-            $remainingTaxable = $taxable;
-            $targetProductId = (int) ($payload['coupon_product_id'] ?? 0);
-
-            foreach ($cartItems as $index => $item) {
-                $product = $item->product;
-                if (! $product || ! app(StoreCartService::class)->isPurchasable($product)) {
-                    throw new \RuntimeException('یکی از محصولات دیگر قابل خرید نیست.');
-                }
-                $file = null;
-                if ($product->type === 'course') {
-                    if (! $product->course || ! $product->course->sections()->whereHas('lessons', fn ($query) => $query->where('is_published', true))->exists()) {
-                        throw new \RuntimeException('برنامه آموزشی این دوره هنوز برای تحویل آماده نیست.');
-                    }
-                } else {
-                    $file = $product->files()
-                        ->where('purpose', 'product_download')
-                        ->where('is_active', true)
-                        ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product, true))
-                        ->orderByDesc('is_primary')
-                        ->orderByDesc('id')
-                        ->first();
-                    if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
-                        throw new \RuntimeException('فایل اصلی محصول پس از اسکن امنیتی برای تحویل آماده نیست.');
-                    }
-                }
-
-                $unit = (int) $product->price_rials;
-                $quantity = (int) $item->quantity;
-                $line = app(PricingEngine::class)->lineAmount($unit, $quantity);
-                $isLast = $index === $cartItems->count() - 1;
-
-                if ($targetProductId > 0) {
-                    $lineDiscount = (int) $product->id === $targetProductId
-                        ? min($line, $remainingDiscount)
-                        : 0;
-                } else {
-                    $lineDiscount = $isLast
-                        ? $remainingDiscount
-                        : min($line, $remainingSubtotal > 0 ? app(PricingEngine::class)->allocateProRata($remainingDiscount, $line, $remainingSubtotal) : 0);
-                }
-                $remainingDiscount -= $lineDiscount;
-
-                $lineTaxable = app(PricingEngine::class)->totals($line, $lineDiscount)['taxable'];
-                $lineTax = $isLast
-                    ? $remainingTax
-                    : min($remainingTax, $remainingTaxable > 0 ? app(PricingEngine::class)->allocateProRata($remainingTax, $lineTaxable, $remainingTaxable) : 0);
-                $remainingTax -= $lineTax;
-                $remainingSubtotal -= $line;
-                $remainingTaxable -= $lineTaxable;
-
-                $orderItem = StoreOrderItem::create([
-                    'order_id' => $order->id,
-                    'product_id' => $product->id,
-                    'title_snapshot' => $product->title,
-                    'sku_snapshot' => $product->sku,
-                    'quantity' => $quantity,
-                    'unit_price_rials' => $unit,
-                    'discount_rials' => $lineDiscount,
-                    'tax_rials' => $lineTax,
-                    'total_rials' => $lineTaxable,
-                    'product_snapshot' => [
-                        'title' => $product->title,
-                        'sku' => $product->sku,
-                        'type' => $product->type,
-                        'version' => $product->version,
-                        'cost_price_rials' => $product->cost_price_rials === null ? null : (int) $product->cost_price_rials,
-                        'cost_snapshot_captured_at' => now()->toIso8601String(),
-                        // Pin digital delivery to the exact asset chosen when the order was placed.
-                        'file_id' => $file?->id,
-                        'file_sha256' => $file?->sha256,
-                    ],
-                ]);
-                $orderItems[] = [$orderItem, $product, $file];
-            }
-
-            if ($remainingDiscount !== 0 || $remainingTax !== 0 || $remainingSubtotal !== 0 || $remainingTaxable !== 0) {
-                throw new \RuntimeException('توزیع مالی سفارش با جمع مبالغ سبد مطابقت ندارد؛ سفارش ثبت نشد.');
-            }
-
-            $current->delete();
+        if ($created) {
             $request->session()->forget('store_coupon_code');
-
-            if ($total === 0) {
-                Payment::create([
-                    'order_id' => $order->id,
-                    'gateway' => 'free',
-                    'amount_rials' => 0,
-                    'status' => 'paid',
-                    'transaction_id' => 'STORE-FREE-'.$order->id.'-'.now()->timestamp,
-                    'idempotency_key' => 'free-order-'.$order->id,
-                    'paid_at' => now(),
-                ]);
-                $order->update(['status' => 'paid', 'paid_at' => now()]);
-                app(\App\Services\StoreCouponRedemptionService::class)->redeemForPaidOrder($order);
-
-                app(StoreOrderDelivery::class)->grant($order, $orderItems);
-                app(\App\Services\WorkflowEngine::class)->enqueuePaidOrder($order);
-            }
-
-            return $order->fresh();
-            });
-        } catch (QueryException $exception) {
-            $existingOrder = Order::query()
-                ->where('user_id', $request->user()->id)
-                ->where('idempotency_key', $idempotencyKey)
-                ->first();
-            if (! $existingOrder || (int) $existingOrder->user_id !== (int) $request->user()->id) {
-                throw $exception;
-            }
-            abort_unless(
-                hash_equals((string) ($existingOrder->pricing_snapshot['request_fingerprint'] ?? ''), $requestFingerprint),
-                409,
-                'کلید تکرارپذیری قبلاً برای محتوای سفارش دیگری استفاده شده است.'
-            );
-
-            return redirect()->route('checkout', $existingOrder);
         }
-
-        if ((int) $order->total_rials === 0 && $order->status === 'paid') {
+        if ($order->total_rials === 0 && $order->isPaid()) {
             return redirect()->route('library')->with('status', 'سفارش رایگان ثبت شد؛ فایل یا دسترسی دوره در کتابخانه شما فعال است.');
         }
 
         return redirect()->route('checkout', $order);
+    }
+
+    private function placeOrder(Request $request, StoreCart $current, array $payload, string $idempotencyKey): Order
+    {
+        $subtotal = $payload['subtotal_rials'];
+        $discount = $payload['discount_rials'];
+        $taxable = $payload['taxable_rials'];
+        $tax = $payload['tax_rials'];
+        $total = $payload['total_rials'];
+
+        $order = Order::create([
+            'user_id' => $request->user()->id,
+            'document_id' => null,
+            'idempotency_key' => $idempotencyKey,
+            'subtotal_rials' => $subtotal,
+            'discount_rials' => $discount,
+            'tax_rials' => $tax,
+            'total_rials' => $total,
+            'status' => 'pending',
+            'pricing_snapshot' => [
+                'kind' => 'store',
+                'request_fingerprint' => $payload['checkout_fingerprint'],
+                'tax_rate' => $payload['tax_rate'],
+                'cart_items' => $payload['items'],
+                'coupon_code' => $payload['coupon_code'],
+                'coupon_assignment_id' => $payload['coupon_assignment_id'] ?? null,
+                'coupon_product_id' => $payload['coupon_product_id'] ?? null,
+                'coupon_redemption_pending' => (bool) $payload['coupon_code'],
+            ],
+            'free_pages_applied' => 0,
+            'terms_accepted_at' => now(),
+        ]);
+
+        $orderItems = [];
+        $cartItems = $current->items->values();
+        $remainingDiscount = $discount;
+        $remainingTax = $tax;
+        $remainingSubtotal = $subtotal;
+        $remainingTaxable = $taxable;
+        $targetProductId = (int) ($payload['coupon_product_id'] ?? 0);
+
+        foreach ($cartItems as $index => $item) {
+            $product = $item->product;
+            $file = null;
+            if ($product->type === 'course') {
+                if (! $product->course || ! $product->course->sections()->whereHas('lessons', fn ($query) => $query->where('is_published', true))->exists()) {
+                    throw ValidationException::withMessages(['cart' => 'برنامه آموزشی این دوره هنوز برای تحویل آماده نیست.']);
+                }
+            } else {
+                $file = $product->files()
+                    ->where('purpose', 'product_download')
+                    ->where('is_active', true)
+                    ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product, true))
+                    ->orderByDesc('is_primary')
+                    ->orderByDesc('id')
+                    ->lockForUpdate()->first();
+                if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
+                    throw ValidationException::withMessages(['cart' => 'فایل اصلی محصول پس از اسکن امنیتی برای تحویل آماده نیست.']);
+                }
+            }
+
+            $unit = (int) $product->price_rials;
+            $quantity = (int) $item->quantity;
+            $line = app(PricingEngine::class)->lineAmount($unit, $quantity);
+            $isLast = $index === $cartItems->count() - 1;
+
+            if ($targetProductId > 0) {
+                $lineDiscount = (int) $product->id === $targetProductId
+                    ? min($line, $remainingDiscount)
+                    : 0;
+            } else {
+                $lineDiscount = $isLast
+                    ? $remainingDiscount
+                    : min($line, $remainingSubtotal > 0 ? app(PricingEngine::class)->allocateProRata($remainingDiscount, $line, $remainingSubtotal) : 0);
+            }
+            $remainingDiscount -= $lineDiscount;
+
+            $lineTaxable = app(PricingEngine::class)->totals($line, $lineDiscount)['taxable'];
+            $lineTax = $isLast
+                ? $remainingTax
+                : min($remainingTax, $remainingTaxable > 0 ? app(PricingEngine::class)->allocateProRata($remainingTax, $lineTaxable, $remainingTaxable) : 0);
+            $remainingTax -= $lineTax;
+            $remainingSubtotal -= $line;
+            $remainingTaxable -= $lineTaxable;
+
+            $orderItem = StoreOrderItem::create([
+                'order_id' => $order->id,
+                'product_id' => $product->id,
+                'title_snapshot' => $product->title,
+                'sku_snapshot' => $product->sku,
+                'quantity' => $quantity,
+                'unit_price_rials' => $unit,
+                'discount_rials' => $lineDiscount,
+                'tax_rials' => $lineTax,
+                'total_rials' => $lineTaxable,
+                'product_snapshot' => [
+                    'title' => $product->title,
+                    'sku' => $product->sku,
+                    'type' => $product->type,
+                    'version' => $product->version,
+                    'cost_price_rials' => $product->cost_price_rials === null ? null : (int) $product->cost_price_rials,
+                    'cost_snapshot_captured_at' => now()->toIso8601String(),
+                    // Pin digital delivery to the exact asset chosen when the order was placed.
+                    'file_id' => $file?->id,
+                    'file_sha256' => $file?->sha256,
+                ],
+            ]);
+            $orderItems[] = [$orderItem, $product, $file];
+        }
+
+        if ($remainingDiscount !== 0 || $remainingTax !== 0 || $remainingSubtotal !== 0 || $remainingTaxable !== 0) {
+            throw new \RuntimeException('توزیع مالی سفارش با جمع مبالغ سبد مطابقت ندارد؛ سفارش ثبت نشد.');
+        }
+
+        $current->delete();
+
+        if ($total === 0) {
+            Payment::create([
+                'order_id' => $order->id,
+                'gateway' => 'free',
+                'amount_rials' => 0,
+                'status' => 'paid',
+                'transaction_id' => 'STORE-FREE-'.$order->id.'-'.now()->timestamp,
+                'idempotency_key' => 'free-order-'.$order->id,
+                'paid_at' => now(),
+            ]);
+            $order->update(['status' => 'paid', 'paid_at' => now()]);
+            app(\App\Services\StoreCouponRedemptionService::class)->redeemForPaidOrder($order);
+
+            app(StoreOrderDelivery::class)->grant($order, $orderItems);
+            app(\App\Services\WorkflowEngine::class)->enqueuePaidOrder($order);
+        }
+
+        return $order->fresh();
     }
 }

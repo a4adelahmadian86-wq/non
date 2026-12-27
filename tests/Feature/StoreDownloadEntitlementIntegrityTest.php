@@ -143,6 +143,48 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         return [$order, $payment, $file];
     }
 
+    public function test_a_reviewed_tax_inclusive_cart_creates_one_order_even_on_form_replay(): void
+    {
+        Storage::fake('private');
+        SiteSetting::write('tax_rate_percent', '7.5');
+        [$product] = $this->makeProduct('price-confirmation');
+        $this->actingAs($this->makeUser());
+        $cart = $this->postJson(route('cart.add', $product))->assertOk()->assertJsonPath('tax_rials', 3750)
+            ->assertJsonPath('total_rials', 53750)->json();
+        $form = [
+            'accept_terms' => '1',
+            'idempotency_key' => 'cart-test-1',
+            'checkout_fingerprint' => $cart['checkout_fingerprint'],
+        ];
+        $this->post(route('cart.checkout'), $form)->assertRedirect();
+        $order = Order::sole();
+        $this->assertSame($cart['total_rials'], $order->total_rials);
+        $this->assertSame($cart['tax_rials'], $order->storeItems()->sole()->tax_rials);
+        $this->post(route('cart.checkout'), $form)->assertRedirect(route('checkout', $order));
+        $this->postJson(route('cart.add', $product), ['quantity' => 2])->assertOk();
+        $this->post(route('cart.checkout'), $form)->assertConflict();
+        $this->assertDatabaseCount('orders', 1);
+        $this->assertDatabaseCount('store_order_items', 1);
+        $this->assertDatabaseHas('store_cart_items', ['product_id' => $product->id, 'quantity' => 2]);
+    }
+
+    public function test_expired_quote_or_unavailable_file_preserves_cart_and_requires_a_fresh_confirmation(): void
+    {
+        Storage::fake('private');
+        [$product, $file] = $this->makeProduct('quote');
+        $cart = $this->actingAs($this->makeUser())->postJson(route('cart.add', $product))->assertOk()->json();
+        SiteSetting::write('tax_enabled', '0');
+        $this->postJson(route('cart.checkout'), [
+            'accept_terms' => '1',
+            'checkout_fingerprint' => $cart['checkout_fingerprint'],
+        ])->assertUnprocessable()->assertJsonValidationErrors('cart');
+        $file->update(['scan_status' => 'quarantined']);
+        $this->from(route('cart'))->post(route('cart.checkout'), ['accept_terms' => '1'])
+            ->assertRedirect(route('cart'))->assertSessionHasErrors('cart');
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('store_cart_items', 1);
+    }
+
     public function test_scheduled_delivery_backs_off_blocked_files_and_emails_the_correct_receipt_once(): void
     {
         Storage::fake('private');

@@ -22,7 +22,7 @@ final class StoreOrderDelivery
      */
     public function validateItems(Order $order): array
     {
-        $items = $order->storeItems()->with('product')->orderBy('id')->lockForUpdate()->get();
+        $items = $order->storeItems()->with('product.category')->orderBy('id')->lockForUpdate()->get();
         if ($items->isEmpty()) {
             throw new RuntimeException('سفارش فروشگاه فاقد محصول است.');
         }

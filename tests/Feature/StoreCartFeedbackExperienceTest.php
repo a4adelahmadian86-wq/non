@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\StoreCategory;
+use App\Models\SiteSetting;
 use App\Models\StoreProduct;
 use App\Models\StoreCoupon;
 use App\Models\StoreCouponAssignment;
@@ -169,12 +170,16 @@ class StoreCartFeedbackExperienceTest extends TestCase
             ->assertJsonPath('items.0.line_total_rials', 375000)
             ->assertJsonPath('subtotal_rials', 375000)
             ->assertJsonPath('subtotal_toman', 37500)
-            ->assertJsonPath('total_toman', 37500);
+            ->assertJsonPath('tax_toman', 3750)
+            ->assertJsonPath('total_toman', 41250);
 
         $this->get(route('cart'))
             ->assertOk()
             ->assertSee('data-cart-subtotal', false)
             ->assertSee('data-cart-discount', false)
+            ->assertSee('data-cart-tax', false)
+            ->assertSee('name="checkout_fingerprint"', false)
+            ->assertSee('name="idempotency_key"', false)
             ->assertSee('data-cart-total', false)
             ->assertSee('data-cart-count', false);
     }
@@ -266,7 +271,37 @@ class StoreCartFeedbackExperienceTest extends TestCase
             ->assertJsonPath('coupon_code', 'FIXEDCAMPAIGN10')
             ->assertJsonPath('coupon_product_id', $product->id)
             ->assertJsonPath('discount_rials', 10000)
-            ->assertJsonPath('total_rials', 40000);
+            ->assertJsonPath('taxable_rials', 40000)
+            ->assertJsonPath('tax_rials', 4000)
+            ->assertJsonPath('total_rials', 44000);
+    }
+
+    public function test_fractional_toman_totals_and_disabled_tax_are_consistent(): void
+    {
+        SiteSetting::write('tax_enabled', '0');
+        $product = $this->createCartTestProduct(20007);
+        $this->postJson(route('cart.add', $product))->assertOk()
+            ->assertJsonPath('items.0.unit_price_toman', 2000.7)
+            ->assertJsonPath('tax_rials', 0)
+            ->assertJsonPath('total_toman', 2000.7);
+        $this->get(route('cart'))->assertOk()->assertSee('2,000.7 تومان');
+    }
+
+    public function test_an_unavailable_item_can_be_removed_without_silently_ordering_the_rest(): void
+    {
+        $this->actingAs(User::factory()->create());
+        $product = $this->createCartTestProduct(50000);
+        $this->postJson(route('cart.add', $product))->assertOk();
+        StoreCategory::query()->whereKey($product->category_id)->update(['is_active' => false]);
+        $this->getJson(route('cart.summary'))->assertOk()->assertJsonPath('items', [])
+            ->assertJsonPath('unavailable.0.product_id', $product->id);
+        $this->get(route('cart'))->assertOk()->assertSee('محصول ناموجود')->assertDontSee($product->title);
+        $this->postJson(route('cart.checkout'), ['accept_terms' => '1'])->assertUnprocessable()->assertJsonValidationErrors('cart');
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('store_cart_items', 1);
+        $this->postJson(route('cart.remove', $product))->assertOk()->assertJsonPath('unavailable', []);
+        $this->assertDatabaseCount('store_cart_items', 0);
+        $this->postJson(route('cart.add', $product))->assertNotFound();
     }
 
 }

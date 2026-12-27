@@ -7,20 +7,32 @@ use App\Models\StoreCoupon;
 use App\Models\StoreCouponAssignment;
 use App\Models\Order;
 use App\Models\StoreProduct;
+use App\Models\SiteSetting;
+use App\Models\User;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class StoreCartService
 {
-    public function current(Request $request): StoreCart
+    public function current(Request $request, bool $forUpdate = false): StoreCart
     {
         $token = $this->sessionToken($request);
         if ($request->user()) {
+            if ($forUpdate) {
+                // The row survives cart deletion, so a concurrent checkout or
+                // quantity change cannot use an already-consumed cart.
+                User::query()->whereKey($request->user()->id)->lockForUpdate()->firstOrFail();
+            }
             $cart = StoreCart::firstOrCreate(['user_id' => $request->user()->id], ['expires_at' => now()->addDays(14)]);
             $guest = StoreCart::whereNull('user_id')->where('session_token', $token)->first();
             if ($guest && $guest->id !== $cart->id) {
                 DB::transaction(function () use ($guest, $cart) {
+                    $cart = StoreCart::whereKey($cart->id)->lockForUpdate()->first();
+                    $guest = StoreCart::whereKey($guest->id)->whereNull('user_id')->lockForUpdate()->first();
+                    if (! $cart || ! $guest) {
+                        return;
+                    }
                     foreach ($guest->items as $item) {
                         $existing = $cart->items()->where('product_id', $item->product_id)->first();
                         if ($existing) {
@@ -37,52 +49,72 @@ class StoreCartService
                 });
             }
 
-            return $cart->load('items.product');
+            return $this->loadCart($cart, $forUpdate);
         }
 
-        return StoreCart::firstOrCreate(
+        $cart = StoreCart::firstOrCreate(
             ['session_token' => $token],
             ['expires_at' => now()->addDays(7)]
-        )->load('items.product');
+        );
+
+        return $this->loadCart($cart, $forUpdate);
+    }
+
+    private function loadCart(StoreCart $cart, bool $forUpdate): StoreCart
+    {
+        if ($forUpdate) {
+            $cart = StoreCart::whereKey($cart->id)->lockForUpdate()->firstOrFail();
+        }
+
+        return $cart->load([
+            'items' => fn ($query) => $query->orderBy('id')->when($forUpdate, fn ($q) => $q->lockForUpdate()),
+            'items.product.category',
+        ]);
     }
 
     public function add(Request $request, StoreProduct $product, int $quantity = 1): StoreCart
     {
         abort_unless($this->isPurchasable($product), 404);
-        $cart = $this->current($request);
-        $item = $cart->items()->firstOrNew(['product_id' => $product->id]);
-        $item->quantity = min(99, max(1, (int) $item->quantity + $quantity));
-        $item->price_snapshot_rials = (int) $product->price_rials;
-        $item->marketing_abandoned_at = null;
-        $item->save();
+        return DB::transaction(function () use ($request, $product, $quantity) {
+            $cart = $this->current($request, true);
+            $item = $cart->items()->firstOrNew(['product_id' => $product->id]);
+            $item->quantity = min(99, max(1, (int) $item->quantity + $quantity));
+            $item->price_snapshot_rials = (int) $product->price_rials;
+            $item->marketing_abandoned_at = null;
+            $item->save();
 
-        return $cart->fresh('items.product');
+            return $this->loadCart($cart, false);
+        }, 3);
     }
 
     public function update(Request $request, StoreProduct $product, int $quantity): StoreCart
     {
-        abort_unless($this->isPurchasable($product), 404);
-        $cart = $this->current($request);
-        $item = $cart->items()->where('product_id', $product->id)->firstOrFail();
         if ($quantity <= 0) {
-            $item->delete();
-        } else {
+            return $this->remove($request, $product);
+        }
+        abort_unless($this->isPurchasable($product), 404);
+
+        return DB::transaction(function () use ($request, $product, $quantity) {
+            $cart = $this->current($request, true);
+            $item = $cart->items()->where('product_id', $product->id)->firstOrFail();
             $item->update([
                 'quantity' => min(99, $quantity),
                 'price_snapshot_rials' => (int) $product->price_rials,
                 'marketing_abandoned_at' => null,
             ]);
-        }
 
-        return $cart->fresh('items.product');
+            return $this->loadCart($cart, false);
+        }, 3);
     }
 
     public function remove(Request $request, StoreProduct $product): StoreCart
     {
-        $cart = $this->current($request);
-        $cart->items()->where('product_id', $product->id)->delete();
+        return DB::transaction(function () use ($request, $product) {
+            $cart = $this->current($request, true);
+            $cart->items()->where('product_id', $product->id)->delete();
 
-        return $cart->fresh('items.product');
+            return $this->loadCart($cart, false);
+        }, 3);
     }
 
     public function applyCoupon(Request $request, string $code): array
@@ -160,8 +192,10 @@ class StoreCartService
         $subtotal = 0;
         $count = 0;
         $items = [];
+        $unavailable = [];
         foreach ($cart->items as $item) {
             if (! $item->product || ! $this->isPurchasable($item->product)) {
+                $unavailable[] = ['product_id' => $item->product_id];
                 continue;
             }
             $unit = (int) $item->product->price_rials;
@@ -177,8 +211,8 @@ class StoreCartService
                 'quantity' => $qty,
                 'unit_price_rials' => $unit,
                 'line_total_rials' => $line,
-                'unit_price_toman' => (int) floor($unit / 10),
-                'line_total_toman' => (int) floor($line / 10),
+                'unit_price_toman' => $unit / 10,
+                'line_total_toman' => $line / 10,
             ];
         }
 
@@ -258,18 +292,32 @@ class StoreCartService
             }
         }
 
-        $taxable = app(PricingEngine::class)->totals($subtotal, $discount)['taxable'];
+        $taxEnabled = $subtotal > 0 && filter_var(SiteSetting::read('tax_enabled', true), FILTER_VALIDATE_BOOLEAN);
+        $taxBasisPoints = $taxEnabled ? min(10000, max(0, (int) round((float) SiteSetting::read('tax_rate_percent', 10) * 100))) : 0;
+        $totals = app(PricingEngine::class)->totals($subtotal, $discount, 0, $taxBasisPoints);
+        $fingerprint = hash('sha256', json_encode([
+            'items' => collect($items)->sortBy('product_id')->map(fn ($item) => [
+                $item['product_id'], $item['quantity'], $item['unit_price_rials'],
+            ])->values()->all(),
+            'coupon' => [$couponCode, $couponAssignmentId, $couponProductId],
+            'totals' => $totals,
+        ], JSON_THROW_ON_ERROR));
 
         return [
             'items' => $items,
+            'unavailable' => $unavailable,
+            'checkout_fingerprint' => $fingerprint,
             'count' => $count,
             'subtotal_rials' => $subtotal,
-            'discount_rials' => $discount,
-            'tax_rials' => 0,
-            'total_rials' => $taxable,
-            'subtotal_toman' => (int) floor($subtotal / 10),
-            'discount_toman' => (int) floor($discount / 10),
-            'total_toman' => (int) floor($taxable / 10),
+            'discount_rials' => $totals['discount'],
+            'taxable_rials' => $totals['taxable'],
+            'tax_rate' => $taxBasisPoints / 100,
+            'tax_rials' => $totals['tax'],
+            'total_rials' => $totals['total'],
+            'subtotal_toman' => $subtotal / 10,
+            'discount_toman' => $totals['discount'] / 10,
+            'tax_toman' => $totals['tax'] / 10,
+            'total_toman' => $totals['total'] / 10,
             'coupon_code' => $couponCode,
             'coupon_assignment_id' => $couponAssignmentId,
             'coupon_product_id' => $couponProductId,
@@ -280,7 +328,8 @@ class StoreCartService
     {
         return $product->status === 'published'
             && $product->published_at !== null
-            && $product->published_at->lte(now());
+            && $product->published_at->lte(now())
+            && (bool) $product->category?->is_active;
     }
 
     private function sessionToken(Request $request): string
