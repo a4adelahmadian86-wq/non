@@ -6,13 +6,13 @@ use App\Models\Order;
 use App\Models\StoreDownload;
 use App\Models\StoreLibraryItem;
 use App\Models\StoreProductFile;
-use App\Models\StoreProduct;
+use App\Services\ProductPublicationReadiness;
 use App\Services\Storage\StorageManager;
+use App\Services\StoreFileSnapshot;
 use App\Services\StoreCourseEnrollmentService;
 use App\Services\StoreCourseProgressService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 
@@ -93,26 +93,14 @@ class StoreLibraryController extends Controller
     public function issue(Request $request, StoreLibraryItem $libraryItem, StorageManager $storage)
     {
         abort_unless($libraryItem->user_id === $request->user()->id && $libraryItem->revoked_at === null, 404);
-        $libraryItem->load(['file', 'product']);
-        abort_unless($libraryItem->product && $libraryItem->product->type !== 'course', 422, 'برای ورود به دوره از کتابخانه آموزشی استفاده کنید.');
-        abort_if(($libraryItem->product->download_policy ?? 'signed') === 'reader_only', 403, 'این محصول فقط از طریق خوانشگر قابل مطالعه است و دانلود ندارد.');
-        abort_unless(
-            $libraryItem->file
-                && $libraryItem->file->is_active
-                && (int) $libraryItem->file->product_id === (int) $libraryItem->product_id
-                && $libraryItem->file->purpose === 'product_download'
-                && in_array($libraryItem->file->scan_status, app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($libraryItem->product, true), true),
-            404,
-            'فایل فعال نیست.'
-        );
-
-        abort_unless($storage->exists($libraryItem->file->disk ?: 'private', $libraryItem->file->path), 404, 'فایل پیدا نشد.');
+        $file = $this->downloadableFile($libraryItem);
+        abort_unless($storage->exists($file->disk ?: 'private', $file->path), 404, 'فایل پیدا نشد.');
 
         $token = Str::random(64);
         $download = StoreDownload::create([
             'library_item_id' => $libraryItem->id,
             'user_id' => $request->user()->id,
-            'product_file_id' => $libraryItem->file->id,
+            'product_file_id' => $file->id,
             'token_hash' => hash('sha256', $token),
             'expires_at' => now()->addMinutes(10),
             'download_count' => 0,
@@ -135,58 +123,70 @@ class StoreLibraryController extends Controller
     {
         abort_unless($request->hasValidSignature(), 403);
 
-        $file = DB::transaction(function () use ($request, $download, $storage) {
-            $lockedDownload = StoreDownload::query()->whereKey($download->id)->lockForUpdate()->firstOrFail();
-            abort_unless($lockedDownload->expires_at && $lockedDownload->expires_at->isFuture(), 410);
-            abort_unless((int) $lockedDownload->user_id === (int) $request->user()->id, 403);
-            abort_unless(
-                hash_equals($lockedDownload->token_hash, hash('sha256', (string) $request->query('token'))),
-                403
-            );
-            abort_if($lockedDownload->download_count >= 10, 429, 'سقف دریافت این لینک به پایان رسیده است.');
+        $file = $this->authorizedDownload($request, $download, false);
 
-            // Re-check the entitlement while locked so revocation invalidates issued links.
-            $libraryItem = StoreLibraryItem::query()
-                ->whereKey($lockedDownload->library_item_id)
-                ->lockForUpdate()
-                ->first();
-            abort_unless(
-                $libraryItem
-                    && (int) $libraryItem->user_id === (int) $request->user()->id
-                    && $libraryItem->revoked_at === null
-                    && StoreProduct::query()->whereKey($libraryItem->product_id)->value('download_policy') !== 'reader_only'
-                    && (int) $libraryItem->product_file_id === (int) $lockedDownload->product_file_id,
-                403
-            );
+        // Reading a remote volume can be slow. No financial or entitlement row
+        // is locked during the transfer, and no unverified bytes reach the client.
+        $copy = StoreFileSnapshot::prepare($storage, $file);
+        try {
+            $response = response()->stream(fn () => $copy->send(), 200, [
+                'Content-Type' => $file->mime ?: 'application/octet-stream',
+                'Content-Length' => (string) $copy->size(),
+                'Content-Disposition' => StoreFileSnapshot::attachment($file),
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Pragma' => 'no-cache',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
 
-            $streamProduct = StoreProduct::query()->whereKey($libraryItem->product_id)->first(['id', 'metadata']);
-            $file = StoreProductFile::query()
-                ->whereKey($lockedDownload->product_file_id)
-                ->where('product_id', $libraryItem->product_id)
-                ->where('purpose', 'product_download')
-                ->where('is_active', true)
-                ->whereIn('scan_status', $streamProduct ? app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($streamProduct, true) : ['clean', 'legacy'])
-                ->first();
-            abort_unless($file, 404, 'فایل فعال نیست.');
+            DB::transaction(function () use ($request, $download, $file) {
+                $locked = StoreDownload::query()->whereKey($download->id)->lockForUpdate()->firstOrFail();
+                $current = $this->authorizedDownload($request, $locked, true);
+                $identity = ['id', 'product_id', 'disk', 'path', 'sha256', 'size_bytes', 'mime', 'original_name'];
+                abort_unless($current->only($identity) === $file->only($identity), 409, 'نسخه فایل تغییر کرده است.');
+                $locked->increment('download_count');
+            }, 3);
 
-            abort_unless($storage->exists($file->disk ?: 'private', $file->path), 404, 'فایل پیدا نشد.');
-            if ($file->sha256) {
-                $actualHash = hash('sha256', $storage->get($file->disk ?: 'private', $file->path));
-                abort_unless(is_string($actualHash) && hash_equals((string) $file->sha256, $actualHash), 409, 'محتوای فایل پس از اسکن یا ثبت سفارش تغییر کرده است.');
-            }
+            return $response;
+        } catch (\Throwable $error) {
+            $copy->discard();
+            throw $error;
+        }
+    }
 
-            // Serialize increments to enforce the per-link download ceiling.
-            $lockedDownload->increment('download_count');
+    private function authorizedDownload(Request $request, StoreDownload $download, bool $lock): StoreProductFile
+    {
+        abort_unless($download->expires_at?->isFuture(), 410);
+        abort_unless((int) $download->user_id === (int) $request->user()->id, 403);
+        abort_unless(hash_equals($download->token_hash, hash('sha256', (string) $request->query('token'))), 403);
+        abort_if($download->download_count >= 10, 429, 'سقف دریافت این لینک به پایان رسیده است.');
 
-            return $file;
-        });
+        $item = StoreLibraryItem::query()->whereKey($download->library_item_id)
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        abort_unless($item && (int) $item->user_id === (int) $request->user()->id
+            && $item->revoked_at === null && (int) $item->product_file_id === (int) $download->product_file_id, 403);
 
-        return response($storage->get($file->disk ?: 'private', $file->path), 200, [
-            'Content-Type' => $file->mime ?: 'application/octet-stream',
-            'Content-Disposition' => 'attachment; filename="'.addslashes($file->original_name ?: basename($file->path)).'"',
-            'Cache-Control' => 'private, no-store, max-age=0',
-            'Pragma' => 'no-cache',
-            'X-Content-Type-Options' => 'nosniff',
-        ]);
+        return $this->downloadableFile($item, $lock);
+    }
+
+    private function downloadableFile(StoreLibraryItem $item, bool $lock = false): StoreProductFile
+    {
+        $product = $item->product()->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        abort_unless($product && $product->type !== 'course', 422, 'برای ورود به دوره از کتابخانه آموزشی استفاده کنید.');
+        abort_if($product->download_policy === 'reader_only', 403, 'این محصول فقط از طریق خوانشگر قابل مطالعه است و دانلود ندارد.');
+
+        $file = $item->file()->where('product_id', $item->product_id)->where('purpose', 'product_download')
+            ->when($lock, fn ($query) => $query->lockForUpdate())->first();
+        abort_unless(app(ProductPublicationReadiness::class)->isDeliverableFile($product, $file), 404, 'فایل فعال نیست.');
+
+        if ($item->order_item_id !== null) {
+            $line = $item->orderItem()->where('order_id', $item->order_id)->where('product_id', $item->product_id)->first();
+            abort_unless($line, 403);
+            $snapshot = $line->product_snapshot ?? [];
+            abort_if(isset($snapshot['file_id']) && (int) $snapshot['file_id'] !== (int) $file->id, 403);
+            abort_if(! empty($snapshot['file_sha256']) && ! hash_equals($snapshot['file_sha256'], (string) $file->sha256),
+                409, 'نسخه فایل با سفارش شما مطابقت ندارد.');
+        }
+
+        return $file;
     }
 }

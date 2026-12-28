@@ -16,6 +16,7 @@ use App\Models\User;
 use App\Models\Wallet;
 use App\Services\EmailService;
 use App\Services\StoreGatewaySettlement;
+use App\Services\Storage\StorageManager;
 use Illuminate\Support\Facades\Mail;
 use App\Services\ZarinpalService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -693,6 +694,69 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         $this->get($url)->assertOk();
     }
 
+    public function test_download_streams_one_verified_copy_outside_locks_with_a_persian_filename(): void
+    {
+        Storage::fake('private');
+        $user = $this->makeUser();
+        [$product, $file] = $this->makeProduct('stream-a');
+        $file->update(['original_name' => 'راهنمای مطالعه.pdf']);
+        [, $download, $token] = $this->makeDownload($user, $product, $file);
+        $url = URL::temporarySignedRoute('store.download.stream', now()->addMinutes(10), compact('download', 'token'));
+        $level = DB::transactionLevel();
+        $temporary = null;
+        $storage = $this->mock(StorageManager::class);
+        $storage->shouldReceive('exists')->with('private', $file->path)->andReturnTrue();
+        $storage->shouldNotReceive('get');
+        $storage->shouldReceive('downloadTo')->once()->with('private', $file->path, Mockery::type('string'))
+            ->andReturnUsing(function ($disk, $path, $target) use (&$temporary, $level) {
+                $this->assertSame($level, DB::transactionLevel());
+                $temporary = $target;
+                file_put_contents($target, 'version-one');
+            });
+
+        $response = $this->actingAs($user)->get($url)->assertOk()->assertStreamed()
+            ->assertHeader('Content-Length', '11')->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString("filename*=utf-8''".rawurlencode($file->original_name), $response->headers->get('Content-Disposition'));
+        $this->assertSame('version-one', $response->streamedContent());
+        $this->assertFileDoesNotExist($temporary);
+        $this->assertSame(1, $download->fresh()->download_count);
+    }
+
+    public function test_a_revocation_during_storage_read_discards_the_copy_without_consuming_a_download(): void
+    {
+        Storage::fake('private');
+        $user = $this->makeUser();
+        [$product, $file] = $this->makeProduct('stream-b');
+        [$item, $download, $token] = $this->makeDownload($user, $product, $file);
+        $url = URL::temporarySignedRoute('store.download.stream', now()->addMinutes(10), compact('download', 'token'));
+        $temporary = null;
+        $storage = $this->mock(StorageManager::class);
+        $storage->shouldReceive('exists')->andReturnTrue();
+        $storage->shouldReceive('downloadTo')->once()->andReturnUsing(function ($disk, $path, $target) use (&$temporary, $item) {
+            $temporary = $target;
+            file_put_contents($target, 'version-one');
+            $item->update(['revoked_at' => now()]);
+        });
+
+        $this->actingAs($user)->get($url)->assertForbidden();
+        $this->assertFileDoesNotExist($temporary);
+        $this->assertSame(0, $download->fresh()->download_count);
+    }
+
+    public function test_changed_or_missing_download_does_not_consume_a_use(): void
+    {
+        Storage::fake('private');
+        $user = $this->makeUser();
+        [$product, $file] = $this->makeProduct('stream-c');
+        [, $download, $token] = $this->makeDownload($user, $product, $file);
+        $url = URL::temporarySignedRoute('store.download.stream', now()->addMinutes(10), compact('download', 'token'));
+        Storage::disk('private')->put($file->path, 'version-two');
+        $this->actingAs($user)->get($url)->assertConflict();
+        Storage::disk('private')->delete($file->path);
+        $this->get($url)->assertNotFound();
+        $this->assertSame(0, $download->fresh()->download_count);
+    }
+
     public function test_download_limit_stops_at_ten_successful_streams(): void
     {
         Storage::fake('private');
@@ -708,7 +772,8 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
             ['download' => $download->id, 'token' => $token]
         );
 
-        $this->actingAs($user)->get($url)->assertOk();
+        $response = $this->actingAs($user)->get($url)->assertOk();
+        $this->assertSame('version-one', $response->streamedContent());
         $this->get($url)->assertTooManyRequests();
 
         $this->assertDatabaseHas('store_downloads', [
