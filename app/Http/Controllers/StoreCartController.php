@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Exceptions\StoreDeliveryUnavailable;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Models\StoreCart;
@@ -108,7 +109,15 @@ class StoreCartController extends Controller
         $key = $key !== '' ? $key : (string) Str::uuid();
         abort_if(strlen($key) > 120, 422, 'کلید تکرارپذیری درخواست معتبر نیست.');
 
-        [$order, $created] = DB::transaction(function () use ($cart, $request, $data, $key) {
+        // Replaying an already placed order must still work during a storage outage.
+        $known = Order::query()->where('user_id', $request->user()->id)->where('idempotency_key', $key)->exists();
+        try {
+            $checked = $known ? [] : app(StoreOrderDelivery::class)->inspectFiles($cart->current($request));
+        } catch (StoreDeliveryUnavailable $error) {
+            throw ValidationException::withMessages(['cart' => $error->getMessage()]);
+        }
+
+        [$order, $created] = DB::transaction(function () use ($cart, $request, $data, $key, $checked) {
             $current = $cart->current($request, true);
             $payload = $cart->payload($current, $request);
             $existing = Order::query()->where('user_id', $request->user()->id)
@@ -135,7 +144,7 @@ class StoreCartController extends Controller
                 throw ValidationException::withMessages(['cart' => 'سبد خرید یا مبلغ قابل پرداخت تغییر کرده است. جمع جدید را بررسی و تأیید کنید.']);
             }
 
-            return [$this->placeOrder($request, $current, $payload, $key), true];
+            return [$this->placeOrder($request, $current, $payload, $key, $checked), true];
         }, 3);
 
         if ($created) {
@@ -148,7 +157,7 @@ class StoreCartController extends Controller
         return redirect()->route('checkout', $order);
     }
 
-    private function placeOrder(Request $request, StoreCart $current, array $payload, string $idempotencyKey): Order
+    private function placeOrder(Request $request, StoreCart $current, array $payload, string $idempotencyKey, array $checked): Order
     {
         $subtotal = $payload['subtotal_rials'];
         $discount = $payload['discount_rials'];
@@ -189,22 +198,10 @@ class StoreCartController extends Controller
 
         foreach ($cartItems as $index => $item) {
             $product = $item->product;
-            $file = null;
-            if ($product->type === 'course') {
-                if (! $product->course || ! $product->course->sections()->whereHas('lessons', fn ($query) => $query->where('is_published', true))->exists()) {
-                    throw ValidationException::withMessages(['cart' => 'برنامه آموزشی این دوره هنوز برای تحویل آماده نیست.']);
-                }
-            } else {
-                $file = $product->files()
-                    ->where('purpose', 'product_download')
-                    ->where('is_active', true)
-                    ->whereIn('scan_status', app(\App\Services\ProductPublicationReadiness::class)->acceptedScanStatuses($product, true))
-                    ->orderByDesc('is_primary')
-                    ->orderByDesc('id')
-                    ->lockForUpdate()->first();
-                if (! $file || ! app(\App\Services\ProductPublicationReadiness::class)->isDeliverableFile($product, $file)) {
-                    throw ValidationException::withMessages(['cart' => 'فایل اصلی محصول پس از اسکن امنیتی برای تحویل آماده نیست.']);
-                }
+            try {
+                $file = app(StoreOrderDelivery::class)->checkedFile($product, $checked);
+            } catch (StoreDeliveryUnavailable $error) {
+                throw ValidationException::withMessages(['cart' => $error->getMessage()]);
             }
 
             $unit = (int) $product->price_rials;

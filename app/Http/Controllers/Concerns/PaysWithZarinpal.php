@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Concerns;
 
+use App\Exceptions\StoreDeliveryUnavailable;
 use App\Models\Order;
 use App\Models\Payment;
 use App\Services\StoreGatewaySettlement;
@@ -31,12 +32,14 @@ trait PaysWithZarinpal
         // Reserve the order before contacting the gateway. Wallet payment cannot
         // proceed while this external payment attempt is being initialized.
         try {
-            [$lockedOrder, $payment] = DB::transaction(function () use ($order, $amount) {
+            $delivery = app(StoreOrderDelivery::class);
+            $checked = $order->status === 'pending' ? $delivery->inspectFiles($order) : [];
+            [$lockedOrder, $payment] = DB::transaction(function () use ($order, $amount, $delivery, $checked) {
                 $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
                 abort_unless($locked->status === 'pending', 409, 'این سفارش در حال پرداخت یا قبلاً تعیین تکلیف شده است.');
                 abort_unless((int) $locked->total_rials === $amount, 409, 'مبلغ سفارش تغییر کرده است.');
                 abort_if($locked->payments()->whereIn('status', ['initiating', 'pending', 'paid'])->exists(), 409);
-                app(StoreOrderDelivery::class)->validateItems($locked);
+                $delivery->validateItems($locked, $checked);
 
                 $locked->update(['status' => 'gateway_pending']);
                 $attempt = Payment::create([
@@ -50,6 +53,8 @@ trait PaysWithZarinpal
 
                 return [$locked->fresh(), $attempt];
             });
+        } catch (StoreDeliveryUnavailable $error) {
+            return back()->withErrors(['payment' => $error->getMessage()]);
         } catch (\Throwable $e) {
             report($e);
 

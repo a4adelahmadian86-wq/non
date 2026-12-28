@@ -271,6 +271,100 @@ class StoreDownloadEntitlementIntegrityTest extends TestCase
         $this->assertDatabaseCount('store_library_items', 1);
     }
 
+    public function test_missing_free_file_preserves_the_cart_and_retry_grants_only_once(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$product, $file] = $this->makeProduct('free-storage');
+        $product->update(['price_rials' => 0]);
+        $this->actingAs($buyer)->postJson(route('cart.add', $product))->assertOk();
+        $form = ['accept_terms' => '1', 'idempotency_key' => 'free-storage'];
+        Storage::disk('private')->delete($file->path);
+        $this->postJson(route('cart.checkout'), $form)->assertUnprocessable()->assertJsonValidationErrors('cart');
+        $this->assertDatabaseCount('store_cart_items', 1);
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('store_library_items', 0);
+
+        Storage::disk('private')->put($file->path, 'version-one');
+        $this->post(route('cart.checkout'), $form)->assertRedirect(route('library'));
+        Storage::disk('private')->delete($file->path);
+        $this->post(route('cart.checkout'), $form)->assertRedirect(route('library'));
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertDatabaseCount('store_library_items', 1);
+    }
+
+    public function test_missing_or_changed_bytes_prevent_both_charge_paths_and_preserve_the_balance(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        $wallet = Wallet::create(['user_id' => $buyer->id, 'balance_rials' => 100000]);
+        [$order, $file] = $this->createStoreOrder($buyer, 'damaged-file');
+        $gateway = $this->mock(ZarinpalService::class);
+        $gateway->shouldReceive('enabled')->andReturnTrue();
+        $gateway->shouldNotReceive('request');
+
+        foreach ([null, 'version-two', 'short'] as $bytes) {
+            if ($bytes === null) {
+                Storage::disk('private')->delete($file->path);
+            } else {
+                Storage::disk('private')->put($file->path, $bytes);
+            }
+            $this->post(route('checkout.wallet', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+            $this->post(route('checkout.zarinpal', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+            $this->assertSame('pending', $order->fresh()->status);
+            $this->assertSame(100000, $wallet->fresh()->balance_rials);
+            $this->assertDatabaseCount('wallet_transactions', 0);
+            $this->assertDatabaseCount('payments', 0);
+            $this->assertDatabaseCount('store_library_items', 0);
+        }
+    }
+
+    public function test_remote_availability_is_checked_outside_locks_and_file_replacement_aborts_the_debit(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        $wallet = Wallet::create(['user_id' => $buyer->id, 'balance_rials' => 100000]);
+        [$order, $file] = $this->createStoreOrder($buyer, 'storage-race');
+        $file->update(['disk' => 'storage_volume:41']);
+        $level = DB::transactionLevel();
+        $storage = $this->mock(StorageManager::class);
+        $storage->shouldReceive('exists')->once()->with($file->disk, $file->path)
+            ->andReturnUsing(function () use ($file, $level) {
+                $this->assertSame($level, DB::transactionLevel());
+                $file->update(['path' => 'products/replacement.pdf']);
+
+                return true;
+            });
+        $storage->shouldReceive('size')->with($file->disk, $file->path)->andReturn(11);
+        $this->post(route('checkout.wallet', $order), ['accept_terms' => '1'])->assertSessionHasErrors('payment');
+        $this->assertSame(100000, $wallet->fresh()->balance_rials);
+        $this->assertDatabaseCount('payments', 0);
+        $this->assertDatabaseCount('store_library_items', 0);
+    }
+
+    public function test_captured_order_waits_for_physical_restoration_and_recovers_without_charging_again(): void
+    {
+        Storage::fake('private');
+        $buyer = $this->makeUser();
+        [$order, $payment, $file] = $this->startStorePayment($buyer, 'lost-file');
+        Storage::disk('private')->delete($file->path);
+        $this->mock(ZarinpalService::class)->shouldReceive('verify')->once()
+            ->andReturn(['code' => 100, 'ref_id' => '401']);
+        $this->mock(EmailService::class)->shouldReceive('sendOrderPaid')->once();
+        $this->get('/checkout/zarinpal/callback?Authority=AUTH-lost-file&Status=OK')
+            ->assertRedirect(route('checkout', $order))->assertSessionHasErrors('payment');
+        $this->assertTrue($order->fresh()->isPaid());
+        $this->assertSame('pending', data_get($payment->fresh()->gateway_response, 'store_delivery.status'));
+        $this->assertDatabaseCount('store_library_items', 0);
+        Storage::disk('private')->put($file->path, 'version-one');
+        $this->travel(2)->minutes();
+        $this->artisan('store:recover-payments')->assertSuccessful();
+        $this->assertSame('delivered', data_get($payment->fresh()->gateway_response, 'store_delivery.status'));
+        $this->assertDatabaseCount('payments', 1);
+        $this->assertSame($file->id, StoreLibraryItem::sole()->product_file_id);
+    }
+
     public function test_unavailable_goods_cannot_start_a_new_gateway_charge(): void
     {
         Storage::fake('private');

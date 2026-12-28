@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\StoreProductFile;
 use App\Services\Storage\StorageManager;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\HeaderUtils;
 
@@ -11,6 +12,37 @@ use Symfony\Component\HttpFoundation\HeaderUtils;
 final class StoreFileSnapshot
 {
     private function __construct(private ?string $path) {}
+
+    public static function identity(StoreProductFile $file): array
+    {
+        return $file->only(['id', 'product_id', 'version', 'disk', 'path', 'sha256', 'size_bytes', 'mime', 'original_name']);
+    }
+
+    /** Probe remote objects without downloading entire books on each checkout. */
+    public static function available(StorageManager $storage, StoreProductFile $file): bool
+    {
+        $disk = $file->disk ?: 'private';
+        try {
+            if (! $storage->exists($disk, $file->path)) {
+                return false;
+            }
+            $bytes = $storage->size($disk, $file->path);
+            if ($bytes <= 0 || ($file->size_bytes > 0 && $file->size_bytes !== $bytes)) {
+                return false;
+            }
+            if ($file->sha256 && config("filesystems.disks.$disk.driver") === 'local') {
+                $digest = Storage::disk($disk)->checksum($file->path, ['checksum_algo' => 'sha256']);
+
+                return is_string($digest) && hash_equals($file->sha256, $digest);
+            }
+
+            return true;
+        } catch (\Exception $error) {
+            report($error);
+
+            return false;
+        }
+    }
 
     public static function prepare(StorageManager $storage, StoreProductFile $file): self
     {

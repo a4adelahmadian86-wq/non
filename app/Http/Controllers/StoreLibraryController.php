@@ -141,8 +141,7 @@ class StoreLibraryController extends Controller
             DB::transaction(function () use ($request, $download, $file) {
                 $locked = StoreDownload::query()->whereKey($download->id)->lockForUpdate()->firstOrFail();
                 $current = $this->authorizedDownload($request, $locked, true);
-                $identity = ['id', 'product_id', 'disk', 'path', 'sha256', 'size_bytes', 'mime', 'original_name'];
-                abort_unless($current->only($identity) === $file->only($identity), 409, 'نسخه فایل تغییر کرده است.');
+                abort_unless(StoreFileSnapshot::identity($current) === StoreFileSnapshot::identity($file), 409, 'نسخه فایل تغییر کرده است.');
                 $locked->increment('download_count');
             }, 3);
 

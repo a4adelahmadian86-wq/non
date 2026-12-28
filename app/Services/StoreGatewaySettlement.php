@@ -68,7 +68,11 @@ final class StoreGatewaySettlement
     /** Returns true only for the request that completed delivery. */
     public function deliver(Order $order, Payment $payment, string $authority): bool
     {
-        $delivered = DB::transaction(function () use ($order, $payment, $authority) {
+        // Capture may have updated a different instance of this payment.
+        $pending = $payment->newQuery()->whereKey($payment->id)->where('order_id', $order->id)
+            ->where('status', 'paid')->where('gateway_response->store_delivery->status', 'pending')->exists();
+        $checked = $pending ? $this->delivery->inspectFiles($order) : [];
+        $delivered = DB::transaction(function () use ($order, $payment, $authority, $checked) {
             [$locked, $attempt] = $this->lockAndMatch($order, $payment, $authority);
             if (! $locked->isPaid() || $attempt->status !== 'paid' || ! $attempt->paid_at) {
                 throw new RuntimeException('این سفارش پرداخت تأییدشده ندارد.');
@@ -79,7 +83,7 @@ final class StoreGatewaySettlement
             if (data_get($response, 'store_delivery.status') !== 'pending') {
                 return false;
             }
-            $this->delivery->grant($locked, $this->delivery->validateItems($locked));
+            $this->delivery->grant($locked, $this->delivery->validateItems($locked, $checked));
             $response['store_delivery']['status'] = 'delivered';
             $response['store_delivery']['delivered_at'] = now()->toIso8601String();
             $attempt->update(['gateway_response' => $response, 'store_recovery_at' => null]);

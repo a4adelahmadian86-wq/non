@@ -221,8 +221,10 @@ class PaymentController extends Controller
     {
         try {
             $paidOrder = null;
+            $delivery = app(StoreOrderDelivery::class);
+            $checked = $order->status === 'pending' ? $delivery->inspectFiles($order) : [];
 
-            DB::transaction(function () use ($order, &$paidOrder) {
+            DB::transaction(function () use ($order, $delivery, $checked, &$paidOrder) {
                 $locked = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
                 // Reconcile the durable workflow outbox without repeating payment side effects.
                 if ($locked->isPaid()) {
@@ -233,8 +235,7 @@ class PaymentController extends Controller
                     throw new \RuntimeException('وضعیت این سفارش اجازه پرداخت مجدد نمی‌دهد.');
                 }
 
-                $delivery = app(StoreOrderDelivery::class);
-                $validatedItems = $delivery->validateItems($locked);
+                $validatedItems = $delivery->validateItems($locked, $checked);
 
                 // Charge exactly the amount confirmed on the checkout page.
                 $total = (int) $locked->total_rials;
