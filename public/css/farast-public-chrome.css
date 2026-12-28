@@ -8,7 +8,7 @@
 .farast-public-topline__inner span i{color:#477bc2}
 .farast-public-topline__inner a{color:#285fae;font-weight:850;text-decoration:none;white-space:nowrap}
 .farast-public-topline__inner a:hover{color:#17488e}
-.premium-header{background:rgba(255,255,255,.94);box-shadow:0 9px 28px rgba(17,42,77,.055)}
+.top.premium-header{display:block;height:auto!important;padding:0;background:rgba(255,255,255,.94);box-shadow:0 9px 28px rgba(17,42,77,.055)}
 .header-inner{min-height:78px}
 .premium-brand{gap:12px}
 .premium-brand .brand-mark{width:44px;height:44px;border-radius:14px}

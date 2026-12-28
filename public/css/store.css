@@ -165,7 +165,7 @@
 .store-summary-line.total{color:var(--st-ink);font-weight:800;font-size:.95rem;margin-top:12px;padding-top:12px;border-top:1px solid #edf1f5}
 .store-summary-line.total strong{color:var(--st-blue)}
 .store-coupon{display:flex;gap:8px;margin:14px 0}
-.store-coupon input{flex:1;border:1px solid var(--st-line);border-radius:10px;padding:10px 12px;font:inherit}
+.store-coupon input{flex:1;min-width:0;border:1px solid var(--st-line);border-radius:10px;padding:10px 12px;font:inherit}
 .store-coupon button{border:0;border-radius:10px;background:#eef4ff;color:var(--st-blue);padding:0 14px;font:inherit;font-weight:800;cursor:pointer}
 .store-checkout-form{display:grid;gap:12px;margin-top:12px}
 .store-checkout-form label{font-size:.74rem;color:var(--st-muted);display:flex;gap:8px;align-items:flex-start}
