@@ -27,6 +27,16 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
+      - name: Validate required Xingchi secret
+        shell: bash
+        env:
+          XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
+        run: |
+          if [ -z "${XINGCHI_API_KEY:-}" ]; then
+            echo "::error::Add the repository Actions secret XINGCHI_API_KEY before running this workflow."
+            exit 1
+          fi
+
       - name: Prepare isolated users, Codex and continuation branch
         id: setup
         shell: bash
@@ -47,6 +57,7 @@ jobs:
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin xingchi-proxy || true
           sudo install -d -o root -g root -m 0755 /opt/farast-codex
           sudo install -o root -g root -m 0755 .github/scripts/xingchi_codex_relay.py /opt/farast-codex/xingchi_codex_relay.py
+          python3 -c "import ast, pathlib; ast.parse(pathlib.Path('.github/scripts/xingchi_codex_relay.py').read_text())"
           sudo install -d -o codex-agent -g codex-agent -m 0700 /home/codex-agent/.codex
           sudo tee /home/codex-agent/.codex/config.toml >/dev/null <<'TOML'
           model = "gpt-6.3-astra"
@@ -139,10 +150,8 @@ jobs:
           if [ -z "$BASE_SHA" ]; then
             exit 0
           fi
-          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sudo -u codex-agent git -C "$GITHUB_WORKSPACE" add -N --all || true
-          cd "$GITHUB_WORKSPACE"
-          changed="$(git diff --name-only "$BASE_SHA" || true)"
+          changed="$(sudo -u codex-agent git -C "$GITHUB_WORKSPACE" diff --name-only "$BASE_SHA" || true)"
           if [ -z "$changed" ]; then
             echo "No code changes were produced."
             exit 0
@@ -152,7 +161,7 @@ jobs:
             echo "::error::A protected editor, voice, secret/config, generated or agent-infrastructure path was changed. Refusing to publish this patch."
             exit 1
           fi
-          git diff --binary "$BASE_SHA" > /tmp/farast-agent.patch
+          sudo -u codex-agent git -C "$GITHUB_WORKSPACE" diff --binary "$BASE_SHA" > /tmp/farast-agent.patch
           if [ ! -s /tmp/farast-agent.patch ]; then
             exit 0
           fi
