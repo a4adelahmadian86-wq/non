@@ -57,8 +57,8 @@ jobs:
           echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
           echo "base_tree=$BASE_TREE" >> "$GITHUB_OUTPUT"
 
-          sudo useradd --system --create-home --home-dir /home/codex-agent --shell /usr/sbin/nologin codex-agent || true
-          sudo useradd --system --no-create-home --shell /usr/sbin/nologin xingchi-proxy || true
+          sudo useradd --system --user-group --create-home --home-dir /home/codex-agent --shell /usr/sbin/nologin codex-agent
+          sudo useradd --system --user-group --no-create-home --shell /usr/sbin/nologin xingchi-proxy
           sudo install -d -o root -g root -m 0755 /opt/farast-codex
           sudo install -o root -g root -m 0755 .github/scripts/xingchi_codex_relay.py /opt/farast-codex/xingchi_codex_relay.py
           python3 -c "import ast, pathlib; ast.parse(pathlib.Path('.github/scripts/xingchi_codex_relay.py').read_text())"
