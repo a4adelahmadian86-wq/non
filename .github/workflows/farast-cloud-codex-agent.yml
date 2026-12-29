@@ -1,0 +1,236 @@
+name: FARAST Cloud Codex Agent
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: farast-cloud-codex-agent
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  agent:
+    name: Run isolated FARAST agent
+    runs-on: ubuntu-24.04
+    timeout-minutes: 350
+    permissions:
+      contents: read
+    outputs:
+      base_sha: ${{ steps.prepare.outputs.base_sha }}
+      patch_ready: ${{ steps.prepare.outputs.patch_ready }}
+    steps:
+      - name: Check out the current continuation point
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Prepare isolated users, Codex and continuation branch
+        id: setup
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="codex/farast-cloud-agent"
+          git fetch origin main
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH" origin/main
+          fi
+          BASE_SHA="$(git rev-parse HEAD)"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
+          sudo useradd --system --create-home --home-dir /home/codex-agent --shell /usr/sbin/nologin codex-agent || true
+          sudo useradd --system --no-create-home --shell /usr/sbin/nologin xingchi-proxy || true
+          sudo install -d -o root -g root -m 0755 /opt/farast-codex
+          sudo install -o root -g root -m 0755 .github/scripts/xingchi_codex_relay.py /opt/farast-codex/xingchi_codex_relay.py
+          sudo install -d -o codex-agent -g codex-agent -m 0700 /home/codex-agent/.codex
+          sudo tee /home/codex-agent/.codex/config.toml >/dev/null <<'TOML'
+          model = "gpt-6.3-astra"
+          model_provider = "xingchi_relay"
+          model_reasoning_effort = "high"
+
+          [model_providers.xingchi_relay]
+          name = "Xingchi through isolated local relay"
+          base_url = "http://127.0.0.1:8765/v1"
+          wire_api = "responses"
+          env_key = "XINGCHI_PROXY_PLACEHOLDER"
+          requires_openai_auth = false
+          TOML
+          sudo chown -R codex-agent:codex-agent /home/codex-agent/.codex
+          sudo npm install --global @openai/codex
+          sudo chown -R codex-agent:codex-agent "$GITHUB_WORKSPACE"
+          sudo chmod -R a+rX "$GITHUB_WORKSPACE"
+          sudo -u codex-agent git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+
+      - name: Verify Xingchi model route and run Codex
+        id: run_agent
+        shell: bash
+        env:
+          XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "\${XINGCHI_API_KEY:-}" ]; then
+            echo "::error::Add the repository Actions secret XINGCHI_API_KEY before running this workflow."
+            exit 1
+          fi
+
+          umask 077
+          sudo --preserve-env=XINGCHI_API_KEY -u xingchi-proxy \
+            python3 /opt/farast-codex/xingchi_codex_relay.py \
+            >/tmp/xingchi-codex-relay.log 2>&1 &
+          RELAY_SUDO_PID=$!
+          cleanup() {
+            sudo pkill -u xingchi-proxy -f '/opt/farast-codex/xingchi_codex_relay.py' >/dev/null 2>&1 || true
+            wait "$RELAY_SUDO_PID" 2>/dev/null || true
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8765/health >/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error::The isolated Xingchi relay did not start."
+            exit 1
+          fi
+
+          printf '%s' '{"model":"gpt-6.3-astra","input":"Reply with OK only.","max_output_tokens":8}' >/tmp/xingchi-model-probe.json
+          status="$(curl --silent --show-error --max-time 60 \
+            -H 'Content-Type: application/json' \
+            --data-binary @/tmp/xingchi-model-probe.json \
+            -o /tmp/xingchi-model-probe-result.json \
+            -w '%{http_code}' http://127.0.0.1:8765/v1/responses || true)"
+          if [ "$status" != "200" ]; then
+            echo "::error::Xingchi rejected the gpt-6.3-astra model route (HTTP $status). No implementation run was started."
+            cat /tmp/xingchi-model-probe-result.json 2>/dev/null || true
+            exit 1
+          fi
+
+          PROMPT="$(cat .github/codex/prompts/farast-autonomous.md)"
+          sudo -u codex-agent env \
+            HOME=/home/codex-agent \
+            CODEX_HOME=/home/codex-agent/.codex \
+            XINGCHI_PROXY_PLACEHOLDER=local-relay-only \
+            PATH="$PATH" \
+            timeout --signal=TERM --kill-after=30s 330m \
+            codex exec --sandbox workspace-write --ask-for-approval never \
+              --model gpt-6.3-astra \
+              --output-last-message /tmp/farast-codex-final.md \
+              "$PROMPT"
+
+      - name: Prepare a safe checkpoint patch
+        id: prepare
+        if: always()
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.setup.outputs.base_sha }}
+        run: |
+          set -euo pipefail
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
+          echo "patch_ready=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$BASE_SHA" ]; then
+            exit 0
+          fi
+          sudo -u codex-agent git -C "$GITHUB_WORKSPACE" add -N --all || true
+          cd "$GITHUB_WORKSPACE"
+          changed="$(git diff --name-only "$BASE_SHA" || true)"
+          if [ -z "$changed" ]; then
+            echo "No code changes were produced."
+            exit 0
+          fi
+          printf '%s\n' "$changed"
+          if printf '%s\n' "$changed" | grep -Eiq '(^|/)(editor|voice|voice-stream)(/|$)|(^|/)[^/]*(editor|voice)[^/]*$|^\.github/|(^|/)\.env($|\.)|(^|/)(vendor|node_modules|storage|bootstrap/cache)(/|$)'; then
+            echo "::error::A protected editor, voice, secret/config, generated or agent-infrastructure path was changed. Refusing to publish this patch."
+            exit 1
+          fi
+          git diff --binary "$BASE_SHA" > /tmp/farast-agent.patch
+          if [ ! -s /tmp/farast-agent.patch ]; then
+            exit 0
+          fi
+          echo "patch_ready=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the recoverable checkpoint
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: farast-cloud-agent-checkpoint-${{ github.run_id }}
+          path: |
+            /tmp/farast-agent.patch
+            /tmp/farast-codex-final.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  publish:
+    name: Publish checkpoint as a reviewable PR
+    needs: agent
+    if: ${{ always() && needs.agent.outputs.patch_ready == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Check out the exact checkpoint base
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.agent.outputs.base_sha }}
+          fetch-depth: 0
+
+      - name: Download checkpoint patch
+        uses: actions/download-artifact@v4
+        with:
+          name: farast-cloud-agent-checkpoint-${{ github.run_id }}
+          path: /tmp/farast-checkpoint
+
+      - name: Apply, commit and open or update the PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ needs.agent.outputs.base_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          BRANCH="codex/farast-cloud-agent"
+          git fetch origin main
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH" "$BASE_SHA"
+          fi
+          if [ "$(git rev-parse HEAD)" != "$BASE_SHA" ]; then
+            echo "::error::The continuation branch moved during this run. The checkpoint was not applied to a different base."
+            exit 1
+          fi
+          git apply --check /tmp/farast-checkpoint/farast-agent.patch
+          git apply /tmp/farast-checkpoint/farast-agent.patch
+          if git diff --quiet; then
+            echo "Checkpoint contains no new changes."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "feat(farast): save cloud agent checkpoint"
+          git push origin "HEAD:refs/heads/$BRANCH"
+
+          existing_pr="$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')"
+          if [ -z "$existing_pr" ]; then
+            gh pr create \
+              --base main \
+              --head "$BRANCH" \
+              --title "feat(farast): cloud agent implementation checkpoint" \
+              --body "Automated, resumable FARAST implementation checkpoint produced by the isolated GitHub Actions Codex runner. Review the diff and CI checks before merging. The editor and voice assistant are explicitly excluded."
+          else
+            gh pr edit "$existing_pr" \
+              --title "feat(farast): cloud agent implementation checkpoint" \
+              --body "Updated resumable FARAST implementation checkpoint from the isolated GitHub Actions Codex runner. Review the diff and CI checks before merging. The editor and voice assistant are explicitly excluded."
+          fi
