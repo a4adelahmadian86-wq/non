@@ -41,6 +41,7 @@ jobs:
             git checkout -B "$BRANCH" origin/main
           fi
           BASE_SHA="$(git rev-parse HEAD)"
+          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
 
           sudo useradd --system --create-home --home-dir /home/codex-agent --shell /usr/sbin/nologin codex-agent || true
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin xingchi-proxy || true
