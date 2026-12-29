@@ -47,7 +47,7 @@ class Handler(BaseHTTPRequestHandler):
             self._reply(404, b'{"error":{"message":"Route not allowed"}}')
 
     def do_POST(self):
-        if self.path == "/v1/responses":
+        if self.path in ("/v1/responses", "/v1/responses/compact"):
             self._forward("POST")
         else:
             self._reply(404, b'{"error":{"message":"Route not allowed"}}')
