@@ -1,11 +1,9 @@
 #!/usr/bin/env python3
 """Loopback-only Xingchi Responses API relay.
 
-The real API key lives only in this process. Codex receives a dummy local
-credential; this relay replaces it with the Xingchi key and forwards only
-the two API paths Codex needs.
+The real API key exists only in this process. Codex receives a dummy local
+credential; this relay replaces it and forwards only the required API paths.
 """
-import json
 import os
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.error import HTTPError, URLError
@@ -19,6 +17,7 @@ MAX_BODY = 32 * 1024 * 1024
 
 if not API_KEY:
     raise SystemExit("XINGCHI_API_KEY is required")
+
 
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.0"
@@ -42,17 +41,16 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/health":
             self._reply(200, b'{"status":"ok"}')
-            return
-        if self.path != "/v1/models":
+        elif self.path == "/v1/models":
+            self._forward("GET")
+        else:
             self._reply(404, b'{"error":{"message":"Route not allowed"}}')
-            return
-        self._forward("GET")
 
     def do_POST(self):
-        if self.path != "/v1/responses":
+        if self.path == "/v1/responses":
+            self._forward("POST")
+        else:
             self._reply(404, b'{"error":{"message":"Route not allowed"}}')
-            return
-        self._forward("POST")
 
     def _forward(self, method):
         try:
@@ -79,44 +77,41 @@ class Handler(BaseHTTPRequestHandler):
                 upstream = urlopen(request, timeout=3600)
             except HTTPError as error:
                 upstream = error
-
-            status = getattr(upstream, "status", 502)
-            content_type = upstream.headers.get("Content-Type", "application/json")
-            self.send_response(status)
-            self.send_header("Content-Type", content_type)
-            for name in ("Cache-Control", "X-Request-Id", "Retry-After", "OpenAI-Processing-Ms"):
-                value = upstream.headers.get(name)
-                if value:
-                    self.send_header(name, value)
-            self.send_header("Connection", "close")
-            self.end_headers()
-            self.close_connection = True
-
-            try:
-                if "text/event-stream" in content_type.lower():
-                    while True:
-                        line = upstream.readline()
-                        if not line:
-                            break
-                        self.wfile.write(line)
-                        self.wfile.flush()
-                else:
-                    while True:
-                        chunk = upstream.read(65536)
-                        if not chunk:
-                            break
-                        self.wfile.write(chunk)
-                        self.wfile.flush()
-            except (BrokenPipeError, ConnectionResetError):
-                pass
-            finally:
-                upstream.close()
         except (URLError, TimeoutError, OSError, ValueError):
-            if not self.wfile.closed:
-                try:
-                    self._reply(502, b'{"error":{"message":"Xingchi upstream transport failed"}}')
-                except (BrokenPipeError, ConnectionResetError):
-                    pass
+            self._reply(502, b'{"error":{"message":"Xingchi upstream transport failed"}}')
+            return
+
+        content_type = upstream.headers.get("Content-Type", "application/json")
+        self.send_response(getattr(upstream, "status", 502))
+        self.send_header("Content-Type", content_type)
+        for name in ("Cache-Control", "X-Request-Id", "Retry-After", "OpenAI-Processing-Ms"):
+            value = upstream.headers.get(name)
+            if value:
+                self.send_header(name, value)
+        self.send_header("Connection", "close")
+        self.end_headers()
+        self.close_connection = True
+
+        try:
+            if "text/event-stream" in content_type.lower():
+                while True:
+                    line = upstream.readline()
+                    if not line:
+                        break
+                    self.wfile.write(line)
+                    self.wfile.flush()
+            else:
+                while True:
+                    chunk = upstream.read(65536)
+                    if not chunk:
+                        break
+                    self.wfile.write(chunk)
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            upstream.close()
+
 
 if __name__ == "__main__":
     HTTPServer((HOST, PORT), Handler).serve_forever()
