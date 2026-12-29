@@ -82,7 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         content_type = upstream.headers.get("Content-Type", "application/json")
-        self.send_response(getattr(upstream, "status", 502))
+        status = getattr(upstream, "status", getattr(upstream, "code", 502))
+        self.send_response(status)
         self.send_header("Content-Type", content_type)
         for name in ("Cache-Control", "X-Request-Id", "Retry-After", "OpenAI-Processing-Ms"):
             value = upstream.headers.get(name)
