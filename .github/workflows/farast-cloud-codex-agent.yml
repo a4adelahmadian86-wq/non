@@ -41,7 +41,6 @@ jobs:
             git checkout -B "$BRANCH" origin/main
           fi
           BASE_SHA="$(git rev-parse HEAD)"
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
 
           sudo useradd --system --create-home --home-dir /home/codex-agent --shell /usr/sbin/nologin codex-agent || true
           sudo useradd --system --no-create-home --shell /usr/sbin/nologin xingchi-proxy || true
@@ -65,7 +64,6 @@ jobs:
           sudo chown -R codex-agent:codex-agent "$GITHUB_WORKSPACE"
           sudo chmod -R a+rX "$GITHUB_WORKSPACE"
           sudo -u codex-agent git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          echo "base_sha=$BASE_SHA" >> "$GITHUB_OUTPUT"
 
       - name: Verify Xingchi model route and run Codex
         id: run_agent
@@ -74,7 +72,7 @@ jobs:
           XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
         run: |
           set -euo pipefail
-          if [ -z "\${XINGCHI_API_KEY:-}" ]; then
+          if [ -z "${XINGCHI_API_KEY:-}" ]; then
             echo "::error::Add the repository Actions secret XINGCHI_API_KEY before running this workflow."
             exit 1
           fi
@@ -140,6 +138,7 @@ jobs:
           if [ -z "$BASE_SHA" ]; then
             exit 0
           fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           sudo -u codex-agent git -C "$GITHUB_WORKSPACE" add -N --all || true
           cd "$GITHUB_WORKSPACE"
           changed="$(git diff --name-only "$BASE_SHA" || true)"
@@ -224,7 +223,7 @@ jobs:
 
           existing_pr="$(gh pr list --state open --head "$BRANCH" --base main --json number --jq '.[0].number // empty')"
           if [ -z "$existing_pr" ]; then
-            gh pr create \
+            gh pr create --draft \
               --base main \
               --head "$BRANCH" \
               --title "feat(farast): cloud agent implementation checkpoint" \
