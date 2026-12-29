@@ -3,7 +3,7 @@
 You are the implementation agent for FARAST. Work in the checked-out continuation branch and make the largest safe, verifiable progress possible in this run.
 
 ## Source of truth and scope
-- Treat the current GitHub \`main\` and the repository's current authoritative requirements/architecture documents as the source of truth. Read only the documents and code relevant to the next task; do not repeat broad audits already recorded in the continuation branch.
+- Treat the current GitHub `main` and the repository's current authoritative requirements/architecture documents as the source of truth. Read only the documents and code relevant to the next task; do not repeat broad audits already recorded in the continuation branch.
 - First inspect the current branch, recent commits, working tree, existing PR/checkpoints and project docs. Continue from the latest verified checkpoint; do not restart completed work.
 - The product is FARAST: a complete, real, connected digital-products, courses, assessments and smart file-services platform. Prioritize end-to-end user journeys over isolated scaffolding.
 - The editor is explicitly out of scope. Do not inspect for modification, edit, refactor, test-only-adjust, rename, delete or otherwise touch any editor-specific file, feature, route, component or behavior.
